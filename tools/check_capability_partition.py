@@ -38,6 +38,30 @@ def listed() -> list[str]:
     return out
 
 
+
+DOMAIN_MAP = ROOT / "docs" / "product" / "SYSTEM_DESIGN.md"
+DOMAIN_ROW = re.compile(r"^\| (DM\d+) ", re.M)
+
+
+def domain_map_problems(total_domains: int) -> list[str]:
+    """系统设计的域映射表必须把 DM1..DMn 各恰好列一次（漏域=架构没覆盖，重域=两个归属）。"""
+    if not DOMAIN_MAP.exists():
+        return ["SYSTEM_DESIGN.md 不存在——域→层归属没有着落"]
+    rows = DOMAIN_ROW.findall(DOMAIN_MAP.read_text(encoding="utf-8"))
+    counts = Counter(rows)
+    problems = []
+    for n in range(1, total_domains + 1):
+        key = f"DM{n}"
+        c = counts.get(key, 0)
+        if c == 0:
+            problems.append(f"{key} 没有出现在系统设计的域映射里")
+        elif c > 1:
+            problems.append(f"{key} 在域映射里出现 {c} 次")
+    extra = [k for k in counts if k not in {f"DM{n}" for n in range(1, total_domains + 1)}]
+    for k in sorted(extra):
+        problems.append(f"域映射里出现未知域 {k}")
+    return problems
+
 def main() -> int:
     ids = declared()
     rows = listed()
@@ -58,6 +82,8 @@ def main() -> int:
         problems.append(f"{i} 没有出现在任何域里")
     for k in sorted(extra):
         problems.append(f"{k} 不在能力目录里")
+    domain_total = len({i[0] for i in ids})
+    problems.extend(domain_map_problems(domain_total))
     if problems:
         emit(f"统一功能图谱与能力目录不一致，共 {len(problems)} 处：")
         for p in problems:
