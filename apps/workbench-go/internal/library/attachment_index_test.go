@@ -658,9 +658,14 @@ func TestReplaceAttachmentSegmentsRejectsDeletedAndUnsupportedMaterials(t *testi
 	}
 }
 
-// 解析器切换（P1-3.4，spec 里的 TestParserSwitchInvalidatesOldIndex）：
-// parser 是索引行身份。旧解析器写下的行必须被判失效；重建后整份换成当前解析器身份，
-// 旧解析器字符串不残留，旧文本不再命中，新文本立刻可检索。
+// 解析器切换（P1-3.4）：分两半，各自守住不同的东西。
+//
+// **只改 parser 身份、修订号不动时，检索不会失效**——`SearchAttachmentTexts` 只比对
+// `content_revision = materials.version`，不比对 parser（见 P1-READBACK-SPEC §3：那需要
+// 在 SQL 里再复制一份 mime→parser 映射，成了第二个真相源）。这一半守住的是
+// 「换解析器后该文档在重建名单里显示为需要重建」，不是「旧命中已消失」。
+// 命中的消失靠另一半：重新解析会推进素材修订号，旧行因此不再参与检索。
+// 测试名沿用 spec 的标识，但注释与断言都以实现为准，不留一句比代码强的话。
 func TestParserSwitchInvalidatesOldIndex(t *testing.T) {
 	lib, dir := newDocumentLibrary(t)
 	item, err := lib.ImportDocumentWithSegments(t.Context(), dir, "季度复盘.docx", "季度复盘", "季度复盘正文",

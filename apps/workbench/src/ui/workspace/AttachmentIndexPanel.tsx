@@ -90,6 +90,12 @@ export function AttachmentIndexPanel({ dir }: Props) {
                 : `共 ${targets.length} 份文档原件，其中 ${pending} 份需要重建索引。`}
               {" "}导入时已建好索引；只有解析器更换或当初解析失败才需要重建。
             </p>
+            {/* PDF 会一直显示「需要重建」：当前解析器抽不出可信页号，重建后仍是 0 段。
+                不说清楚的话，用户会反复点一个不可能成功的按钮。 */}
+            <p className="ws-hint" style={{ margin: 0 }}>
+              PDF 目前只索引全文、不发布页码（抽取器还抽不出可信的中文逐页文本），
+              因此 PDF 会一直显示为需要重建——重建不会让它变成已索引，这是已知限制。
+            </p>
             {busy ? <p className="ws-hint" role="status">正在重建 {progress.done}/{progress.total}…</p> : null}
             {message ? <p className="ws-hint" role="status">{message}</p> : null}
             {failed.length ? (
