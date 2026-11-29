@@ -143,7 +143,10 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 
 ## 3. P1-3 附件全文索引（P1-3.1 ~ P1-3.4）
 
-**用户故事**：我导入了几十份 PDF 和 Word，找「那笔 2024 年的预算数字」时，能直接搜到**在哪个文件的哪一页**。
+**用户故事**：我导入了几十份 PDF 和 Word，找「那笔 2024 年的预算数字」时，能直接找回原件及命中文字所在的位置。
+
+> **本地原型口径，待产品确认**：桌面新导入 PDF、DOCX 或 PPTX 时保留原始字节，沿用素材的 `media_path` 和 `media_size_bytes`。原件计入附件容量，随 `.kfbackup` 迁移，详情支持另存。旧库已导入的提取文本继续可读，原件需重新导入。浏览器体验仍保存提取文本。
+> 索引候选位置按格式区分：PDF 页、PPTX 幻灯片、Word 章节或段落。旧版客户端可能无法读取含 `media/document/` 原件的新备份。
 
 ### 交互与数据
 
@@ -154,12 +157,6 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 CREATE TABLE IF NOT EXISTS attachment_texts (
   material_id TEXT NOT NULL,
 
-> **开工前提缺口（2026-11-29 核实，未解决）**：本文 §3 的「按 `relative_path` 定位到文件第 n 页」目前**没有底座**——
-> 文档导入（`Workspace.tsx` 的 `parseDocumentFile` 分支）把 PDF/DOCX/PPTX **解析成文本后丢掉原文件字节**，
-> 只以 `sourceType: "document"` 的素材行保存正文；而 `internal/media` 只接受 `audio` / `image` / `ink` 三种附件，
-> `attachmentKind` 也只认这三类。因此要落地 P1-3 必须先决定：**是否把原始文档作为附件落盘**（新附件种类 + 备份与容量口径），
-> 以及解析是否产出**逐页**文本。这两件事都改数据模型，属于要先拍板的设计决定，不是可以顺手补的实现细节。
-> 在它们定下来之前，P1-3 的索引表与命令不应先建——那会造出一张永远填不满的表。
   relative_path TEXT NOT NULL,      -- media 内相对路径，与附件引用一致
   page INTEGER NOT NULL,            -- 非分页文档固定 1
   text TEXT NOT NULL,

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Entry } from "./model";
 import { Icon, sourceLabel } from "./Icon";
-import { attachmentBlob, attachmentMime, inlineImageUrl } from "./attachment";
+import { attachmentBlob, attachmentMime, documentFileName, inlineImageUrl } from "./attachment";
+import { attachmentKindOf } from "../../domain/attachmentKind";
+import { AttachmentView } from "./AttachmentView";
 import { openExternalUrl, readMedia, type RawMaterial } from "../../shell/store";
 import type { KnowledgeCard } from "../../domain/card";
 import { estimateTokenCount } from "../../domain/ingest";
@@ -87,13 +89,15 @@ export function EntryInspector({
   const card = isCard ? (entry.original as KnowledgeCard) : null;
   const material = !isCard ? (entry.original as RawMaterial) : null;
   const mail = material ? mailMetadata(material) : null;
+  const documentPath = material?.sourceType === "document" && attachmentKindOf(material.mediaPath ?? "") === "document"
+    ? material.mediaPath : null;
   // 附件（图片 / 录音）按需读出来再转 blob：库目录不在 webview 的可读范围内，
   // 只能由宿主读字节、前端自己造 URL。
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
   const [mediaMissing, setMediaMissing] = useState(false);
   useEffect(() => {
     const path = material?.mediaPath;
-    if (!material) { setMediaUrl(null); return; }
+    if (!material || documentPath) { setMediaUrl(null); setMediaMissing(false); return; }
     // 浏览器体验里图片以内嵌 data URL 存放，没有可读的 media/ 文件。
     if (!path) {
       setMediaUrl(inlineImageUrl(material));
@@ -111,7 +115,7 @@ export function EntryInspector({
       })
       .catch(() => { if (!disposed) { setMediaUrl(null); setMediaMissing(true); } });
     return () => { disposed = true; if (created) URL.revokeObjectURL(created); };
-  }, [material?.id, material?.mediaPath, material?.sourceType, material?.metadataJson]);
+  }, [dir, documentPath, material?.id, material?.mediaPath, material?.sourceType, material?.metadataJson]);
   /** 手写笔记的笔迹（存盘时内嵌一份），用于只读重绘，不做回写。 */
   const inkDoc: InkDocument | null = useMemo(() => {
     if (!material || material.sourceType !== "ink") return null;
@@ -229,7 +233,12 @@ export function EntryInspector({
                 <div className="ws-prose" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text}</div>
               </>
             ) : <MarkdownRenderer text={entry.text} />}
-            {material?.mediaPath && !mediaUrl && mediaMissing ? (
+            {material && documentPath ? (
+              <figure className="ws-attachment" data-attachment="document">
+                <AttachmentView payload={{ kind: "document", path: documentPath, fileName: documentFileName(material), dir }} alt={material.title} />
+              </figure>
+            ) : null}
+            {!documentPath && material?.mediaPath && !mediaUrl && mediaMissing ? (
               <p className="ws-hint ws-attachment-missing" role="status">
                 附件没能读取（可能已被移动或删除）。正文与知识卡不受影响。
               </p>
@@ -239,7 +248,7 @@ export function EntryInspector({
                 <InkPreview doc={inkDoc} />
                 <figcaption className="ws-hint">手写笔记 · {inkDoc.strokes.length} 笔 · 保存在本机</figcaption>
               </figure>
-            ) : material?.mediaPath && mediaUrl ? (
+            ) : !documentPath && material?.mediaPath && mediaUrl ? (
               <figure className="ws-attachment" data-attachment={material.sourceType}>
                 {material.sourceType === "image" ? (
                   <img src={mediaUrl} alt={material.title} className="ws-attachment-image" />

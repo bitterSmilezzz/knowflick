@@ -44,7 +44,7 @@ type backupManifest struct {
 	Checksums     map[string]string `json:"checksums"`
 }
 
-var systemMediaName = regexp.MustCompile(`^media/(audio|image|ink)/[A-Za-z0-9._-]+$`)
+var systemMediaName = regexp.MustCompile(`^media/(audio|image|ink|document)/[A-Za-z0-9._-]+$`)
 
 // ReadSystemBackup 校验整包后才返回内容：清单、逐文件 SHA-256、条目白名单与计数必须一致。
 // 恢复写库前必须先过这一关——部分写入的备份比没有备份更糟。

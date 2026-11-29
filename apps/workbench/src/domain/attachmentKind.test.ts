@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { attachmentKindLabel, attachmentKindOf } from "./attachmentKind";
 
 describe("库内附件的种类判定（B06）", () => {
-  it("按目录名认出三种附件", () => {
+  it("按目录名认出四种附件", () => {
     expect(attachmentKindOf("media/image/a.png")).toBe("image");
     expect(attachmentKindOf("media/audio/a.webm")).toBe("audio");
     expect(attachmentKindOf("media/ink/a.json")).toBe("ink");
+    expect(attachmentKindOf("media/document/a.pdf")).toBe("document");
   });
 
   it("外链与路径穿越不当附件（否则能用正文探测文件系统）", () => {
@@ -13,6 +14,8 @@ describe("库内附件的种类判定（B06）", () => {
     expect(attachmentKindOf("../../../etc/passwd")).toBeNull();
     expect(attachmentKindOf("media/image/../../secret.png")).toBeNull();
     expect(attachmentKindOf("media/video/a.mp4")).toBeNull();
+    expect(attachmentKindOf("media/document/a.exe")).toBeNull();
+    expect(attachmentKindOf("media/document/..")).toBeNull();
     expect(attachmentKindOf("media/image/a/b.png")).toBeNull();
     expect(attachmentKindOf("")).toBeNull();
   });

@@ -12,13 +12,34 @@
  * 没给载荷时回退为纯文本——**不能渲染的东西不该假装能渲染**。
  */
 
+import { useState } from "react";
+import { saveDocumentCopy } from "./attachment";
+import { userError } from "./userError";
 import type { InkDocument } from "../../domain/ink";
 import { inkStrokePaths } from "../../domain/inkSvg";
 
 export type AttachmentPayload =
   | { kind: "image"; url: string }
   | { kind: "audio"; url: string }
-  | { kind: "ink"; doc: InkDocument };
+  | { kind: "ink"; doc: InkDocument }
+  | { kind: "document"; path: string; fileName?: string; dir?: string };
+
+function DocumentAttachment({ path, fileName = path.split("/").pop() ?? "文档原件", dir }: Extract<AttachmentPayload, { kind: "document" }>) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <span className="ws-md-document">
+      <button type="button" aria-label={`另存原件 ${fileName}`} disabled={busy} onClick={() => {
+        setBusy(true);
+        setError("");
+        void saveDocumentCopy(path, fileName, dir).catch((cause) => {
+          setError(`无法另存原件：${userError(cause)}`);
+        }).finally(() => setBusy(false));
+      }}>另存原件 · {fileName}</button>
+      {error ? <span role="status" className="ws-hint">{error}</span> : null}
+    </span>
+  );
+}
 
 /** 图片：普通 `<img>`。 */
 function ImageAttachment({ url, alt }: { url: string; alt: string }) {
@@ -70,5 +91,6 @@ export function AttachmentView({ payload, alt }: { payload: AttachmentPayload | 
   if (!payload) return <span>{alt}</span>;
   if (payload.kind === "image") return <ImageAttachment url={payload.url} alt={alt} />;
   if (payload.kind === "audio") return <AudioAttachment url={payload.url} alt={alt} />;
+  if (payload.kind === "document") return <DocumentAttachment {...payload} key={payload.path} />;
   return <InkAttachment doc={payload.doc} alt={alt} />;
 }

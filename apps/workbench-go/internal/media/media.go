@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	MaxAudio = 64 * 1024 * 1024
-	MaxInk   = 8 * 1024 * 1024
-	MaxImage = 16 * 1024 * 1024
+	MaxAudio    = 64 * 1024 * 1024
+	MaxInk      = 8 * 1024 * 1024
+	MaxImage    = 16 * 1024 * 1024
+	MaxDocument = 32 * 1024 * 1024
 )
 
 // Save 新写入一个附件，返回相对库目录的路径。
@@ -198,6 +199,8 @@ func limitOf(kind string) int {
 		return MaxAudio
 	case "image":
 		return MaxImage
+	case "document":
+		return MaxDocument
 	default:
 		return MaxInk
 	}
@@ -230,6 +233,12 @@ func extension(kind, contentType string) (string, error) {
 		return "gif", nil
 	case "image|image/heic":
 		return "heic", nil
+	case "document|application/pdf":
+		return "pdf", nil
+	case "document|application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+		return "docx", nil
+	case "document|application/vnd.openxmlformats-officedocument.presentationml.presentation":
+		return "pptx", nil
 	default:
 		return "", errors.New("不支持的附件类型")
 	}
@@ -307,7 +316,7 @@ func Restore(dir, relative string, bytes []byte) (string, error) {
 }
 
 func validKind(kind string) bool {
-	return kind == "audio" || kind == "image" || kind == "ink"
+	return kind == "audio" || kind == "image" || kind == "ink" || kind == "document"
 }
 
 func validFileName(name string) bool {
@@ -331,6 +340,8 @@ func allowedExt(kind, ext string) bool {
 		return ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp" || ext == "gif" || ext == "heic" || ext == "heif"
 	case "ink":
 		return ext == "json"
+	case "document":
+		return ext == "pdf" || ext == "docx" || ext == "pptx"
 	}
 	return false
 }
@@ -415,6 +426,8 @@ func List(dir string) ([]Attachment, error) {
 				label = "录音 · " + name
 			case "ink":
 				label = "笔迹 · " + name
+			case "document":
+				label = "文档 · " + name
 			}
 			items = append(items, Attachment{Path: "media/" + kind + "/" + name, Label: label})
 		}

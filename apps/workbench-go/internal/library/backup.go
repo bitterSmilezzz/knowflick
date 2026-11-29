@@ -83,7 +83,7 @@ type backupDatabase struct {
 	knowledgeBases KnowledgeBaseSnapshot
 }
 
-var noteAttachment = regexp.MustCompile(`!\[[^\]]*\]\((media/(?:audio|image|ink)/[A-Za-z0-9._-]+)\)`)
+var noteAttachment = regexp.MustCompile(`!\[[^\]]*\]\((media/(?:audio|image|ink|document)/[A-Za-z0-9._-]+)\)`)
 
 // WriteSystemBackupV4 采集已落盘的资料库数据并写入基础 .kfbackup。
 // SQLite 查询共用只读事务。设置和附件在事务外读取，引用附件不可用时返回错误。

@@ -2272,6 +2272,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
                 resolveAttachment={(p) => {
                   const kind = attachmentKindOf(p);
                   if (!kind) return null;
+                  if (kind === "document") return { kind, path: p, dir: dirRef.current };
                   if (kind === "ink") {
                     const doc = inkDocs.get(p);
                     return doc ? { kind: "ink" as const, doc } : null;

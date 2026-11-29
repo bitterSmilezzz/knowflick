@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentHashOf, existingHashes, existingKeys } from "./contentHash";
+import { contentHashOf, documentFileKey, existingHashes, existingKeys } from "./contentHash";
 
 describe("内容指纹", () => {
   it("同样内容得到同样指纹", () => {
@@ -41,6 +41,15 @@ describe("已存在判定键", () => {
       metadataJson: JSON.stringify({ fileName: "shot.png" }) };
     expect(existingKeys([m]).has("abc")).toBe(true);
     expect(existingKeys([m]).has("image:shot.png:123")).toBe(true);
+  });
+
+  it("文档原件按名称和字节指纹判重，旧文本素材可以补原件", () => {
+    const digest = "0".repeat(64);
+    const original = { sourceType: "document", contentHash: "same-text", metadataJson: JSON.stringify({ fileName: "合同.pdf", fileSha256: digest }) };
+    const old = { ...original, metadataJson: "{}" };
+    expect(existingKeys([original]).has(documentFileKey("合同.pdf", digest))).toBe(true);
+    expect(existingKeys([original]).has(documentFileKey("合同.pdf", "1".repeat(64)))).toBe(false);
+    expect(existingKeys([old]).has(documentFileKey("合同.pdf", digest))).toBe(false);
   });
 
   it("坏元数据只影响图片判重，不影响正文指纹", () => {

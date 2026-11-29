@@ -150,6 +150,16 @@ describe("备份带走附件", () => {
     expect(Array.from(restored.media.get("media/image/b.png") ?? [])).toEqual(Array.from(png));
   });
 
+  it.each(["pdf", "docx", "pptx"])("文档原件 .%s 在备份里逐字节往返", (ext) => {
+    const path = `media/document/original.${ext}`;
+    const original = new Uint8Array([0x50, 0x2f, 0xff, 0x00]);
+    const entry = { ...material("doc", path), sourceType: "document", mediaSizeBytes: original.length };
+    const backup = createKfBackupArchive([entry], [], settings, [], new Map([[path, original]]));
+    const restored = restoreKfBackup(backup);
+    expect(restored.materials[0]).toMatchObject({ mediaPath: path, mediaSizeBytes: original.length });
+    expect(restored.media.get(path)).toEqual(original);
+  });
+
   it("拒绝备份包里的越界路径，不还原到 media 之外", () => {
     const files = unpackZipStoreBinary(createKfBackupArchive([], [], settings));
     files.set("../../etc/passwd", new Uint8Array([1, 2, 3]));

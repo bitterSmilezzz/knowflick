@@ -7,6 +7,11 @@ import type { SettingsFile } from "./settings";
 import { parseSettings, encodeSettings } from "./settings";
 import { createZipArchive } from "./markdownExport";
 import { sha256Hex } from "./sha256";
+import { attachmentKindOf } from "./attachmentKind";
+
+function isBackupMediaPath(path: string): boolean {
+  return path === path.trim() && attachmentKindOf(path) !== null;
+}
 import { validateReviewHistory, type ReviewHistorySnapshot } from "./reviewHistory";
 import { validateSearchHistorySnapshot } from "./searchHistory";
 
@@ -283,7 +288,7 @@ function validateDeletedRecords(
         typeof material.sourceType !== "string" || typeof material.title !== "string" ||
         material.sourceUrl !== null && typeof material.sourceUrl !== "string" || typeof material.rawText !== "string" ||
         material.cleanedMarkdown !== null && typeof material.cleanedMarkdown !== "string" || typeof material.contentHash !== "string" ||
-        material.mediaPath !== null && (typeof material.mediaPath !== "string" || !/^media\/(audio|image|ink)\/[A-Za-z0-9._-]+$/.test(material.mediaPath)) ||
+        material.mediaPath !== null && (typeof material.mediaPath !== "string" || !isBackupMediaPath(material.mediaPath)) ||
         !Number.isSafeInteger(material.mediaSizeBytes) || (material.mediaSizeBytes as number) < 0 || typeof material.metadataJson !== "string" ||
         !["inbox", "processed", "dismissed"].includes(material.inboxStatus as string) ||
         !Number.isSafeInteger(material.createdAt) || (material.createdAt as number) < 0 || !Number.isSafeInteger(material.updatedAt) || (material.updatedAt as number) < 0) fail();
@@ -484,7 +489,7 @@ export function createKfBackupArchive(
   const browserSearchHistoryStr = browserSearchHistory === null ? null : JSON.stringify(validateSearchHistorySnapshot(browserSearchHistory), null, 2);
   validateDeletedMailBindings(mailSnapshot ?? undefined, deletedRecordsSnapshot ?? undefined);
   for (const path of media.keys()) {
-    if (!/^media\/(audio|image|ink)\/[A-Za-z0-9._-]+$/.test(path)) throw new Error("附件路径无效，无法生成备份");
+    if (!isBackupMediaPath(path)) throw new Error("附件路径无效，无法生成备份");
   }
 
   const manifest: BackupManifest = {
@@ -548,7 +553,7 @@ export function createKfBackupArchive(
     ...(searchHistoryStr === null ? [] : [{ path: "search_history.json", data: searchHistoryStr }]),
     ...(deletedRecordsStr === null ? [] : [{ path: "deleted_records.json", data: deletedRecordsStr }]),
     ...(browserSearchHistoryStr === null ? [] : [{ path: "browser_search_history.json", data: browserSearchHistoryStr }]),
-    // 附件（录音 / 图片 / 手写笔迹）随包带走：只带 mediaPath 字符串不带字节，
+    // 附件（录音 / 图片 / 手写笔迹 / 文档原件）随包带走：只带 mediaPath 字符串不带字节，
     // 恢复到另一台机器后就是一批指向空处的引用。
     ...[...media].map(([path, bytes]) => ({ path, data: bytes })),
   ]);
@@ -701,7 +706,6 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
   if (contentVersion >= 10 && !legacyMissingSearch) coreFiles.push("search_history.json");
   if (contentVersion >= 11) coreFiles.push("deleted_records.json");
   if (isBrowserV12) coreFiles.push("browser_search_history.json");
-  const isMedia = (name: string) => /^media\/(audio|image|ink)\/[A-Za-z0-9._-]+$/.test(name);
   if (contentVersion >= 3) {
     for (const name of coreFiles) {
       if (!rawFiles.has(name) || !/^sha256:[0-9a-f]{64}$/.test(manifest.checksums?.[name] ?? "")) {
@@ -712,7 +716,7 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
   if (contentVersion >= 4) {
     for (const name of rawFiles.keys()) {
       if (name === "manifest.json" || coreFiles.includes(name)) continue;
-      if (!isMedia(name)) checksumErrors.push(`${name}：备份包含不支持的条目`);
+      if (!isBackupMediaPath(name)) checksumErrors.push(`${name}：备份包含不支持的条目`);
       else if (!/^sha256:[0-9a-f]{64}$/.test(manifest.checksums?.[name] ?? "")) checksumErrors.push(`${name}：附件 SHA-256 校验和缺失`);
     }
   }
@@ -790,7 +794,7 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
     ["artifacts", stats.artifacts, countOf(JSON.parse(files.get("artifacts.json") ?? "[]"))],
     ["notes", stats.notes, countOf(rawNotesCheck)],
     ["knowledgeBases", stats.knowledgeBases, countOf(((JSON.parse(files.get("knowledge_bases.json") ?? "{}") as { knowledgeBases?: unknown[] }).knowledgeBases) ?? [])],
-    ["media", stats.media, [...rawFiles.keys()].filter(isMedia).length],
+    ["media", stats.media, [...rawFiles.keys()].filter(isBackupMediaPath).length],
     ...(deletedRecords ? [
       ["deletedMaterials", stats.deletedMaterials, deletedRecords.materials.length] as [string, number | undefined, number | null],
       ["deletedCards", stats.deletedCards, deletedRecords.cards.length] as [string, number | undefined, number | null],
@@ -837,7 +841,7 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
   // 附件只认 manifest 里声明的库内相对路径，避免备份包里夹带任意路径被还原。
   const media = new Map<string, Uint8Array>();
   for (const [name, data] of rawFiles) {
-    if (!isMedia(name)) continue;
+    if (!isBackupMediaPath(name)) continue;
     media.set(name, data);
   }
 

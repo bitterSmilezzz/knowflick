@@ -108,6 +108,17 @@ func TestKindMimeAndSizeGuards(t *testing.T) {
 	if _, err := Save(dir, "ink", "application/json", big); err == nil {
 		t.Fatal("oversized ink accepted")
 	}
+	// 文档原件：只认三种扩展名对应的 MIME，大小上限 32 MiB。
+	docBig := bytes.Repeat([]byte("x"), MaxDocument+1)
+	if _, err := Save(dir, "document", "application/pdf", docBig); err == nil {
+		t.Fatal("oversized document accepted")
+	}
+	if _, err := Save(dir, "document", "application/vnd.ms-excel", []byte("x")); err == nil {
+		t.Fatal("document accepted an unrelated mime type")
+	}
+	if relative, err := Save(dir, "document", "application/pdf", []byte("%PDF-1.7")); err != nil || !strings.HasPrefix(relative, "media/document/") || !strings.HasSuffix(relative, ".pdf") {
+		t.Fatalf("document save: %q %v", relative, err)
+	}
 	if relative, err := Save(dir, "ink", "application/json", []byte("{}")); err != nil || !strings.HasSuffix(relative, ".json") {
 		t.Fatalf("ink save: %q %v", relative, err)
 	}
@@ -170,6 +181,9 @@ func TestRestoreRejectsUnsafePaths(t *testing.T) {
 		"media/image/sub/x.png",
 		"media/image/x.exe",
 		"media/audio/x.json",
+		"media/document/x.xlsx",
+		"media/document/x.exe",
+		"media/document/x.pdf.exe",
 		"/media/image/x.png",
 		"media\\image\\x.png",
 	} {

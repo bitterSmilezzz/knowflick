@@ -28,6 +28,10 @@ export function existingHashes(materials: Array<{ contentHash?: string | null }>
   return set;
 }
 
+export function documentFileKey(fileName: string, sha256: string): string {
+  return `document:${fileName}:${sha256}`;
+}
+
 /**
  * 一批已有素材的「已存在」判定键。
  *
@@ -38,13 +42,16 @@ export function existingHashes(materials: Array<{ contentHash?: string | null }>
 export function existingKeys(materials: Array<{ sourceType?: string; contentHash?: string | null; mediaSizeBytes?: number; metadataJson?: string }>): Set<string> {
   const keys = existingHashes(materials);
   for (const material of materials) {
-    if (material.sourceType !== "image") continue;
+    if (material.sourceType !== "image" && material.sourceType !== "document") continue;
     try {
-      const meta = JSON.parse(material.metadataJson ?? "{}") as { fileName?: unknown };
-      if (typeof meta.fileName === "string" && meta.fileName) {
+      const meta = JSON.parse(material.metadataJson ?? "{}") as { fileName?: unknown; fileSha256?: unknown } | null;
+      if (typeof meta?.fileName !== "string" || !meta.fileName) continue;
+      if (material.sourceType === "image") {
         keys.add(`image:${meta.fileName}:${material.mediaSizeBytes ?? 0}`);
+      } else if (typeof meta.fileSha256 === "string" && /^[a-f0-9]{64}$/.test(meta.fileSha256)) {
+        keys.add(documentFileKey(meta.fileName, meta.fileSha256));
       }
-    } catch { /* 坏元数据时只是跳过图片判重，不影响正文指纹 */ }
+    } catch { /* 坏元数据只影响原件判重。 */ }
   }
   return keys;
 }

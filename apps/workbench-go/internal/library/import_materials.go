@@ -119,26 +119,36 @@ func (l *Library) SaveAttachmentBytes(dir, kind, mime string, data []byte) (stri
 
 // saveMaterialAttachment 新建素材、全文索引及库内附件。
 func (l *Library) saveMaterialAttachment(ctx context.Context, material ImportedMaterial, dir, kind, mime string, data []byte) (string, error) {
+	id, _, err := l.saveMaterialAttachmentWithPath(ctx, material, dir, kind, mime, data)
+	return id, err
+}
+
+// saveMaterialAttachmentWithPath 与 saveMaterialAttachment 同一事务，额外返回附件相对路径：
+// 文档导入要立刻把规范化后的素材（含 mediaPath）交给界面，避免提交后再查一次而误报失败。
+func (l *Library) saveMaterialAttachmentWithPath(ctx context.Context, material ImportedMaterial, dir, kind, mime string, data []byte) (string, string, error) {
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer tx.Rollback()
 	inserted, err := insertImportedMaterial(ctx, tx, material)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !inserted {
-		return "", errors.New("素材标识冲突，请重试")
+		return "", "", errors.New("素材标识冲突，请重试")
 	}
-	if err := commitMaterialAttachment(ctx, tx, material.ID, dir, kind, mime, data); err != nil {
-		return "", err
+	relative, err := commitMaterialAttachment(ctx, tx, material.ID, dir, kind, mime, data)
+	if err != nil {
+		return "", "", err
 	}
-	return material.ID, nil
+	return material.ID, relative, nil
 }
 
-func commitMaterialAttachment(ctx context.Context, tx *sql.Tx, id, dir, kind, mime string, data []byte) error {
-	return media.SaveLinked(dir, kind, mime, data, func(relative string) error {
+func commitMaterialAttachment(ctx context.Context, tx *sql.Tx, id, dir, kind, mime string, data []byte) (string, error) {
+	relative := ""
+	err := media.SaveLinked(dir, kind, mime, data, func(saved string) error {
+		relative = saved
 		result, err := tx.ExecContext(ctx, "UPDATE materials SET media_path = ?, media_size_bytes = ? WHERE id = ?", relative, len(data), id)
 		if err != nil {
 			return err
@@ -152,4 +162,5 @@ func commitMaterialAttachment(ctx context.Context, tx *sql.Tx, id, dir, kind, mi
 		}
 		return tx.Commit()
 	})
+	return relative, err
 }

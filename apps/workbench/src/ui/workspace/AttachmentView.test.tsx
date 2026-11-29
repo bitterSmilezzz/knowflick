@@ -34,6 +34,12 @@ describe("AttachmentView", () => {
     expect(html).not.toContain("<img");
   });
 
+  it("文档原件用另存按钮并展示原始文件名", () => {
+    const html = renderToStaticMarkup(<AttachmentView payload={{ kind: "document", path: "media/document/a.pdf", fileName: "原始合同.pdf" }} alt="合同" />);
+    expect(html).toContain('aria-label="另存原件 原始合同.pdf"');
+    expect(html).not.toContain("<audio");
+  });
+
   it("没有载荷时回退为纯文本——不能渲染的东西不该假装能渲染", () => {
     const html = renderToStaticMarkup(<AttachmentView payload={null} alt="附件一" />);
     expect(html).toContain("附件一");

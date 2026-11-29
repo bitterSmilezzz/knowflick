@@ -22,11 +22,14 @@ const BY_EXTENSION: Record<string, string> = {
   heic: "image/heic",
   heif: "image/heic",
   json: "application/json",
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
 /** 库内附件引用；采集和恢复使用同一规则，避免只备份了素材而漏掉笔记引用。 */
 export function noteMediaPaths(body: string): string[] {
-  return [...new Set([...body.matchAll(/!\[[^\]]*\]\((media\/(?:audio|image|ink)\/[A-Za-z0-9._-]+)\)/g)].map((match) => match[1]))];
+  return [...new Set([...body.matchAll(/!\[[^\]]*\]\((media\/(?:audio|image|ink|document)\/[A-Za-z0-9._-]+)\)/g)].map((match) => match[1]))];
 }
 
 /** 由扩展名反查 MIME；不认识就返回 undefined（调用方据此拒绝该附件）。 */

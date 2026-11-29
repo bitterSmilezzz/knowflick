@@ -1,18 +1,26 @@
 /**
  * 本地文档解析引擎 (Document Parser)
- * 纯本地离线解析 Markdown、TXT、DOCX、PDF 的纯文本与标题层级
+ * 纯本地离线解析 Markdown、TXT、DOCX、PPTX、PDF 的纯文本与标题层级
  * 零第三方重量级依赖，利用 Web 标准 DecompressionStream
  */
+
+export interface DocumentIndexSegment {
+  kind: "page" | "slide" | "section" | "paragraph" | "sheet";
+  index: number;
+  label: string;
+  text: string;
+}
 
 export interface ParsedDocument {
   title: string;
   markdown: string;
   wordCount: number;
   sections: Array<{ title: string; content: string }>;
+  indexSegments?: DocumentIndexSegment[];
 }
 
 /**
- * 解析本地文件（Markdown, TXT, DOCX, PDF）
+ * 解析本地文件（Markdown, TXT, DOCX, PPTX, PDF）
  */
 export async function parseDocumentFile(
   name: string,
@@ -112,132 +120,216 @@ export async function parseDocxBuffer(
   return parseDocxXml(fallbackTitle, xml);
 }
 
-/**
- * 从 ZIP 字节流中解压指定文件名（纯原生实现）
- */
-export async function extractFileFromZip(
-  bytes: Uint8Array,
-  targetPath: string
-): Promise<string | null> {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let offset = 0;
-
-  while (offset + 30 <= bytes.byteLength) {
-    const sig = view.getUint32(offset, true);
-    // Local file header signature 0x04034b50 ("PK\x03\x04")
-    if (sig === 0x04034b50) {
-      const compression = view.getUint16(offset + 8, true);
-      const compressedSize = view.getUint32(offset + 18, true);
-      const fileNameLen = view.getUint16(offset + 26, true);
-      const extraFieldLen = view.getUint16(offset + 28, true);
-
-      const fileNameBytes = bytes.subarray(offset + 30, offset + 30 + fileNameLen);
-      const fileName = new TextDecoder("utf-8").decode(fileNameBytes);
-
-      const dataOffset = offset + 30 + fileNameLen + extraFieldLen;
-      if (fileName === targetPath) {
-        const compressedData = bytes.subarray(dataOffset, dataOffset + compressedSize);
-        if (compression === 0) {
-          // Stored (no compression)
-          return new TextDecoder("utf-8").decode(compressedData);
-        } else if (compression === 8) {
-          // Deflate
-          return await decompressDeflateRaw(compressedData);
-        } else {
-          throw new Error(`不支持的 ZIP 压缩方式: ${compression}`);
-        }
-      }
-
-      offset = dataOffset + compressedSize;
-    } else if (sig === 0x02014b50 || sig === 0x06054b50) {
-      // Central directory header / End of central directory
-      break;
-    } else {
-      offset++;
-    }
-  }
-
-  return null;
+interface ZipEntry {
+  compression: number;
+  flags: number;
+  dataOffset: number;
+  dataEnd: number;
 }
 
-/**
- * 列出 ZIP 里所有条目名（只读本地文件头，够用于 pptx 的 slide 枚举）。
- *
- * 单独写一个而不是复用 extractFileFromZip：后者只找一个固定路径，
- * pptx 的幻灯片文件名是 slide1.xml / slide2.xml … 需要先知道有哪些。
- */
+/** 从 ZIP 字节流中解压指定文件名（纯原生实现）。 */
+export async function extractFileFromZip(bytes: Uint8Array, targetPath: string): Promise<string | null> {
+  return readZipText(bytes, readZipEntries(bytes).get(targetPath));
+}
+
 export function listZipEntries(bytes: Uint8Array): string[] {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const names: string[] = [];
-  let offset = 0;
-  while (offset + 30 <= bytes.byteLength) {
-    const sig = view.getUint32(offset, true);
-    if (sig !== 0x04034b50) {
-      if (sig === 0x02014b50 || sig === 0x06054b50) break;
-      offset++;
-      continue;
-    }
-    const compressedSize = view.getUint32(offset + 18, true);
-    const fileNameLen = view.getUint16(offset + 26, true);
-    const extraFieldLen = view.getUint16(offset + 28, true);
-    const name = new TextDecoder("utf-8").decode(bytes.subarray(offset + 30, offset + 30 + fileNameLen));
-    names.push(name);
-    offset += 30 + fileNameLen + extraFieldLen + compressedSize;
-  }
-  return names;
+  return [...readZipEntries(bytes).keys()];
 }
 
-/**
- * 解析 PPTX：按页码取每页的文本，拼成带页标题的 Markdown。
- *
- * 只取文字（`<a:t>` 里的 run），不还原版式、图形与备注——
- * 目标是「能搜到、能被 AI 提炼」，不是还原幻灯片。
- */
+function readZipEntries(bytes: Uint8Array): Map<string, ZipEntry> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const decoder = new TextDecoder();
+  const entries = new Map<string, ZipEntry>();
+
+  function readLocalHeader(offset: number, compressedSize?: number): number {
+    if (offset + 30 > bytes.length || view.getUint32(offset, true) !== 0x04034b50) {
+      throw new Error("ZIP 本地文件头无效");
+    }
+    const flags = view.getUint16(offset + 6, true);
+    if (compressedSize === undefined && (flags & 8) !== 0) {
+      throw new Error("ZIP 数据描述符缺少中央目录");
+    }
+    const nameEnd = offset + 30 + view.getUint16(offset + 26, true);
+    const dataOffset = nameEnd + view.getUint16(offset + 28, true);
+    const dataEnd = dataOffset + (compressedSize ?? view.getUint32(offset + 18, true));
+    if (dataEnd > bytes.length) throw new Error("ZIP 条目长度无效");
+    const name = decoder.decode(bytes.subarray(offset + 30, nameEnd));
+    if (entries.has(name)) throw new Error("ZIP 条目名称重复");
+    entries.set(name, { compression: view.getUint16(offset + 8, true), flags, dataOffset, dataEnd });
+    return dataEnd;
+  }
+
+  // 流式写入的 ZIP 把实际压缩长度写在中央目录，本地文件头里的长度可以为零。
+  const end = findZipDirectoryEnd(view);
+  if (end >= 0) {
+    const count = view.getUint16(end + 10, true);
+    const directoryStart = view.getUint32(end + 16, true);
+    const directoryEnd = directoryStart + view.getUint32(end + 12, true);
+    let offset = directoryStart;
+    if (directoryEnd > end || view.getUint32(end + 4, true) !== 0
+      || view.getUint16(end + 8, true) !== count) {
+      throw new Error("ZIP 中央目录无效");
+    }
+    for (let index = 0; index < count; index++) {
+      if (offset + 46 > directoryEnd || view.getUint32(offset, true) !== 0x02014b50) {
+        throw new Error("ZIP 中央目录条目无效");
+      }
+      const localOffset = view.getUint32(offset + 42, true);
+      const compressedSize = view.getUint32(offset + 20, true);
+      if (readLocalHeader(localOffset, compressedSize) > directoryStart) {
+        throw new Error("ZIP 条目超出数据区");
+      }
+      offset += 46 + view.getUint16(offset + 28, true) + view.getUint16(offset + 30, true)
+        + view.getUint16(offset + 32, true);
+      if (offset > directoryEnd) throw new Error("ZIP 中央目录条目长度无效");
+    }
+  } else {
+    // 兼容只含本地文件头的旧测试夹具。
+    let offset = 0;
+    while (offset + 4 <= bytes.length && view.getUint32(offset, true) === 0x04034b50) {
+      offset = readLocalHeader(offset);
+    }
+  }
+  return entries;
+}
+
+function findZipDirectoryEnd(view: DataView): number {
+  const minimum = Math.max(0, view.byteLength - 22 - 0xffff);
+  for (let offset = view.byteLength - 22; offset >= minimum; offset--) {
+    if (view.getUint32(offset, true) === 0x06054b50
+      && offset + 22 + view.getUint16(offset + 20, true) === view.byteLength) {
+      return offset;
+    }
+  }
+  return -1;
+}
+
+async function readZipText(bytes: Uint8Array, entry: ZipEntry | undefined): Promise<string | null> {
+  if (!entry) return null;
+  if ((entry.flags & 1) !== 0) throw new Error("不支持加密的 ZIP 条目");
+  const data = bytes.subarray(entry.dataOffset, entry.dataEnd);
+  if (entry.compression === 0) return new TextDecoder().decode(data);
+  if (entry.compression === 8) return decompressDeflateRaw(data);
+  throw new Error(`不支持的 ZIP 压缩方式: ${entry.compression}`);
+}
+
+/** 解析 PPTX 幻灯片文字，按放映顺序拼成带页标题的 Markdown。 */
 export async function parsePptxBuffer(
   fallbackTitle: string,
   buffer: ArrayBuffer
 ): Promise<ParsedDocument> {
   const bytes = new Uint8Array(buffer);
-  const entries = listZipEntries(bytes);
-  const slides = entries
-    .filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name))
-    .sort((a, b) => {
-      const na = Number(a.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
-      const nb = Number(b.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
-      return na - nb;
-    });
-  if (slides.length === 0) {
+  const entries = readZipEntries(bytes);
+  const presentation = await readZipText(bytes, entries.get("ppt/presentation.xml"));
+  // 关系表缺失或损坏时退回文件名顺序：只为读出正文，不据此标定放映页。
+  let slides = presentation === null
+    ? listLegacySlidePaths(entries.keys())
+    : presentationSlidePaths(presentation, await readZipText(bytes, entries.get("ppt/_rels/presentation.xml.rels")));
+  let ordered = presentation !== null;
+  if (!slides.some(path => path && entries.has(path)) && ordered) {
+    slides = listLegacySlidePaths(entries.keys());
+    ordered = false;
+  }
+  if (!slides.some(path => path && entries.has(path))) {
     throw new Error("无法读取 PPTX 内容：压缩包中找不到幻灯片");
   }
 
   const sections: Array<{ title: string; content: string }> = [];
-  for (const [index, path] of slides.entries()) {
-    const xml = await extractFileFromZip(bytes, path);
+  const indexSegments: DocumentIndexSegment[] = [];
+  for (const [position, path] of slides.entries()) {
+    if (!path) continue;
+    const xml = await readZipText(bytes, entries.get(path));
     if (!xml) continue;
-    const text = Array.from(xml.matchAll(/<a:t>([\s\S]*?)<\/a:t>/g))
+    const text = Array.from(xml.matchAll(/<a:t(?=[\s>])[^>]*>([^<]*)<\/a:t>/g))
       .map(match => decodeXmlEntities(match[1]).trim())
       .filter(Boolean)
       .join("\n");
     if (!text) continue;
-    sections.push({ title: `第 ${index + 1} 页`, content: text });
+    const index = position + 1;
+    sections.push({ title: `第 ${index} 页`, content: text });
+    if (ordered) {
+      indexSegments.push({ kind: "slide", index, label: `第 ${index} 张幻灯片`, text });
+    }
   }
   if (sections.length === 0) {
     throw new Error("这份 PPTX 里没有可提取的文字（可能全是图片）");
   }
   const title = sections[0].content.split("\n")[0]?.slice(0, 80) || fallbackTitle;
   const markdown = sections.map(section => `## ${section.title}\n\n${section.content}`).join("\n\n");
-  return { title, markdown, wordCount: countWords(markdown), sections };
+  return {
+    title,
+    markdown,
+    wordCount: countWords(markdown),
+    sections,
+    ...(ordered && { indexSegments }),
+  };
 }
 
-/** 还原 XML 文本里的常见实体，避免把 &amp; 原样显示给用户。 */
+function listLegacySlidePaths(paths: Iterable<string>): string[] {
+  // 文件名只给缺少 presentation.xml 的旧包提供正文顺序，不能用于定位放映页。
+  const slides: Array<{ path: string; partNumber: number }> = [];
+  for (const path of paths) {
+    const match = /^ppt\/slides\/slide([1-9]\d*)\.xml$/.exec(path);
+    if (match && Number.isSafeInteger(Number(match[1]))) {
+      slides.push({ path, partNumber: Number(match[1]) });
+    }
+  }
+  return slides.sort((a, b) => a.partNumber - b.partNumber).map(slide => slide.path);
+}
+
+const officeRelationshipNamespaces = [
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships",
+];
+
+function presentationSlidePaths(presentation: string, relationships: string | null): Array<string | undefined> {
+  if (!relationships) return [];
+  const part = presentation.replace(/<!--[\s\S]*?-->/g, "");
+  const root = part.match(/<(?:[\w.-]+:)?presentation(?=[\s>])([^>]*)>/);
+  const list = part.match(/<((?:[\w.-]+:)?sldIdLst)(?=[\s>])([^>]*)>([\s\S]*?)<\/\1\s*>/);
+  if (!root || !list) return [];
+  const namespaces = { ...xmlAttributes(root[1]), ...xmlAttributes(list[2]) };
+  const targets = new Map<string, string | undefined>();
+  for (const [, attributes] of relationships.replace(/<!--[\s\S]*?-->/g, "")
+    .matchAll(/<(?:[\w.-]+:)?Relationship(?=[\s/>])([^>]*)>/g)) {
+    const { Id, Type, Target, TargetMode } = xmlAttributes(attributes);
+    if (!Id || !officeRelationshipNamespaces.some(namespace => Type === namespace + "/slide")) continue;
+    if (targets.has(Id) || (TargetMode && TargetMode !== "Internal")) {
+      targets.set(Id, undefined);
+    } else {
+      targets.set(Id, resolvePresentationTarget(Target));
+    }
+  }
+  return Array.from(list[3].matchAll(/<(?:[\w.-]+:)?sldId(?=[\s/>])([^>]*)>/g), ([, attributes]) => {
+    const slide = xmlAttributes(attributes);
+    const relationshipId = Object.keys(slide).find(name => {
+      const prefix = /^([\w.-]+):id$/.exec(name)?.[1];
+      return prefix && officeRelationshipNamespaces.includes(slide["xmlns:" + prefix] ?? namespaces["xmlns:" + prefix]);
+    });
+    return relationshipId ? targets.get(slide[relationshipId]) : undefined;
+  });
+}
+
+function resolvePresentationTarget(target: string | undefined): string | undefined {
+  if (!target || /^(?:[\w+.-]+:|\/\/)|[\\?#\s]/.test(target)) return undefined;
+  const path = new URL(target, "https://package.invalid/ppt/presentation.xml").pathname;
+  return path.slice(1);
+}
+
+function xmlAttributes(attributes: string): Record<string, string> {
+  return Object.fromEntries(Array.from(attributes.matchAll(/(?:^|\s)([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
+    ([, name, doubleQuoted, singleQuoted]) => [name, decodeXmlEntities(doubleQuoted ?? singleQuoted)]));
+}
+
+/** 单次还原 XML 实体，保留转义后本来就显示为实体的文本。 */
 function decodeXmlEntities(text: string): string {
-  return text
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&amp;/g, "&");
+  const named: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
+  return text.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-fA-F]+);/g, (entity, value: string) => {
+    if (value[0] !== "#") return named[value];
+    const code = value[1] === "x" ? parseInt(value.slice(2), 16) : Number(value.slice(1));
+    if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return entity;
+    return String.fromCodePoint(code);
+  });
 }
 
 /**
@@ -269,39 +361,34 @@ async function decompressDeflateRaw(data: Uint8Array): Promise<string> {
   throw new Error("当前环境不支持 DecompressionStream");
 }
 
-/**
- * 将 Word XML 转换为 Markdown 与层级小节
- */
+interface DocxParagraph {
+  index: number;
+  text: string;
+  headingLevel: number;
+  indexHeading: boolean;
+}
+
+/** 将 Word XML 转换为 Markdown 与层级小节。 */
 export function parseDocxXml(fallbackTitle: string, xml: string): ParsedDocument {
-  // 简易正则解析 XML 段落 <w:p>
-  const paragraphs: Array<{ text: string; headingLevel: number }> = [];
-  const pRegex = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g;
+  const paragraphs: DocxParagraph[] = [];
+  const pRegex = /<w:p(?=[\s/>])[^>]*?(?:\/>|>([\s\S]*?)<\/w:p>)/g;
   let pMatch: RegExpExecArray | null;
-
+  let index = 0;
   while ((pMatch = pRegex.exec(xml)) !== null) {
-    const pContent = pMatch[1];
-    
-    // 检查是否包含标题样式
+    index++;
+    const pContent = pMatch[1] ?? "";
+    const style = pContent.match(/<w:pStyle(?=[\s/>])([^>]*)>/i)?.[1];
+    const val = style ? xmlAttributes(style)["w:val"]?.toLowerCase() ?? "" : "";
     let headingLevel = 0;
-    const styleMatch = pContent.match(/<w:pStyle\s+w:val="([^"]+)"/i);
-    if (styleMatch) {
-      const val = styleMatch[1].toLowerCase();
-      if (val.includes("heading1") || val === "1") headingLevel = 1;
-      else if (val.includes("heading2") || val === "2") headingLevel = 2;
-      else if (val.includes("heading3") || val === "3") headingLevel = 3;
-    }
+    if (val.includes("heading1") || val === "1") headingLevel = 1;
+    else if (val.includes("heading2") || val === "2") headingLevel = 2;
+    else if (val.includes("heading3") || val === "3") headingLevel = 3;
 
-    // 提取文字 <w:t>
-    const tRegex = /<w:t\b[^>]*>([^<]*)<\/w:t>/g;
-    let tMatch: RegExpExecArray | null;
-    let pText = "";
-    while ((tMatch = tRegex.exec(pContent)) !== null) {
-      pText += tMatch[1];
-    }
-
-    const trimmed = pText.trim();
-    if (trimmed) {
-      paragraphs.push({ text: trimmed, headingLevel });
+    const text = Array.from(pContent.matchAll(/<w:t(?=[\s>])[^>]*>([^<]*)<\/w:t>/g),
+      match => decodeXmlEntities(match[1])).join("").trim();
+    if (text) {
+      const indexHeading = /^(?:heading[1-9]|[123])$/.test(val);
+      paragraphs.push({ index, text, headingLevel, indexHeading });
     }
   }
 
@@ -347,7 +434,32 @@ export function parseDocxXml(fallbackTitle: string, xml: string): ParsedDocument
     markdown,
     wordCount: countWords(markdown),
     sections: sections.length > 0 ? sections : [{ title, content: markdown }],
+    indexSegments: indexDocxParagraphs(paragraphs),
   };
+}
+
+function indexDocxParagraphs(paragraphs: DocxParagraph[]): DocumentIndexSegment[] {
+  if (!paragraphs.some(paragraph => paragraph.indexHeading)) {
+    return paragraphs.map(({ index, text }) => ({ kind: "paragraph", index, label: `第 ${index} 段`, text }));
+  }
+
+  const segments: DocumentIndexSegment[] = [];
+  let start = 0;
+  function addSection(end: number) {
+    const index = segments.length + 1;
+    const first = paragraphs[start];
+    const heading = first.indexHeading ? first.text : "文档开头";
+    const text = paragraphs.slice(start, end).map(paragraph => paragraph.text).join("\n\n");
+    segments.push({ kind: "section", index, label: `第 ${index} 节 · ${heading}`, text });
+  }
+  for (let position = 1; position < paragraphs.length; position++) {
+    if (paragraphs[position].indexHeading) {
+      addSection(position);
+      start = position;
+    }
+  }
+  addSection(paragraphs.length);
+  return segments;
 }
 
 /**

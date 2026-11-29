@@ -64,7 +64,7 @@ func (l *Library) ImportImage(ctx context.Context, dir, path string, now int64) 
 	if duplicate {
 		return "", nil
 	}
-	err = commitMaterialAttachment(ctx, tx, material.ID, dir, "image", mime, data)
+	_, err = commitMaterialAttachment(ctx, tx, material.ID, dir, "image", mime, data)
 	if err != nil {
 		return "", err
 	}

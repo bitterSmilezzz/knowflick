@@ -36,6 +36,9 @@ export function useAttachments(generation: number, references: string) {
           if (kind === "ink") {
             const doc = parseInk(JSON.parse(new TextDecoder().decode(bytes)));
             payloads.set(path, { kind, doc });
+          } else if (kind === "document") {
+            // 文档原件不渲染成图片或音频：它只提供「另存原件」入口。
+            payloads.set(path, { kind, path });
           } else {
             const extension = path.slice(path.lastIndexOf(".") + 1);
             const type = mediaMimeOfExtension(extension) ?? "application/octet-stream";

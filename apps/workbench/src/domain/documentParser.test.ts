@@ -5,6 +5,7 @@ import {
   parseDocxXml,
   parsePdfBuffer,
 } from "./documentParser";
+import { createZipArchive } from "./markdownExport";
 
 describe("documentParser", () => {
   it("parses Markdown with title and sections correctly", () => {
@@ -53,6 +54,98 @@ describe("documentParser", () => {
     expect(doc.markdown).toContain("## 离线优先原则");
     expect(doc.markdown).toContain("知识沉淀与原子化");
     expect(doc.sections.length).toBe(2);
+    expect(doc.indexSegments).toEqual([
+      { kind: "section", index: 1, label: "第 1 节 · 关于第二大脑的思考", text: "关于第二大脑的思考\n\n第一段正文：知识沉淀与原子化。" },
+      { kind: "section", index: 2, label: "第 2 节 · 离线优先原则", text: "离线优先原则\n\n数据保存在用户本地磁盘。" },
+    ]);
+  });
+
+  it("preserves Word text before the first heading and indexes heading-only sections", () => {
+    const doc = parseDocxXml("文档", `
+      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+        <w:p><w:r><w:t>开头 &amp; 附注</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>结论 &lt;预览&gt;</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading4"/></w:pPr><w:r><w:t>补充 &#x1F600;</w:t></w:r></w:p>
+        <w:p><w:r><w:t>下一段</w:t></w:r></w:p>
+      </w:body></w:document>`);
+    expect(doc.title).toBe("文档");
+    expect(doc.markdown).toBe("开头 & 附注\n\n# 结论 <预览>\n\n补充 😀\n\n下一段");
+    expect(doc.indexSegments).toEqual([
+      { kind: "section", index: 1, label: "第 1 节 · 文档开头", text: "开头 & 附注" },
+      { kind: "section", index: 2, label: "第 2 节 · 结论 <预览>", text: "结论 <预览>" },
+      { kind: "section", index: 3, label: "第 3 节 · 补充 😀", text: "补充 😀\n\n下一段" },
+    ]);
+  });
+
+  it("locates headingless Word text by actual paragraph, decoding XML entities once", async () => {
+    const zip = createZipArchive([{ path: "word/document.xml", data: `
+      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+        <w:p><w:r><w:t>A &amp; B &lt;示例&gt;</w:t></w:r><w:r><w:t xml:space="preserve"> &#128512;</w:t></w:r></w:p>
+        <w:p/>
+        <w:p><w:r><w:t>&quot;Q&quot; &apos;P&apos; &amp;#65; &#38;lt; &#x4E2D;</w:t></w:r></w:p>
+      </w:body></w:document>` }]);
+    const doc = await parseDocumentFile("段落.docx", zip.buffer as ArrayBuffer);
+    expect(doc.title).toBe("段落");
+    expect(doc.markdown).toBe(`A & B <示例> 😀\n\n"Q" 'P' &#65; &lt; 中`);
+    expect(doc.sections).toEqual([{ title: "段落", content: doc.markdown }]);
+    expect(doc.indexSegments).toEqual([
+      { kind: "paragraph", index: 1, label: "第 1 段", text: "A & B <示例> 😀" },
+      { kind: "paragraph", index: 3, label: "第 3 段", text: `"Q" 'P' &#65; &lt; 中` },
+    ]);
+  });
+
+  it("indexes PPTX by presentation relationships and keeps the blank slide position", async () => {
+    const relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const zip = createZipArchive([
+      { path: "ppt/slides/slide1.xml", data: slideXml("最后 &#x1F600;") },
+      { path: "ppt/slides/slide2.xml", data: slideXml("") },
+      { path: "ppt/slides/slide3.xml", data: slideXml("最先 &amp; 最多") },
+      { path: "ppt/slides/slide4.xml", data: slideXml("未被引用的幻灯片") },
+      { path: "ppt/presentation.xml", data: `
+        <p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:rel="${relationships}">
+          <p:sldIdLst>
+            <p:sldId id="260" rel:id="rId12"/>
+            <p:sldId rel:id='rId6' id='259'/>
+            <p:sldId id="258" rel:id="rId9"/>
+          </p:sldIdLst>
+        </p:presentation>` },
+      { path: "ppt/_rels/presentation.xml.rels", data: `
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Target="slides/slide1.xml" Type="${relationships}/slide" Id="rId9"/>
+          <Relationship Id="rId6" Type="${relationships}/slide" Target="/ppt/slides/slide2.xml"/>
+          <Relationship Id="rId12" Type="${relationships}/slide" Target="./slides/slide3.xml"/>
+          <Relationship Id="rId4" Type="${relationships}/slide" Target="slides/slide4.xml"/>
+        </Relationships>` },
+    ]);
+
+    const doc = await parseDocumentFile("演示.pptx", withFirstZipDataDescriptor(zip));
+    expect(doc.title).toBe("最先 & 最多");
+    expect(doc.markdown).toBe("## 第 1 页\n\n最先 & 最多\n\n## 第 3 页\n\n最后 😀");
+    expect(doc.sections).toEqual([{ title: "第 1 页", content: "最先 & 最多" }, { title: "第 3 页", content: "最后 😀" }]);
+    expect(doc.indexSegments).toEqual([
+      { kind: "slide", index: 1, label: "第 1 张幻灯片", text: "最先 & 最多" },
+      { kind: "slide", index: 3, label: "第 3 张幻灯片", text: "最后 😀" },
+    ]);
+  });
+
+  it("uses filename order for legacy PPTX text without publishing guessed slide positions", async () => {
+    const zip = createZipArchive([
+      { path: "ppt/slides/slide10.xml", data: slideXml("后读") },
+      { path: "ppt/slides/slide2.xml", data: slideXml("先读") },
+    ]);
+    const doc = await parseDocumentFile("演示.pptx", zip.buffer as ArrayBuffer);
+    expect(doc.markdown).toBe("## 第 1 页\n\n先读\n\n## 第 2 页\n\n后读");
+    expect(doc.indexSegments).toBeUndefined();
+  });
+
+  it("reads text from a PPTX with a broken slide list without publishing guessed positions", async () => {
+    const zip = createZipArchive([
+      { path: "ppt/presentation.xml", data: "<p:presentation xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main'/>" },
+      { path: "ppt/slides/slide1.xml", data: slideXml("无法确认位置") },
+    ]);
+    const doc = await parseDocumentFile("演示.pptx", zip.buffer as ArrayBuffer);
+    expect(doc.markdown).toContain("无法确认位置");
+    expect(doc.indexSegments).toBeUndefined();
   });
 
   it("parses PDF text streams and string escapes", async () => {
@@ -104,3 +197,38 @@ endobj
     await expect(parseDocumentFile("test.exe", buffer)).rejects.toThrow("不支持的文件格式: .exe");
   });
 });
+
+function slideXml(text: string): string {
+  return `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+    xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+    <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
+  </p:sld>`;
+}
+
+/** 第一个条目的长度和 CRC 由数据描述符及中央目录提供，模拟流式生成的 Office ZIP。 */
+function withFirstZipDataDescriptor(zip: Uint8Array): ArrayBuffer {
+  const descriptorLength = 16;
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  const end = zip.length - 22;
+  const directory = view.getUint32(end + 16, true);
+  const firstEntryEnd = 30 + view.getUint16(26, true) + view.getUint32(18, true);
+  const result = new Uint8Array(zip.length + descriptorLength);
+  result.set(zip.subarray(0, firstEntryEnd));
+  result.set(zip.subarray(firstEntryEnd), firstEntryEnd + descriptorLength);
+
+  const out = new DataView(result.buffer);
+  out.setUint16(6, out.getUint16(6, true) | 8, true);
+  out.setUint32(firstEntryEnd, 0x08074b50, true);
+  result.copyWithin(firstEntryEnd + 4, 14, 26);
+  result.fill(0, 14, 26);
+  out.setUint32(end + descriptorLength + 16, directory + descriptorLength, true);
+
+  const firstCentralEntry = directory + descriptorLength;
+  out.setUint16(firstCentralEntry + 8, out.getUint16(firstCentralEntry + 8, true) | 8, true);
+  for (let entry = firstCentralEntry; entry < end + descriptorLength;) {
+    const offset = out.getUint32(entry + 42, true);
+    if (offset > 0) out.setUint32(entry + 42, offset + descriptorLength, true);
+    entry += 46 + out.getUint16(entry + 28, true);
+  }
+  return result.buffer;
+}

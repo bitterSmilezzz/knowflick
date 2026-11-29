@@ -54,7 +54,7 @@ type systemEntry struct {
 
 var systemR4Tables = []string{"projects", "goals", "profile_claims", "profile_denials", "project_members", "goal_evidence"}
 
-var systemMediaPath = regexp.MustCompile(`^media/(audio|image|ink)/[A-Za-z0-9._-]+$`)
+var systemMediaPath = regexp.MustCompile(`^media/(audio|image|ink|document)/[A-Za-z0-9._-]+$`)
 
 // IsSystemMediaPath 判断附件相对路径能否写入 .kfbackup。
 func IsSystemMediaPath(relative string) bool {

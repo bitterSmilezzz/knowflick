@@ -1,4 +1,21 @@
-import type { RawMaterial } from "../../shell/store";
+import { readMedia, writeFileBytes, type RawMaterial } from "../../shell/store";
+
+export function documentFileName(material: RawMaterial): string {
+  const pathName = material.mediaPath?.split("/").pop() || "文档原件";
+  try {
+    const meta = JSON.parse(material.metadataJson) as { fileName?: unknown } | null;
+    return typeof meta?.fileName === "string" && /^[^\/\\\u0000-\u001f]+\.(pdf|docx|pptx)$/i.test(meta.fileName)
+      ? meta.fileName : pathName;
+  } catch {
+    return pathName;
+  }
+}
+
+export async function saveDocumentCopy(path: string, fileName: string, dir?: string): Promise<void> {
+  const { save } = await import("../../shell/bridge/dialog");
+  const dest = await save({ defaultPath: fileName, title: "另存文档原件" });
+  if (dest) await writeFileBytes(dest, await readMedia(path, dir));
+}
 
 /**
  * 附件（录音 / 手写 / 图片）的字节与类型处理。

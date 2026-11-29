@@ -10,10 +10,10 @@
  */
 
 /** 附件种类。 */
-export type AttachmentKind = "image" | "audio" | "ink";
+export type AttachmentKind = "image" | "audio" | "ink" | "document";
 
-/** 库内附件相对路径：media/<kind>/<文件名>。与 Rust 侧 media.rs 的命名规则一致。 */
-const MEDIA_PATH_RE = /^media\/(audio|image|ink)\/[A-Za-z0-9._-]+$/;
+/** 与 Go 宿主的库内附件路径约定一致。 */
+const MEDIA_PATH_RE = /^media\/(audio|image|ink|document)\/([A-Za-z0-9._-]+)$/;
 
 /**
  * 判定一个路径是不是库内附件、属于哪一类。
@@ -23,15 +23,16 @@ const MEDIA_PATH_RE = /^media\/(audio|image|ink)\/[A-Za-z0-9._-]+$/;
  */
 export function attachmentKindOf(path: string): AttachmentKind | null {
   const match = MEDIA_PATH_RE.exec(path.trim());
-  if (!match) return null;
-  const kind = match[1];
-  if (kind === "audio" || kind === "image" || kind === "ink") return kind;
-  return null;
+  if (!match || match[2] === "." || match[2] === "..") return null;
+  const kind = match[1] as AttachmentKind;
+  if (kind === "document" && !/\.(pdf|docx|pptx)$/i.test(match[2])) return null;
+  return kind;
 }
 
 /** 附件在界面上的中文名。 */
 export function attachmentKindLabel(kind: AttachmentKind): string {
   if (kind === "audio") return "录音";
   if (kind === "ink") return "手写笔迹";
+  if (kind === "document") return "文档原件";
   return "图片";
 }
