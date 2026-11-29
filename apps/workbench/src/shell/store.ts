@@ -950,6 +950,25 @@ export interface AttachmentHit {
   snippet: string;
 }
 
+/** 可重建索引的文档原件（P1-3.4）：needsRebuild 为真表示缺行、修订过期或解析器已换。 */
+export interface AttachmentIndexTarget {
+  materialId: string;
+  title: string;
+  relativePath: string;
+  mime: string;
+  parser: string;
+  needsRebuild: boolean;
+}
+
+export function listAttachmentIndexTargets(): Promise<AttachmentIndexTarget[]> {
+  return invoke("attachment_index_targets", {});
+}
+
+/** 按素材重写附件分段索引；返回写入段数（0 表示这份文档没有可索引文字）。 */
+export function replaceAttachmentSegments(materialID: string, segments: unknown[]): Promise<number> {
+  return invoke("attachment_replace_segments", { materialID, segments: JSON.stringify(segments) });
+}
+
 export function searchAttachmentTexts(query: string, limit = 20): Promise<AttachmentHit[]> {
   return invoke("attachment_search", { query, limit });
 }

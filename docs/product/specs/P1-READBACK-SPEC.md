@@ -181,9 +181,12 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
 
 - **过期与重建（P1-3.4）：`content_revision` 与素材修订比对，不一致即重建——复用块向量的既有过期纪律
   （`note_chunk_vectors.go` 同模式）；「重建全部」入口带进度、可取消。
-- **解析器切换**：`parser` 字段是索引行的身份之一。**改解析器必须先把该附件的旧索引行标为过期**
-  （`parser != 当前解析器` 即失效，不参与检索），再用新解析器重建；不能只改设置而不动已有索引。
-  验收：`TestParserSwitchInvalidatesOldIndex`——DOCX 解析结果 → 切解析器 → 旧命中消失 → 重建后新命中可用。
+- **解析器切换（与实现对齐后的口径）**：`parser` 是索引行的身份之一。换解析器后该文档在「文档索引」面板
+  计为**需要重建**（`parser != 当前解析器`，与「缺行」「修订过期」并列三种来源），用户一键重建即按新解析器重写。
+  **检索本身只按 `content_revision = 素材 version` 判定**，不比对 `parser`——那需要在 SQL 里复制一份
+  mime→parser 映射，成为第二个真相源。所以换解析器后若一直不重建，旧命中仍可能出现。
+  验收：`TestParserSwitchInvalidatesOldIndex` 断言两半——换解析器后 `needsRebuild` 为真；重建后旧命中消失、
+  只剩一种解析器身份、新命中可用。**这是本规格里唯一一处「文字比实现强」的地方，按实现写在这里，不假装已强制失效。**
 - **检索**：与 OCR 同一条融合通道，命中带页码；打开素材时附件区**滚动到对应页**（P1-3.3）。
 
 ### 边界
@@ -197,7 +200,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
 2. **已落地** 同文件：两字中文（「预算」）走 LIKE 兜底命中；结果条数与片段长度双封顶；emoji 代理对不被截断。
 3. **待建** 冒烟 `attachment_search_smoke.mjs`：桌面导入带已知句子的 PPTX → 全局搜索 → 命中显示「第 n 张幻灯片」→ 打开定位。
    浏览器体验没有附件索引层，端到端按钮只能在桌面真机上验；`SearchAttachmentTexts` 服务与 `attachment_search` 命令已由 `check_command_parity.py` 守着。
-4. **待建** `TestParserSwitchInvalidatesOldIndex` 与「重建全部」入口（带进度、可取消）：本批只落地了「过期行不参与命中」，重建入口留待后续。
+4. **已落地** 重建入口：`ListAttachmentIndexTargets`（只读，列出文档原件并标出 `needsRebuild`）与 `ReplaceAttachmentSegments`（按素材重写分段，事务内先清后插，空分段合法）；界面在设置页「文档索引」区，带进度与取消。编排规则（逐份、失败隔离、取消语义）在 `domain/attachmentReindex.ts`，6 条单测覆盖。
+5. **已落地** `TestParserSwitchInvalidatesOldIndex`：换解析器 → `needsRebuild` 为真 → 重建后旧命中消失、解析器身份唯一、新命中可用。检索侧不比对 `parser` 的原因见上。
+6. **待建** 桌面端到端冒烟：见第 3 条。
 
 ## 4. P1-4 块引用与嵌入（P1-4.1 ~ P1-4.5）
 

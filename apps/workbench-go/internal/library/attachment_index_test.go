@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -428,5 +429,376 @@ func TestSearchAttachmentTextsSkipsStaleRevisionRows(t *testing.T) {
 	var rows int
 	if err := lib.db.QueryRow("SELECT COUNT(*) FROM attachment_texts WHERE material_id = ?", item.ID).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("索引行应保留待重建: %d, %v", rows, err)
+	}
+}
+
+// attachmentTarget 在重建名单里按素材找一条；不在名单里返回 nil。
+func attachmentTarget(t *testing.T, lib *Library, materialID string) *AttachmentIndexTarget {
+	t.Helper()
+	targets, err := lib.ListAttachmentIndexTargets(t.Context())
+	if err != nil {
+		t.Fatalf("读附件索引重建名单: %v", err)
+	}
+	for i := range targets {
+		if targets[i].MaterialID == materialID {
+			return &targets[i]
+		}
+	}
+	return nil
+}
+
+// attachmentRevisionAndParser 读一条素材索引行的身份：修订号与解析器。
+// 同一素材的所有行必须写着同一组身份——混着不同取值说明只替换了一部分。
+func attachmentRevisionAndParser(t *testing.T, db *sql.DB, materialID string) (revision int64, parser string) {
+	t.Helper()
+	var rows int
+	if err := db.QueryRow("SELECT COUNT(*), COALESCE(MIN(content_revision), 0), COALESCE(MIN(parser), '')"+
+		" FROM attachment_texts WHERE material_id = ?", materialID).Scan(&rows, &revision, &parser); err != nil {
+		t.Fatalf("读索引行身份: %v", err)
+	}
+	if rows == 0 {
+		t.Fatalf("素材 %s 没有索引行", materialID)
+	}
+	var identities int
+	if err := db.QueryRow("SELECT COUNT(DISTINCT content_revision) + COUNT(DISTINCT parser)"+
+		" FROM attachment_texts WHERE material_id = ?", materialID).Scan(&identities); err != nil {
+		t.Fatalf("读索引行身份: %v", err)
+	}
+	if identities != 2 {
+		t.Fatalf("索引行身份不一致: 修订号与解析器共 %d 种取值（应为 2 种）", identities)
+	}
+	return revision, parser
+}
+
+// 重建入口（P1-3.4）：导入时没有文字层的文档，重建后立刻可检索，名单随即不再要求重建。
+func TestReplaceAttachmentSegmentsRebuildsUnindexedDocument(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	item, err := lib.ImportDocument(t.Context(), dir, "扫描件.pdf", "季度扫描件", "", []byte("%PDF-1.7 scanned"), 1700000030000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if segments, indexed := materialSegments(t, lib.db, item.ID); segments != 0 || indexed != 0 {
+		t.Fatalf("导入时不应有索引行: 分段 %d、索引 %d", segments, indexed)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "重建后的预算口径", AttachmentHitLimit); err != nil || len(hits) != 0 {
+		t.Fatalf("重建前不应命中: %+v, %v", hits, err)
+	}
+	target := attachmentTarget(t, lib, item.ID)
+	if target == nil {
+		t.Fatal("没有索引行的文档原件应在重建名单里")
+	}
+	if !target.NeedsRebuild || target.MIME != "application/pdf" || target.Parser != "pdf-textlayer" ||
+		target.Title != "季度扫描件" || target.RelativePath != *item.MediaPath {
+		t.Fatalf("名单条目: %+v（原件路径 %q）", target, *item.MediaPath)
+	}
+
+	written, err := lib.ReplaceAttachmentSegments(t.Context(), item.ID, marshalSegments(t, []AttachmentSegment{
+		{Kind: "page", Index: 1, Label: "第 1 页", Text: "封面：季度经营复盘"},
+		{Kind: "page", Index: 2, Label: "第 2 页", Text: "重建后的预算口径 1200 万"},
+	}), 1700000031000)
+	if err != nil || written != 2 {
+		t.Fatalf("重建: 写入 %d 段, %v", written, err)
+	}
+	if segments, indexed := materialSegments(t, lib.db, item.ID); segments != 2 || indexed != 2 {
+		t.Fatalf("重建后行数: 分段 %d、索引 %d", segments, indexed)
+	}
+	// 新行必须带素材当前修订号（导入为 1）与当前解析器身份，否则检索的修订号过滤会挡掉它们。
+	if revision, parser := attachmentRevisionAndParser(t, lib.db, item.ID); revision != 1 || parser != "pdf-textlayer" {
+		t.Fatalf("重建行的身份: 修订 %d、解析器 %q", revision, parser)
+	}
+	hits, err := lib.SearchAttachmentTexts(t.Context(), "重建后的预算口径", AttachmentHitLimit)
+	if err != nil || len(hits) != 1 || hits[0].MaterialID != item.ID || hits[0].PositionIndex != 2 {
+		t.Fatalf("重建后应命中: %+v, %v", hits, err)
+	}
+	if target := attachmentTarget(t, lib, item.ID); target == nil || target.NeedsRebuild {
+		t.Fatalf("重建后不应再要求重建: %+v", target)
+	}
+}
+
+// 同一份分段重建两遍：行数不变，两张表都不出现重复行（FTS5 没有主键，靠「先删后插」保证一一对应）。
+func TestReplaceAttachmentSegmentsIsIdempotent(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	item, err := lib.ImportDocumentWithSegments(t.Context(), dir, "演示.pptx", "演示", "演示正文",
+		marshalSegments(t, []AttachmentSegment{
+			{Kind: "slide", Index: 1, Text: "季度复盘"},
+			{Kind: "slide", Index: 2, Text: "本季度预算 1200 万"},
+		}), []byte("pptx-v1"), 1700000040000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := marshalSegments(t, []AttachmentSegment{
+		{Kind: "slide", Index: 1, Text: "季度复盘（重建）"},
+		{Kind: "slide", Index: 2, Text: "本季度预算 1300 万"},
+	})
+	for round := 1; round <= 2; round++ {
+		written, err := lib.ReplaceAttachmentSegments(t.Context(), item.ID, payload, int64(1700000041000+round))
+		if err != nil || written != 2 {
+			t.Fatalf("第 %d 次重建: 写入 %d 段, %v", round, written, err)
+		}
+		if segments, indexed := materialSegments(t, lib.db, item.ID); segments != 2 || indexed != 2 {
+			t.Fatalf("第 %d 次重建后行数: 分段 %d、索引 %d", round, segments, indexed)
+		}
+	}
+	var indexed, distinct int
+	if err := lib.db.QueryRow("SELECT COUNT(*), COUNT(DISTINCT position_index) FROM fts_attachment_texts WHERE material_id = ?", item.ID).
+		Scan(&indexed, &distinct); err != nil {
+		t.Fatal(err)
+	}
+	if indexed != 2 || distinct != 2 {
+		t.Fatalf("全文索引出现重复行: 共 %d 行、%d 个不同序号", indexed, distinct)
+	}
+	// 被替换掉的旧正文不能再命中，新正文可以。
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "预算 1200 万", AttachmentHitLimit); err != nil || len(hits) != 0 {
+		t.Fatalf("被替换的旧正文仍命中: %+v, %v", hits, err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "预算 1300 万", AttachmentHitLimit); err != nil || len(hits) != 1 {
+		t.Fatalf("新正文应命中: %+v, %v", hits, err)
+	}
+}
+
+// 扫描件重新解析后依然没有文字层：清空索引并返回 0，素材行与原件字节都必须还在。
+func TestReplaceAttachmentSegmentsWithEmptySegmentsKeepsMaterialAndOriginal(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	payload := []byte("%PDF-1.7 原件字节 保留")
+	item, err := lib.ImportDocumentWithSegments(t.Context(), dir, "扫描件.pdf", "扫描件", "扫描件正文",
+		marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Text: "上一版预算口径"}}), payload, 1700000050000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "上一版预算口径", AttachmentHitLimit); err != nil || len(hits) != 1 {
+		t.Fatalf("清空前应能命中: %+v, %v", hits, err)
+	}
+	for _, empty := range []string{"", "null", "[]"} {
+		written, err := lib.ReplaceAttachmentSegments(t.Context(), item.ID, empty, 1700000051000)
+		if err != nil || written != 0 {
+			t.Fatalf("空分段 %q: 写入 %d 段, %v", empty, written, err)
+		}
+		if segments, indexed := materialSegments(t, lib.db, item.ID); segments != 0 || indexed != 0 {
+			t.Fatalf("空分段 %q 后仍有索引行: 分段 %d、索引 %d", empty, segments, indexed)
+		}
+	}
+	loaded, err := lib.GetMaterial(t.Context(), item.ID)
+	if err != nil || loaded == nil || loaded.MediaPath == nil || *loaded.MediaPath != *item.MediaPath {
+		t.Fatalf("清空索引不应删除素材: %+v, %v", loaded, err)
+	}
+	stored, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(*item.MediaPath)))
+	if err != nil || !bytes.Equal(stored, payload) {
+		t.Fatalf("清空索引不应动原件: %d 字节, %v", len(stored), err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "上一版预算口径", AttachmentHitLimit); err != nil || len(hits) != 0 {
+		t.Fatalf("清空后不应再命中: %+v, %v", hits, err)
+	}
+	// 没有文字层是扫描件的正常状态：名单里仍列着它（下次重新解析还可能抽出文字）。
+	if target := attachmentTarget(t, lib, item.ID); target == nil || !target.NeedsRebuild {
+		t.Fatalf("清空后仍应出现在重建名单里: %+v", target)
+	}
+}
+
+// 只读库：名单能读（界面在没有写权限时也要能显示），重建被 ErrReadOnly 拒绝且不动索引。
+func TestReplaceAttachmentSegmentsRejectsReadOnlyLibrary(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	item, err := lib.ImportDocumentWithSegments(t.Context(), dir, "只读.pdf", "只读", "只读正文",
+		marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Text: "只读库里的预算口径"}}), []byte("pdf-ro"), 1700000060000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ro, err := Open(t.Context(), filepath.Join(dir, "knowflick.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ro.Close()
+	if targets, err := ro.ListAttachmentIndexTargets(t.Context()); err != nil {
+		t.Fatalf("只读库读重建名单: %v", err)
+	} else if len(targets) == 0 {
+		t.Fatal("只读库应能列出重建名单")
+	}
+	if _, err := ro.ReplaceAttachmentSegments(t.Context(), item.ID,
+		marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Text: "只读重建"}}), 1700000061000); err != ErrReadOnly {
+		t.Fatalf("只读库重建应报 ErrReadOnly，得到 %v", err)
+	}
+	if segments, indexed := materialSegments(t, lib.db, item.ID); segments != 1 || indexed != 1 {
+		t.Fatalf("被拒绝的重建改动了索引: 分段 %d、索引 %d", segments, indexed)
+	}
+}
+
+// 回收站素材、不存在的素材、没有文档原件的素材都必须拒绝，且一条行都不写。
+func TestReplaceAttachmentSegmentsRejectsDeletedAndUnsupportedMaterials(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	item, err := lib.ImportDocumentWithSegments(t.Context(), dir, "将删除.pdf", "将删除", "正文",
+		marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Text: "删除前的预算口径"}}), []byte("pdf-del"), 1700000070000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.DeleteMaterial(t.Context(), item.ID, 1700000071000); err != nil {
+		t.Fatal(err)
+	}
+	segments := marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Text: "回收站里重建的正文"}})
+	if _, err := lib.ReplaceAttachmentSegments(t.Context(), item.ID, segments, 1700000072000); err == nil || !strings.Contains(err.Error(), "回收站") {
+		t.Fatalf("回收站素材应被拒绝，得到 %v", err)
+	}
+	if segments, indexed := materialSegments(t, lib.db, item.ID); segments != 0 || indexed != 0 {
+		t.Fatalf("为回收站素材写了索引行: 分段 %d、索引 %d", segments, indexed)
+	}
+	if target := attachmentTarget(t, lib, item.ID); target != nil {
+		t.Fatalf("回收站素材不应出现在重建名单里: %+v", target)
+	}
+	if _, err := lib.ReplaceAttachmentSegments(t.Context(), "missing-material", "[]", 1700000073000); err == nil || !strings.Contains(err.Error(), "找不到") {
+		t.Fatalf("不存在的素材应报找不到，得到 %v", err)
+	}
+	// 夹具里的图片素材：有 media_path 但不是文档原件。
+	if _, err := lib.ReplaceAttachmentSegments(t.Context(), "material-active", segments, 1700000074000); err == nil || !strings.Contains(err.Error(), "没有文档原件") {
+		t.Fatalf("非文档素材应被拒绝，得到 %v", err)
+	}
+	if _, err := lib.db.Exec("SELECT 1"); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := lib.db.QueryRow("SELECT COUNT(*) FROM attachment_texts WHERE material_id IN ('missing-material','material-active')").Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("被拒绝的重建留下了索引行: %d, %v", rows, err)
+	}
+}
+
+// 解析器切换（P1-3.4，spec 里的 TestParserSwitchInvalidatesOldIndex）：
+// parser 是索引行身份。旧解析器写下的行必须被判失效；重建后整份换成当前解析器身份，
+// 旧解析器字符串不残留，旧文本不再命中，新文本立刻可检索。
+func TestParserSwitchInvalidatesOldIndex(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	item, err := lib.ImportDocumentWithSegments(t.Context(), dir, "季度复盘.docx", "季度复盘", "季度复盘正文",
+		marshalSegments(t, []AttachmentSegment{{Kind: "section", Index: 1, Text: "旧解析器的预算口径"}}),
+		[]byte("docx-v1-bytes"), 1700000080000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "旧解析器的预算口径", AttachmentHitLimit); err != nil || len(hits) != 1 {
+		t.Fatalf("换解析器前应命中: %+v, %v", hits, err)
+	}
+	// 模拟换解析器：库里留着旧解析器身份的行（真实切换由 attachmentParser 的映射变更带来，
+	// 判定口径相同——行身份与当前身份不一致即过期）。此时修订号还没动。
+	if _, err := lib.db.Exec("UPDATE attachment_texts SET parser = 'docx-legacy' WHERE material_id = ?", item.ID); err != nil {
+		t.Fatal(err)
+	}
+	target := attachmentTarget(t, lib, item.ID)
+	if target == nil || !target.NeedsRebuild {
+		t.Fatalf("解析器换了就要重建: %+v", target)
+	}
+	if target.Parser != "docx" {
+		t.Fatalf("当前解析器身份应为 docx，得到 %q", target.Parser)
+	}
+	// 换解析器必然重新解析，素材修订号随之前进：旧行因此不再参与检索。
+	if _, err := lib.db.Exec("UPDATE materials SET version = version + 1, raw_text = '重新解析后的正文' WHERE id = ?", item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "旧解析器的预算口径", AttachmentHitLimit); err != nil || len(hits) != 0 {
+		t.Fatalf("旧解析器的行不应再命中: %+v, %v", hits, err)
+	}
+	written, err := lib.ReplaceAttachmentSegments(t.Context(), item.ID,
+		marshalSegments(t, []AttachmentSegment{{Kind: "section", Index: 1, Text: "新解析器的预算口径"}}), 1700000081000)
+	if err != nil || written != 1 {
+		t.Fatalf("重建: 写入 %d 段, %v", written, err)
+	}
+	// 旧解析器字符串必须整份消失：只剩一种身份、一个修订号。
+	var identities int
+	if err := lib.db.QueryRow("SELECT COUNT(DISTINCT parser) FROM attachment_texts WHERE material_id = ?", item.ID).Scan(&identities); err != nil {
+		t.Fatal(err)
+	}
+	if identities != 1 {
+		t.Fatalf("旧解析器身份残留: %d 种", identities)
+	}
+	if revision, parser := attachmentRevisionAndParser(t, lib.db, item.ID); revision != 2 || parser != "docx" {
+		t.Fatalf("重建行的身份: 修订 %d、解析器 %q（应为 2 / docx）", revision, parser)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "新解析器的预算口径", AttachmentHitLimit); err != nil || len(hits) != 1 || hits[0].Parser != "docx" {
+		t.Fatalf("重建后新解析器的行应命中: %+v, %v", hits, err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "旧解析器的预算口径", AttachmentHitLimit); err != nil || len(hits) != 0 {
+		t.Fatalf("重建后旧文本不应命中: %+v, %v", hits, err)
+	}
+	if target := attachmentTarget(t, lib, item.ID); target == nil || target.NeedsRebuild {
+		t.Fatalf("重建后不应再要求重建: %+v", target)
+	}
+}
+
+// 修订号过期（素材被重新导入或转写）时名单必须要求重建；重建后行带当前修订号，检索立刻恢复。
+func TestAttachmentIndexTargetFlagsStaleRevisionAndRebuildClears(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	item, err := lib.ImportDocumentWithSegments(t.Context(), dir, "预算说明.pdf", "预算说明", "预算说明正文",
+		marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Text: "上一版预算口径"}}),
+		[]byte("pdf-v1"), 1700000090000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target := attachmentTarget(t, lib, item.ID); target == nil || target.NeedsRebuild {
+		t.Fatalf("刚导入的文档不应要求重建: %+v", target)
+	}
+	if _, err := lib.db.Exec("UPDATE materials SET version = version + 1, raw_text = '新版正文' WHERE id = ?", item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if target := attachmentTarget(t, lib, item.ID); target == nil || !target.NeedsRebuild {
+		t.Fatalf("修订号过期应要求重建: %+v", target)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "上一版预算口径", AttachmentHitLimit); err != nil || len(hits) != 0 {
+		t.Fatalf("过期修订的行不应命中: %+v, %v", hits, err)
+	}
+	written, err := lib.ReplaceAttachmentSegments(t.Context(), item.ID,
+		marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Text: "新版预算口径"}}), 1700000091000)
+	if err != nil || written != 1 {
+		t.Fatalf("重建: 写入 %d 段, %v", written, err)
+	}
+	if revision, parser := attachmentRevisionAndParser(t, lib.db, item.ID); revision != 2 || parser != "pdf-textlayer" {
+		t.Fatalf("重建行必须带当前修订号: 修订 %d、解析器 %q（应为 2 / pdf-textlayer）", revision, parser)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "新版预算口径", AttachmentHitLimit); err != nil || len(hits) != 1 {
+		t.Fatalf("重建后应恢复命中: %+v, %v", hits, err)
+	}
+	if target := attachmentTarget(t, lib, item.ID); target == nil || target.NeedsRebuild {
+		t.Fatalf("重建后不应再要求重建: %+v", target)
+	}
+}
+
+// 名单只收「未删除 + 有文档原件 + 解析器认得出」的素材，并按 created_at 倒序：
+// 图片、缺 mime、mime 不是三种可解析格式、已删除的一律跳过。
+func TestListAttachmentIndexTargetsFiltersNonDocumentMaterials(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	older, err := lib.ImportDocument(t.Context(), dir, "旧报告.pdf", "旧报告", "", []byte("pdf-old"), 1700000100000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer, err := lib.ImportDocument(t.Context(), dir, "新报告.docx", "新报告", "", []byte("docx-new"), 1700000101000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := lib.ImportDocument(t.Context(), dir, "已删除.pdf", "已删除", "", []byte("pdf-deleted"), 1700000102000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.DeleteMaterial(t.Context(), deleted.ID, 1700000103000); err != nil {
+		t.Fatal(err)
+	}
+	// 元数据 mime 认不出的文档原件：前端同样解析不了，列出来只会让人点了没结果。
+	if _, err := lib.db.Exec(`INSERT INTO materials
+		(id,source_type,title,raw_text,content_hash,media_path,media_size_bytes,metadata_json,inbox_status,created_at,updated_at,version)
+		VALUES ('material-unknown-doc','document','未知格式','正文','hash-unknown','media/document/unknown.bin',4,
+		        '{"mime":"application/octet-stream"}','inbox',1700000104000,1700000104000,1)`); err != nil {
+		t.Fatal(err)
+	}
+	targets, err := lib.ListAttachmentIndexTargets(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 2 {
+		t.Fatalf("名单条数: %d (%+v)", len(targets), targets)
+	}
+	if targets[0].MaterialID != newer.ID ||
+		targets[0].MIME != "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+		targets[0].Parser != "docx" || !targets[0].NeedsRebuild {
+		t.Fatalf("第一条应是未索引的新报告: %+v", targets[0])
+	}
+	if targets[1].MaterialID != older.ID || targets[1].Parser != "pdf-textlayer" || !targets[1].NeedsRebuild {
+		t.Fatalf("第二条应是未索引的旧报告: %+v", targets[1])
+	}
+	for _, target := range targets {
+		if target.MaterialID == "material-active" || target.MaterialID == "material-unknown-doc" || target.MaterialID == deleted.ID {
+			t.Fatalf("不该进名单的素材出现了: %+v", target)
+		}
 	}
 }

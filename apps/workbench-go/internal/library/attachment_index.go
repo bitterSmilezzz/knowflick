@@ -24,6 +24,9 @@ const (
 	attachmentSegmentTextLimit = 200000
 	// attachmentSegmentLimit 是单次导入的分段条数上限（PDF 页数、幻灯片数同量级）。
 	attachmentSegmentLimit = 20000
+	// documentMediaPrefix 是文档原件的相对路径前缀，与 media.Save(dir, "document", …) 一致。
+	// 重建名单只认这个前缀：其它附件的文本索引不走这条路径。
+	documentMediaPrefix = "media/document/"
 )
 
 // attachmentPositionKinds 是允许的分段口径：前端传什么就存什么，库这边只认这五个值。
@@ -53,6 +56,20 @@ type AttachmentHit struct {
 	Label         string `json:"label"`
 	Parser        string `json:"parser"`
 	Snippet       string `json:"snippet"`
+}
+
+// AttachmentIndexTarget 是一份**可重建**附件索引的文档原件（P1-3.4 的「重建全部」名单）。
+//
+// NeedsRebuild 为真有三种来源：这份原件还没有索引行（扫描件重新解析后可能就有文字层）、
+// 行的修订号与素材 version 不一致、行的解析器身份与当前解析器不一致。
+// 三者任一都说明旧行不可信，需要前端重新解析后经 ReplaceAttachmentSegments 回写。
+type AttachmentIndexTarget struct {
+	MaterialID   string `json:"materialId"`
+	Title        string `json:"title"`
+	RelativePath string `json:"relativePath"`
+	MIME         string `json:"mime"`
+	Parser       string `json:"parser"`
+	NeedsRebuild bool   `json:"needsRebuild"`
 }
 
 // attachmentParser 由扩展名决定解析器身份，与前端 documentParser 的分支一一对应。
@@ -169,6 +186,135 @@ func removeAttachmentIndex(ctx context.Context, tx *sql.Tx, materialID string, r
 		}
 	}
 	return nil
+}
+
+// ListAttachmentIndexTargets 列出可重建附件索引的文档原件（P1-3.4「重建全部」的名单）。
+//
+// 只认 media_path 指向 media/document/ 的**未删除**素材；metadata_json 里没有 mime、
+// 或 mime 不属于三种可解析格式的（attachmentParser 为空）一律跳过——前端也解析不了，
+// 列进名单只会让人点了没有结果。
+//
+// 只读方法：不写库，只读库（Open）同样可用。
+func (l *Library) ListAttachmentIndexTargets(ctx context.Context) ([]AttachmentIndexTarget, error) {
+	// 一条查询里按「素材 + 行的解析器 + 行的修订号」分组：同一素材可能同时有
+	// 过期修订号与过期解析器的行，分组后逐组折叠成一条名单。
+	rows, err := l.db.QueryContext(ctx,
+		"SELECT m.id, m.title, m.media_path, m.version,"+
+			" CASE WHEN json_valid(m.metadata_json) THEN json_extract(m.metadata_json, '$.mime') END,"+
+			" a.parser, a.content_revision, COUNT(a.position_index)"+
+			" FROM materials m"+
+			" LEFT JOIN attachment_texts a ON a.material_id = m.id AND a.relative_path = m.media_path"+
+			" WHERE m.is_deleted = 0 AND m.media_path IS NOT NULL AND m.media_path LIKE ?"+
+			" GROUP BY m.id, a.parser, a.content_revision"+
+			" ORDER BY MAX(m.created_at) DESC, m.id",
+		documentMediaPrefix+"%")
+	if err != nil {
+		return nil, errtext.Wrap("读取附件索引重建名单失败", err)
+	}
+	defer rows.Close()
+	targets := make([]AttachmentIndexTarget, 0)
+	positions := make(map[string]int)
+	for rows.Next() {
+		var (
+			target   AttachmentIndexTarget
+			version  int64
+			mime     sql.NullString
+			parser   sql.NullString
+			revision sql.NullInt64
+			count    int
+		)
+		if err := rows.Scan(&target.MaterialID, &target.Title, &target.RelativePath, &version, &mime, &parser, &revision, &count); err != nil {
+			return nil, errtext.Wrap("读取附件索引重建名单失败", err)
+		}
+		position, known := positions[target.MaterialID]
+		if !known {
+			target.MIME = mime.String
+			target.Parser = attachmentParser(target.MIME)
+			if target.Parser == "" {
+				continue
+			}
+			// 一行都没有也要重建：扫描件重新解析后可能就有了文字层。
+			target.NeedsRebuild = count == 0
+			position = len(targets)
+			positions[target.MaterialID] = position
+			targets = append(targets, target)
+		}
+		if count > 0 && (revision.Int64 != version || parser.String != targets[position].Parser) {
+			targets[position].NeedsRebuild = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errtext.Wrap("读取附件索引重建名单失败", err)
+	}
+	return targets, nil
+}
+
+// ReplaceAttachmentSegments 重建一份文档原件的附件文本索引（P1-3.4 的写入口）。
+//
+// 分段先按导入同一套规则校验（attachmentSegments：条数上限、单段长度、口径、序号从 1 起、
+// 同口径序号不重复），校验在建事务之前——坏分段不该先锁库再回滚。
+//
+// 替换在**一个事务**里完成：新行带上素材**当前** version 与当前解析器身份，
+// 所以紧接着的 SearchAttachmentTexts（按 content_revision = 素材 version 过滤）就能命中。
+// 空数组合法：重新解析后依然没有文字层（扫描件）就清空索引并返回 0，素材与原件不动。
+func (l *Library) ReplaceAttachmentSegments(ctx context.Context, materialID, segmentsJSON string, now int64) (int, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	id := strings.TrimSpace(materialID)
+	if id == "" {
+		return 0, errors.New("素材标识无效，无法重建附件索引")
+	}
+	segments, err := attachmentSegments(segmentsJSON)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, errtext.Wrap("无法开始重建附件索引", err)
+	}
+	defer tx.Rollback()
+	// 素材行与索引行必须在同一个事务里读：读到的 version 就是新行要写的修订号，
+	// 事务外读会让并发改写后的素材立刻带着过期修订号落库。
+	var (
+		relative string
+		version  int64
+		deleted  int
+		mime     sql.NullString
+	)
+	err = tx.QueryRowContext(ctx,
+		"SELECT COALESCE(media_path, ''), version, is_deleted,"+
+			" CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.mime') END"+
+			" FROM materials WHERE id = ?", id).Scan(&relative, &version, &deleted, &mime)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, errors.New("找不到要重建索引的素材，请刷新后重试")
+	}
+	if err != nil {
+		return 0, errtext.Wrap("读取素材失败", err)
+	}
+	// 回收站里的素材重建没有意义：写出行就会被检索命中，而用户已经删掉它了。
+	if deleted != 0 {
+		return 0, errors.New("素材在回收站中，恢复后才能重建附件索引")
+	}
+	if !strings.HasPrefix(relative, documentMediaPrefix) {
+		return 0, errors.New("这条素材没有文档原件，无法重建附件索引")
+	}
+	parser := attachmentParser(mime.String)
+	if parser == "" {
+		return 0, errors.New("这份文档的类型或元数据无效，无法确定解析器，请重新导入原件")
+	}
+	// 先清整条素材的行：media_path 被换过的素材可能留着旧路径下的行，
+	// 只按当前路径删会让这些行继续被检索命中（命中指向已被替换的原件）。
+	if err := removeAttachmentIndex(ctx, tx, id, nil); err != nil {
+		return 0, err
+	}
+	if err := writeAttachmentSegments(ctx, tx, id, relative, segments, parser, version, now); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, errtext.Wrap("重建附件索引失败", err)
+	}
+	return len(segments), nil
 }
 
 // SearchAttachmentTexts 在附件文本索引里检索：FTS5 词查询优先，命中不到再走 LIKE 兜底。

@@ -62,6 +62,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "goal_set_scope_cmd": {"service": "PreviewService","method": "SetGoalScope","args": ["generation","id","scope"]},
   "hide_capsule": {"service": "PreviewService","method": "HideCapsule","args": []},
   "import_document": {"service": "PreviewService","method": "ImportDocument","args": ["generation","fileName","title","text","segments","dataB64"]},
+   "attachment_index_targets": {"service": "PreviewService","method": "ListAttachmentIndexTargets","args": ["generation"]},
+  "attachment_replace_segments": {"service": "PreviewService","method": "ReplaceAttachmentSegments","args": ["generation","materialID","segments"]},
   "attachment_search": {"service": "PreviewService","method": "SearchAttachmentTexts","args": ["generation","query","limit"]},
   "kb_add_note": {"service": "PreviewService","method": "SetKnowledgeBaseMembership","args": ["generation","kbID","noteID","member"],"fixed": {"member": true}},
   "kb_create": {"service": "PreviewService","method": "CreateKnowledgeBase","args": ["generation","id","name","description"]},

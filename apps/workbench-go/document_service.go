@@ -45,6 +45,36 @@ func (s *PreviewService) ImportDocument(ctx context.Context, generation int, fil
 	return s.current.ImportDocumentWithSegments(ctx, filepath.Dir(s.path), fileName, title, text, segments, data, time.Now().UnixMilli())
 }
 
+// ListAttachmentIndexTargets 列出可重建索引的文档原件（P1-3.4）。
+//
+// 只读：界面据此告诉用户「共 N 份，其中 M 份需要重建」，不能因为看清单就写库。
+func (s *PreviewService) ListAttachmentIndexTargets(ctx context.Context, generation int) ([]library.AttachmentIndexTarget, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.ListAttachmentIndexTargets(ctx)
+}
+
+// ReplaceAttachmentSegments 按素材重写一份文档的附件索引（重建入口）。
+//
+// 解析在前端：Go 不认 PDF/DOCX/PPTX 的版式，只把前端算出的分段与当前修订号写进库。
+func (s *PreviewService) ReplaceAttachmentSegments(ctx context.Context, generation int, materialID, segments string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return 0, errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return 0, errors.New("当前是只读模式，请先点「启用编辑」")
+	}
+	if len(strings.TrimSpace(segments)) > maxDocumentSegmentsChars {
+		return 0, errors.New("文档分段数据过大，已中止索引")
+	}
+	return s.current.ReplaceAttachmentSegments(ctx, materialID, segments, time.Now().UnixMilli())
+}
+
 // SearchAttachmentTexts 检索附件索引（P1-3）：命中带附件相对路径与页 / 幻灯片序号。
 //
 // 只读检索，与素材检索同一条融合口径；返回条数与片段长度由库层封顶。

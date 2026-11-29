@@ -5,6 +5,7 @@ import { probeConnection } from "../../domain/aiChat";
 import { OFFICIAL_PLUGINS, PERMISSION_DESCRIPTIONS } from "../../domain/pluginRegistry";
 import { pluginEnabledIn, readPluginSettings, togglePluginIn, writePluginSettings } from "../../domain/pluginSettings";
 import { McpGrantPanel } from "./McpGrantPanel";
+import { AttachmentIndexPanel } from "./AttachmentIndexPanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
 import { LocalEmbedPanel } from "./LocalEmbedPanel";
@@ -679,6 +680,8 @@ export function WorkspaceSettings({
                 </p>
               </div>
             </section>
+
+            <AttachmentIndexPanel dir={dir} />
 
             <LocalEmbedPanel />
 
