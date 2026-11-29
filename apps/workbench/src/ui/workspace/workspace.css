@@ -3075,6 +3075,11 @@ body.capsule-window { overflow: hidden; background: transparent; }
   border: 1px solid var(--line);
 .ws-md-block-embed {
   border-left: 2px solid var(--line);
+.ws-md-formula-error { color: var(--danger); font-size: 12px; }
+.ws-md-formula-value { font-variant-numeric: tabular-nums; }
+.ws-md-table-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; font-size: 12px; }
+.ws-md-stat-choice { display: inline-flex; gap: 4px; align-items: center; }
+.ws-md-stat-row { font-weight: 600; border-top: 1px solid var(--line); }
   padding-left: 10px;
 }
 .ws-md-block-embed-missing {

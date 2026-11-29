@@ -4,6 +4,8 @@ import { blockReferenceStatusLabel, type BlockCandidate, type BlockReferenceReso
 import { attachmentKindOf } from "../../domain/attachmentKind";
 import { parseColumnAligns } from "../../domain/tableAlign";
 import { AttachmentView, type AttachmentPayload } from "./AttachmentView";
+import { parseTableAt } from "../../domain/tableFormula";
+import { FormulaTable } from "./FormulaTable";
 
 type OpenReference = (id: string, kind: ReferenceSourceKind, blockFingerprint?: string) => void;
 
@@ -293,41 +295,17 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
     // 6. 表格：表头行 + 分隔行（`| --- |`）。列数不齐时按表头补齐——
     // 少一列的单元格在渲染时会被丢掉，用户看不出自己漏填了。
     if (/^\|.*\|\s*$/.test(trimmed) && i + 1 < lines.length && /^\|[\s:|-]+\|\s*$/.test(lines[i + 1].trim())) {
-      const splitRow = (row: string) =>
-        row.trim().replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
-      const header = splitRow(trimmed);
-      const columns = header.length;
-      // 分隔行里的冒号决定每列对齐（`:---` 左 / `:---:` 中 / `---:` 右）；
-      // 表头多出来的列没有对齐声明，按默认处理。
-      const aligns = parseColumnAligns(lines[i + 1].trim()).slice(0, columns);
-      while (aligns.length < columns) aligns.push(null);
-      i += 2;
-      const bodyRows: string[][] = [];
-      while (i < lines.length && /^\|.*\|\s*$/.test(lines[i].trim())) {
-        const cells = splitRow(lines[i].trim());
-        while (cells.length < columns) cells.push("");
-        bodyRows.push(cells.slice(0, columns));
-        i++;
-      }
+      const table = parseTableAt(lines, i)!;
+      const aligns = parseColumnAligns(lines[i + 1].trim()).slice(0, table.headers.length);
+      while (aligns.length < table.headers.length) aligns.push(null);
+      i += 2 + table.rows.length;
       elements.push(
-        <table key={`table-${i}`} className="ws-md-table">
-          <thead>
-            <tr>
-              {header.map((cell, idx) => (
-                <th key={idx} align={aligns[idx] ?? undefined}>{renderInline(cell, resolveAttachment, onOpenReference)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {bodyRows.map((row, ridx) => (
-              <tr key={ridx}>
-                {row.map((cell, cidx) => (
-                  <td key={cidx} align={aligns[cidx] ?? undefined}>{renderInline(cell, resolveAttachment, onOpenReference)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <FormulaTable
+          key={`table-${i}`}
+          table={table}
+          aligns={aligns}
+          renderCell={(cell) => renderInline(cell, resolveAttachment, onOpenReference)}
+        />
       );
       continue;
     }

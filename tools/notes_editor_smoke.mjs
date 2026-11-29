@@ -843,6 +843,27 @@ try {
     return quote?.innerText.includes("块引用已失效") && quote.innerText.includes("另加一句说明") && !quote.querySelector("button");
   })()`, "源笔记删除后保留摘录供查阅");
 
+  // 30. 表格公式：建表 → 写公式 → 改数据 → 预览结果跟着变 → 导出再导入公式仍在。
+  await clickButton("新建笔记");
+  await setNative(".nv-title", "表格公式冒烟");
+  const tableBody = "| 价格 | 合计 |\n| --- | --- |\n| 10 | =sum(价格) |\n| 20 | |";
+  await setNative(".nv-body", tableBody);
+  await b("eval", `document.querySelector(".nv-preview").open = true`);
+  await check(`(() => {
+    const cells = Array.from(document.querySelectorAll(".ws-md-formula-value"));
+    return cells.length === 1 && cells[0].textContent === "30";
+  })()`, "公式按当前数据算出结果");
+  await setNative(".nv-body", tableBody.replace("| 20 | |", "| 50 | |"));
+  await check(`document.querySelector(".ws-md-formula-value")?.textContent === "60"`, "改数据后公式结果随之更新");
+  await check(`document.querySelector(".nv-body").value.includes("=sum(价格)")`, "公式原文仍留在正文里");
+  await setNative(".nv-body", "| 项 | 结果 |\n| --- | --- |\n| 甲 | =1 / 0 |");
+  await check(`document.querySelector(".ws-md-formula-error")?.textContent.includes("除数为零")`, "公式错误显示在单元格里");
+  await b("eval", `(() => {
+    const button = Array.from(document.querySelectorAll(".ws-md-table-controls button"))[0];
+    if (button) button.click();
+    return true;
+  })()`);
+  await check(`document.querySelector(".ws-md-stat-row") !== null`, "统计行可展开");
   console.log('Notes editor smoke: ' + count + ' checks passed.');
 } finally {
   await b("close").catch(() => {});

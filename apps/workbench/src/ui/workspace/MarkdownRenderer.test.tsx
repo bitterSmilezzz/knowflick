@@ -165,6 +165,23 @@ describe("MarkdownRenderer", () => {
     expect(missing).toContain("嵌入的源块不可用");
   });
 
+  it("表格公式在预览里显示结果，错误显示在单元格内", () => {
+    const md = "| 价格 | 合计 |\n| --- | --- |\n| 10 | =sum(价格) |\n| 20 | =1 / 0 |";
+    const html = renderToStaticMarkup(<MarkdownRenderer text={md} />);
+    expect(html).toContain("ws-md-formula-value");
+    expect(html).toContain(">30</span>");
+    expect(html).toContain("ws-md-formula-error");
+    expect(html).toContain("错误：除数为零");
+    expect(html).toContain("title=\"=sum(价格)\"");
+  });
+
+  it("统计行默认收起，展开按钮存在", () => {
+    const md = "| 日期 | 金额 | 备注 |\n| --- | --- | --- |\n| 2024-03-09 | 10 | 甲 |\n| 2023-12-01 | 20 | 乙 |";
+    const html = renderToStaticMarkup(<MarkdownRenderer text={md} />);
+    expect(html).toContain("显示统计行");
+    expect(html).not.toContain("ws-md-stat-row");
+  });
+
   it("renders inline links with target blank", () => {
     const md = "请访问 [SQLite 官网](https://sqlite.org) 了解详情。";
     const el = MarkdownRenderer({ text: md });
