@@ -350,4 +350,3 @@ python3 tools/check_doc_consistency.py  # 文档写的门禁内容与实际一�
 
 代码侧的验收口径不变：`./tools/verify_workbench.sh`。**文档通过不等于功能通过**——
 每批的「完成定义」必须另取证据，并按章程分级登记到 [验收运行记录](ACCEPTANCE_RUN.md)。
-

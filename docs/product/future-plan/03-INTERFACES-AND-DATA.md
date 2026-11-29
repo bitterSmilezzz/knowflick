@@ -10,7 +10,7 @@
 | 浏览器体验 | 同一 React 界面 → 浏览器存储 / 领域逻辑；对话经浏览器 `fetch` | 目前主要用 `localStorage`，API Key 在 `sessionStorage`。受源隔离、浏览器配额、跨域和多标签写入竞争影响；没有 Rust、原生目录、IMAP、项目 MCP、桌面逐次历史等能力。 |
 | 外部 AI 客户端 | 外部客户端 → Node.js 本地 stdio MCP → 范围授权和 SQLite；旧入口额外读取 `cards.json` | 授权由桌面用户创建；每次请求重新核验。静态 Markdown / Skill 包是主动导出的文件，权限撤销不会修改已交付文件。 |
 | Android | Compose → Kotlin 领域和持久化 → App 私有 `filesDir/store`、系统分享/文件选择、旧 LAN 卡片协议 | 同桌面共享卡片、设置和学科契约；不读取桌面 SQLite，也不承诺现有 `.kfbackup` 全量恢复。 |
-| 网络服务 | 桌面 Rust → 用户指定模型 / 网页 / 订阅 / 邮箱 / WebDAV，或下载模型权重；浏览器仅执行它支持的路径 | 每类出口单独说明目的地、字段、凭据和失败。当前无项目方托管知识 API 或帐号前置。 |
+| 网络服务 | 桌面 Go（`internal/httpx`）→ 用户指定模型 / 网页 / 订阅 / 邮箱 / WebDAV，或下载模型权重；浏览器仅执行它支持的路径 | 每类出口单独说明目的地、字段、凭据和失败。当前无项目方托管知识 API 或帐号前置。 |
 
 代码入口：[工作台仓储](../../../apps/workbench/src/ui/workspace/repository.ts) · [宿主适配](../../../apps/workbench/src/shell/store.ts) · [邮箱适配](../../../apps/workbench/src/shell/mail.ts) · [Go 壳装配](../../../apps/workbench-go/main.go) · [MCP 授权](../../../apps/workbench-go/internal/mcpgrants) · [Android 数据与同步](../../../apps/android/README.md)。
 
@@ -34,10 +34,10 @@
 | 目标与逐次复习 | `goal_create_cmd`、`goal_set_scope_cmd`、`goal_list_active`、`goal_review_snapshot`、`goal_link_evidence_cmd`、`goal_achieve_cmd`、`goal_abandon_cmd`、`review_history_period`、`review_record` | 用户决定目标条件和达成状态，复盘快照读取当前事实；逐次评分与卡片排程同一事务。 |
 | 本地模型 | `asr_model_status`、`asr_download_model`、`asr_transcribe`、`local_embed_status`、`local_embed_warm_up`、`local_embed` | 查权重、用户按需下载或预热、离线推理；不把媒体字节交给外部模型。 |
 | 桌面宿主和授权 | `hide_capsule`、`toggle_capsule`、`get_shortcut_status`、`mcp_server_paths`、`mcp_grant_create`、`mcp_grant_list`、`mcp_grant_revoke` | 记录胶囊、全局快捷键状态、查实际安装的脚本路径、创建/列出/撤销连接授权。只有创建返回一次性明文令牌。 |
-| 导出、上传与加密 | `backup_capture_database`、`backup_copy_to_directory`、`webdav_upload_backup`、`read_webdav_credential`、`write_webdav_credential`、`e2ee_encrypt`、`e2ee_decrypt` | 一致性数据库快照、指定目录和 WebDAV 的单向备份、独立凭据；加解密命令已有，界面链路未接。 |
+| 导出、上传与加密 | `backup_capture_database`、`backup_copy_to_directory`、`webdav_upload_backup`、`read_webdav_credential`、`write_webdav_credential`、`e2ee_encrypt`、`e2ee_decrypt` | 一致性数据库快照、指定目录和 WebDAV 的单向备份、独立凭据；加解密命令已有，**设置页可勾「上传前用口令加密」，恢复时按 KFENC 魔数识别并先解密**（2026-11-29 已接入，见 R3_PROGRESS）。 |
 | 备份恢复 | `backup_validate_r4`、`backup_validate_subscriptions`、`backup_validate_mail`、`backup_validate_review_history`、`backup_restore_r4`、`backup_restore_subscriptions`、`backup_restore_mail`、`backup_restore_review_history`、`backup_restore_material`、`backup_restore_card`、`backup_restore_artifact`、`backup_restore_deleted_records`、`backup_restore_note`、`backup_restore_note_history` | 先校验输入与现库，再按类型分批恢复；需防写入期间变动，不用历史回放覆盖现用记录。附件和知识库关系的专用恢复命令见上方各行。 |
 
-非命令通道：`knowflick:library-changed` 通知界面重新读取；外部独立进程不在 Tauri 事件总线上，由 `db_library_signature` 内容签名等刷新路径发现。不能仅凭文件修改时间断定无改动。`knowflick:capsule-open` 打开记录；`knowflick:asr-progress` 汇报下载进度。目录/文件选择及通知权限走 Tauri 插件，当前权限主要给 `main` 主窗。
+非命令通道：`knowflick:library-changed` 通知界面重新读取；外部独立进程走 **Wails 事件桥**；由 `db_library_signature` 内容签名等刷新路径发现。不能仅凭文件修改时间断定无改动。`knowflick:capsule-open` 打开记录；`knowflick:asr-progress` 汇报下载进度。目录/文件选择走 Go 原生对话框（`dialog_service.go`），通知走 `SendSystemNotification`；浏览器模式有明确降级。
 
 调用示例（内部形状，建议通过宿主适配调用）：
 
@@ -79,7 +79,7 @@ const matches = await invoke("note_search", { dir, query: "项目周报", kbId, 
 | 出口 | 当前调用及返回 | 下一步与边界 |
 | --- | --- | --- |
 | 网页剪藏 | 桌面 `fetch_clip` 匿名 GET、解码网页，返回 `{text, finalUrl}`；领域层清洗并记录来源。无 Cookie 会话抓取。 | 加强正文、编码、超大/不可读网页与截断处理；登录页、动态页面和付费内容不等同于已接入。 |
-| 对话生成 | `completionURL` 从用户填的 Base URL 组成 `/chat/completions`，根路径默认加 `/v1`；POST JSON 传 `model`、`messages`、`max_tokens`、`stream:false` 等，读取助手文本。桌面经 Rust，Web 直接请求且需 CORS。卡片生成、连接探测、问答、复盘建议和画像提案共享传输层，各自校验输出。 | 预设为 DeepSeek、智谱、Kimi、通义千问、硅基流动、OpenAI、Claude、Ollama、自定义；是配置模板。当前 Anthropic 分支设独立请求头并识别其文本响应，但 URL 与请求仍走统一补全格式，原生 Messages 兼容性不能据此认定。后续按适配器验证端点、请求体、模型能力与真实连接。 |
+| 对话生成 | `completionURL` 从用户填的 Base URL 组成 `/chat/completions`，根路径默认加 `/v1`；POST JSON 传 `model`、`messages`、`max_tokens`、`stream:false` 等，读取助手文本。桌面经 Go，Web 直接请求且需 CORS。卡片生成、连接探测、问答、复盘建议和画像提案共享传输层，各自校验输出。 | 预设为 DeepSeek、智谱、Kimi、通义千问、硅基流动、OpenAI、Claude、Ollama、自定义；是配置模板。当前 Anthropic 分支设独立请求头并识别其文本响应，但 URL 与请求仍走统一补全格式，原生 Messages 兼容性不能据此认定。后续按适配器验证端点、请求体、模型能力与真实连接。 |
 | 向量嵌入 | 桌面可 POST OpenAI 兼容 `/embeddings`（若配置未带版本路径，当前构造函数默认补 `/v1`），发送 `{model,input:[...]}`，读取 `data[].embedding`。实际策略为配置可用的远程 → 已装本地 E5 → 字符哈希，按实际产生向量的身份入索引。 | 需独立的发送策略、仅本地开关、向量数量/维度与索引模型身份回归。生产请求不将失败静默升级为外部调用；Web 不复刻桌面向量能力。 |
 | 邮件 | 桌面连接用户选定服务器，IMAP over TLS、`LOGIN`；只读拉取指定邮箱目录并保存为本地素材。手动增量、历史同步、失败隔离和重试分开；运行中的自动同步由用户配置。邮箱地址、目录和应用密码是连接必需输入，密码不由读接口返回。 | OAuth2/XOAUTH2、STARTTLS 路径未实现；服务商预设不证明已连接。验证服务商登录、历史分页、UIDVALIDITY 变更、MIME/超限、重复导入与迁移后重新认证。 |
 | 订阅 | RSS/Atom、技术看板和 GitHub Release/趋势；GitHub 走公开 API，Release 请求仓库 releases，趋势使用仓库搜索。客户端解析返回后写素材，轮询时间本地记录。 | 验证真实端点的限流、退避、重复、改版与断网；没有集中后台订阅服务器。带查询参数、片段或凭据地址的备份限制见下。 |

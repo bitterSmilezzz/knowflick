@@ -85,7 +85,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 4. **待建** `TestOcrCorrectionRebuildsFts`：纠错后旧值不再命中、新值命中；
 5. **待建** `TestOcrChineseLikeFallback`：两字中文（如「预算」）在 OCR 文本上能命中（FTS 分词切不动时的兜底）；
 6. **待建** `TestOcrStaleRunningResetOnOpen`：模拟进程崩溃留下 `running` 行，重开库后重置为 `queued`（否则永久卡在「识别中」）；
-7. **待建** 冒烟 `ocr_smoke.mjs`——导入含文字图片 → 等待识别完成 → 搜图内文字 → 命中并打开 → 纠错 → 再搜命中新值；
+7. **待建** `TestOcrCorrectionSurvivesBackupRestore`：建纠错 → 导出带 ocrCorrections.count 的备份 → 空库恢复 → 纠错仍在；另造「清单声明 1 条纠错但包内缺行」的坏包 → 回执报缺失；
+8. **待建** 冒烟 `ocr_smoke.mjs`——导入含文字图片 → 等待识别完成 → 搜图内文字 → 命中并打开 → 纠错 → 再搜命中新值；
 8. **待建** `TestOcrTablesAppearOnOldLibrary`——建表幂等，旧数据不变。
 
 ## 2. P1-2 网页快照（P1-2.1 ~ P1-2.4）
@@ -104,8 +105,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
   批量自动清理入口**不包含快照**。
 - **恢复后的两档处理**（与本文开头「派生数据分两档」一致）：
   - **引擎识别结果**（OCR 原始文本、附件解析文本）是派生数据——随备份迁移其一，若目标库缺该行则重新入队；
-  - **`corrected_text`（用户纠错）与网页快照是用户数据，必须随备份迁移**，不能靠重新识别恢复。恢复器遇到
-    「有附件行但缺纠错/快照」时要在回执里明确报缺失，**绝不静默用引擎结果覆盖用户纠错**；
+  - **`corrected_text`（用户纠错）与网页快照是用户数据，必须随备份迁移**，不能靠重新识别恢复。
+  **可判定性前提**：备份 manifest 必须写出 `ocrCorrections.count` 与 `snapshots.count`（及各自 id 列表），
+  否则恢复器无法区分「从未创建」与「应带而漏带」。恢复时按清单逐项比对：清单声明存在但目标缺行 →
+  回执报「用户纠错/快照缺失」；清单未声明 → 不报缺失。**绝不静默用引擎结果覆盖用户纠错**；
   - 恢复完成后对缺识别结果的附件重新入队，并提示「新恢复的内容待识别」。
 
 ### 数据与契约
@@ -284,4 +287,3 @@ P1-2 快照 ──────→ 依赖 P1-3 的文本注册通道
 
 建议实现顺序：**P1-4 → P1-3 → P1-6 → P1-5 → P1-1 → P1-2**。P1-4 最先是因为块 hash 的形态
 会被后面两类「页码定位」复用；P1-2 最后是因为它依赖 P1-3 建好的文本注册方式。
-

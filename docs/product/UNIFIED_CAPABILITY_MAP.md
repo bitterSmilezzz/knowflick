@@ -395,4 +395,3 @@ N01/N02 不给基线，「性能优化」就只能凭感觉；N03 的 WebView �
 - 全库图渲染与无限画布当主界面。
 
 理由见 [调研 §6.3](research/2026-11-29-cross-product-capability-survey.md) 与本文各域判断。
-
