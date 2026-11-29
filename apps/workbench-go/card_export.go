@@ -13,6 +13,7 @@ import (
 
 	"knowflick.local/workbench-go/internal/archive"
 	"knowflick.local/workbench-go/internal/creds"
+	"knowflick.local/workbench-go/internal/e2ee"
 	"knowflick.local/workbench-go/internal/libfiles"
 	"knowflick.local/workbench-go/internal/library"
 	"knowflick.local/workbench-go/internal/webdavbackup"
@@ -191,7 +192,10 @@ func (s *PreviewService) RestoreSystemBackup(ctx context.Context, generation int
 }
 
 // UploadBackupToWebDAV 从当前库生成备份并单向复制到 WebDAV。密码只用于本次请求；显式勾选后才写入凭据文件。
-func (s *PreviewService) UploadBackupToWebDAV(ctx context.Context, generation int, baseURL, username, secret string, remember bool) (webdavbackup.Result, error) {
+//
+// passphrase 非空时先口令加密再上传：对象名带 .enc，内容是密文。
+// 口令**不落盘**——丢了就解不开，所以回执必须如实说清这一点。
+func (s *PreviewService) UploadBackupToWebDAV(ctx context.Context, generation int, baseURL, username, secret string, remember bool, passphrase string) (webdavbackup.Result, error) {
 	var result webdavbackup.Result
 	s.mu.RLock()
 	current := s.current != nil && s.generation == generation
@@ -210,10 +214,29 @@ func (s *PreviewService) UploadBackupToWebDAV(ctx context.Context, generation in
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	result, err = webdavbackup.Upload(ctx, baseURL, username, secret, buffer.Bytes(), time.Now())
+	payload := buffer.Bytes()
+	encrypted := false
+	if passphrase != "" {
+		blob, encryptErr := e2ee.Encrypt(passphrase, payload)
+		if encryptErr != nil {
+			return result, errtext.Wrap("备份加密失败", encryptErr)
+		}
+		payload = blob
+		encrypted = true
+	}
+	// 回执里的格式版本取自**实际上传的包**（加密时是明文包的版本），
+	// 不能用调用方的猜测——两者不一致时，用户看到的说明就是假的。
+	// 解析不出来就当错误报出去：报一个假的版本比上传失败更糟。
+	parsed, parseErr := archive.ReadSystemBackup(buffer.Bytes())
+	if parseErr != nil {
+		return result, errtext.Wrap("备份包解析失败，上传已中止", parseErr)
+	}
+	version := parsed.SchemaVersion
+	result, err = webdavbackup.Upload(ctx, baseURL, username, secret, payload, time.Now(), encrypted)
 	if err != nil {
 		return result, err
 	}
+	result.Version = version
 	if remember && secret != "" {
 		if err := creds.Write(filepath.Dir(path), "webdav.credential", secret); err != nil {
 			return result, errtext.Wrap("备份已上传，但凭据未保存", err)

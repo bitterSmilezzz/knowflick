@@ -74,7 +74,7 @@ import {
 import { downloadAnkiTsv, downloadMarkdownVault } from "../../domain/markdownExport";
 import { projectFactMembership } from "../../domain/reviewFacts";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_FORMAT_GAP, BACKUP_V5_FORMAT_GAP, BACKUP_V6_FORMAT_GAP, BACKUP_V6_NO_R4_GAP, BACKUP_V7_FORMAT_GAP, BACKUP_V7_NO_R4_GAP, BACKUP_V8_FORMAT_GAP, BACKUP_V8_NO_R4_GAP, BACKUP_V9_FORMAT_GAP, BACKUP_V9_NO_R4_GAP, BACKUP_V10_FORMAT_GAP, BACKUP_V10_NO_R4_GAP, BACKUP_V11_FORMAT_GAP, BACKUP_V11_NO_R4_GAP, downloadKfBackup, kfBackupBytes, mailSourcesWithoutOriginal, r4SourceBinding, restoreKfBackup } from "../../domain/systemBackup";
-import { backupCompleteness, backupReceipt, backupVersion, collectBackupSnapshot, readCurrentSettings } from "./backupCollect";
+import { backupCompleteness, backupReceipt, backupVersion, collectBackupSnapshot, readCurrentSettings, webdavUploadResult } from "./backupCollect";
 import { highlightText, extractSnippet } from "./HighlightText";
 import { Icon, sourceLabel, useSystemAppearance } from "./Icon";
 import { EntryInspector } from "./EntryInspector";
@@ -87,7 +87,7 @@ import type { NotesState } from "../../domain/note";
 import type { Goal } from "../../shell/store";
 import type { DroppedFile } from "../../shell/store";
 import { executeRestore, restoreFailuresToMarkdown, summarizeRestore } from "./backupRestore";
-import { backupCopyToDirectory, webdavUploadBackup } from "../../shell/store";
+import { backupCopyToDirectory, e2eeDecryptBackup, isEncryptedBackup, webdavUploadBackup } from "../../shell/store";
 import { createKfBackupArchive } from "../../domain/systemBackup";
 import { activeGoals, ensureNoteFromMaterial, readLastImportReport, readNotes, saveLastImportReport } from "./repository";
 import { extractNoteReferences, referenceStatus } from "../../domain/noteReference";
@@ -179,6 +179,8 @@ export function Workspace() {
   const [cards, setCards] = useState<KnowledgeCard[]>([]);
   const [file, setFile] = useState<SettingsFile>(() => parseSettings(null));
   const [apiKey, setApiKey] = useState("");
+  // 备份口令：上传前加密与恢复解密共用。只在本次会话里有效，不落盘。
+  const [backupPassphrase, setBackupPassphrase] = useState("");
   const [dir, setDir] = useState("");
   const [page, setPage] = useState<Page>("inbox");
   const [selectedId, setSelectedId] = useState("");
@@ -1609,7 +1611,14 @@ export function Workspace() {
     try {
       await act(async () => {
         setBusyLabel("正在恢复备份…");
-        const buffer = new Uint8Array(await chosen.arrayBuffer());
+        let buffer: Uint8Array = new Uint8Array(await chosen.arrayBuffer());
+        if (isEncryptedBackup(buffer)) {
+          // 口令加密的备份：先解密再恢复。口令错或文件损坏，后端给中文错误。
+          if (!backupPassphrase) {
+            throw new Error("这是口令加密的备份，请先在「设置 → 备份与恢复」里填入备份口令");
+          }
+          buffer = await e2eeDecryptBackup(backupPassphrase, buffer);
+        }
         const isZip = /\.kfbackup$/i.test(chosen.name) || (buffer[0] === 0x50 && buffer[1] === 0x4b);
         const restored = restoreKfBackup(isZip ? buffer : new TextDecoder().decode(buffer));
         const desktopOnlyData = restored.r4 !== undefined || restored.noteRevisions !== undefined || restored.mail !== undefined || restored.reviewHistory !== undefined || restored.deletedRecords !== undefined || restored.searchHistory !== undefined && restored.manifest.profile !== "browser";
@@ -2797,12 +2806,17 @@ export function Workspace() {
                     })().catch((err) => setError(`备份到目录失败：${err instanceof Error ? err.message : String(err)}`));
                   } : undefined}
                   onWebdavUpload={inShell() ? async (target) => {
-                    const [snapshot, currentFile] = await Promise.all([collectBackupSnapshot(dir), readCurrentSettings(dir)]);
-                    const archive = createKfBackupArchive(snapshot.materials, snapshot.cards, currentFile, snapshot.artifacts, snapshot.media, snapshot.notes, snapshot.knowledgeBases, snapshot.membership, snapshot.r4, snapshot.noteRevisions, snapshot.subscriptions, snapshot.mail, backupVersion(snapshot) >= 9 && backupVersion(snapshot) < 12 ? snapshot.reviewHistory : null, backupVersion(snapshot) >= 10 && backupVersion(snapshot) < 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 11 ? snapshot.deletedRecords : null, backupVersion(snapshot) === 12 ? snapshot.searchHistory : null);
+                    // 后端自己从库里组包并（按口令）加密——备份字节不经过 WebView。
+                    // 前端只算「这次备份是不是完整」的说明，与实际上传对象同源同版本。
+                    const [snapshot] = await Promise.all([collectBackupSnapshot(dir)]);
                     const gaps = backupCompleteness(snapshot);
-                    const result = await webdavUploadBackup(target.url, target.username || null, target.password || null, archive);
-                    return { ...result, gaps, version: backupVersion(snapshot) };
+                    const result = await webdavUploadBackup(target.url, target.username || null, target.password || null, target.passphrase || null);
+                    // 版本用**后端上报的**——那是从真正传上去的包里读出来的。
+                    // 前端自己算的那份只是兜底（旧版后端没这个字段时才用）。
+                    return webdavUploadResult(result, gaps, backupVersion(snapshot));
                   } : undefined}
+                  backupPassphrase={backupPassphrase}
+                  onBackupPassphraseChange={setBackupPassphrase}
                   onExportCardsJson={inShell() ? () => void exportCardsJsonForAndroid(dir) : undefined}
                   onExportAnkiTsv={() => {
                     // Anki 词表是纯文本，浏览器里也能直接下载。

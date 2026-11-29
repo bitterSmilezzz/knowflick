@@ -369,6 +369,10 @@ export interface BackupCopyResult {
   sha256: string;
   bytes: number;
   sidecar: string;
+  /** WebDAV 上传时由后端回报：内容是否口令加密。 */
+  encrypted?: boolean;
+  /** WebDAV 上传时由后端回报：**实际上传的包**的备份格式版本。 */
+  version?: number;
 }
 
 /** R3：把打包好的备份字节写到用户指定目录（版本化文件名 + SHA-256 sidecar）。 */
@@ -575,18 +579,52 @@ export function writeWebdavCredential(value: string, dir?: string): Promise<void
   return invoke("write_webdav_credential", { dir: dir ?? null, value });
 }
 
+/**
+ * 把当前库备份单向复制到 WebDAV。
+ *
+ * passphrase 非空时由**后端**先口令加密再上传：备份字节不经过 WebView，
+ * 上传对象名带 .enc，口令不落盘（丢了就解不开，界面必须如实说）。
+ */
 export async function webdavUploadBackup(
   baseUrl: string,
   username: string | null,
   password: string | null,
-  archiveBytes: Uint8Array
+  passphrase: string | null
 ): Promise<BackupCopyResult> {
   return invoke("webdav_upload_backup", {
     baseUrl,
     username,
     password,
-    archiveBytes: Array.from(archiveBytes),
+    remember: false,
+    passphrase,
   });
+}
+
+/** 加密备份的魔数：文件头是 KFENC + 版本 + 保留位。 */
+export const E2EE_MAGIC = [0x4b, 0x46, 0x45, 0x4e, 0x43];
+
+/** 判断一段字节是不是口令加密后的备份（而不是 zip 备份包）。 */
+export function isEncryptedBackup(bytes: Uint8Array): boolean {
+  return E2EE_MAGIC.every((value, index) => bytes[index] === value);
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/** 用口令解开加密备份；口令不对或数据损坏时由后端给出中文错误。 */
+export async function e2eeDecryptBackup(passphrase: string, bytes: Uint8Array): Promise<Uint8Array> {
+  const plain = await invoke<string>("e2ee_decrypt", { passphrase, blobB64: toBase64(bytes) });
+  return fromBase64(plain);
 }
 
 export function readImportReport(dir?: string): Promise<string | null> {

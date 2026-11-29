@@ -14,16 +14,20 @@ import (
 	"knowflick.local/workbench-go/internal/httpx"
 )
 
-// Result 是上传回执，与 Rust webdav_upload_backup 的 JSON 字段一一对应。
+// Result 是上传回执。Encrypted 说明对象内容是口令加密后的密文。
 type Result struct {
-	FileName string `json:"fileName"`
-	SHA256   string `json:"sha256"`
-	Bytes    int    `json:"bytes"`
+	FileName  string `json:"fileName"`
+	SHA256    string `json:"sha256"`
+	Bytes     int    `json:"bytes"`
+	Encrypted bool   `json:"encrypted"`
+	// Version 是实际上传对象的备份格式版本（0 表示调用方未提供）。
+	// 前端据此说「备份格式为 vN」——必须跟真正传上去的包一致，不能各说各话。
+	Version int `json:"version"`
 }
 
 // Upload 把备份写到 WebDAV：主对象按日期命名，409/412 时退让到 -01/-02，
 // 再写 `<对象名>.sha256` sidecar。这是单向复制，不做合并或双向同步。
-func Upload(ctx context.Context, baseURL, username, secret string, archive []byte, now time.Time) (Result, error) {
+func Upload(ctx context.Context, baseURL, username, secret string, archive []byte, now time.Time, encrypted bool) (Result, error) {
 	var result Result
 	base := strings.TrimRight(baseURL, "/")
 	if base == "" {
@@ -39,7 +43,13 @@ func Upload(ctx context.Context, baseURL, username, secret string, archive []byt
 		if attempt > 0 {
 			name = fmt.Sprintf("knowflick-backup-%s-%02d.kfbackup", date, attempt)
 		}
-		status, body, err := httpx.WebDAVPut(ctx, base+"/"+name, user, pass, archive, "application/zip")
+		contentType := "application/zip"
+		if encrypted {
+			// 密文不是 zip：换个后缀，恢复入口才知道要先解密。
+			name += ".enc"
+			contentType = "application/octet-stream"
+		}
+		status, body, err := httpx.WebDAVPut(ctx, base+"/"+name, user, pass, archive, contentType)
 		if err != nil {
 			return result, errtext.Wrap("WebDAV 上传失败", err)
 		}
@@ -62,5 +72,5 @@ func Upload(ctx context.Context, baseURL, username, secret string, archive []byt
 	if status != 200 && status != 201 && status != 204 {
 		return result, fmt.Errorf("WebDAV 校验文件上传失败：HTTP %d %s", status, string(body[:min(len(body), 200)]))
 	}
-	return Result{FileName: uploaded, SHA256: hash, Bytes: len(archive)}, nil
+	return Result{FileName: uploaded, SHA256: hash, Bytes: len(archive), Encrypted: encrypted}, nil
 }

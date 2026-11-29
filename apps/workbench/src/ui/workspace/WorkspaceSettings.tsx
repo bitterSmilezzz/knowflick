@@ -41,7 +41,10 @@ export interface WorkspaceSettingsProps {
   /** R3：备份到指定目录（版本化文件名 + SHA-256，挑目录的对话框在此触发）。 */
   onBackupToDirectory?: () => void;
   /** R3：上传备份包到 WebDAV（组包与导出同语义；返回文件名/SHA-256/大小）。 */
-  onWebdavUpload?: (target: { url: string; username: string; password: string }) => Promise<{ fileName: string; sha256: string; bytes: number; gaps: string[]; version?: number }>;
+  onWebdavUpload?: (target: { url: string; username: string; password: string; passphrase: string }) => Promise<{ fileName: string; sha256: string; bytes: number; gaps: string[]; version?: number; encrypted?: boolean }>;
+  /** R3：备份口令（上传前加密与恢复解密共用）。口令不落盘，只在本次会话里有效。 */
+  backupPassphrase?: string;
+  onBackupPassphraseChange?: (value: string) => void;
   /** T09/KF-012：MCP 模块是否启用（关闭时设置页如实说明外部连接会被阻断）。 */
   mcpServerEnabled?: boolean;
 }
@@ -60,6 +63,8 @@ export function WorkspaceSettings({
   onRestoreKfBackup,
   onBackupToDirectory,
   onWebdavUpload,
+  backupPassphrase,
+  onBackupPassphraseChange,
   onExportCardsJson,
   onExportAnkiTsv,
   mcpServerEnabled,
@@ -79,6 +84,8 @@ export function WorkspaceSettings({
   const [webdavBusy, setWebdavBusy] = useState(false);
   const [webdavMessage, setWebdavMessage] = useState("");
   const [webdavReady, setWebdavReady] = useState(false);
+  // 上传前是否用口令加密：勾上后备份字节先加密再上行，对象名带 .enc。
+  const [webdavEncrypt, setWebdavEncrypt] = useState(false);
   useEffect(() => {
     void readWebdavCredential().then((stored) => {
       setWebdavPass(stored || "");
@@ -562,6 +569,7 @@ export function WorkspaceSettings({
                               url: webdavUrl.trim(),
                               username: webdavUser.trim(),
                               password: webdavPass,
+                              passphrase: webdavEncrypt ? (backupPassphrase ?? "") : "",
                             });
                             setWebdavMessage(webdavBackupReceipt(result));
                           } catch (err) {
@@ -624,6 +632,26 @@ export function WorkspaceSettings({
                           <input type="password" aria-label="WebDAV 应用密码" value={webdavPass} onChange={(e) => setWebdavPass(e.target.value)} />
                         </label>
                       </div>
+                      <label className="ws-hint" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <input
+                          type="checkbox"
+                          aria-label="上传前用口令加密"
+                          checked={webdavEncrypt}
+                          onChange={(e) => setWebdavEncrypt(e.target.checked)}
+                        />
+                        上传前用口令加密
+                      </label>
+                      {webdavEncrypt ? (
+                        <label className="ws-hint" style={{ display: "grid", gap: 4 }}>
+                          备份口令（不保存，忘记就解不开）
+                          <input
+                            type="password"
+                            aria-label="备份口令"
+                            value={backupPassphrase ?? ""}
+                            onChange={(e) => onBackupPassphraseChange?.(e.target.value)}
+                          />
+                        </label>
+                      ) : null}
                       {webdavMessage ? <p className="ws-hint" role="status">{webdavMessage}</p> : null}
                       {!webdavReady ? <p className="ws-hint">正在读取本机凭据…</p> : null}
                       <p className="ws-hint" style={{ margin: 0 }}>

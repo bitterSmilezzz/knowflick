@@ -142,9 +142,28 @@ export function backupCompleteness(snapshot: BackupSnapshot): string[] {
   return gaps;
 }
 
-export function webdavBackupReceipt(result: { fileName: string; sha256: string; bytes: number; gaps: string[]; version?: number }): string {
+/**
+ * 组装上传回执的数据。
+ *
+ * 版本**优先用后端上报的**——那是从真正传上去的包里读出来的；前端自己算的
+ * 那份只是兜底（旧版后端没有这个字段时）。两者不一致时，用户看到的说明
+ * 就是假的，而界面陈述必须与实际一致。
+ */
+export function webdavUploadResult<T extends object>(
+  result: T,
+  gaps: string[],
+  fallbackVersion: number
+): T & { gaps: string[]; version: number } {
+  const reported = (result as { version?: number }).version;
+  return { ...result, gaps, version: reported ?? fallbackVersion };
+}
+
+export function webdavBackupReceipt(result: { fileName: string; sha256: string; bytes: number; gaps: string[]; version?: number; encrypted?: boolean }): string {
   const scope = result.gaps.length ? `部分备份：${result.gaps.join("；")}。` : "备份快照。";
-  return `已上传 ${result.fileName}（${(result.bytes / 1024 / 1024).toFixed(1)} MB，SHA-256 ${result.sha256.slice(0, 12)}…）——${scope}备份格式为 v${result.version ?? 4}，旧版工作台无法恢复。这是单向备份，不是双向同步。`;
+  const encryption = result.encrypted
+    ? "内容已用你的口令加密，服务端看到的是密文；口令没有保存，忘了就解不开。"
+    : "内容未加密，存放在你指定的服务器上。";
+  return `已上传 ${result.fileName}（${(result.bytes / 1024 / 1024).toFixed(1)} MB，SHA-256 ${result.sha256.slice(0, 12)}…）——${scope}${encryption}备份格式为 v${result.version ?? 4}，旧版工作台无法恢复。这是单向备份，不是双向同步。`;
 }
 
 /** 素材附件 + 笔记正文引用的附件都算备份对象（删过素材但笔记还引用的场景不丢字节）。 */
