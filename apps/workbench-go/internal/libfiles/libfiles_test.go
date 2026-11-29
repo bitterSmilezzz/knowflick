@@ -1,5 +1,10 @@
 package libfiles
 
+// 说明：这条探针原本拿 Rust 手写的产物做「Go 读 Rust 输出」的对照。
+// Rust 壳已随 ADR-0042 删除，且 Rust 版从未对外发布（首个 workbench 版本
+// workbench-v0.1.0 已经是 Go 版），参照物永远拿不到了——留着只会永远跳过，
+// 等于给一段根本不存在的覆盖背书。对应的格式契约改由本包自己的用例守住。
+
 import (
 	"os"
 	"path/filepath"
@@ -119,25 +124,3 @@ func TestExportCardsRotationFixture(t *testing.T) {
 }
 
 // TestReadRustCardsRotation 读 Rust 写的三代轮转。
-func TestReadRustCardsRotation(t *testing.T) {
-	dir := os.Getenv("KF_RUST_CARDS_DIR")
-	if dir == "" {
-		t.Skip("set KF_RUST_CARDS_DIR to the Rust-written card files")
-	}
-	files, err := Read(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if files.Cards == nil || *files.Cards != "rust-v3" {
-		t.Fatalf("main: %v", files.Cards)
-	}
-	if files.Backup == nil || *files.Backup != "rust-v2" {
-		t.Fatalf("backup: %v", files.Backup)
-	}
-	if files.Backup2 == nil || *files.Backup2 != "rust-v1" {
-		t.Fatalf("backup2: %v", files.Backup2)
-	}
-	if files.Settings == nil || *files.Settings != `{"theme":"light"}` {
-		t.Fatalf("settings: %v", files.Settings)
-	}
-}

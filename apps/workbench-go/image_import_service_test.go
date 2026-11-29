@@ -9,8 +9,8 @@ import (
 	"knowflick.local/workbench-go/internal/library"
 )
 
-func TestImageImportBatchOnRustLibrary(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+func TestImageImportBatchOnSeededLibrary(t *testing.T) {
+	service, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	image := filepath.Join(t.TempDir(), "batch.gif")
 	if err := os.WriteFile(image, []byte("原图内容"), 0600); err != nil {

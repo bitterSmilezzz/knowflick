@@ -13,7 +13,7 @@ import (
 	"knowflick.local/workbench-go/internal/library"
 )
 
-func TestAudioImportServiceOnRustLibrary(t *testing.T) {
+func TestAudioImportServiceOnSeededLibrary(t *testing.T) {
 	source, err := os.ReadFile("../../.scratch/go-migration/phase82/speech.webm")
 	if errors.Is(err, os.ErrNotExist) {
 		t.Skip("audio fixture missing outside the migration workspace")
@@ -21,7 +21,7 @@ func TestAudioImportServiceOnRustLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, _ := openFixtureCopy(t)
+	s, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	fixture := filepath.Join(t.TempDir(), "speech.webm")
 	if err := os.WriteFile(fixture, source, 0600); err != nil {
@@ -54,8 +54,8 @@ func TestAudioImportServiceOnRustLibrary(t *testing.T) {
 	}
 }
 
-func TestRecordingMaterialRoundTripOnRustLibrary(t *testing.T) {
-	s, _ := openFixtureCopy(t)
+func TestRecordingMaterialRoundTripOnSeededLibrary(t *testing.T) {
+	s, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	// WAV 单声道、16 kHz、16 位，一帧静音样本。
 	wav := []byte("RIFF\x26\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x02\x00\x00\x00\x00\x00")

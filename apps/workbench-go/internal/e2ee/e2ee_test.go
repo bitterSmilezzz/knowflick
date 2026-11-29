@@ -1,5 +1,10 @@
 package e2ee
 
+// 说明：这条探针原本拿 Rust 手写的产物做「Go 读 Rust 输出」的对照。
+// Rust 壳已随 ADR-0042 删除，且 Rust 版从未对外发布（首个 workbench 版本
+// workbench-v0.1.0 已经是 Go 版），参照物永远拿不到了——留着只会永远跳过，
+// 等于给一段根本不存在的覆盖背书。对应的格式契约改由本包自己的用例守住。
+
 import (
 	"bytes"
 	"crypto/aes"
@@ -131,24 +136,3 @@ func TestExportE2EEFixture(t *testing.T) {
 }
 
 // TestDecryptRustFixture 读 Rust 加密的密文并解密。
-func TestDecryptRustFixture(t *testing.T) {
-	path := os.Getenv("KF_RUST_E2EE_FIXTURE")
-	if path == "" {
-		t.Skip("set KF_RUST_E2EE_FIXTURE to the Rust-written blob")
-	}
-	blob, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plaintext, err := os.ReadFile(path + ".plain")
-	if err != nil {
-		t.Fatal(err)
-	}
-	restored, err := Decrypt(fixturePassphrase, blob)
-	if err != nil {
-		t.Fatalf("Go should decrypt the Rust-written blob: %v", err)
-	}
-	if !bytes.Equal(restored, plaintext) {
-		t.Fatalf("round trip mismatch: %q", restored)
-	}
-}

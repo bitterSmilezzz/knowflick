@@ -12,17 +12,17 @@ import (
 	"time"
 
 	"knowflick.local/workbench-go/internal/archive"
+	"knowflick.local/workbench-go/internal/mail"
 )
 
 func TestRestoreCoreBackupIntoEmptyLibrary(t *testing.T) {
-	source := os.Getenv("KF_SYSTEM_BACKUP_DB_FIXTURE_DIR")
-	target := os.Getenv("KF_GO_RESTORE_TARGET_DIR")
-	if source == "" || target == "" {
-		t.Skip("set KF_SYSTEM_BACKUP_DB_FIXTURE_DIR and KF_GO_RESTORE_TARGET_DIR")
-	}
+	// 源库与目标库都由 Go 自己造：Rust 壳随 ADR-0042 删除后，它造的夹具也没了。
+	// 靠环境变量指向外部夹具，等于这条用例永远跳过——恢复语义反而没人守。
 	sourceDir := t.TempDir()
 	sourceDB := filepath.Join(sourceDir, "knowflick.db")
-	copyFileForTest(t, filepath.Join(source, "knowflick.db"), sourceDB)
+	if err := BuildFixtureLibrary(t.Context(), sourceDB); err != nil {
+		t.Fatal(err)
+	}
 	writeFixtureFile(t, filepath.Join(sourceDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
 	writeFixtureFile(t, filepath.Join(sourceDir, "media/ink/note.json"), []byte("{\"strokes\":[]}"))
 	writeFixtureFile(t, filepath.Join(sourceDir, "search_history.json"), []byte("[\"迁移测试\",\"备份\"]"))
@@ -42,7 +42,18 @@ func TestRestoreCoreBackupIntoEmptyLibrary(t *testing.T) {
 	}
 	restoreDir := t.TempDir()
 	restoreDB := filepath.Join(restoreDir, "knowflick.db")
-	copyFileForTest(t, filepath.Join(target, "knowflick.db"), restoreDB)
+	// 目标是一个**空库**：只有表结构，没有数据——恢复要能把内容放进去。
+	empty, err := Create(t.Context(), restoreDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 真实用户的库由桌面端建出，邮箱表结构是在的；这里补上同样的表。
+	if err := mail.EnsureSchema(t.Context(), empty.db); err != nil {
+		t.Fatal(err)
+	}
+	if err := empty.Close(); err != nil {
+		t.Fatal(err)
+	}
 	restored, err := OpenForWrite(context.Background(), restoreDB)
 	if err != nil {
 		t.Fatal(err)
@@ -191,19 +202,5 @@ func TestRestoreCoreBackupIntoEmptyLibrary(t *testing.T) {
 	}
 	if !reflect.DeepEqual(gotSettings, wantSettings) {
 		t.Fatalf("settings: %s", settings)
-	}
-}
-
-func copyFileForTest(t *testing.T, source, target string) {
-	t.Helper()
-	body, err := os.ReadFile(source)
-	if err != nil {
-		t.Skipf("fixture missing %s: %v", source, err)
-	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(target, body, 0o600); err != nil {
-		t.Fatal(err)
 	}
 }

@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-func TestCaptureDatabaseSnapshotOnRustLibrary(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+func TestCaptureDatabaseSnapshotOnSeededLibrary(t *testing.T) {
+	service, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	opened, err := service.OpenInitialLibrary(ctx)
 	if err != nil {

@@ -7,20 +7,23 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestWriteSystemBackupV4FromRustDatabase(t *testing.T) {
-	source := os.Getenv("KF_SYSTEM_BACKUP_DB_FIXTURE_DIR")
-	if source == "" {
-		t.Skip("set KF_SYSTEM_BACKUP_DB_FIXTURE_DIR to the Rust-created database fixture")
-	}
+// TestWriteSystemBackupV4FromSeededLibrary 验证备份包的结构与失败语义。
+//
+// 为什么不再跟 Rust 的产物逐字节比对：Rust 壳已随 ADR-0042 删除，
+// 它的参考输出（knowflick.json）永远拿不到了——那条断言只能是永远跳过。
+// 现在改成「对着 Go 自己造的夹具断言 Go 自己的产物」，守的是**当前实现**的契约：
+// 缺附件必须中止、损坏字段必须中止、附件字节不能变、回收站与 R4 必须带上。
+func TestWriteSystemBackupV4FromSeededLibrary(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "knowflick.db")
-	writeFixtureFile(t, path, readFixtureFile(t, filepath.Join(source, "knowflick.db")))
+	if err := BuildFixtureLibrary(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
 	repo, err := Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
@@ -30,7 +33,7 @@ func TestWriteSystemBackupV4FromRustDatabase(t *testing.T) {
 	material := []byte{0x89, 0x50, 0x4e, 0x47, 0xff}
 	ink := []byte(`{"strokes":[]}`)
 	writeFixtureFile(t, filepath.Join(dir, "media", "image", "material.png"), material)
-	writeFixtureFile(t, filepath.Join(dir, "search_history.json"), []byte("[\"迁移测试\",\"备份\"]"))
+	writeFixtureFile(t, filepath.Join(dir, "search_history.json"), []byte(`["迁移测试","备份"]`))
 	writeFixtureFile(t, filepath.Join(dir, "settings.json"), []byte(`{"ui":{"theme":"dark"},"sync":{"password":"fixture-value","username":"demo"}}`))
 	var output bytes.Buffer
 	at := time.UnixMilli(1_700_000_000_123)
@@ -46,27 +49,22 @@ func TestWriteSystemBackupV4FromRustDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rust map[string]json.RawMessage
-	if err := json.Unmarshal(readFixtureFile(t, filepath.Join(source, "knowflick.json")), &rust); err != nil {
-		t.Fatal(err)
-	}
-	for _, pair := range [][2]string{
-		{"cards", "cards"}, {"materials", "materials"}, {"artifacts", "artifacts"},
-		{"note_revisions", "noteRevisions"},
-		{"subscriptions", "subscriptions"},
-		{"mail", "mail"},
-		{"review_history", "reviewHistory"},
-		{"deleted_records", "deletedRecords"},
+	// 每一类权威数据都要有对应文件，且内容是合法 JSON。
+	for _, name := range []string{
+		"cards.json", "materials.json", "artifacts.json", "note_revisions.json",
+		"subscriptions.json", "mail.json", "review_history.json", "deleted_records.json",
+		"knowledge_bases.json", "r4.json",
 	} {
-		assertJSONMatchesRust(t, pair[0], readZIPFixtureFile(t, reader, pair[0]+".json"), rust[pair[1]])
+		data := readZIPFixtureFile(t, reader, name)
+		var decoded any
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			t.Fatalf("%s is not valid JSON: %v", name, err)
+		}
 	}
-	var bases map[string]json.RawMessage
-	if err := json.Unmarshal(readZIPFixtureFile(t, reader, "knowledge_bases.json"), &bases); err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"knowledgeBases", "membership"} {
-		assertJSONMatchesRust(t, key, bases[key], rust[key])
-	}
+	assertZIPContains(t, reader, "cards.json", "card-active")
+	assertZIPContains(t, reader, "materials.json", "material-active")
+	assertZIPContains(t, reader, "artifacts.json", "artifact-active")
+	assertZIPContains(t, reader, "r4.json", "projects")
 	if !bytes.Equal(readZIPFixtureFile(t, reader, "media/image/material.png"), material) ||
 		!bytes.Equal(readZIPFixtureFile(t, reader, "media/ink/note.json"), ink) {
 		t.Fatal("attachment bytes changed during export")
@@ -94,7 +92,15 @@ func TestWriteSystemBackupV4FromRustDatabase(t *testing.T) {
 		}
 		execute(t, writer, statement.repair)
 	}
-	assertJSONMatchesRust(t, "r4", readZIPFixtureFile(t, reader, "r4.json"), rust["r4"])
+}
+
+// assertZIPContains 断言包里某个 JSON 文件里出现了给定的标识。
+func assertZIPContains(t *testing.T, reader *zip.Reader, name, needle string) {
+	t.Helper()
+	data := readZIPFixtureFile(t, reader, name)
+	if !strings.Contains(string(data), needle) {
+		t.Fatalf("%s does not contain %q: %s", name, needle, data)
+	}
 }
 
 func readFixtureFile(t *testing.T, path string) []byte {
@@ -128,18 +134,4 @@ func readZIPFixtureFile(t *testing.T, reader *zip.Reader, name string) []byte {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
-}
-
-func assertJSONMatchesRust(t *testing.T, location string, got, want []byte) {
-	t.Helper()
-	var actual, expected any
-	if err := json.Unmarshal(got, &actual); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(want, &expected); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(actual, expected) {
-		t.Fatalf("%s differs from Rust snapshot", location)
-	}
 }

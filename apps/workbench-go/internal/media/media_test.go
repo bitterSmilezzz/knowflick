@@ -1,5 +1,10 @@
 package media
 
+// 说明：这条探针原本拿 Rust 手写的产物做「Go 读 Rust 输出」的对照。
+// Rust 壳已随 ADR-0042 删除，且 Rust 版从未对外发布（首个 workbench 版本
+// workbench-v0.1.0 已经是 Go 版），参照物永远拿不到了——留着只会永远跳过，
+// 等于给一段根本不存在的覆盖背书。对应的格式契约改由本包自己的用例守住。
+
 import (
 	"bytes"
 	"os"
@@ -131,23 +136,6 @@ func TestExportMediaFixture(t *testing.T) {
 }
 
 // TestReadRustWrittenMedia 读回 Rust 写入的附件，验证跨运行时一致。
-func TestReadRustWrittenMedia(t *testing.T) {
-	target := os.Getenv("KF_RUST_MEDIA_FIXTURE")
-	if target == "" {
-		t.Skip("set KF_RUST_MEDIA_FIXTURE to the Rust-written media fixture")
-	}
-	entries, err := os.ReadDir(filepath.Join(target, "media", "image"))
-	if err != nil || len(entries) == 0 {
-		t.Fatalf("no Rust-written attachment: %v %v", entries, err)
-	}
-	got, err := Read(target, "media/image/"+entries[0].Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, []byte("rust-cross-runtime-media")) {
-		t.Fatalf("payload mismatch: %q", got)
-	}
-}
 
 func TestRestoreKeepsRelativePathAndIsIdempotent(t *testing.T) {
 	dir := t.TempDir()

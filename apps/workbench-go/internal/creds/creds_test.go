@@ -1,5 +1,10 @@
 package creds
 
+// 说明：这条探针原本拿 Rust 手写的产物做「Go 读 Rust 输出」的对照。
+// Rust 壳已随 ADR-0042 删除，且 Rust 版从未对外发布（首个 workbench 版本
+// workbench-v0.1.0 已经是 Go 版），参照物永远拿不到了——留着只会永远跳过，
+// 等于给一段根本不存在的覆盖背书。对应的格式契约改由本包自己的用例守住。
+
 import (
 	"os"
 	"path/filepath"
@@ -133,33 +138,3 @@ func TestExportCredentialFixture(t *testing.T) {
 }
 
 // TestReadRustCredentialFixture 读 Rust 写的凭据。
-func TestReadRustCredentialFixture(t *testing.T) {
-	root := os.Getenv("KF_RUST_CREDS_DIR")
-	if root == "" {
-		t.Skip("set KF_RUST_CREDS_DIR to the Rust-written credential dir")
-	}
-	storeDir := filepath.Join(root, "store")
-	apiKey, err := Read(storeDir, APIKeyFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if apiKey != "rust-api-key-value" {
-		t.Fatalf("api key: %q", apiKey)
-	}
-	webdav, err := Read(storeDir, "webdav.credential")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if webdav != "rust-webdav-value" {
-		t.Fatalf("webdav: %q", webdav)
-	}
-	// Go 侧统一 0600：读回时也要求凭据不可被他人读，避免「读进来又写出去时放宽」。
-	path := File(storeDir, APIKeyFile)
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if perm := info.Mode().Perm(); perm&0o077 != 0 {
-		t.Fatalf("credential must not be group/other readable, got %o", perm)
-	}
-}

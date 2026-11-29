@@ -1,5 +1,10 @@
 package archive
 
+// 说明：这条探针原本拿 Rust 手写的产物做「Go 读 Rust 输出」的对照。
+// Rust 壳已随 ADR-0042 删除，且 Rust 版从未对外发布（首个 workbench 版本
+// workbench-v0.1.0 已经是 Go 版），参照物永远拿不到了——留着只会永远跳过，
+// 等于给一段根本不存在的覆盖背书。对应的格式契约改由本包自己的用例守住。
+
 import (
 	"errors"
 	"os"
@@ -160,36 +165,6 @@ func TestExportArchiveFixture(t *testing.T) {
 }
 
 // TestReadRustArchiveFixture 读 Rust 手写 zip_store 打的归档。
-func TestReadRustArchiveFixture(t *testing.T) {
-	path := os.Getenv("KF_RUST_ARCHIVE_FIXTURE")
-	if path == "" {
-		t.Skip("set KF_RUST_ARCHIVE_FIXTURE to the Rust-written archive")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	payload, err := Read(data)
-	if err != nil {
-		t.Fatalf("Go should read the Rust-written archive: %v", err)
-	}
-	expected, err := os.ReadFile(path + ".cards")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if payload.Cards != string(expected) {
-		t.Fatalf("cards: got %q want %q", payload.Cards, expected)
-	}
-	if payload.Settings == nil {
-		t.Fatal("settings.json should be read")
-	}
-	if strings.Contains(*payload.Settings, "apiKey") || strings.Contains(*payload.Settings, "sk-should-not-ship") {
-		t.Fatalf("secret leaked into the archive: %s", *payload.Settings)
-	}
-	if !strings.Contains(*payload.Settings, "theme") {
-		t.Fatalf("non-secret settings dropped: %s", *payload.Settings)
-	}
-}
 
 func TestEncryptedArchiveRoundTrip(t *testing.T) {
 	cards := `["card-1","card-2"]`
@@ -263,34 +238,3 @@ func TestExportEncryptedArchiveFixture(t *testing.T) {
 }
 
 // TestReadRustEncryptedArchiveFixture 解密并读出 Rust 打的加密归档。
-func TestReadRustEncryptedArchiveFixture(t *testing.T) {
-	path := os.Getenv("KF_RUST_ENC_ARCHIVE_FIXTURE")
-	if path == "" {
-		t.Skip("set KF_RUST_ENC_ARCHIVE_FIXTURE to the Rust-written encrypted archive")
-	}
-	blob, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	payload, err := ReadEncrypted("correct horse", blob)
-	if err != nil {
-		t.Fatalf("Go should decrypt and read the Rust archive: %v", err)
-	}
-	expected, err := os.ReadFile(path + ".cards")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if payload.Cards != string(expected) {
-		t.Fatalf("cards: got %q want %q", payload.Cards, expected)
-	}
-	if payload.Settings == nil || !strings.Contains(*payload.Settings, "theme") {
-		t.Fatalf("settings: %v", payload.Settings)
-	}
-	if strings.Contains(*payload.Settings, "apiKey") {
-		t.Fatalf("secret leaked: %s", *payload.Settings)
-	}
-	// 口令必须真的起作用：换个口令读不开。
-	if _, err := ReadEncrypted("wrong", blob); err == nil || !strings.Contains(err.Error(), "口令不对") {
-		t.Fatalf("wrong passphrase should fail: %v", err)
-	}
-}

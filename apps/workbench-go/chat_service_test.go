@@ -18,7 +18,7 @@ func TestCompleteChatServiceProxiesAndGuards(t *testing.T) {
 		_, _ = writer.Write([]byte("{\"choices\":[{\"message\":{\"content\":\"从资料库回答\"}}]}"))
 	}))
 	defer server.Close()
-	service, _ := openFixtureCopy(t)
+	service, _ := openFixtureLibrary(t)
 	ctx := context.Background()
 	answer, err := service.CompleteChat(ctx, 1, server.URL, "", "{\"messages\":[]}")
 	if err != nil || answer != "从资料库回答" {

@@ -14,9 +14,9 @@ import (
 )
 
 func TestSaveSystemBackupWritesOnlyValidDestination(t *testing.T) {
-	path := os.Getenv("KF_SYSTEM_BACKUP_DB_FIXTURE_DIR")
-	if path == "" {
-		t.Skip("set KF_SYSTEM_BACKUP_DB_FIXTURE_DIR")
+	path := t.TempDir()
+	if err := library.BuildFixtureLibrary(t.Context(), filepath.Join(path, "knowflick.db")); err != nil {
+		t.Fatal(err)
 	}
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "source.kfbackup")

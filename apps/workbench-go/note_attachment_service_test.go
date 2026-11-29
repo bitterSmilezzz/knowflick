@@ -11,7 +11,7 @@ import (
 )
 
 func TestMaterialAttachmentsRemainAvailableBeyondMaterialList(t *testing.T) {
-	service, dir := openFixtureCopy(t)
+	service, dir := openFixtureLibrary(t)
 	ctx := t.Context()
 	writable, err := service.EnableEditing(ctx)
 	if err != nil {

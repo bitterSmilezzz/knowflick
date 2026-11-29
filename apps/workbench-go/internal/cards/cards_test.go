@@ -1,12 +1,16 @@
 package cards
 
+// 说明：这条探针原本拿 Rust 手写的产物做「Go 读 Rust 输出」的对照。
+// Rust 壳已随 ADR-0042 删除，且 Rust 版从未对外发布（首个 workbench 版本
+// workbench-v0.1.0 已经是 Go 版），参照物永远拿不到了——留着只会永远跳过，
+// 等于给一段根本不存在的覆盖背书。对应的格式契约改由本包自己的用例守住。
+
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -158,34 +162,6 @@ func TestExportCardsJSON(t *testing.T) {
 }
 
 // TestReadRustCardsJSON 比较两侧：同一个库，Rust 的导出与 Go 的导出必须语义相同。
-func TestReadRustCardsJSON(t *testing.T) {
-	source := os.Getenv("KF_CARDS_DB")
-	rustJSON := os.Getenv("KF_RUST_CARDS_JSON")
-	if source == "" || rustJSON == "" {
-		t.Skip("set KF_CARDS_DB and KF_RUST_CARDS_JSON")
-	}
-	db, err := sql.Open("sqlite", source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	mine, err := List(context.Background(), db, -1, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var theirs []Card
-	raw, err := os.ReadFile(rustJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(raw, &theirs); err != nil {
-		t.Fatalf("Rust 导出的 JSON 解不开: %v", err)
-	}
-	if len(mine) == 0 || !reflect.DeepEqual(mine, theirs) {
-		t.Fatalf("Go 与 Rust 的卡片导出不一致（Go %d 条，Rust %d 条）", len(mine), len(theirs))
-	}
-}
 
 func TestReadJSONUsesLiveCardsThenLegacyFile(t *testing.T) {
 	ctx := context.Background()

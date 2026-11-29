@@ -23,7 +23,7 @@ func TestSafeBrowserURLOnlyAllowsWebLinks(t *testing.T) {
 }
 
 func TestExportNoteBodyMatchesFixture(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+	service, _ := openFixtureLibrary(t)
 	note, err := service.current.NoteByID(t.Context(), "note-active")
 	if err != nil || note.ID != "note-active" || !strings.Contains(note.Body, "media/image/material.png") {
 		t.Fatalf("fixture note: %+v, %v", note, err)

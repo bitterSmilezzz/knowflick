@@ -64,6 +64,13 @@ INSERT OR IGNORE INTO mail_sync_state(account_id,history_before)
     FROM mail_accounts a;
 `
 
+// EnsureSchema 在既有库上补齐邮箱相关表结构。
+// 供测试夹具使用：夹具要造一个「已有账号」的库，光建空表不够。
+func EnsureSchema(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, schema)
+	return err
+}
+
 // Account 是列表里的一条账号；密码永不返回，只说有没有。
 type Account struct {
 	Config          Config  `json:"config"`

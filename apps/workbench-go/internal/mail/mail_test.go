@@ -1,5 +1,10 @@
 package mail
 
+// 说明：这条探针原本拿 Rust 手写的产物做「Go 读 Rust 输出」的对照。
+// Rust 壳已随 ADR-0042 删除，且 Rust 版从未对外发布（首个 workbench 版本
+// workbench-v0.1.0 已经是 Go 版），参照物永远拿不到了——留着只会永远跳过，
+// 等于给一段根本不存在的覆盖背书。对应的格式契约改由本包自己的用例守住。
+
 import (
 	"os"
 	"path/filepath"
@@ -301,30 +306,3 @@ func TestExportAccountFixture(t *testing.T) {
 }
 
 // TestReadRustWrittenAccount 读回 Rust 写的账号，验证跨运行时双向一致。
-func TestReadRustWrittenAccount(t *testing.T) {
-	dir := os.Getenv("KF_RUST_MAIL_FIXTURE")
-	if dir == "" {
-		t.Skip("set KF_RUST_MAIL_FIXTURE to the Rust-written mail fixture")
-	}
-	accounts, err := ListAccounts(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(accounts) != 1 {
-		t.Fatalf("expected 1 Rust-written account, got %d", len(accounts))
-	}
-	account := accounts[0]
-	if account.Config.Name != "Rust 写的账号" || account.Config.Host != "imap.rust.example" || account.Config.SyncLimit != 25 {
-		t.Fatalf("config mismatch: %+v", account.Config)
-	}
-	if account.Config.SyncIntervalMinutes != 0 {
-		t.Fatalf("interval should be 0 (sync off): %d", account.Config.SyncIntervalMinutes)
-	}
-	if !account.HasPassword {
-		t.Fatal("Rust-written credential not visible to Go")
-	}
-	password, err := ReadPassword(dir, account.Config.ID)
-	if err != nil || password != "rust-secret-pass" {
-		t.Fatalf("password: %q %v", password, err)
-	}
-}

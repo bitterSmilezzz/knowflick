@@ -15,7 +15,7 @@ import (
 )
 
 func TestRecordingTranscriptionPreservesSourceAndRefreshesIndex(t *testing.T) {
-	s, dir := openFixtureCopy(t)
+	s, dir := openFixtureLibrary(t)
 	ctx := t.Context()
 	models := t.TempDir()
 	t.Setenv("KNOWFLICK_DEBUG_DATA_ROOT", models)
@@ -142,7 +142,7 @@ func TestRecordingTranscriptionWithLocalWhisper(t *testing.T) {
 	if path == "" {
 		t.Skip("set KF_GO_ASR_WEBM_FIXTURE and KNOWFLICK_DEBUG_DATA_ROOT to use a real model and audio fixture")
 	}
-	s, _ := openFixtureCopy(t)
+	s, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	data, err := os.ReadFile(path)
 	if err != nil {

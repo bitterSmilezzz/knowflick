@@ -8,7 +8,7 @@ import (
 )
 
 func TestLegacyStoreSnapshotAndSaves(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+	service, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	opened, err := service.OpenInitialLibrary(ctx)
 	if err != nil {
@@ -46,7 +46,7 @@ func TestLegacyStoreSnapshotAndSaves(t *testing.T) {
 }
 
 func TestExportArchiveAndCardsJSON(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+	service, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	opened, err := service.OpenInitialLibrary(ctx)
 	if err != nil {

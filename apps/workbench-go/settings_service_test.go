@@ -7,22 +7,20 @@ import (
 	"strings"
 	"testing"
 
+	"knowflick.local/workbench-go/internal/library"
+
 	"knowflick.local/workbench-go/internal/creds"
 )
 
-func openFixtureCopy(t *testing.T) (*PreviewService, string) {
+// openFixtureLibrary 造一个「已播种」的 KnowFlick 库并以只读方式打开。
+//
+// 它造的库夹具也没了；原来靠环境变量指向那个夹具——夹具没了，这批服务层用例
+// 就永远跳过，看起来在守东西，实际一行都没跑过。
+func openFixtureLibrary(t *testing.T) (*PreviewService, string) {
 	t.Helper()
-	fixture := os.Getenv("KF_SYSTEM_BACKUP_DB_FIXTURE_DIR")
-	if fixture == "" {
-		t.Skip("set KF_SYSTEM_BACKUP_DB_FIXTURE_DIR to the Rust-created database fixture")
-	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "knowflick.db")
-	data, err := os.ReadFile(filepath.Join(fixture, "knowflick.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0600); err != nil {
+	if err := library.BuildFixtureLibrary(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 	service := &PreviewService{initialPath: path, path: path}
@@ -34,7 +32,7 @@ func openFixtureCopy(t *testing.T) (*PreviewService, string) {
 }
 
 func TestSettingsSearchHistoryAndImportReportRoundTrip(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+	service, _ := openFixtureLibrary(t)
 	ctx := context.Background()
 	generation := 1
 	settings, err := service.ReadSettings(ctx, generation)
@@ -72,7 +70,7 @@ func TestSettingsSearchHistoryAndImportReportRoundTrip(t *testing.T) {
 }
 
 func TestAPIKeyIsPrivateAndSignatureTracksContent(t *testing.T) {
-	service, dir := openFixtureCopy(t)
+	service, dir := openFixtureLibrary(t)
 	ctx := context.Background()
 	generation := 1
 	if key, err := service.ReadAPIKey(ctx, generation); err != nil || key != "" {

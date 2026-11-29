@@ -9,7 +9,7 @@ import (
 )
 
 func TestReadTextFileUTF8AndLimits(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+	service, _ := openFixtureLibrary(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "note.md")
 	contents := "# 标题\n\n正文\n"
@@ -40,7 +40,7 @@ func TestReadTextFileUTF8AndLimits(t *testing.T) {
 }
 
 func TestE2EEServiceRoundTrip(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+	service, _ := openFixtureLibrary(t)
 	plain := []byte("备份内容 with ASCII")
 	encoded := base64.StdEncoding.EncodeToString(plain)
 	blob, err := service.E2EEEncrypt(t.Context(), "口令-pass", encoded)
@@ -63,7 +63,7 @@ func TestE2EEServiceRoundTrip(t *testing.T) {
 }
 
 func TestWebDAVCredentialRoundTrip(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+	service, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	value, err := service.ReadWebDAVCredential(ctx, 1)
 	if err != nil || value != "" {

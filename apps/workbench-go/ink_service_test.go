@@ -9,8 +9,8 @@ import (
 	"knowflick.local/workbench-go/internal/library"
 )
 
-func TestInkServiceOnRustLibrary(t *testing.T) {
-	service, _ := openFixtureCopy(t)
+func TestInkServiceOnSeededLibrary(t *testing.T) {
+	service, _ := openFixtureLibrary(t)
 	ctx := t.Context()
 	document := `{"version":1,"width":100,"height":60,"strokes":[{"points":[{"x":0.2,"y":0.3},{"x":0.7,"y":0.8}],"width":0.004,"color":"ink"}]}`
 	if _, err := service.SaveInkMaterial(ctx, 1, document); !errors.Is(err, library.ErrReadOnly) {

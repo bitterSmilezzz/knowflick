@@ -13,10 +13,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func TestPreviewMaterialFlowOnRustLibrary(t *testing.T) {
-	fixture := os.Getenv("KF_SYSTEM_BACKUP_DB_FIXTURE_DIR")
-	if fixture == "" {
-		t.Skip("set KF_SYSTEM_BACKUP_DB_FIXTURE_DIR to the Rust-created database fixture")
+func TestPreviewMaterialFlowOnSeededLibrary(t *testing.T) {
+	// 夹具由 Go 自己造：Rust 壳随 ADR-0042 删除后，它造的库夹具也没了。
+	// 原来靠环境变量指向那个夹具——夹具没了，这批用例就永远跳过，
+	// 看起来在守服务层，实际一行都没跑过。
+	fixture := t.TempDir()
+	if err := library.BuildFixtureLibrary(t.Context(), filepath.Join(fixture, "knowflick.db")); err != nil {
+		t.Fatal(err)
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "knowflick.db")
@@ -115,17 +118,14 @@ func TestPreviewMaterialFlowOnRustLibrary(t *testing.T) {
 	}
 }
 
-func TestMailboxMaterialFlowOnRustLibrary(t *testing.T) {
-	fixture := os.Getenv("KF_GO_RESTORE_TARGET_DIR")
-	if fixture == "" {
-		t.Skip("set KF_GO_RESTORE_TARGET_DIR to an empty Rust-created database fixture")
-	}
+func TestMailboxMaterialFlowOnSeededLibrary(t *testing.T) {
+	// 库由 Go 自己建（Rust 壳随 ADR-0042 删除后，它造的夹具也没了）。
 	path := filepath.Join(t.TempDir(), "knowflick.db")
-	fixtureBytes, err := os.ReadFile(filepath.Join(fixture, "knowflick.db"))
+	seed, err := library.Create(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, fixtureBytes, 0600); err != nil {
+	if err := seed.Close(); err != nil {
 		t.Fatal(err)
 	}
 	service := &PreviewService{initialPath: path}
