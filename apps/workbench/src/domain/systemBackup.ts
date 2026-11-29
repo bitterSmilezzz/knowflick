@@ -400,6 +400,8 @@ export interface BackupManifest {
     deletedArtifacts?: number;
     /** 桌面 v13 起：网页快照条数（用户数据，声明了就必须在包里）。 */
     snapshots?: number;
+    /** 桌面 v13 起：文字识别人工纠错条数（同样是用户数据）。 */
+    ocrCorrections?: number;
   };
   checksums: Record<string, string>;
 }
@@ -428,6 +430,8 @@ export interface RestoredBackup {
   deletedRecords?: DeletedRecordsSnapshot;
   /** 网页快照行（桌面 v13）。清单声明了才解析；旧包为 undefined。 */
   snapshots?: Array<Record<string, unknown>>;
+  /** OCR 人工纠错行（桌面 v13）。清单声明了才解析；旧包为 undefined。 */
+  ocrCorrections?: OCRCorrectionRow[];
 }
 
 /**
@@ -483,6 +487,44 @@ export function validateSnapshots(value: unknown): Array<Record<string, unknown>
   return value as Array<Record<string, unknown>>;
 }
 
+/** 一页 OCR 人工纠错（P1-1.3）。它是用户数据：重新识别不可能再生成同一份。 */
+export interface OCRCorrectionRow {
+  ownerKind: string;
+  ownerId: string;
+  relativePath: string;
+  page: number;
+  correctedText: string;
+  text: string;
+  provider: string;
+  confidence: number | null;
+  updatedAt: number;
+}
+
+/**
+ * 纠错行的校验（v13）。口径与 Go 侧 parseBackupSnapshots/纠错解析一致：
+ * 归属四元组齐全、路径是库内 media 路径、纠错文本非空（空纠错不进包）。
+ */
+export function validateOCRCorrections(value: unknown): OCRCorrectionRow[] {
+  if (!Array.isArray(value)) throw new Error("文字识别纠错清单格式无效");
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("文字识别纠错记录格式无效");
+    const row = item as Record<string, unknown>;
+    if (Object.keys(row).sort().join(",") !== "confidence,correctedText,ownerId,ownerKind,page,provider,relativePath,text,updatedAt") {
+      throw new Error("文字识别纠错记录字段无效");
+    }
+    if (!["material", "note"].includes(String(row.ownerKind))) throw new Error("文字识别纠错记录的归属类型无效");
+    if (typeof row.ownerId !== "string" || !row.ownerId) throw new Error("文字识别纠错记录缺少归属标识");
+    if (typeof row.relativePath !== "string" || !isBackupMediaPath(row.relativePath)) throw new Error("文字识别纠错记录的附件路径无效");
+    if (!Number.isSafeInteger(row.page) || (row.page as number) < 1) throw new Error("文字识别纠错记录的页码无效");
+    if (typeof row.correctedText !== "string" || !row.correctedText.trim()) throw new Error("文字识别纠错记录的纠错文本不能为空");
+    const key = `${row.ownerKind}\n${row.ownerId}\n${row.relativePath}\n${row.page}`;
+    if (seen.has(key)) throw new Error("文字识别纠错记录重复");
+    seen.add(key);
+  }
+  return value as OCRCorrectionRow[];
+}
+
 /**
  * 将整套知识库打包生成系统级无损备份包 (.kfbackup / zip)
  */
@@ -503,7 +545,8 @@ export function createKfBackupArchive(
   searchHistory: string[] | null = null,
   deletedRecords: DeletedRecordsSnapshot | null = null,
   browserSearchHistory: string[] | null = null,
-  snapshots: unknown[] | null = null
+  snapshots: unknown[] | null = null,
+  ocrCorrections: unknown[] | null = null
 ): Uint8Array {
   const now = Date.now();
   const cardsStr = JSON.stringify(cards, null, 2);
@@ -538,6 +581,8 @@ export function createKfBackupArchive(
   const browserSearchHistoryStr = browserSearchHistory === null ? null : JSON.stringify(validateSearchHistorySnapshot(browserSearchHistory), null, 2);
   if (snapshots !== null && deletedRecordsStr === null) throw new Error("网页快照备份需要 v11 前置快照");
   const snapshotsStr = snapshots === null ? null : JSON.stringify(validateSnapshots(snapshots), null, 2);
+  if (ocrCorrections !== null && deletedRecordsStr === null) throw new Error("文字识别纠错备份需要 v11 前置快照");
+  const ocrCorrectionsStr = ocrCorrections === null ? null : JSON.stringify(validateOCRCorrections(ocrCorrections), null, 2);
   validateDeletedMailBindings(mailSnapshot ?? undefined, deletedRecordsSnapshot ?? undefined);
   for (const path of media.keys()) {
     if (!isBackupMediaPath(path)) throw new Error("附件路径无效，无法生成备份");
@@ -545,7 +590,9 @@ export function createKfBackupArchive(
 
   const manifest: BackupManifest = {
     format: "knowflick-backup",
-    schemaVersion: snapshotsStr !== null ? 13 : browserSearchHistoryStr !== null ? 12 : deletedRecordsStr !== null ? 11 : searchHistoryStr !== null ? 10 : reviewHistoryStr !== null ? 9 : mailStr !== null ? 8 : subscriptionsStr !== null ? 7 : historyStr !== null ? 6 : r4Str === null ? 4 : 5,
+    // v13 = 「有不可再生的用户数据要迁」：网页快照或文字识别纠错任一存在即升版。
+    // 只判快照会让「只有纠错、没有快照」的库退回 v11，把纠错留在包外。
+    schemaVersion: snapshotsStr !== null || ocrCorrectionsStr !== null ? 13 : browserSearchHistoryStr !== null ? 12 : deletedRecordsStr !== null ? 11 : searchHistoryStr !== null ? 10 : reviewHistoryStr !== null ? 9 : mailStr !== null ? 8 : subscriptionsStr !== null ? 7 : historyStr !== null ? 6 : r4Str === null ? 4 : 5,
     ...(browserSearchHistoryStr === null ? {} : { profile: "browser" as const }),
     appName: "KnowFlick",
     appVersion: "0.1.0",
@@ -567,6 +614,7 @@ export function createKfBackupArchive(
       ...(searchHistoryStr === null && browserSearchHistoryStr === null ? {} : { searchHistory: (browserSearchHistory ?? searchHistory)!.length }),
       ...(deletedRecords === null ? {} : { deletedMaterials: deletedRecords.materials.length, deletedCards: deletedRecords.cards.length, deletedArtifacts: deletedRecords.artifacts.length }),
       ...(snapshotsStr === null ? {} : { snapshots: (snapshots ?? []).length }),
+      ...(ocrCorrectionsStr === null ? {} : { ocrCorrections: (ocrCorrections ?? []).length }),
     },
     checksums: {
       "cards.json": computeChecksum(cardsStr),
@@ -583,6 +631,10 @@ export function createKfBackupArchive(
       ...(searchHistoryStr === null ? {} : { "search_history.json": computeChecksum(searchHistoryStr) }),
       ...(deletedRecordsStr === null ? {} : { "deleted_records.json": computeChecksum(deletedRecordsStr) }),
       ...(browserSearchHistoryStr === null ? {} : { "browser_search_history.json": computeChecksum(browserSearchHistoryStr) }),
+      // v13 两个文件必须写校验和：恢复端就是靠「清单声明了它」来判断「该带而漏带」，
+      // 不写的话校验逻辑永远不触发（此前 snapshots.json 正是漏在这里）。
+      ...(snapshotsStr === null ? {} : { "snapshots.json": computeChecksum(snapshotsStr) }),
+      ...(ocrCorrectionsStr === null ? {} : { "ocr_corrections.json": computeChecksum(ocrCorrectionsStr) }),
       ...Object.fromEntries([...media].map(([path, bytes]) => [path, `sha256:${sha256Hex(bytes)}`])),
     },
   };
@@ -606,6 +658,7 @@ export function createKfBackupArchive(
     ...(deletedRecordsStr === null ? [] : [{ path: "deleted_records.json", data: deletedRecordsStr }]),
     ...(browserSearchHistoryStr === null ? [] : [{ path: "browser_search_history.json", data: browserSearchHistoryStr }]),
     ...(snapshotsStr === null ? [] : [{ path: "snapshots.json", data: snapshotsStr }]),
+    ...(ocrCorrectionsStr === null ? [] : [{ path: "ocr_corrections.json", data: ocrCorrectionsStr }]),
     // 附件（录音 / 图片 / 手写笔迹 / 文档原件 / 网页快照正文）随包带走：只带 mediaPath 字符串不带字节，
     // 恢复到另一台机器后就是一批指向空处的引用。
     ...[...media].map(([path, bytes]) => ({ path, data: bytes })),
@@ -824,6 +877,16 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
       !Number.isSafeInteger(stats.deletedArtifacts) || stats.deletedArtifacts !== deletedRecords.artifacts.length)) statsErrors.push("回收站快照数量不匹配");
   // v13：清单声明的快照条数必须与包内行数一致。快照是用户数据，
   // 声明了却少行要报出来——不能静默当成「本来就没有」。
+  // 与 Go 侧同口径：只有清单声明了纠错才要求这个文件（空库仍出 v11，不强制带）。
+  const declaredCorrections = Object.hasOwn(manifest.checksums ?? {}, "ocr_corrections.json");
+  if (declaredCorrections) coreFiles.push("ocr_corrections.json");
+  let ocrCorrections: OCRCorrectionRow[] | undefined;
+  if (declaredCorrections) {
+    const raw: unknown = JSON.parse(files.get("ocr_corrections.json")!);
+    const mismatch = snapshotCountMismatch(stats.ocrCorrections, raw);
+    if (mismatch) statsErrors.push(mismatch.replace("网页快照", "文字识别纠错"));
+    else ocrCorrections = validateOCRCorrections(raw);
+  }
   let snapshots: Array<Record<string, unknown>> | undefined;
   if (declaredSnapshots) {
     const raw: unknown = JSON.parse(files.get("snapshots.json")!);
@@ -946,6 +1009,7 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
     searchHistory,
     deletedRecords,
     snapshots,
+    ocrCorrections,
     uncheckedMediaPaths: [...media.keys()].filter((name) => !/^sha256:[0-9a-f]{64}$/.test(manifest.checksums?.[name] ?? "")),
   };
 }
@@ -991,9 +1055,10 @@ export function kfBackupBytes(
   searchHistory: string[] | null = null,
   deletedRecords: DeletedRecordsSnapshot | null = null,
   browserSearchHistory: string[] | null = null,
-  snapshots: unknown[] | null = null
+  snapshots: unknown[] | null = null,
+  ocrCorrections: unknown[] | null = null
 ): Uint8Array {
-  return createKfBackupArchive(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots);
+  return createKfBackupArchive(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots, ocrCorrections);
 }
 
 /** 触发浏览器下载系统级备份包 */
@@ -1014,9 +1079,10 @@ export function downloadKfBackup(
   searchHistory: string[] | null = null,
   deletedRecords: DeletedRecordsSnapshot | null = null,
   browserSearchHistory: string[] | null = null,
-  snapshots: unknown[] | null = null
+  snapshots: unknown[] | null = null,
+  ocrCorrections: unknown[] | null = null
 ): void {
-  const bytes = kfBackupBytes(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots);
+  const bytes = kfBackupBytes(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots, ocrCorrections);
   // 复制到独立的 ArrayBuffer：createZipArchive 返回的缓冲区类型是 ArrayBufferLike，
   // 在 TS 的 BlobPart 约束下不能直接当 BlobPart 用（SharedArrayBuffer 不兼容）。
   const copy = new Uint8Array(bytes.length);

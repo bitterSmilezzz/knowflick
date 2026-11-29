@@ -18,6 +18,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "backup_restore_r4": {"service": "PreviewService","method": "RestoreR4Snapshot","args": ["generation","snapshot"]},
   "backup_restore_review_history": {"service": "PreviewService","method": "RestoreReviewHistorySnapshot","args": ["generation","snapshot"]},
   "backup_restore_snapshots": {"service": "PreviewService","method": "RestoreSnapshotsSnapshot","args": ["generation","snapshot"]},
+  "backup_restore_ocr_corrections": {"service": "PreviewService","method": "RestoreOCRCorrections","args": ["generation","snapshot"]},
+  "backup_capture_ocr_corrections": {"service": "PreviewService","method": "OCRCorrections","args": ["generation"]},
   "backup_restore_subscriptions": {"service": "PreviewService","method": "RestoreSubscriptionSnapshot","args": ["generation","snapshot"]},
   "backup_validate_mail": {"service": "PreviewService","method": "ValidateMailDestination","args": ["generation","snapshot"]},
   "backup_validate_r4": {"service": "PreviewService","method": "ValidateR4Destination","args": ["generation","snapshot"]},

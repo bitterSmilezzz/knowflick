@@ -256,6 +256,9 @@ export interface DatabaseBackupSnapshot {
   /** 网页快照行（P1-2）；空表是 []，读失败是 null + 错误原因。 */
   snapshots: unknown[] | null;
   snapshotsError: string | null;
+  /** OCR 人工纠错行（P1-1.3）：用户亲手改的文字，重新识别不可能再生。 */
+  ocrCorrections: unknown[] | null;
+  ocrCorrectionsError: string | null;
   r4: unknown | null;
   r4Error: string | null;
 }
@@ -1029,6 +1032,11 @@ export function snapshotMediaPaths(): Promise<string[]> {
 
 export function backupRestoreSnapshots(snapshot: unknown, dir?: string): Promise<[number, number]> {
   return invoke("backup_restore_snapshots", { dir: dir ?? null, snapshot });
+}
+
+/** 恢复 OCR 人工纠错；Go 侧会在同一事务里重建该页 FTS。 */
+export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): Promise<unknown> {
+  return invoke("backup_restore_ocr_corrections", { dir: dir ?? null, snapshot });
 }
 
 /** 一页附件的识别状态（P1-1）。 */

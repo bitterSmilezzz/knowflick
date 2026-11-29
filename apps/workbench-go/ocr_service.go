@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -46,6 +47,29 @@ func (s *PreviewService) OCRStatus(ctx context.Context, generation int, ownerKin
 		return nil, errors.New("请重新打开资料库")
 	}
 	return s.current.OCRStatus(ctx, ownerKind, ownerID)
+}
+
+// OCRCorrections 采集所有人工纠错行（备份用；不含附件字节）。
+func (s *PreviewService) OCRCorrections(ctx context.Context, generation int) ([]library.OCRCorrection, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.OCRCorrections(ctx)
+}
+
+// RestoreOCRCorrections 恢复人工纠错，并在同一事务里重建该页全文索引。
+func (s *PreviewService) RestoreOCRCorrections(ctx context.Context, generation int, snapshot json.RawMessage) (library.OCRCorrectionCounts, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return library.OCRCorrectionCounts{}, errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return library.OCRCorrectionCounts{}, errors.New("当前是只读模式，请先点「启用编辑」")
+	}
+	return s.current.RestoreOCRCorrections(ctx, snapshot)
 }
 
 // SaveOCRCorrection 保存人工纠错，并在同一事务里重建该页的全文索引。

@@ -35,7 +35,10 @@ type SystemBackup struct {
 	DeletedRecords json.RawMessage
 	// Snapshots 是网页快照行（P1-2），文件在 Media 里按 html_path/text_path 对应。
 	Snapshots json.RawMessage
-	Media     map[string][]byte
+	// OCRCorrections 是人工纠错行（P1-1.3）：清单声明了条数却缺 ocr_corrections.json
+	// 时校验直接失败，不把它当成「这个库没有纠错」。
+	OCRCorrections json.RawMessage
+	Media          map[string][]byte
 }
 
 type backupManifest struct {
@@ -105,13 +108,26 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	_, hasSearchCount := manifest.Stats["searchHistory"]
 	legacyMissingSearch := contentVersion == 11 && !hasSearchFile && !hasSearchChecksum && !hasSearchCount
 	core := []string{"cards.json", "materials.json", "settings.json", "artifacts.json", "notes.json", "knowledge_bases.json"}
+	// v13 的两份用户数据（网页快照 P1-2、人工纠错 P1-1.3）各自**按声明存在**：
+	// 任一为空表时导出端都不写条目（空库仍是 v11），所以不能因为版本是 13 就
+	// 要求两者都在——那会把「只有纠错、没有快照」的合法新包整包判坏。
+	// 声明了（条数或校验和任一）却缺文件，仍由下面两道检查报错。
+	v13Optional := map[string]string{"snapshots.json": "snapshots", "ocr_corrections.json": "ocrCorrections"}
 	for _, threshold := range []struct {
 		version int
 		name    string
-	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}} {
-		if contentVersion >= threshold.version && !(threshold.version == 10 && legacyMissingSearch) {
-			core = append(core, threshold.name)
+	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}, {13, "ocr_corrections.json"}} {
+		if contentVersion < threshold.version || (threshold.version == 10 && legacyMissingSearch) {
+			continue
 		}
+		if stat, optional := v13Optional[threshold.name]; optional {
+			if _, hasChecksum := manifest.Checksums[threshold.name]; !hasChecksum {
+				if _, hasCount := manifest.Stats[stat]; !hasCount {
+					continue
+				}
+			}
+		}
+		core = append(core, threshold.name)
 	}
 	if isBrowserV12 {
 		core = append(core, "browser_search_history.json")
@@ -198,6 +214,8 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 			backup.DeletedRecords = body
 		case "snapshots.json":
 			backup.Snapshots = body
+		case "ocr_corrections.json":
+			backup.OCRCorrections = body
 		default:
 			if systemMediaName.MatchString(name) {
 				backup.Media[name] = body
@@ -289,6 +307,15 @@ func checkSystemStats(backup *SystemBackup, stats map[string]any) error {
 			return errors.New("snapshots.json 必须是有效的 JSON 数组")
 		}
 		check("快照", declared, len(snapshots))
+	}
+	// 人工纠错同理：只有声明了才比对；声明有、包里缺文件时，
+	// 上面的 core 清单与校验和两道检查已经报错，这里再兜一次条数。
+	if declared, present := stats["ocrCorrections"]; present {
+		var corrections []json.RawMessage
+		if json.Unmarshal(backup.OCRCorrections, &corrections) != nil || corrections == nil {
+			return errors.New("ocr_corrections.json 必须是有效的 JSON 数组")
+		}
+		check("文字识别纠错", declared, len(corrections))
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("备份包计数对不上，拒绝恢复：%s", strings.Join(problems, "；"))

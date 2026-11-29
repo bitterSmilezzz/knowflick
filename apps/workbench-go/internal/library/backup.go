@@ -80,19 +80,21 @@ type backupSnapshot struct {
 }
 
 type backupDatabase struct {
-	cards          []cards.Card
-	materials      []backupMaterial
-	snapshots      []backupSnapshot
-	snapshotsErr   error
-	artifacts      []backupArtifact
-	notes          []backupNote
-	noteRevisions  []backupNoteRevision
-	subscriptions  backupSubscriptions
-	mail           backupMailSnapshot
-	reviewHistory  json.RawMessage
-	deletedRecords deletedRecordsSnapshot
-	r4             json.RawMessage
-	knowledgeBases KnowledgeBaseSnapshot
+	cards             []cards.Card
+	materials         []backupMaterial
+	snapshots         []backupSnapshot
+	snapshotsErr      error
+	ocrCorrections    []OCRCorrection
+	ocrCorrectionsErr error
+	artifacts         []backupArtifact
+	notes             []backupNote
+	noteRevisions     []backupNoteRevision
+	subscriptions     backupSubscriptions
+	mail              backupMailSnapshot
+	reviewHistory     json.RawMessage
+	deletedRecords    deletedRecordsSnapshot
+	r4                json.RawMessage
+	knowledgeBases    KnowledgeBaseSnapshot
 }
 
 var noteAttachment = regexp.MustCompile(`!\[[^\]]*\]\((media/(?:audio|image|ink|document)/[A-Za-z0-9._-]+)\)`)
@@ -107,6 +109,11 @@ func (l *Library) WriteSystemBackupV4(ctx context.Context, dst io.Writer, dir st
 	if database.snapshotsErr != nil {
 		return errtext.Wrap("读取备份网页快照失败", database.snapshotsErr)
 	}
+	// 人工纠错是用户数据：读不出来就中止导出，不能生成一个「看着完整」的包。
+	// 这与 CreateDatabaseSnapshot 的处理相反——那边是上传回执，可以带错误原因继续。
+	if database.ocrCorrectionsErr != nil {
+		return errtext.Wrap("读取备份文字识别纠错失败", database.ocrCorrectionsErr)
+	}
 	var snapshot archive.SystemSnapshotV4
 	for _, item := range []struct {
 		data any
@@ -117,6 +124,7 @@ func (l *Library) WriteSystemBackupV4(ctx context.Context, dst io.Writer, dir st
 		{database.artifacts, &snapshot.Artifacts},
 		{database.notes, &snapshot.Notes},
 		{database.snapshots, &snapshot.Snapshots},
+		{database.ocrCorrections, &snapshot.OCRCorrections},
 		{database.knowledgeBases, &snapshot.KnowledgeBases},
 		{database.noteRevisions, &snapshot.NoteRevisions},
 		{database.r4, &snapshot.R4},
@@ -215,20 +223,23 @@ func (l *Library) captureBackupDatabase(ctx context.Context) (backupDatabase, er
 		return backupDatabase{}, err
 	}
 	snapshots, snapshotsErr := readBackupSnapshots(ctx, tx)
+	ocrCorrections, ocrCorrectionsErr := readBackupOCRCorrections(ctx, tx)
 	if err := tx.Commit(); err != nil {
 		return backupDatabase{}, errtext.Wrap("读取备份快照失败", err)
 	}
 	return backupDatabase{
 		cards: activeCards, materials: materials, artifacts: artifacts, notes: notes,
-		noteRevisions:  revisions,
-		subscriptions:  subscriptions,
-		mail:           mailSnapshot,
-		reviewHistory:  reviewJSON,
-		deletedRecords: deletedRecords,
-		r4:             r4,
-		knowledgeBases: knowledgeBases,
-		snapshots:      snapshots,
-		snapshotsErr:   snapshotsErr,
+		noteRevisions:     revisions,
+		subscriptions:     subscriptions,
+		mail:              mailSnapshot,
+		reviewHistory:     reviewJSON,
+		deletedRecords:    deletedRecords,
+		r4:                r4,
+		knowledgeBases:    knowledgeBases,
+		snapshots:         snapshots,
+		snapshotsErr:      snapshotsErr,
+		ocrCorrections:    ocrCorrections,
+		ocrCorrectionsErr: ocrCorrectionsErr,
 	}, nil
 }
 

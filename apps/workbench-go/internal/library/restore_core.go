@@ -36,7 +36,12 @@ type CoreRestoreCounts struct {
 	MailRejected     int `json:"mailRejected"`
 	R4Rows           int `json:"r4Rows"`
 	Snapshots        int `json:"snapshots"`
-	Skipped          int `json:"skipped"`
+	// 人工纠错（P1-1.3）单独计数：新增/更新合并成一档，「跳过」按既有口径并入 Skipped，
+	// 冲突单独列出——「保留目标值、没覆盖」这件事必须对用户可见。
+	OCRCorrections          int `json:"ocrCorrections"`
+	OCRCorrectionsSkipped   int `json:"ocrCorrectionsSkipped"`
+	OCRCorrectionsConflicts int `json:"ocrCorrectionsConflicts"`
+	Skipped                 int `json:"skipped"`
 }
 
 // RestoreCoreBackup 把校验过的备份写入目标库：素材、卡片、产物、附件与设置。
@@ -229,6 +234,14 @@ func (l *Library) RestoreCoreBackup(ctx context.Context, backup archive.SystemBa
 	}
 	counts.Snapshots = snapshots
 	counts.Skipped += skippedSnapshots
+	corrections, err := restoreOCRCorrections(ctx, tx, backup)
+	if err != nil {
+		return counts, err
+	}
+	counts.OCRCorrections = corrections.Inserted + corrections.Updated
+	counts.OCRCorrectionsSkipped = corrections.Skipped
+	counts.OCRCorrectionsConflicts = corrections.Conflicts
+	counts.Skipped += corrections.Skipped
 	if err := tx.Commit(); err != nil {
 		return counts, errtext.Wrap("提交恢复事务失败", err)
 	}

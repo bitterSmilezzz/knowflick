@@ -92,7 +92,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 4. **已落地** `TestOcrCorrectionRebuildsFts`：纠错后旧值不再命中、新值命中；清空纠错恢复原文。
 5. **已落地** `TestOcrChineseLikeFallback`：两字中文在 OCR 文本上能命中（LIKE 兜底）。
 6. **已落地** `TestOcrStaleRunningResetOnOpen`：崩溃留下的 `running` 行在重开库时重置为 `queued`。
-7. **待建** `TestOcrCorrectionSurvivesBackupRestore`：纠错**尚未进备份**——它与网页快照同属用户数据，下一批必须补（见功能点层 P1-1.3）。
+7. **已落地** `TestOcrCorrectionSurvivesBackupRestore` + 前端 `validateOCRCorrections`：纠错随 v13 包迁移（两条路径都覆盖：Go 的 `RestoreCoreBackup` 与共享工作台的 `backup_restore_ocr_corrections`）。
+   冲突策略是**保留目标库已有的纠错、计入冲突并列出该页**——两个值都是用户亲手写的，包里没有能判断谁更新的权威信息，静默覆盖等于删掉用户当前的工作。同值恢复计为跳过但**仍重建 FTS**。
+   清单声明 `ocrCorrections.count` 与实际不符、或声明了文件却缺失，都报中文错误；空库仍出 v11。
 8. **待建** 冒烟 `ocr_smoke.mjs`：需要真机跑一次真实图片识别，浏览器体验没有引擎也没有识别存储。
 9. **已落地** `TestOcrTablesAppearOnOldLibrary`：建表幂等，旧数据不变；只读旧库也能打开。
 10. **已落地** `TestOcrRunCapsAtOnePageAndClaimsOldest`：单次只原子认领最早的一页，其余保持 `queued`——这是接口语义，前端必须循环调用。
@@ -104,7 +106,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 - **识别总开关**（设置 → AI 与识别）：尚未实现，所以第 3 条无法验收。
 - **笔记内图片**：面板只挂在素材详情，归属 `note` 的后端能力已有、界面未接。
 - **PDF 按页**：依赖 P1-3 的文本层解析器，未做。
-- **纠错随备份迁移**：未做（第 7 条）。
+- ~~纠错随备份迁移~~：已做（第 7 条）。
 - **向量检索融合**：只并入 `SearchAttachmentTexts`，未进向量通道。
 
 ## 2. P1-2 网页快照（P1-2.1 ~ P1-2.4）

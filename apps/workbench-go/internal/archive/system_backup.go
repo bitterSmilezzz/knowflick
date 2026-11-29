@@ -35,7 +35,11 @@ type SystemSnapshotV4 struct {
 	// Snapshots 是网页快照行（P1-2）：快照是用户数据，必须随包迁移，
 	// 文件按 html_path/text_path 走 Media，行走 snapshots.json。
 	Snapshots json.RawMessage
-	Media     map[string][]byte
+	// OCRCorrections 是人工纠错行（P1-1.3）：原图重新识别不可能再生成同一份，
+	// 它是用户数据，随包走 ocr_corrections.json。清单写 ocrCorrections 条数，
+	// 恢复端才能区分「从未创建」与「应带而漏带」。
+	OCRCorrections json.RawMessage
+	Media          map[string][]byte
 }
 
 type systemManifest struct {
@@ -90,9 +94,9 @@ const systemV11Limitation = "当前备份格式仍不含外部连接授权；邮
 
 const systemV11NoR4Limitation = "当前备份格式仍不含项目、目标、个人画像、外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件和设置分别从数据库之外读取，不与 SQLite 快照处于同一事务"
 
-const systemV13Limitation = "当前备份格式仍不含外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件、网页快照和设置分别从数据库之外读取，不与 SQLite 快照处于同一事务"
+const systemV13Limitation = "当前备份格式仍不含外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件、网页快照和人工纠错分别从数据库之外读取，不与 SQLite 快照处于同一事务"
 
-const systemV13NoR4Limitation = "当前备份格式仍不含项目、目标、个人画像、外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件、网页快照和设置分别从数据库之外读取，不与 SQLite 快照处于同一事务"
+const systemV13NoR4Limitation = "当前备份格式仍不含项目、目标、个人画像、外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件、网页快照和人工纠错分别从数据库之外读取，不与 SQLite 快照处于同一事务"
 
 // WriteSystemBackupV4 写入现有 TypeScript 恢复器兼容的基础 .kfbackup。
 // 校验和根据实际写入的字节生成，附件按二进制条目保存。
@@ -261,8 +265,9 @@ func WriteSystemBackupV4(dst io.Writer, snapshot SystemSnapshotV4, exportedAt ti
 		manifest.Stats["deletedArtifacts"] = len(payload.Artifacts)
 		entries = append(entries, systemEntry{"deleted_records.json", snapshot.DeletedRecords})
 	}
-	// v13：网页快照（P1-2）。快照是用户数据、原页改版后无法再生，必须随包迁移；
-	// 清单里写 snapshots 条数，恢复端才能区分「从未创建」与「应带而漏带」。
+	// v13：网页快照（P1-2）与人工纠错（P1-1.3）。两者都是用户数据——原页改版、
+	// 原图重识别都再也生成不出同一份，必须随包迁移；清单里各写条数，
+	// 恢复端才能区分「从未创建」与「应带而漏带」。
 	if len(snapshot.Snapshots) > 0 {
 		rows, err := countJSONArray("snapshots.json", snapshot.Snapshots)
 		if err != nil {
@@ -278,6 +283,22 @@ func WriteSystemBackupV4(dst io.Writer, snapshot SystemSnapshotV4, exportedAt ti
 			}
 			manifest.Stats["snapshots"] = rows
 			entries = append(entries, systemEntry{"snapshots.json", snapshot.Snapshots})
+		}
+	}
+	if len(snapshot.OCRCorrections) > 0 {
+		rows, err := countJSONArray("ocr_corrections.json", snapshot.OCRCorrections)
+		if err != nil {
+			return err
+		}
+		// 与快照同一条规则：空表不升版本、不写条目，空库仍是 v11。
+		if rows > 0 {
+			manifest.SchemaVersion = 13
+			manifest.Limitations = []string{systemV13NoR4Limitation}
+			if len(snapshot.R4) > 0 {
+				manifest.Limitations = []string{systemV13Limitation}
+			}
+			manifest.Stats["ocrCorrections"] = rows
+			entries = append(entries, systemEntry{"ocr_corrections.json", snapshot.OCRCorrections})
 		}
 	}
 	paths := make([]string, 0, len(snapshot.Media))

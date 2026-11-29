@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createKfBackupArchive, legacyFnvChecksum, r4SourceBinding, restoreKfBackup, snapshotCountMismatch, stripSecrets, unpackZipStoreBinary, validateSnapshots, type DeletedRecordsSnapshot, type MailSnapshot } from "./systemBackup";
+import { createKfBackupArchive, legacyFnvChecksum, r4SourceBinding, restoreKfBackup, snapshotCountMismatch, stripSecrets, unpackZipStoreBinary, validateOCRCorrections, validateSnapshots, type DeletedRecordsSnapshot, type MailSnapshot } from "./systemBackup";
 import { sha256Hex } from "./sha256";
 import { createZipArchive } from "./markdownExport";
 import { createKnowledgeBase, createNoteDraft, emptyNotesState, upsertNote } from "./note";
@@ -366,6 +366,20 @@ describe("备份包 v2：笔记与知识库随包无损往返", () => {
 
   // 快照的「行与正文一起往返」由 Go 侧 TestSnapshotSurvivesBackupRestore 等 9 条守着
   // （那边能真读写磁盘）；这里守前端自己的校验规则：坏记录必须在导出前就被拒。
+
+  // 「纠错随备份往返」的磁盘级证据在 Go 侧（TestOcrCorrectionSurvivesBackupRestore）；
+  // 这里守前端自己的校验规则：坏记录必须导出前就被拒。
+  it("文字识别纠错记录坏掉时在导出前就报错", () => {
+    const good = [{ ownerKind: "material", ownerId: "m1", relativePath: "media/image/a.png", page: 1,
+      correctedText: "季度预算", text: "李度预算", provider: "vision", confidence: 0.4, updatedAt: 1 }];
+    expect(validateOCRCorrections(good)).toEqual(good);
+    expect(() => validateOCRCorrections([{ ...good[0], correctedText: "  " }])).toThrow(/纠错文本不能为空/);
+    expect(() => validateOCRCorrections([{ ...good[0], ownerKind: "card" }])).toThrow(/归属类型无效/);
+    expect(() => validateOCRCorrections([{ ...good[0], page: 0 }])).toThrow(/页码无效/);
+    expect(() => validateOCRCorrections([{ ...good[0], relativePath: "../../etc/passwd" }])).toThrow(/附件路径无效/);
+    expect(() => validateOCRCorrections([good[0], good[0]])).toThrow(/重复/);
+  });
+
   it("网页快照记录坏掉时在导出前就报错，不写进包里", () => {
     const good = [{ sourceId: "m", capturedAt: 1, contentHash: "h", htmlPath: "media/snapshot/a.html", textPath: null }];
     expect(validateSnapshots(good)).toEqual(good);

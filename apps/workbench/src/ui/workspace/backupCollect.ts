@@ -87,6 +87,9 @@ export interface BackupSnapshot {
   /** 网页快照行（P1-2）。快照是用户数据，必须随包迁移。 */
   snapshots: unknown[] | null;
   snapshotsError: string | null;
+  /** OCR 人工纠错行（P1-1.3）。同样是用户数据。 */
+  ocrCorrections: unknown[] | null;
+  ocrCorrectionsError: string | null;
   /** 可安全随 v5/v6 包携带的项目、目标与画像快照。 */
   r4: unknown | null;
   r4Error: string | null;
@@ -116,7 +119,7 @@ export function backupReceipt(snapshot: BackupSnapshot, opts: { detailed?: boole
 
 export function backupVersion(snapshot: BackupSnapshot): number {
   // 有快照才是 v13：空库仍出 v11，避免为「可能以后有」抬高版本让旧客户端读不了。
-  if (snapshot.snapshots !== null && snapshot.snapshots.length > 0 && snapshot.deletedRecords !== null) return 13;
+  if ((snapshot.snapshots !== null && snapshot.snapshots.length > 0 || snapshot.ocrCorrections !== null && snapshot.ocrCorrections.length > 0) && snapshot.deletedRecords !== null) return 13;
   if (snapshot.noteRevisions === null && snapshot.searchHistory !== null) return 12;
   return snapshot.noteRevisions === null ? (snapshot.r4 === null ? 4 : 5) : snapshot.subscriptions === null ? 6 : snapshot.mail === null ? 7 : snapshot.reviewHistory === null ? 8 : snapshot.searchHistory === null ? 9 : snapshot.deletedRecords === null ? 10 : 11;
 }
@@ -129,6 +132,7 @@ export function backupCompleteness(snapshot: BackupSnapshot): string[] {
   // 只有「读失败」才报缺口：库里本来就没有快照不是缺口，否则每台新装机器的
   // 备份都会被标成「部分备份」，那个词就失去意义了。
   if (snapshot.snapshotsError) gaps.push(`网页快照未纳入备份（${snapshot.snapshotsError}）`);
+  if (snapshot.ocrCorrectionsError) gaps.push(`文字识别纠错未纳入备份（${snapshot.ocrCorrectionsError}）`);
   if (snapshot.r4Error) gaps.push(`项目、目标和画像未纳入备份（${snapshot.r4Error}）`);
   if (snapshot.subscriptionsError) gaps.push(`订阅未纳入备份（${snapshot.subscriptionsError}）`);
   if (snapshot.subscriptions?.excludedCount) gaps.push(`${snapshot.subscriptions.excludedCount} 条订阅因地址含参数或格式不支持而未纳入`);
@@ -240,6 +244,8 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
       mediaFailures: [],
       snapshots: null,
       snapshotsError: "浏览器体验不支持网页快照备份",
+      ocrCorrections: null,
+      ocrCorrectionsError: "浏览器体验不支持桌面端文字识别纠错备份",
       artifactsError,
       r4: null,
       r4Error: null,
@@ -271,6 +277,9 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
   // 快照是用户数据：采集失败要如实记缺口，不能静默当成「本来就没有」。
   const snapshots = Array.isArray(db.snapshots) ? db.snapshots : null;
   const snapshotsError = snapshots === null ? "网页快照未能读取" : null;
+  // 纠错同理：读失败要如实记缺口，不能当成「本来就没有改过」。
+  const ocrCorrections = Array.isArray(db.ocrCorrections) ? db.ocrCorrections : null;
+  const ocrCorrectionsError = ocrCorrections === null ? (db.ocrCorrectionsError ?? "文字识别纠错未能读取") : null;
   const deletedRecords = db.deletedRecords ?? null;
   const deletedRecordsError = db.deletedRecordsError ?? null;
   const canIncludeDeletedRecords = noteRevisions !== null && subscriptions !== null && mail !== null && db.reviewHistory != null && searchHistory !== null && deletedRecords !== null;
@@ -311,6 +320,8 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
     membership: notesState.membership,
     snapshots,
     snapshotsError,
+    ocrCorrections,
+    ocrCorrectionsError,
     artifacts,
     media,
     mediaFailures,

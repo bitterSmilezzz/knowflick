@@ -25,7 +25,7 @@ import { noteMediaPaths } from "../../domain/mediaMime";
 
 /** 单条失败：kind + 标识 + 原因。 */
 export interface RestoreFailure {
-  kind: "material" | "card" | "artifact" | "deletedRecords" | "note" | "knowledgeBase" | "membership" | "media" | "settings" | "r4" | "subscription" | "mail" | "reviewHistory" | "searchHistory" | "snapshots";
+  kind: "material" | "card" | "artifact" | "deletedRecords" | "note" | "knowledgeBase" | "membership" | "media" | "settings" | "r4" | "subscription" | "mail" | "reviewHistory" | "searchHistory" | "snapshots" | "ocrCorrections";
   id: string;
   error: string;
 }
@@ -60,6 +60,8 @@ export interface RestoreReport {
   deletedRecordsWritten?: DeletedRestoreCounts;
   /** [新增, 已存在跳过]；未声明快照的旧包为 undefined。 */
   snapshotsWritten?: [number, number];
+  /** 纠错恢复回执（并入 skipped/conflicts）；未声明纠错的旧包为 undefined。 */
+  ocrCorrectionsWritten?: unknown;
 }
 
 /** 取消令牌：执行期间检查，中途可停。 */
@@ -124,6 +126,8 @@ export interface RestoreSink {
   restoreDeletedRecords?: (snapshot: DeletedRecordsSnapshot) => Promise<DeletedRestoreCounts>;
   /** 恢复网页快照行（v13）；正文文件必须已由 stager 落盘。 */
   restoreSnapshots?: (snapshot: Array<Record<string, unknown>>) => Promise<[number, number]>;
+  /** 恢复 OCR 人工纠错（v13）；不需要附件字节，Go 侧会重建该页 FTS。 */
+  restoreOcrCorrections?: (snapshot: unknown[]) => Promise<unknown>;
   restoreNote?: typeof import("./repository").restoreNoteFromBackup;
 }
 
@@ -164,7 +168,7 @@ export async function executeRestore(
 
   const totalSteps = report.plan.media + materials.length + cards.length + artifacts.length +
     (restored.notes.length > 0 || restored.knowledgeBases.length > 0 ? 1 : 0) +
-    (restored.settings ? 1 : 0) + (restored.snapshots === undefined ? 0 : 1) + (restored.r4 === undefined ? 0 : 1) + (restored.mail === undefined ? 0 : 1) + (restored.subscriptions === undefined ? 0 : 1) + (restored.reviewHistory === undefined ? 0 : 1) + (restored.searchHistory === undefined ? 0 : 1) + (restored.deletedRecords === undefined ? 0 : 1);
+    (restored.settings ? 1 : 0) + (restored.snapshots === undefined ? 0 : 1) + (restored.ocrCorrections === undefined ? 0 : 1) + (restored.r4 === undefined ? 0 : 1) + (restored.mail === undefined ? 0 : 1) + (restored.subscriptions === undefined ? 0 : 1) + (restored.reviewHistory === undefined ? 0 : 1) + (restored.searchHistory === undefined ? 0 : 1) + (restored.deletedRecords === undefined ? 0 : 1);
   let done = 0;
   const tick = () => {
     done++;
@@ -402,6 +406,17 @@ export async function executeRestore(
       if (available.length > 0) report.snapshotsWritten = await sink.restoreSnapshots(available);
     } catch (err) {
       report.failures.push({ kind: "snapshots", id: "snapshots.json", error: err instanceof Error ? err.message : String(err) });
+    }
+    tick();
+  }
+
+  // ---------- OCR 人工纠错（v13）：不需要附件字节，Go 侧重建该页 FTS ----------
+  if (!cancel.cancelled && restored.ocrCorrections !== undefined) {
+    try {
+      if (!sink.restoreOcrCorrections) throw new Error("当前环境不支持恢复文字识别纠错");
+      report.ocrCorrectionsWritten = await sink.restoreOcrCorrections(restored.ocrCorrections);
+    } catch (err) {
+      report.failures.push({ kind: "ocrCorrections", id: "ocr_corrections.json", error: err instanceof Error ? err.message : String(err) });
     }
     tick();
   }

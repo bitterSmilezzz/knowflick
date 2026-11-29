@@ -28,6 +28,8 @@ type DatabaseBackupSnapshot struct {
 	ArtifactsError      *string               `json:"artifactsError"`
 	Snapshots           json.RawMessage       `json:"snapshots"`
 	SnapshotsError      *string               `json:"snapshotsError"`
+	OCRCorrections      json.RawMessage       `json:"ocrCorrections"`
+	OCRCorrectionsError *string               `json:"ocrCorrectionsError"`
 	DeletedRecords      json.RawMessage       `json:"deletedRecords"`
 	DeletedRecordsError *string               `json:"deletedRecordsError"`
 	R4                  json.RawMessage       `json:"r4"`
@@ -91,6 +93,15 @@ func (l *Library) CaptureDatabaseSnapshot(ctx context.Context) (DatabaseBackupSn
 	} else {
 		message := "项目与画像快照读取失败"
 		snapshot.R4Error = &message
+	}
+	// 人工纠错与网页快照同理：行读了、写不出去时单独报告，不让整次采集变成空快照。
+	ocrCorrectionsErr := database.ocrCorrectionsErr
+	if ocrCorrectionsErr == nil {
+		snapshot.OCRCorrections, ocrCorrectionsErr = json.Marshal(database.ocrCorrections)
+	}
+	if ocrCorrectionsErr != nil {
+		message := errtext.Wrap("文字识别纠错读取失败", ocrCorrectionsErr).Error()
+		snapshot.OCRCorrectionsError = &message
 	}
 	return snapshot, nil
 }
