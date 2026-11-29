@@ -7,6 +7,21 @@
 口径沿用路线图：**实际 PASS/FAIL/SKIP 分开报，声明数不当作通过数**。
 缺真实账号、设备或凭据的项一律记 SKIP 并写明原因——不拿合成测试冒充真实验收。
 
+> 现状说明（2026-11-29）：本文件是**历史验收流水**，其中的 Rust / Tauri 字样记录的是当时的事实。按「历史文档不改写」的口径保留原样；现行技术栈、以及这些历史证据里哪些还站得住，见 [ADR-0042](../adr/0042-remove-tauri-rust.md) 与 [证据卫生与覆盖复活](EVIDENCE_HYGIENE.md)。
+
+## 2026-11-29：证据治理、覆盖复活与界面判据补齐
+
+环境 macOS arm64，分支 `workbench/evidence-hygiene-and-ui-gates`，基线 `391fc02` 加本轮工作树。
+本轮不推进功能交付，只做**证据层面**的治理——口径与取舍见 [证据卫生与覆盖复活](EVIDENCE_HYGIENE.md)。
+
+| 验收 | 结果 | 证据与范围 |
+| --- | --- | --- |
+| 文档路径守卫 | PASS | `tools/check_doc_paths.py` 扫 38 份现状文档，引用的仓库路径全部可解析；反向测试 7 项（`tools/test_check_doc_paths.py`）全过 |
+| 命令表↔Go 方法一致 | PASS | `tools/check_command_parity.py`：137 条命令全部指向 Go 上真实存在的服务方法；反向测试 9 项（`tools/test_check_command_parity.py`）全过 |
+| Go 服务层用例复活 | PASS | 夹具改由 Go 自建（`apps/workbench-go/internal/library/fixture.go`），约 25 个此前**永远跳过**的服务层用例真的在跑；`t.Skip` 从 64 降到 32；`go test ./...` 30 个包 + 主包全绿 |
+| 深色模式原生控件可读性 | PASS（本机截图 + 门禁） | 修复前笔记页三个原生下拉是**白底白字**（「选择模板」完全不可读）；修复后截图复核通过；品味门禁新增三条判据——原生控件自带底色、`color-scheme` 与外观一致、深色档的审计必须真跑在深色上 |
+| 工作台完整门禁 | PASS（复跑一次） | 前端 137 个测试文件 / 951 项通过（3 项跳过）、TypeScript 类型检查、Go `vet` 与 `go test ./...`、全部静态守卫、18 套浏览器冒烟全绿（退出码 0）。**首跑有两套冒烟失败**（`notes_editor_smoke`、`note_retrieval_smoke`）：满负载下（12–13/16 个浏览器进程、约 1.5 GB RSS）编辑器面板的渲染时序偶发错位，单套复跑分别 200 项与 17 项全过；第二次完整门禁 18 套全过。按「首跑抖动、重跑通过」登记，不当作代码缺陷——满负载下的时序敏感性留待观察。 |
+| 安装包与外部条件 | SKIP | Windows 真机首启、Linux VM 首启、真实 IMAP 账号（Gmail 与 Outlook 需 OAuth）、真实商用模型端点、100 条人工标注的检索基准集、5–8 人两周真实试用——本机无法补证；E2EE 前端入口只在桌面壳下渲染，**没有截图证据**；真实 WebDAV 服务端的密文落位与取回未实测 |
 ## 2026-11-12 至 11-13：来源、引用与混合备份
 
 环境为 macOS arm64，分支 `workbench/second-brain-validation`，HEAD `ca0858d` 加本轮工作树。使用本机构建的 `KnowFlick Plan QA.app` 调试包，源库和空目标库各用独立测试目录。网页用公开资料，文件用仓库内的 `NOTES_MODEL.md` 和 `AppIcon.png`。

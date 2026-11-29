@@ -8,13 +8,13 @@ R2 交付定义：网页、文件、图片、录音/会议、邮件与首批外�
 
 | # | 工作项（roadmap R2） | 状态 | 证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 1 | 統一笔记模型迁移（素材→笔记） | **已验收** | `cf9e8e9`：`note_ensure_from_material`（幂等键 source_material_id）+ Rust 测试 `material_maps_to_note_idempotently_and_original_survives`（原素材保留/FSRS 不动/可编辑/中文错误）+ 素材详情「转为可编辑笔记」入口 | 素材列表页的批量映射未做（单篇显式触发是契约口径） |
+| 1 | 統一笔记模型迁移（素材→笔记） | **已验收** | `cf9e8e9`：`note_ensure_from_material`（幂等键 source_material_id）+ Go 用例 `TestEnsureNoteFromMaterialIsIdempotent`（原素材保留/FSRS 不动/可编辑/中文错误）+ 素材详情「转为可编辑笔记」入口 | 素材列表页的批量映射未做（单篇显式触发是契约口径） |
 | 2 | 导入向导：格式检测/失败清单/幂等重跑 | **已验收**（M1–M4 继承 + 回归） | `import_ui_smoke.mjs` 既有断言（格式检测、失败点名、重复跳过、幂等重跑、素材型备份） | — |
 | 3 | 转换报告（持久化） | **已验收** | `bc49c7b`+`4fef1d5`：`importReport.ts` 纯函数 4 测试 + `import_report.json` 持久化 + 侧栏回看 + 冒烟（刷新后仍在、含失败原因与成功条目） | 报告只保留最近一次（历史导入记录归 R3 同步批次） |
-| 4 | 正文分块索引（可回原件） | **已验收** | `98aeb62`：`chunker.rs` 6 测试（标题边界/偏移对齐/硬切/空态）+ `note_chunks`/`fts_note_chunks`（content_revision 随修订）+ `note_search_chunks`（命中块带父笔记与偏移）+ LIKE 兜底测试 | 向量化分块（每块向量而非整篇）属 R2 后续，见下 |
-| 5 | 向量空间版本化 | **已验收** | `0043c0a`：card_embeddings 加 provider/model（老库 ALTER 迁移）+ 四函数带身份三元组 + db.rs 测试（同维度不同模型不混算/切模型旧身份不可见/身份可审计）+ 引擎按 embedTexts 实际路径记录身份 | — |
+| 4 | 正文分块索引（可回原件） | **已验收** | `98aeb62`：`apps/workbench-go/internal/library/chunker.go` 的分块用例（标题边界/偏移对齐/硬切/空态）+ `note_chunks`/`fts_note_chunks`（content_revision 随修订）+ `note_search_chunks`（命中块带父笔记与偏移）+ LIKE 兜底测试 | 向量化分块（每块向量而非整篇）属 R2 后续，见下 |
+| 5 | 向量空间版本化 | **已验收** | `0043c0a`：card_embeddings 加 provider/model（老库 ALTER 迁移）+ 四函数带身份三元组 + `apps/workbench-go/internal/library/` 的向量身份用例（同维度不同模型不混算/切模型旧身份不可见/身份可审计）+ 引擎按 embedTexts 实际路径记录身份 | — |
 | 6 | 近似重复候选（C04） | **已验收** | `1cfc517`+`63019dd`：`nearDuplicate.ts` simhash+汉明距离（阈值 12）5 测试 + 导入冒烟（只提示不自动删、notes 不减少） | 短文本 simhash 不稳定（如实记录）；差异预览目前是提示条文案而非并排 diff 视图 |
-| 7 | 邮件授权适配（QQ/163 实测只读、Gmail OAuth） | 待真实验证 | mail.rs 的 LOGIN over TLS 已实现并有单测；**需要真实账号**——无账号无法补证 | Gmail/Microsoft 的 OAuth 是独立工程，按路线图标注不给兼容承诺 |
+| 7 | 邮件授权适配（QQ/163 实测只读、Gmail OAuth） | 待真实验证 | Go `apps/workbench-go/internal/imap/imap.go` 的 LOGIN over TLS 已实现并有单测；**需要真实账号**——无账号无法补证 | Gmail/Microsoft 的 OAuth 是独立工程，按路线图标注不给兼容承诺 |
 | 8 | 多来源引用、矛盾与过期提示 | **有限可用** | T13/T14：`domain/noteReference.ts`——引用可指向**笔记或素材**（`knowflick://note/<id>` 与 `knowflick://material/<id>`），引用时记录源内容指纹（`?fp=`）；解析后判定三种状态：ok / changed（源正文改过 → 界面提示「可能已过期，请复核」）/ missing（源不在库里 → 提示「引用已失效」）；改标题不破坏引用（靠 id），改正文会被认出来。`noteReference.test.ts` 15 项 + `note_retrieval_smoke.mjs` 15 项（含过期与失效两条真实界面断言） | 「矛盾」只做了**过期/失效**两类提示，没有做多来源观点冲突的自动比对（那需要语义层判断，不在当前口径内）；反向链接视图未做 |
 
 ## R2 退出门槛对照
@@ -39,12 +39,12 @@ content_revision——笔记被编辑、分块重建后，拿旧任务结果写�
 召回只比「嵌入修订 == 分块当前修订」且同身份的向量，旧向量不参与。
 问答（BrainViews）接入块级召回：语义命中的笔记原文段落直接进上下文
 （带来源笔记标题），此前只有卡片能进。后台静默同步（失败不打扰用户，
-问答降级走全文检索）。Rust 测试 8 项（往返/身份隔离/编辑后旧向量
+问答降级走全文检索）。Go 用例 `apps/workbench-go/internal/library/card_vector_test.go` 的 `TestNoteChunkVectorLifecycle` 覆盖往返、身份隔离、编辑后旧向量
 退出召回/过期写入拒绝）。
 卡片向量保留整篇粒度（学习场景），笔记走块粒度——两条索引并存，
 不互相迁移。
 
-2026-11-13 修正两处实现偏差：索引批次和问答传递当前资料库；每条任务回传读取时的分块修订，Rust 在写入时同时核对修订与笔记删除态。待处理队列跳过当前模型已完成的块，无卡片也会为笔记补索引。首次打开旧库时清理一次无法确认修订的派生向量缓存，笔记正文、历史与全文索引保留。两个独立库、同 ID 笔记与项目、旧任务写回和升级重建已通过自动化复验。
+2026-11-13 修正两处实现偏差：索引批次和问答传递当前资料库；每条任务回传读取时的分块修订，Go 在写入时同时核对修订与笔记删除态。待处理队列跳过当前模型已完成的块，无卡片也会为笔记补索引。首次打开旧库时清理一次无法确认修订的派生向量缓存，笔记正文、历史与全文索引保留。两个独立库、同 ID 笔记与项目、旧任务写回和升级重建已通过自动化复验。
 
 ## 下一批（按优先级）
 

@@ -22,6 +22,22 @@
 
 ## [Unreleased]
 
+- 文档：现状类文档里的**伪证据**清掉——指向已删 Rust 文件的引用全部改成 Go 侧真实路径与真实用例名（`docs/product/README.md`、`docs/product/BACKUP_COMPLETENESS_PLAN.md`、`docs/product/R1_PROGRESS.md`–`R4_PROGRESS.md`、`docs/product/future-plan/04-ENGINEERING-DESIGN.md`）。历史文档（ADR、验收流水、发布记录）按口径不改写，只加现状说明。
+
+- 守卫：新增 `tools/check_command_parity.py`——前端桥接命令表的每一条都必须指向 Go 侧真实存在的服务方法（现为 137 条全部对上）。这是 ADR-0042 删除 Tauri「命令 / build.rs / capability 三处一致」检查后补的**等价守卫**：Tauri 的 ACL 确实没有可守的对象，但「命令表写错方法名」这类问题还在，且运行时才炸。附 9 项反向测试（`tools/test_check_command_parity.py`），接进门禁与 CI。
+
+- 文档：R1/R2/R4 与备份完整性文档里**悬空的 Rust 时代证据**改指 Go 侧真实用例——项目成员列表、项目导出快照、目标判定语义、向量身份、块向量生命周期、邮箱 LOGIN over TLS、备份邮件白名单；并把「命令注册一致」换成新守卫的实测结论。R4 退出门槛里「项目范围问答不检索其他项目资料」如实标注：**库层检索是否也要按项目收窄尚未确认**（Go 侧检索函数当前不接受项目范围参数，现有范围约束在前端与复习侧）。
+
+- 守卫：新增 `tools/check_doc_paths.py`——核对现状类文档里引用的仓库路径是否真实存在，附 7 项反向测试（`tools/test_check_doc_paths.py`）；接进 `tools/verify_workbench.sh`，另加独立的 `.github/workflows/docs-consistency.yml`（只跑文档守卫，不烧完整门禁额度）。
+
+- 修复（测试覆盖其实是空的）：Rust 壳删除后，它造的库夹具也一起没了，而 17 处测试仍按老路径去找那个夹具目录——**约 25 个服务层用例永远跳过**，看着在守附件/产物/卡片/MCP 授权/笔记转换/画像/录音/设置/统计/目标/项目/复习/素材/桥接/图片导入/手写/导出/媒体/聊天/壳/旧存储，实际一行没跑。夹具改由 Go 自建（`apps/workbench-go/internal/library/fixture.go`），13 个测试文件改为就地造夹具；另删除 9 个**永远拿不到参照物**的 Rust 兼容探针（Rust 版从未对外发布）。`t.Skip` 从 64 处降到 32 处，余下的是导出工具与平台/模型依赖项。
+
+- 工作台（R3）：**E2EE 前端入口补齐**——设置页「备份与恢复」新增「上传前用口令加密」开关与备份口令输入；加密在 Go 端完成（备份字节不经过 WebView），口令不落盘；密文对象名带 `.enc` 后缀；恢复时按 `KFENC` 魔数识别密文并先解密，没口令时给中文指引而不是「文件损坏」。上传回执的格式版本改取自**实际上传的包**，不再由前端猜测。
+
+- 修复（深色模式看不清）：笔记页三个原生下拉（选择模板 / 排序方式 / 笔记本）在深色模式下是**白底白字**——原生控件按系统主题渲染，文字却用应用的浅色墨色。改为 `color-scheme` 跟随应用外观，并给 `.ws select` 兜底主题底色。
+
+- 守卫（品味门禁）：补三条能抓住同类事故的判据——原生控件必须自己声明底色（`tools/native_control_audit.js`）、`color-scheme` 必须与应用外观一致、深色档的审计必须真的跑在深色上；另把一条**只量宽度**的滚动条断言改成查真实的拇指色（`tools/scrollbar_audit.js`）。
+
 - 工作台（ADR-0042）：**删除 Rust/Tauri 壳**——`apps/workbench/src-tauri/`（Cargo 清单、`build.rs`、capabilities、permissions、icons、src）整体移除；第一套桌面现在是 `apps/workbench` 前端 + `apps/workbench-go` Go 壳（Wails v3 单二进制），构建入口只剩 `./tools/build_workbench_go.sh`。
 
 - 工作台（ADR-0042）：**发布通道显式暂停**——`workbench-release.yml` 只留一个会失败的占位 job；`workbench-v*` tag 不再触发构建、也不产出附件（Go 版 DMG/MSI/DEB 打包与校验未就绪）。历史 Release 里的安装包对应已删除的 Rust 实现。

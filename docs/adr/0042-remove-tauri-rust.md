@@ -86,6 +86,35 @@ Go 的 0.069 s、136 处前后端手工对齐、两套工具链与两套测试�
   验证后草稿与 tag 均已删除）。正式发布只需对目标提交打 `workbench-v*` tag（当前版本 0.1.0），
   不再需要改代码。
 
+## 后续落地（2026-11-29）：Rust 夹具与兼容探针的处置
+
+Rust 壳删除后，它造的**测试夹具**也一起没了，而仓库里 17 处测试仍按老路径去找
+那个夹具目录（环境变量 `KF_SYSTEM_BACKUP_DB_FIXTURE_DIR`）。结果是一批服务层
+用例**永远跳过**——看着在守附件、产物、卡片、MCP 授权、笔记转换、画像、录音、
+设置、统计、目标、项目、复习、素材、桥接、图片导入、手写、导出、媒体、聊天、
+壳与旧存储，实际一行没跑。这类「永久跳过」等于假覆盖：CI 绿，但覆盖是空的。
+
+处置分两种，理由不同：
+
+1. **夹具改由 Go 自建**（`apps/workbench-go/internal/library/fixture.go` 的
+   `BuildFixtureLibrary`）：用 `library.Create` 建表后直接播种，覆盖服务层用例的
+   精确数字断言与恢复用例的精确计数断言。13 个 package main 测试文件改为就地造
+   夹具，17 处测试名由 `...OnRustLibrary` 改为 `...OnSeededLibrary`。
+   `apps/workbench-go/internal/library/backup_test.go` 里与 Rust 产物逐字节比对的
+   断言已删除——参照物永远拿不到，留着只是给不存在的覆盖背书；改为断言当前实现
+   契约（10 个 JSON 条目齐全可解析、含指定标识、附件字节不变、缺附件中止、
+   卡片/笔记/产物字段损坏中止导出）。
+2. **9 个 Rust 兼容探针删除**（`internal/archive` 两处、`internal/cards`、
+   `internal/creds`、`internal/e2ee`、`internal/libfiles`、`internal/mail`、
+   `internal/media`）：Rust 版**从未对外发布**——首个 workbench 版本
+   `workbench-v0.1.0` 已经是 Go 版。不存在需要兼容的真实用户数据，参照物也永远
+   拿不到，保留永久跳过等于假覆盖。删除理由写进各文件顶部。
+
+结果：`t.Skip` 从 64 处降到 32 处；余下的是「导出夹具」辅助工具与平台/模型依赖
+项（`KF_GO_*`、ASR、音频、symlink），不是可以顺手消掉的假覆盖。
+
+同批还处理了文档侧的同类问题——指向已删 Rust 文件的「伪证据」引用，以及一条
+只会量宽度的假门禁断言。详见 [证据卫生与覆盖复活](../product/EVIDENCE_HYGIENE.md)。
 ## 复现与回滚
 
 - 验证现状：`./tools/verify_workbench.sh`（本机 Node 22+ / Go 1.27+），或只跑 `web` / `go` 分片。

@@ -7,7 +7,7 @@
 
 | # | 工作项 | 状态 | 证据 | 已知限制 |
 | --- | --- | --- | --- | --- |
-| 1 | 修订模型与迁移 | 已验收 | 契约 `docs/NOTES_MODEL.md`；Rust `notes.rs` 5 项测试（往返修订、旧草稿拒绝、回收站、库内检索、老库迁移）；`b80c8ad` | 素材→笔记的映射按规划留给 R2（不做回填） |
+| 1 | 修订模型与迁移 | 已验收 | 契约 `docs/NOTES_MODEL.md`；Go `apps/workbench-go/internal/library/` 的修订与迁移用例（往返修订、旧草稿拒绝、回收站、库内检索、老库迁移）；`b80c8ad` | 素材→笔记的映射按规划留给 R2（不做回填） |
 | 2 | 可持续编辑笔记 | 有限可用 | `notes_editor_smoke.mjs` 26 项（新建可写/自动保存/刷新恢复/修订推进/回收站/入 KB/搜正文/笔记本标签/拖放恢复路由/**附件引用进正文：插入动作、预览渲染、引用可搜**）；`b80c8ad`+`9e8331c`+`afe62ad` | 编辑器内**新建**附件（录音/手写）仍走素材链路；正文预览是折叠的只读渲染（所见即所得编辑是 B01 后续）；意外退出损失窗口≤自动保存间隔（800ms） |
 | 3 | 三入口导航 | 已验收 | 品味门禁「侧栏按三入口分组」+ 15 条路由对照自动断言（插件门控项实测 ON 态）；`dcb3a37` | 深链接回归未单列（桌面壳无 URL 深链接机制，快捷键 ⌘K/⌘N 沿用） |
 | 4 | 笔记本/标签/收藏/库成员；保存即可搜 | 已验收 | 冒烟第 8、9 组（筛选命中、徽标、元数据不追加修订）；`9e8331c` | 检索按标题+正文（标签用于组织浏览，不进检索——两实现一致，改需两边同步） |
@@ -38,14 +38,14 @@
 ## R2 进度（第一块：统一笔记模型迁移）
 
 - **素材 → 笔记惰性映射已实现**（R2 路线「统一笔记模型迁移：原素材不丢，旧卡片 id/评分保留」）：
-  Rust `note_ensure_from_material` + 前端 `ensureNoteFromMaterial`（双模式），
+  Go `apps/workbench-go/internal/library/`（`EnsureNoteFromMaterial`）+ 前端 `ensureNoteFromMaterial`（双模式），
   幂等键 `source_material_id`，原素材/FSRS 不动，映射后修订独立推进——
-  Rust 测试 `material_maps_to_note_idempotently_and_original_survives` 钉住全部语义；
+  Go 用例 `TestEnsureNoteFromMaterialIsIdempotent` 钉住全部语义；
   素材详情新增「转为可编辑笔记」入口（幂等回执区分新建/已有）。
 - **转换报告持久化已实现**（R2 导入向导交付物之一）：`importReport.ts` 纯函数 +
   库目录旁 `import_report.json` 持久化 + 侧栏回看 + 32 项冒烟；失败清单、重复跳过、
   幂等重跑此前已从 M1–M4 继承并有既有断言。
-- **正文分块索引已实现**（R2 路线「正文分块索引」）：`chunker.rs` 纯函数
+- **正文分块索引已实现**（R2 路线「正文分块索引」）：`apps/workbench-go/internal/library/chunker.go` 纯函数
   （标题强制开块、段落累积至 ~900 字符、超长硬切、**每块记原文偏移**——
   禁止切片后无法回原件）+ `note_chunks`/`fts_note_chunks` 表（content_revision
   随修订写入）+ `note_search_chunks` 检索命令（命中块带回父笔记与偏移；
@@ -56,7 +56,7 @@
   save/search/stale/hybrid 四个函数带身份三元组，**过期 = 维度或身份任一不匹配**；
   嵌入引擎在 embedTexts 的每条路径（API/本地/哈希回退）记录**实际使用**的身份，
   落库与检索都带它——回退改变空间时向量与身份同步，不会混算；混合检索贯穿身份；
-  db.rs 测试升级：同维度不同模型不混算、切模型后旧身份不可见、身份写入行内可审计。
+  Go 用例覆盖：同维度不同模型不混算、切模型后旧身份不可见、身份写入行内可审计（`apps/workbench-go/internal/library/` 的向量身份用例）。
 - **近似重复候选已实现**（C04）：`nearDuplicate.ts` simhash 规范化指纹 + 汉明距离
   候选（阈值 12，短文本不稳定的限制如实记录）；导入时只提示、不自动删；
   `nearDuplicate.test.ts` 5 项 + 导入冒烟（提示出现、notes 不减少）。

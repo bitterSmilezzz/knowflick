@@ -21,7 +21,7 @@ flowchart TD
   F --> R[工作区仓储]
   R --> B[浏览器本地实现]
   R --> S[TypeScript 宿主桥]
-  S --> T[Rust Tauri 命令与 ACL]
+  S --> T[Go 壳命令与能力边界]
   T --> P[SQLite / 文件 / 系统能力 / 用户自选服务]
   M[外部 MCP 进程] --> A[范围授权与审计]
   A --> P
@@ -36,7 +36,7 @@ flowchart TD
 | Go 宿主与存储 | `main.go` 装配服务；`internal/library`（建库与迁移）、`internal/mail*`、`internal/httpx`、`internal/mcpgrants`、`internal/media`、`internal/creds` 等 | `main.go` 装配服务，方法校验输入、路由到实际职责模块；事务、约束、范围校验、文件路径边界由实际写入层强制。新增方法要同时维护 Go 服务、bindings 生成与 TS 适配（不再有 `build.rs` / capability 三处对齐） |
 | 外部读写 | `tools/mcp-server.mjs`、`tools/mcp-access.mjs`、`tools/knowflick-mcp/` | 两条入口分别维护兼容，但同样验证令牌、模块、范围和操作权限。前端隐藏按钮不能替代外部进程的授权。保留旧卡片暂存流程与人工确认边界 |
 
-新页面可从 `Workspace.tsx` 装配；当同一个业务规则被两个页面或宿主共享时，再从入口提取纯规则和宿主适配，避免把整个 `Workspace` 或 `lib.rs` 重写作为交付前置。文件、命令、数据字段和版本矩阵详见 [接口与数据](03-INTERFACES-AND-DATA.md)。
+新页面可从 `Workspace.tsx` 装配；当同一个业务规则被两个页面或宿主共享时，再从入口提取纯规则和宿主适配，避免把整个 `Workspace` 或 Go 壳入口重写作为交付前置。文件、命令、数据字段和版本矩阵详见 [接口与数据](03-INTERFACES-AND-DATA.md)。
 
 ## 关键工作流的实现方式
 

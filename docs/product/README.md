@@ -50,15 +50,20 @@
 
 盘点基线：`bfbae20`，2026-10-24。本轮检查源代码与既有验收记录，**没有重新运行全产品或宣称这些功能已经达到新规划标准**。
 
+> **基线已随技术栈迁移更新（2026-11-29）**：Rust 壳在 [ADR-0042](../adr/0042-remove-tauri-rust.md) 整体删除，
+> 第一套桌面现在是 `apps/workbench`（Vite + React + TypeScript 前端）+ `apps/workbench-go`（Go + Wails v3 壳）。
+> 下面这张清单里的**后端文件引用已改指 Go 侧真实路径**；能力盘点本身仍以 2026-10-24 的检查为准，
+> 没有为了对齐技术栈而重跑全产品。各阶段进度与证据另见 [R1](R1_PROGRESS.md)–[R4](R4_PROGRESS.md)。
+
 - `apps/workbench/src/ui/workspace/Workspace.tsx` 已有收件箱、知识库、邮箱、订阅、问答、简报、产物、统计、测验与复习入口；目前来源入口仍占主导航，记录方式在侧栏展开。
 - `src/ui/workspace/model.ts` 将内容分成 `material | card`，尚无独立的可持续编辑笔记与修订模型。素材和卡片可以关联，但不能等同于完整笔记系统。
-- `src-tauri/src/db.rs` 已有素材、卡片、产物、全文索引及卡片向量；无需推倒重做 SQLite、桌面壳或学习算法。
-- `NotePads.tsx`、`ink.ts`、`media.rs` 已有手写和录音基础。现有文档明确：手写没有 OCR、压感和橡皮擦；真实麦克风及桌面保存尚需完整验收。
-- `mail.rs` 已有只读 IMAP over TLS，当前只实现 LOGIN；服务商预设不能证明 Gmail、Outlook、QQ、163 都连接成功，尤其 OAuth 是独立缺口。
+- `apps/workbench-go/internal/library/`（`schema.go` / `library.go`）已有素材、卡片、产物、全文索引及卡片向量；无需推倒重做 SQLite、桌面壳或学习算法。
+- `NotePads.tsx`、`ink.ts`、`apps/workbench-go/internal/media/media.go` 已有手写和录音基础。现有文档明确：手写没有 OCR、压感和橡皮擦；真实麦克风及桌面保存尚需完整验收。
+- `apps/workbench-go/internal/imap/imap.go` 已有只读 IMAP over TLS，当前只实现 LOGIN；服务商预设不能证明 Gmail、Outlook、QQ、163 都连接成功，尤其 OAuth 是独立缺口。
 - `embeddingEngine.ts` 已有远程、本地模型及字符特征哈希回退；哈希回退不能作为“理解同义语义”的质量承诺。当前向量表按维度识别失配，没有完整模型身份。
 - `tools/mcp-server.mjs` 已能检索、读素材并写入卡片/素材；当前已有写能力，**本规划的默认只读与项目授权是待改造目标**。
 - `.kfbackup` 已支持内容与媒体往返；现有校验为 FNV，需要在新版本规划中升级并保留旧包兼容。
-- 仓库 `LICENSE` 为 MIT。桌面继续一份 React/Tauri，Android 保持 Kotlin/Compose，不恢复已删的 Swift 端。
+- 仓库 `LICENSE` 为 MIT。桌面是一份 React 前端 + Go 壳（[ADR-0042](../adr/0042-remove-tauri-rust.md) 已删除 Rust/Tauri），Android 保持 Kotlin/Compose，不恢复已删的 Swift 端。
 
 重要验收缺口见 [FIRST_VERSION_ACCEPTANCE](../FIRST_VERSION_ACCEPTANCE.md)：真实模型质量、真实邮箱、真实桌面录音与 Windows/Linux 安装首启。CI 通过或有按钮均不能替代这些证据。
 
@@ -94,6 +99,7 @@ iOS/iPadOS 尚未获准进入开发，平板需求先覆盖 Android 平板；iPa
 - [Workbench 正式版（1.0）实现计划](GA_PLAN.md)：从 0.1.0 到 1.0 的硬门槛、十个工作包、里程碑与风险（2026-11-24）。
 - [MCP 项目范围授权设计](MCP_SCOPED_ACCESS_DESIGN.md)：待实现的授权、撤销和迁移方案。
 - [验收运行记录](ACCEPTANCE_RUN.md)：门禁与冒烟的实际 PASS/FAIL/SKIP、审计项 ↔ 反例测试绑定、外部条件缺口（2026-10-26）。
+- [证据卫生与覆盖复活](EVIDENCE_HYGIENE.md)：文档伪证据的判定与守卫、永远跳过的用例如何复活、假通过的门禁如何纠正（2026-11-29）。
 - [笔记与采集官方资料调研](research/2026-10-24-notes-and-capture.md)。
 - [本地知识与 AI 官方资料调研](research/2026-10-24-local-knowledge-and-ai.md)。
 
