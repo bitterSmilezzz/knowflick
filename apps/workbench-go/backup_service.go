@@ -129,6 +129,31 @@ func (s *PreviewService) RestoreReviewHistorySnapshot(ctx context.Context, gener
 	return s.current.RestoreReviewHistorySnapshot(ctx, snapshot)
 }
 
+// SnapshotMediaPaths 列出网页快照的正文文件路径（P1-2）。
+//
+// 快照文件不属于任何素材或笔记的引用闭包，前端无从得知它们；不列出来就没法随包迁移。
+func (s *PreviewService) SnapshotMediaPaths(ctx context.Context, generation int) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.SnapshotMediaPaths(ctx)
+}
+
+// RestoreSnapshotsSnapshot 恢复网页快照行（backup_restore_snapshots）。
+//
+// 调用方必须先把正文文件经 backup_restore_media 落盘：本方法会校验文件真的在，
+// 缺文件就拒绝——不能恢复成「行在、正文读不回」的空壳。
+func (s *PreviewService) RestoreSnapshotsSnapshot(ctx context.Context, generation int, snapshot json.RawMessage) (int, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return 0, 0, errors.New("请重新打开资料库")
+	}
+	return s.current.RestoreSnapshotsSnapshot(ctx, snapshot)
+}
+
 // RestoreDeletedRecordsSnapshot 恢复回收站墓碑。
 func (s *PreviewService) RestoreDeletedRecordsSnapshot(ctx context.Context, generation int, snapshot json.RawMessage) (library.DeletedRestoreCounts, error) {
 	s.mu.Lock()

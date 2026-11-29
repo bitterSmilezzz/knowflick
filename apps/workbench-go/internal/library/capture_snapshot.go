@@ -2,10 +2,11 @@ package library
 
 import (
 	"context"
-
 	"encoding/json"
 	"fmt"
+
 	"knowflick.local/workbench-go/internal/cards"
+	"knowflick.local/workbench-go/internal/errtext"
 )
 
 // DatabaseBackupSnapshot 是 backup_capture_database 的快照：与 Rust 同名结构同形，
@@ -25,6 +26,8 @@ type DatabaseBackupSnapshot struct {
 	Membership          map[string]int64      `json:"membership"`
 	Artifacts           []backupArtifact      `json:"artifacts"`
 	ArtifactsError      *string               `json:"artifactsError"`
+	Snapshots           json.RawMessage       `json:"snapshots"`
+	SnapshotsError      *string               `json:"snapshotsError"`
 	DeletedRecords      json.RawMessage       `json:"deletedRecords"`
 	DeletedRecordsError *string               `json:"deletedRecordsError"`
 	R4                  json.RawMessage       `json:"r4"`
@@ -74,6 +77,14 @@ func (l *Library) CaptureDatabaseSnapshot(ctx context.Context) (DatabaseBackupSn
 	} else {
 		message := fmt.Sprintf("回收站快照读取失败：%v", err)
 		snapshot.DeletedRecordsError = &message
+	}
+	snapshotsErr := database.snapshotsErr
+	if snapshotsErr == nil {
+		snapshot.Snapshots, snapshotsErr = json.Marshal(database.snapshots)
+	}
+	if snapshotsErr != nil {
+		message := errtext.Wrap("网页快照读取失败", snapshotsErr).Error()
+		snapshot.SnapshotsError = &message
 	}
 	if len(database.r4) > 0 {
 		snapshot.R4 = database.r4

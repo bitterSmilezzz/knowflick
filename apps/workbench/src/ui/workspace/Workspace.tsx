@@ -13,6 +13,7 @@ import {
   backupRestoreCard,
   backupRestoreArtifact,
   backupRestoreDeletedRecords,
+  backupRestoreSnapshots,
   backupRestoreNote,
   backupRestoreNoteHistory,
   backupValidateSubscriptions,
@@ -347,14 +348,14 @@ export function Workspace() {
       const dest = await pickExportPath(`KnowFlick-备份-${new Date().toISOString().slice(0, 10)}.kfbackup`);
       if (!dest) return;
       const [snapshot, currentFile] = await Promise.all([collectBackupSnapshot(dir), readCurrentSettings(dir)]);
-      const bytes = kfBackupBytes(snapshot.materials, snapshot.cards, currentFile, snapshot.artifacts, snapshot.media, snapshot.notes, snapshot.knowledgeBases, snapshot.membership, snapshot.r4, snapshot.noteRevisions, snapshot.subscriptions, snapshot.mail, backupVersion(snapshot) >= 9 && backupVersion(snapshot) < 12 ? snapshot.reviewHistory : null, backupVersion(snapshot) >= 10 && backupVersion(snapshot) < 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 11 ? snapshot.deletedRecords : null, backupVersion(snapshot) === 12 ? snapshot.searchHistory : null);
+      const bytes = kfBackupBytes(snapshot.materials, snapshot.cards, currentFile, snapshot.artifacts, snapshot.media, snapshot.notes, snapshot.knowledgeBases, snapshot.membership, snapshot.r4, snapshot.noteRevisions, snapshot.subscriptions, snapshot.mail, backupVersion(snapshot) >= 9 && backupVersion(snapshot) < 12 ? snapshot.reviewHistory : null, backupVersion(snapshot) >= 10 && backupVersion(snapshot) < 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 11 ? snapshot.deletedRecords : null, backupVersion(snapshot) === 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 13 ? snapshot.snapshots : null);
       await writeFileBytes(dest, bytes);
       setNotice(`已导出备份：${dest}`);
       return;
     }
     // 附件字节必须随包带走，所以导出是异步的；取附件失败只丢附件，不能让整份备份导不出来。
     const [snapshot, currentFile] = await Promise.all([collectBackupSnapshot(dir), readCurrentSettings(dir)]);
-    downloadKfBackup(snapshot.materials, snapshot.cards, currentFile, snapshot.artifacts, snapshot.media, snapshot.notes, snapshot.knowledgeBases, snapshot.membership, snapshot.r4, snapshot.noteRevisions, snapshot.subscriptions, snapshot.mail, backupVersion(snapshot) >= 9 && backupVersion(snapshot) < 12 ? snapshot.reviewHistory : null, backupVersion(snapshot) >= 10 && backupVersion(snapshot) < 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 11 ? snapshot.deletedRecords : null, backupVersion(snapshot) === 12 ? snapshot.searchHistory : null);
+    downloadKfBackup(snapshot.materials, snapshot.cards, currentFile, snapshot.artifacts, snapshot.media, snapshot.notes, snapshot.knowledgeBases, snapshot.membership, snapshot.r4, snapshot.noteRevisions, snapshot.subscriptions, snapshot.mail, backupVersion(snapshot) >= 9 && backupVersion(snapshot) < 12 ? snapshot.reviewHistory : null, backupVersion(snapshot) >= 10 && backupVersion(snapshot) < 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 11 ? snapshot.deletedRecords : null, backupVersion(snapshot) === 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 13 ? snapshot.snapshots : null);
     setNotice(backupReceipt(snapshot, detailed ? { detailed: true } : undefined));
   };
   // 「笔记转知识卡」与「导入文件」是两种意图：前者把攒下的笔记变成可复习的卡，
@@ -1733,6 +1734,9 @@ export function Workspace() {
             return { added: merged.added, skipped: merged.skipped, alreadyPresent: merged.alreadyPresent, overLimit: merged.overLimit };
           } : undefined,
           restoreDeletedRecords: restored.deletedRecords !== undefined ? (snapshot) => backupRestoreDeletedRecords(snapshot, dir) : undefined,
+          // 快照行必须在正文文件落盘之后再写：Go 侧会校验文件真的在，缺文件就拒绝，
+          // 避免恢复成「行在、正文读不回」的空壳。附件循环在上面已经跑完。
+          restoreSnapshots: restored.snapshots !== undefined ? (snapshot) => backupRestoreSnapshots(snapshot, dir) : undefined,
           restoreNote: restored.noteRevisions !== undefined
             ? (note) => backupRestoreNoteHistory(restored.r4 === undefined ? { protected: false, fingerprint: null } : r4SourceBinding(restored.r4, "note", note.id), note, historyByNote.get(note.id) ?? [], dir)
             : restored.r4 !== undefined ? (note) => backupRestoreNote(r4SourceBinding(restored.r4, "note", note.id), note, dir) : undefined,
@@ -2841,7 +2845,7 @@ export function Workspace() {
                       const selected = await open({ multiple: false, directory: true });
                       if (typeof selected !== "string") return;
                       const [snapshot, currentFile] = await Promise.all([collectBackupSnapshot(dir), readCurrentSettings(dir)]);
-                      const archive = createKfBackupArchive(snapshot.materials, snapshot.cards, currentFile, snapshot.artifacts, snapshot.media, snapshot.notes, snapshot.knowledgeBases, snapshot.membership, snapshot.r4, snapshot.noteRevisions, snapshot.subscriptions, snapshot.mail, backupVersion(snapshot) >= 9 && backupVersion(snapshot) < 12 ? snapshot.reviewHistory : null, backupVersion(snapshot) >= 10 && backupVersion(snapshot) < 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 11 ? snapshot.deletedRecords : null, backupVersion(snapshot) === 12 ? snapshot.searchHistory : null);
+                      const archive = createKfBackupArchive(snapshot.materials, snapshot.cards, currentFile, snapshot.artifacts, snapshot.media, snapshot.notes, snapshot.knowledgeBases, snapshot.membership, snapshot.r4, snapshot.noteRevisions, snapshot.subscriptions, snapshot.mail, backupVersion(snapshot) >= 9 && backupVersion(snapshot) < 12 ? snapshot.reviewHistory : null, backupVersion(snapshot) >= 10 && backupVersion(snapshot) < 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 11 ? snapshot.deletedRecords : null, backupVersion(snapshot) === 12 ? snapshot.searchHistory : null, backupVersion(snapshot) === 13 ? snapshot.snapshots : null);
                       const result = await backupCopyToDirectory(selected, archive);
                       const gaps = backupCompleteness(snapshot);
                       setNotice(

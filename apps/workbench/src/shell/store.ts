@@ -253,6 +253,9 @@ export interface DatabaseBackupSnapshot {
   artifactsError: string | null;
   deletedRecords: import("../domain/systemBackup").DeletedRecordsSnapshot | null;
   deletedRecordsError: string | null;
+  /** 网页快照行（P1-2）；空表是 []，读失败是 null + 错误原因。 */
+  snapshots: unknown[] | null;
+  snapshotsError: string | null;
   r4: unknown | null;
   r4Error: string | null;
 }
@@ -1012,6 +1015,20 @@ export function deleteSnapshot(materialID: string, capturedAt: number): Promise<
 
 export function listSnapshots(): Promise<SnapshotUsage> {
   return invoke("snapshot_list", {});
+}
+
+/**
+ * 快照正文文件的库内路径。
+ *
+ * 快照不属于任何素材或笔记的引用闭包，导出备份时不显式问一次就无从得知，
+ * 结果是「行迁过去了、正文没迁」——恢复后读不回当时的文字。
+ */
+export function snapshotMediaPaths(): Promise<string[]> {
+  return invoke("snapshot_media_paths", {});
+}
+
+export function backupRestoreSnapshots(snapshot: unknown, dir?: string): Promise<[number, number]> {
+  return invoke("backup_restore_snapshots", { dir: dir ?? null, snapshot });
 }
 
 /** 可重建索引的文档原件（P1-3.4）：needsRebuild 为真表示缺行、修订过期或解析器已换。 */

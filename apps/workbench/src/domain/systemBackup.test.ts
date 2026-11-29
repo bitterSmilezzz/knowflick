@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createKfBackupArchive, legacyFnvChecksum, r4SourceBinding, restoreKfBackup, snapshotCountMismatch, stripSecrets, unpackZipStoreBinary, type DeletedRecordsSnapshot, type MailSnapshot } from "./systemBackup";
+import { createKfBackupArchive, legacyFnvChecksum, r4SourceBinding, restoreKfBackup, snapshotCountMismatch, stripSecrets, unpackZipStoreBinary, validateSnapshots, type DeletedRecordsSnapshot, type MailSnapshot } from "./systemBackup";
 import { sha256Hex } from "./sha256";
 import { createZipArchive } from "./markdownExport";
 import { createKnowledgeBase, createNoteDraft, emptyNotesState, upsertNote } from "./note";
@@ -362,6 +362,19 @@ describe("备份包 v2：笔记与知识库随包无损往返", () => {
   });
 
 
+
+
+  // 快照的「行与正文一起往返」由 Go 侧 TestSnapshotSurvivesBackupRestore 等 9 条守着
+  // （那边能真读写磁盘）；这里守前端自己的校验规则：坏记录必须在导出前就被拒。
+  it("网页快照记录坏掉时在导出前就报错，不写进包里", () => {
+    const good = [{ sourceId: "m", capturedAt: 1, contentHash: "h", htmlPath: "media/snapshot/a.html", textPath: null }];
+    expect(validateSnapshots(good)).toEqual(good);
+    expect(() => validateSnapshots([{ sourceId: "m", capturedAt: 0, contentHash: "h", htmlPath: "media/snapshot/a.html", textPath: null }])).toThrow(/抓取时间无效/);
+    expect(() => validateSnapshots([{ sourceId: "m", capturedAt: 1, contentHash: "h", htmlPath: "../../etc/passwd", textPath: null }])).toThrow(/正文路径无效/);
+    expect(() => validateSnapshots([{ sourceId: "", capturedAt: 1, contentHash: "h", htmlPath: "media/snapshot/a.html", textPath: null }])).toThrow(/缺少来源标识/);
+    expect(() => validateSnapshots([{ capturedAt: 1, htmlPath: "media/snapshot/a.html", textPath: null }])).toThrow(/字段无效/);
+    expect(() => validateSnapshots([good[0], good[0]])).toThrow(/重复/);
+  });
 
   it("快照条数核对：条数不符与格式不对都要报出来", () => {
     expect(snapshotCountMismatch(2, [{}, {}])).toBeNull();

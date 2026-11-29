@@ -169,24 +169,26 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 CREATE TABLE IF NOT EXISTS attachment_texts (
   material_id TEXT NOT NULL,
   relative_path    TEXT NOT NULL,  -- media 内相对路径，与附件引用一致
-  position_kind    TEXT NOT NULL CHECK (position_kind IN ('page','slide','section','paragraph','sheet')),
-  position_index   INTEGER NOT NULL CHECK (position_index >= 1),
-  label            TEXT NOT NULL,
+  position_kind    TEXT NOT NULL DEFAULT 'page'
+                   CHECK (position_kind IN ('page','slide','section','paragraph','sheet')),
+  position_index   INTEGER NOT NULL CHECK (position_index >= 0),
+  label            TEXT NOT NULL DEFAULT '',
   text             TEXT NOT NULL,
   parser           TEXT NOT NULL,   -- pdf-textlayer|docx|pptx
   content_revision INTEGER NOT NULL,-- 与素材修订比对，不一致即重建
   updated_at       INTEGER NOT NULL,
   PRIMARY KEY (material_id, relative_path, position_index)
 );
-CREATE INDEX IF NOT EXISTS idx_attachment_texts_path ON attachment_texts(material_id, relative_path);
+CREATE INDEX IF NOT EXISTS idx_attachment_texts_path ON attachment_texts(relative_path);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
-  material_id UNINDEXED, relative_path UNINDEXED, position_kind UNINDEXED,
-  position_index UNINDEXED, label, text,
+  material_id UNINDEXED, relative_path UNINDEXED, position_index UNINDEXED, text,
   tokenize = 'unicode61 remove_diacritics 2'
 );
 ```
 
 **FTS 必须带 `relative_path` 维度**：同一素材两份附件的第一页可能文本相同，缺了路径就分不清命中来自哪个文件，无法按契约「定位到文件与页」。
+
+**主键不含 `position_kind`（已知限制）**：主键是 `(material_id, relative_path, position_index)`，所以同一素材同一序号下不同 kind 的段会冲突。当前每种格式只用一种 kind（DOCX 用 section/paragraph、PPTX 用 slide、PDF 不产出），所以**暂时不会碰到**；但任何在未来混用 kind 的解析器都会撞上 SQLite 的主键冲突并让整次导入失败。要支持混用必须改主键并迁移。
 
 - **过期与重建（P1-3.4）：`content_revision` 与素材修订比对，不一致即重建——复用块向量的既有过期纪律
   （`note_chunk_vectors.go` 同模式）；「重建全部」入口带进度、可取消。

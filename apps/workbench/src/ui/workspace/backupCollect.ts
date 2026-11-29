@@ -3,6 +3,7 @@ import {
   inShell,
   loadStore,
   readMedia,
+  snapshotMediaPaths,
   type Artifact,
   type RawMaterial,
 } from "../../shell/store";
@@ -83,6 +84,9 @@ export interface BackupSnapshot {
   mediaFailures: string[];
   /** 产物层读取失败原因。 */
   artifactsError: string | null;
+  /** 网页快照行（P1-2）。快照是用户数据，必须随包迁移。 */
+  snapshots: unknown[] | null;
+  snapshotsError: string | null;
   /** 可安全随 v5/v6 包携带的项目、目标与画像快照。 */
   r4: unknown | null;
   r4Error: string | null;
@@ -99,10 +103,11 @@ export function backupReceipt(snapshot: BackupSnapshot, opts: { detailed?: boole
   const gaps = backupCompleteness(snapshot);
   const deleted = snapshot.deletedRecords;
   const deletedCount = deleted ? deleted.materials.length + deleted.cards.length + deleted.artifacts.length : 0;
+  const snapshotCount = snapshot.snapshots?.length ? `，含网页快照 ${snapshot.snapshots.length} 条` : "";
   const scale = opts.detailed
     ? `${snapshot.notes.length} 篇笔记、${snapshot.cards.length} 张卡片、${snapshot.materials.length} 份素材、${snapshot.artifacts.length} 条产物、${snapshot.media.size} 个附件`
     : `${snapshot.cards.length} 张卡片、${snapshot.materials.length} 份素材、${snapshot.artifacts.length} 条认知产物、${snapshot.notes.length} 篇笔记、${snapshot.media.size} 个附件`;
-  const trash = snapshot.deletedRecords !== null ? `，含回收站 ${deletedCount} 条` : "";
+  const trash = (snapshot.deletedRecords !== null ? `，含回收站 ${deletedCount} 条` : "") + snapshotCount;
   if (gaps.length === 0) {
     return `已导出完整备份包 (.kfbackup)：${scale}${trash}，不含 API 密钥`;
   }
@@ -110,6 +115,8 @@ export function backupReceipt(snapshot: BackupSnapshot, opts: { detailed?: boole
 }
 
 export function backupVersion(snapshot: BackupSnapshot): number {
+  // 有快照才是 v13：空库仍出 v11，避免为「可能以后有」抬高版本让旧客户端读不了。
+  if (snapshot.snapshots !== null && snapshot.snapshots.length > 0 && snapshot.deletedRecords !== null) return 13;
   if (snapshot.noteRevisions === null && snapshot.searchHistory !== null) return 12;
   return snapshot.noteRevisions === null ? (snapshot.r4 === null ? 4 : 5) : snapshot.subscriptions === null ? 6 : snapshot.mail === null ? 7 : snapshot.reviewHistory === null ? 8 : snapshot.searchHistory === null ? 9 : snapshot.deletedRecords === null ? 10 : 11;
 }
@@ -119,6 +126,9 @@ export function backupCompleteness(snapshot: BackupSnapshot): string[] {
   // v3 包没有这些权威数据的序列化与恢复路径；即使没有读取错误也不能称完整。
   const browserSearchProfile = snapshot.noteRevisions === null && snapshot.searchHistory !== null;
   const gaps: string[] = [browserSearchProfile ? BACKUP_BROWSER_FORMAT_GAP : snapshot.noteRevisions === null ? (snapshot.r4 === null ? BACKUP_FORMAT_GAP : BACKUP_V5_FORMAT_GAP) : snapshot.subscriptions === null ? (snapshot.r4 === null ? BACKUP_V6_NO_R4_GAP : BACKUP_V6_FORMAT_GAP) : snapshot.mail === null ? (snapshot.r4 === null ? BACKUP_V7_NO_R4_GAP : BACKUP_V7_FORMAT_GAP) : snapshot.reviewHistory === null ? (snapshot.r4 === null ? BACKUP_V8_NO_R4_GAP : BACKUP_V8_FORMAT_GAP) : snapshot.searchHistory === null ? (snapshot.r4 === null ? BACKUP_V9_NO_R4_GAP : BACKUP_V9_FORMAT_GAP) : snapshot.deletedRecords === null ? (snapshot.r4 === null ? BACKUP_V10_NO_R4_GAP : BACKUP_V10_FORMAT_GAP) : (snapshot.r4 === null ? BACKUP_V11_NO_R4_GAP : BACKUP_V11_FORMAT_GAP)];
+  // 只有「读失败」才报缺口：库里本来就没有快照不是缺口，否则每台新装机器的
+  // 备份都会被标成「部分备份」，那个词就失去意义了。
+  if (snapshot.snapshotsError) gaps.push(`网页快照未纳入备份（${snapshot.snapshotsError}）`);
   if (snapshot.r4Error) gaps.push(`项目、目标和画像未纳入备份（${snapshot.r4Error}）`);
   if (snapshot.subscriptionsError) gaps.push(`订阅未纳入备份（${snapshot.subscriptionsError}）`);
   if (snapshot.subscriptions?.excludedCount) gaps.push(`${snapshot.subscriptions.excludedCount} 条订阅因地址含参数或格式不支持而未纳入`);
@@ -228,6 +238,8 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
       artifacts,
       media: new Map(),
       mediaFailures: [],
+      snapshots: null,
+      snapshotsError: "浏览器体验不支持网页快照备份",
       artifactsError,
       r4: null,
       r4Error: null,
@@ -256,12 +268,21 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
   } else {
     searchHistoryError = "v10 前置快照不完整，未采集搜索历史";
   }
+  // 快照是用户数据：采集失败要如实记缺口，不能静默当成「本来就没有」。
+  const snapshots = Array.isArray(db.snapshots) ? db.snapshots : null;
+  const snapshotsError = snapshots === null ? "网页快照未能读取" : null;
   const deletedRecords = db.deletedRecords ?? null;
   const deletedRecordsError = db.deletedRecordsError ?? null;
   const canIncludeDeletedRecords = noteRevisions !== null && subscriptions !== null && mail !== null && db.reviewHistory != null && searchHistory !== null && deletedRecords !== null;
   const media = new Map<string, Uint8Array>();
   const mediaFailures: string[] = [];
-  for (const rel of collectMediaPaths(materials, notesState.notes, noteRevisions ?? [], canIncludeDeletedRecords ? deletedRecords.materials.map((record) => record.material) : [])) {
+  // 快照正文文件不在素材/笔记的引用闭包里，单独向宿主问一次路径。
+  let snapshotPaths: string[] = [];
+  if (snapshots !== null && snapshots.length > 0) {
+    try { snapshotPaths = await snapshotMediaPaths(); }
+    catch { snapshotPaths = []; }
+  }
+  for (const rel of [...collectMediaPaths(materials, notesState.notes, noteRevisions ?? [], canIncludeDeletedRecords ? deletedRecords.materials.map((record) => record.material) : []), ...snapshotPaths]) {
     try {
       const bytes = await readMedia(rel, dir);
       if (bytes) media.set(rel, bytes);
@@ -288,6 +309,8 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
     deletedRecordsError,
     knowledgeBases: notesState.knowledgeBases,
     membership: notesState.membership,
+    snapshots,
+    snapshotsError,
     artifacts,
     media,
     mediaFailures,

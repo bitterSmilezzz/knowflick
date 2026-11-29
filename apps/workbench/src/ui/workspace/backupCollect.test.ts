@@ -260,7 +260,8 @@ describe("collectBackupSnapshot（KF-001）", () => {
     expect(snapshot.notes.map((n) => n.currentRevision)).toEqual([9, 3]);
     expect(snapshot.knowledgeBases).toHaveLength(1);
     expect(snapshot.membership["kb1\nn1"]).toBe(300);
-    expect(backupCompleteness(snapshot)).toEqual([formatGap, reviewHistoryGap, deletedRecordsGap]);
+    // 浏览器体验没有快照存储：这条缺口是真话，不是噪音。
+    expect(backupCompleteness(snapshot)).toEqual([formatGap, "网页快照未纳入备份（浏览器体验不支持网页快照备份）", reviewHistoryGap, deletedRecordsGap]);
     expect(backupReceipt(snapshot)).toContain("部分备份包");
     expect(backupReceipt(snapshot)).toContain("目标");
   });
@@ -271,15 +272,15 @@ describe("collectBackupSnapshot（KF-001）", () => {
 
     registerNotesDraftFlusher(async () => ({ attempted: true, saved: true }));
     const saved = await collectBackupSnapshot("");
-    expect(backupCompleteness(saved)).toEqual([formatGap, reviewHistoryGap, deletedRecordsGap]);
+    expect(backupCompleteness(saved)).toEqual([formatGap, "网页快照未纳入备份（浏览器体验不支持网页快照备份）", reviewHistoryGap, deletedRecordsGap]);
 
     registerNotesDraftFlusher(async () => ({ attempted: true, saved: false }));
     const failed = await collectBackupSnapshot("");
-    expect(backupCompleteness(failed)).toEqual([formatGap, reviewHistoryGap, deletedRecordsGap, "当前草稿未能落库，这次备份不含它的最新内容"]);
+    expect(backupCompleteness(failed)).toEqual([formatGap, "网页快照未纳入备份（浏览器体验不支持网页快照备份）", reviewHistoryGap, deletedRecordsGap, "当前草稿未能落库，这次备份不含它的最新内容"]);
 
     registerNotesDraftFlusher(async () => { throw new Error("挂了"); });
     const threw = await collectBackupSnapshot("");
-    expect(backupCompleteness(threw)).toEqual([formatGap, reviewHistoryGap, deletedRecordsGap, "当前草稿未能落库，这次备份不含它的最新内容"]);
+    expect(backupCompleteness(threw)).toEqual([formatGap, "网页快照未纳入备份（浏览器体验不支持网页快照备份）", reviewHistoryGap, deletedRecordsGap, "当前草稿未能落库，这次备份不含它的最新内容"]);
   });
 
   it("WebDAV 上传回执明确列出缺失内容", () => {

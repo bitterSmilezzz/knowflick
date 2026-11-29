@@ -20,6 +20,7 @@ const PageSize = 60
 // Library 是打开的资料库。writable 只影响写方法，读方法两种模式都能用。
 type Library struct {
 	db       *sql.DB
+	dir      string
 	writable bool
 }
 
@@ -58,6 +59,10 @@ func Open(ctx context.Context, path string) (*Library, error) {
 // openWith 是唯一打开入口。migrate 只在可写连接上为真（建表 + 补列）；create 允许文件不存在。
 // 只读打开永远不写库——这是 ADR-0009 立下的边界，不靠调用方自觉。
 func openWith(ctx context.Context, path, query string, migrate, create bool) (*Library, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
 	uri, err := databaseURI(path)
 	if err != nil {
 		return nil, err
@@ -93,7 +98,7 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 		}
 		rows.Close()
 	}
-	return &Library{db: db}, nil
+	return &Library{db: db, dir: filepath.Dir(path)}, nil
 }
 
 func databaseURI(path string) (url.URL, error) {

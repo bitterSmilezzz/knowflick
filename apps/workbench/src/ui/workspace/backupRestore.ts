@@ -25,7 +25,7 @@ import { noteMediaPaths } from "../../domain/mediaMime";
 
 /** 单条失败：kind + 标识 + 原因。 */
 export interface RestoreFailure {
-  kind: "material" | "card" | "artifact" | "deletedRecords" | "note" | "knowledgeBase" | "membership" | "media" | "settings" | "r4" | "subscription" | "mail" | "reviewHistory" | "searchHistory";
+  kind: "material" | "card" | "artifact" | "deletedRecords" | "note" | "knowledgeBase" | "membership" | "media" | "settings" | "r4" | "subscription" | "mail" | "reviewHistory" | "searchHistory" | "snapshots";
   id: string;
   error: string;
 }
@@ -58,6 +58,8 @@ export interface RestoreReport {
   reviewHistoryWritten?: ReviewRestoreCounts;
   searchHistoryWritten?: { added: number; skipped: number; alreadyPresent: number; overLimit: number };
   deletedRecordsWritten?: DeletedRestoreCounts;
+  /** [新增, 已存在跳过]；未声明快照的旧包为 undefined。 */
+  snapshotsWritten?: [number, number];
 }
 
 /** 取消令牌：执行期间检查，中途可停。 */
@@ -120,6 +122,8 @@ export interface RestoreSink {
   restoreReviewHistory?: (snapshot: NonNullable<RestoredBackup["reviewHistory"]>) => Promise<ReviewRestoreCounts>;
   restoreSearchHistory?: (snapshot: NonNullable<RestoredBackup["searchHistory"]>) => Promise<{ added: number; skipped: number; alreadyPresent: number; overLimit: number }>;
   restoreDeletedRecords?: (snapshot: DeletedRecordsSnapshot) => Promise<DeletedRestoreCounts>;
+  /** 恢复网页快照行（v13）；正文文件必须已由 stager 落盘。 */
+  restoreSnapshots?: (snapshot: Array<Record<string, unknown>>) => Promise<[number, number]>;
   restoreNote?: typeof import("./repository").restoreNoteFromBackup;
 }
 
@@ -160,7 +164,7 @@ export async function executeRestore(
 
   const totalSteps = report.plan.media + materials.length + cards.length + artifacts.length +
     (restored.notes.length > 0 || restored.knowledgeBases.length > 0 ? 1 : 0) +
-    (restored.settings ? 1 : 0) + (restored.r4 === undefined ? 0 : 1) + (restored.mail === undefined ? 0 : 1) + (restored.subscriptions === undefined ? 0 : 1) + (restored.reviewHistory === undefined ? 0 : 1) + (restored.searchHistory === undefined ? 0 : 1) + (restored.deletedRecords === undefined ? 0 : 1);
+    (restored.settings ? 1 : 0) + (restored.snapshots === undefined ? 0 : 1) + (restored.r4 === undefined ? 0 : 1) + (restored.mail === undefined ? 0 : 1) + (restored.subscriptions === undefined ? 0 : 1) + (restored.reviewHistory === undefined ? 0 : 1) + (restored.searchHistory === undefined ? 0 : 1) + (restored.deletedRecords === undefined ? 0 : 1);
   let done = 0;
   const tick = () => {
     done++;
@@ -378,6 +382,26 @@ export async function executeRestore(
       }
     } catch (err) {
       report.failures.push({ kind: "deletedRecords", id: "deleted_records.json", error: err instanceof Error ? err.message : String(err) });
+    }
+    tick();
+  }
+
+  // ---------- 网页快照（v13）：行在正文文件之后写，缺文件由 Go 侧拒绝 ----------
+  if (!cancel.cancelled && restored.snapshots !== undefined) {
+    try {
+      if (!sink.restoreSnapshots) throw new Error("当前环境不支持恢复网页快照");
+      // 只写正文文件确实落盘的那些：快照是用户数据，宁可报缺失也不写空壳。
+      const available = restored.snapshots.filter((row) => {
+        const htmlPath = row.htmlPath;
+        return typeof htmlPath !== "string" || restoredMedia.get(htmlPath) === htmlPath;
+      });
+      const missing = restored.snapshots.length - available.length;
+      if (missing > 0) {
+        report.failures.push({ kind: "snapshots", id: "snapshots.json", error: `${missing} 条网页快照的正文文件未能落盘，这些快照未写入` });
+      }
+      if (available.length > 0) report.snapshotsWritten = await sink.restoreSnapshots(available);
+    } catch (err) {
+      report.failures.push({ kind: "snapshots", id: "snapshots.json", error: err instanceof Error ? err.message : String(err) });
     }
     tick();
   }

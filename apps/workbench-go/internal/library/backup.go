@@ -83,6 +83,7 @@ type backupDatabase struct {
 	cards          []cards.Card
 	materials      []backupMaterial
 	snapshots      []backupSnapshot
+	snapshotsErr   error
 	artifacts      []backupArtifact
 	notes          []backupNote
 	noteRevisions  []backupNoteRevision
@@ -102,6 +103,9 @@ func (l *Library) WriteSystemBackupV4(ctx context.Context, dst io.Writer, dir st
 	database, err := l.captureBackupDatabase(ctx)
 	if err != nil {
 		return err
+	}
+	if database.snapshotsErr != nil {
+		return errtext.Wrap("读取备份网页快照失败", database.snapshotsErr)
 	}
 	var snapshot archive.SystemSnapshotV4
 	for _, item := range []struct {
@@ -210,13 +214,7 @@ func (l *Library) captureBackupDatabase(ctx context.Context) (backupDatabase, er
 	if err != nil {
 		return backupDatabase{}, err
 	}
-	// 快照不按素材删除态过滤：素材进回收站时快照仍在（用户数据），
-	// 恢复素材后正文要能立刻读回，所以整表采集。
-	snapshots, err := readBackupRows(ctx, tx, `SELECT source_id,captured_at,content_hash,html_path,text_path
-		FROM source_snapshots ORDER BY source_id,captured_at DESC`, scanBackupSnapshot)
-	if err != nil {
-		return backupDatabase{}, errtext.Wrap("读取备份网页快照失败", err)
-	}
+	snapshots, snapshotsErr := readBackupSnapshots(ctx, tx)
 	if err := tx.Commit(); err != nil {
 		return backupDatabase{}, errtext.Wrap("读取备份快照失败", err)
 	}
@@ -230,11 +228,8 @@ func (l *Library) captureBackupDatabase(ctx context.Context) (backupDatabase, er
 		r4:             r4,
 		knowledgeBases: knowledgeBases,
 		snapshots:      snapshots,
+		snapshotsErr:   snapshotsErr,
 	}, nil
-}
-
-func scanBackupSnapshot(rows *sql.Rows, item *backupSnapshot) error {
-	return rows.Scan(&item.SourceID, &item.CapturedAt, &item.ContentHash, &item.HTMLPath, &item.TextPath)
 }
 
 var r4Schemas = map[string][][4]any{

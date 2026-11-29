@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { deleteSnapshot, inShell, listSnapshots, readSnapshot, type SnapshotUsage } from "../../shell/store";
+import { useDeleteConfirm } from "./useDeleteConfirm";
 import { userError } from "./userError";
 
 export function SnapshotUsagePanel() {
@@ -14,6 +15,8 @@ export function SnapshotUsagePanel() {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const desktop = inShell();
+  // 快照是用户数据：删除必须二次确认（与删除订阅、删除卡片同一套状态机）。
+  const confirm = useDeleteConfirm((target) => { void remove(target); });
 
   const load = useCallback(async () => {
     if (!desktop) return;
@@ -28,18 +31,26 @@ export function SnapshotUsagePanel() {
   }
   if (!usage) return <p className="ws-hint">正在读取快照占用…</p>;
 
-  const remove = async (materialId: string, capturedAt: number, bytes: number) => {
-    const key = `${materialId}:${capturedAt}`;
-    setBusy(key);
+  const remove = async (target: string) => {
+    const [materialId, capturedAtText] = target.split(":");
+    const capturedAt = Number(capturedAtText);
+    setBusy(target);
     setMessage("");
     try {
-      // 删除前先把正文读出来确认这条确实存在，再说清释放多少——不靠猜测报数。
-      await readSnapshot(materialId, capturedAt);
+      // 正文文件可能已经不在了（清单里会标出来）：那种条目只有行没有字节，
+      // 先读一次会直接报错、把「删掉这条幽灵记录」也堵死。所以只在正文还在时才预读。
+      const snapshot = usage.materials
+        .filter((entry) => entry.materialId === materialId)
+        .flatMap((entry) => entry.snapshots)
+        .find((item) => item.capturedAt === capturedAt);
+      if (!snapshot?.missing) await readSnapshot(materialId, capturedAt);
       const result = await deleteSnapshot(materialId, capturedAt);
-      setMessage(`已删除这条快照，释放 ${(result.freedBytes / 1024).toFixed(1)} KB；笔记正文与来源链接不受影响。`);
+      setMessage(snapshot?.missing
+        ? `已删除这条快照的记录；它的正文文件本来就不在，没有占用可释放。笔记正文与来源链接不受影响。`
+        : `已删除这条快照，释放 ${(result.freedBytes / 1024).toFixed(1)} KB；笔记正文与来源链接不受影响。`);
       await load();
     } catch (error) {
-      setMessage(`删除快照失败：${userError(error)}（预计释放 ${(bytes / 1024).toFixed(1)} KB）`);
+      setMessage(`删除快照失败：${userError(error)}`);
     } finally {
       setBusy("");
     }
@@ -65,9 +76,10 @@ export function SnapshotUsagePanel() {
                 <span key={snapshot.capturedAt}>
                   {" "}
                   <button type="button" className="ws-md-note-link"
+                    aria-pressed={confirm.isArmed(`${entry.materialId}:${snapshot.capturedAt}`)}
                     disabled={busy === `${entry.materialId}:${snapshot.capturedAt}`}
-                    onClick={() => void remove(entry.materialId, snapshot.capturedAt, snapshot.bytes)}>
-                    删除 {new Date(snapshot.capturedAt).toLocaleDateString("zh-CN")} 的快照
+                    onClick={() => confirm.request(`${entry.materialId}:${snapshot.capturedAt}`)}>
+                    {confirm.isArmed(`${entry.materialId}:${snapshot.capturedAt}`) ? "再点一次删除（不可撤销）" : `删除 ${new Date(snapshot.capturedAt).toLocaleDateString("zh-CN")} 的快照`}
                   </button>
                   {snapshot.missing ? "（正文文件已不在）" : ""}
                 </span>

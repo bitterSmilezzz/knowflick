@@ -426,6 +426,8 @@ export interface RestoredBackup {
   reviewHistory?: ReviewHistorySnapshot;
   searchHistory?: string[];
   deletedRecords?: DeletedRecordsSnapshot;
+  /** 网页快照行（桌面 v13）。清单声明了才解析；旧包为 undefined。 */
+  snapshots?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -454,6 +456,33 @@ function parseSearchHistoryJson(content: string): string[] {
   }
 }
 
+
+/**
+ * 网页快照行的校验（v13）。
+ *
+ * 快照是用户数据：字段坏掉要在**生成备份前**就报出来，而不是写进包里等恢复时才发现。
+ * 校验口径与 Go 侧 parseBackupSnapshots 一致：必填字段齐全、路径是库内 media 路径。
+ */
+export function validateSnapshots(value: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(value)) throw new Error("网页快照清单格式无效");
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("网页快照记录格式无效");
+    const row = item as Record<string, unknown>;
+    const keys = Object.keys(row).sort().join(",");
+    if (keys !== "capturedAt,contentHash,htmlPath,sourceId,textPath") throw new Error("网页快照记录字段无效");
+    if (typeof row.sourceId !== "string" || !row.sourceId) throw new Error("网页快照记录缺少来源标识");
+    if (!Number.isSafeInteger(row.capturedAt) || (row.capturedAt as number) <= 0) throw new Error("网页快照记录的抓取时间无效");
+    if (typeof row.contentHash !== "string" || !row.contentHash) throw new Error("网页快照记录缺少内容指纹");
+    if (typeof row.htmlPath !== "string" || !isBackupMediaPath(row.htmlPath)) throw new Error("网页快照记录的正文路径无效");
+    if (row.textPath !== null && (typeof row.textPath !== "string" || !isBackupMediaPath(row.textPath))) throw new Error("网页快照记录的文本路径无效");
+    const key = `${row.sourceId}\n${row.capturedAt}`;
+    if (seen.has(key)) throw new Error("网页快照记录重复");
+    seen.add(key);
+  }
+  return value as Array<Record<string, unknown>>;
+}
+
 /**
  * 将整套知识库打包生成系统级无损备份包 (.kfbackup / zip)
  */
@@ -473,7 +502,8 @@ export function createKfBackupArchive(
   reviewHistory: ReviewHistorySnapshot | null = null,
   searchHistory: string[] | null = null,
   deletedRecords: DeletedRecordsSnapshot | null = null,
-  browserSearchHistory: string[] | null = null
+  browserSearchHistory: string[] | null = null,
+  snapshots: unknown[] | null = null
 ): Uint8Array {
   const now = Date.now();
   const cardsStr = JSON.stringify(cards, null, 2);
@@ -506,6 +536,8 @@ export function createKfBackupArchive(
     throw new Error("浏览器搜索历史必须使用独立的浏览器备份分支");
   }
   const browserSearchHistoryStr = browserSearchHistory === null ? null : JSON.stringify(validateSearchHistorySnapshot(browserSearchHistory), null, 2);
+  if (snapshots !== null && deletedRecordsStr === null) throw new Error("网页快照备份需要 v11 前置快照");
+  const snapshotsStr = snapshots === null ? null : JSON.stringify(validateSnapshots(snapshots), null, 2);
   validateDeletedMailBindings(mailSnapshot ?? undefined, deletedRecordsSnapshot ?? undefined);
   for (const path of media.keys()) {
     if (!isBackupMediaPath(path)) throw new Error("附件路径无效，无法生成备份");
@@ -513,7 +545,7 @@ export function createKfBackupArchive(
 
   const manifest: BackupManifest = {
     format: "knowflick-backup",
-    schemaVersion: browserSearchHistoryStr !== null ? 12 : deletedRecordsStr !== null ? 11 : searchHistoryStr !== null ? 10 : reviewHistoryStr !== null ? 9 : mailStr !== null ? 8 : subscriptionsStr !== null ? 7 : historyStr !== null ? 6 : r4Str === null ? 4 : 5,
+    schemaVersion: snapshotsStr !== null ? 13 : browserSearchHistoryStr !== null ? 12 : deletedRecordsStr !== null ? 11 : searchHistoryStr !== null ? 10 : reviewHistoryStr !== null ? 9 : mailStr !== null ? 8 : subscriptionsStr !== null ? 7 : historyStr !== null ? 6 : r4Str === null ? 4 : 5,
     ...(browserSearchHistoryStr === null ? {} : { profile: "browser" as const }),
     appName: "KnowFlick",
     appVersion: "0.1.0",
@@ -534,6 +566,7 @@ export function createKfBackupArchive(
       ...(reviewHistory === null ? {} : { reviewEvents: reviewHistory.events.length }),
       ...(searchHistoryStr === null && browserSearchHistoryStr === null ? {} : { searchHistory: (browserSearchHistory ?? searchHistory)!.length }),
       ...(deletedRecords === null ? {} : { deletedMaterials: deletedRecords.materials.length, deletedCards: deletedRecords.cards.length, deletedArtifacts: deletedRecords.artifacts.length }),
+      ...(snapshotsStr === null ? {} : { snapshots: (snapshots ?? []).length }),
     },
     checksums: {
       "cards.json": computeChecksum(cardsStr),
@@ -572,7 +605,8 @@ export function createKfBackupArchive(
     ...(searchHistoryStr === null ? [] : [{ path: "search_history.json", data: searchHistoryStr }]),
     ...(deletedRecordsStr === null ? [] : [{ path: "deleted_records.json", data: deletedRecordsStr }]),
     ...(browserSearchHistoryStr === null ? [] : [{ path: "browser_search_history.json", data: browserSearchHistoryStr }]),
-    // 附件（录音 / 图片 / 手写笔迹 / 文档原件）随包带走：只带 mediaPath 字符串不带字节，
+    ...(snapshotsStr === null ? [] : [{ path: "snapshots.json", data: snapshotsStr }]),
+    // 附件（录音 / 图片 / 手写笔迹 / 文档原件 / 网页快照正文）随包带走：只带 mediaPath 字符串不带字节，
     // 恢复到另一台机器后就是一批指向空处的引用。
     ...[...media].map(([path, bytes]) => ({ path, data: bytes })),
   ]);
@@ -790,10 +824,12 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
       !Number.isSafeInteger(stats.deletedArtifacts) || stats.deletedArtifacts !== deletedRecords.artifacts.length)) statsErrors.push("回收站快照数量不匹配");
   // v13：清单声明的快照条数必须与包内行数一致。快照是用户数据，
   // 声明了却少行要报出来——不能静默当成「本来就没有」。
+  let snapshots: Array<Record<string, unknown>> | undefined;
   if (declaredSnapshots) {
     const raw: unknown = JSON.parse(files.get("snapshots.json")!);
     const mismatch = snapshotCountMismatch(stats.snapshots, raw);
     if (mismatch) statsErrors.push(mismatch);
+    else snapshots = validateSnapshots(raw);
   }
   let r4: unknown = undefined;
   if (contentVersion >= 5) {
@@ -909,6 +945,7 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
     reviewHistory,
     searchHistory,
     deletedRecords,
+    snapshots,
     uncheckedMediaPaths: [...media.keys()].filter((name) => !/^sha256:[0-9a-f]{64}$/.test(manifest.checksums?.[name] ?? "")),
   };
 }
@@ -953,9 +990,10 @@ export function kfBackupBytes(
   reviewHistory: ReviewHistorySnapshot | null = null,
   searchHistory: string[] | null = null,
   deletedRecords: DeletedRecordsSnapshot | null = null,
-  browserSearchHistory: string[] | null = null
+  browserSearchHistory: string[] | null = null,
+  snapshots: unknown[] | null = null
 ): Uint8Array {
-  return createKfBackupArchive(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory);
+  return createKfBackupArchive(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots);
 }
 
 /** 触发浏览器下载系统级备份包 */
@@ -975,9 +1013,10 @@ export function downloadKfBackup(
   reviewHistory: ReviewHistorySnapshot | null = null,
   searchHistory: string[] | null = null,
   deletedRecords: DeletedRecordsSnapshot | null = null,
-  browserSearchHistory: string[] | null = null
+  browserSearchHistory: string[] | null = null,
+  snapshots: unknown[] | null = null
 ): void {
-  const bytes = kfBackupBytes(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory);
+  const bytes = kfBackupBytes(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots);
   // 复制到独立的 ArrayBuffer：createZipArchive 返回的缓冲区类型是 ArrayBufferLike，
   // 在 TS 的 BlobPart 约束下不能直接当 BlobPart 用（SharedArrayBuffer 不兼容）。
   const copy = new Uint8Array(bytes.length);

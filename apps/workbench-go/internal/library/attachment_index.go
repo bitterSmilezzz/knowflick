@@ -343,6 +343,8 @@ func (l *Library) SearchAttachmentTexts(ctx context.Context, query string, limit
 	}
 	const cols = "SELECT a.material_id, m.title, a.relative_path, a.position_kind, a.position_index, a.label, a.parser, a.text"
 	const live = " WHERE m.is_deleted = 0 AND a.content_revision = m.version"
+	// 片段定位要用**原始词**：terms 里带的是给 MATCH 用的引号，拿去在原文里 Index 永远找不到，
+	// 片段就会从头截、把真正的命中点挤出去。所以这里把 words 传进去。
 	hits, err := l.queryAttachmentHits(ctx, words,
 		cols+" FROM attachment_texts a JOIN materials m ON m.id = a.material_id"+
 			" JOIN fts_attachment_texts f ON f.material_id = a.material_id AND f.relative_path = a.relative_path AND f.position_index = a.position_index"+
@@ -352,7 +354,7 @@ func (l *Library) SearchAttachmentTexts(ctx context.Context, query string, limit
 	if err != nil || len(hits) > 0 {
 		return hits, err
 	}
-	// 兜底分支也用原始词做片段定位：terms 里带的是给 MATCH 用的引号，拿去搜原文找不到。
+	// 兜底分支同样用原始词做片段定位（见上）。
 	return l.queryAttachmentHits(ctx, words,
 		cols+" FROM attachment_texts a JOIN materials m ON m.id = a.material_id"+live+
 			" AND a.text LIKE ?"+
@@ -360,6 +362,8 @@ func (l *Library) SearchAttachmentTexts(ctx context.Context, query string, limit
 		"%"+clean+"%", limit)
 }
 
+// queryAttachmentHits 执行一次命中查询。terms 只用于**取片段**的定位（必须是原文里
+// 真实出现的词），给 MATCH 用的引号版本由调用方拼进 statement。
 func (l *Library) queryAttachmentHits(ctx context.Context, terms []string, statement string, args ...any) ([]AttachmentHit, error) {
 	rows, err := l.db.QueryContext(ctx, statement, args...)
 	if err != nil {
