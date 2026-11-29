@@ -35,6 +35,7 @@ type CoreRestoreCounts struct {
 	MailImports      int `json:"mailImports"`
 	MailRejected     int `json:"mailRejected"`
 	R4Rows           int `json:"r4Rows"`
+	Snapshots        int `json:"snapshots"`
 	Skipped          int `json:"skipped"`
 }
 
@@ -222,6 +223,12 @@ func (l *Library) RestoreCoreBackup(ctx context.Context, backup archive.SystemBa
 		return counts, err
 	}
 	counts.R4Rows = r4Rows
+	snapshots, skippedSnapshots, err := restoreSnapshots(ctx, tx, backup)
+	if err != nil {
+		return counts, err
+	}
+	counts.Snapshots = snapshots
+	counts.Skipped += skippedSnapshots
 	if err := tx.Commit(); err != nil {
 		return counts, errtext.Wrap("提交恢复事务失败", err)
 	}
@@ -237,6 +244,68 @@ func (l *Library) RestoreCoreBackup(ctx context.Context, backup archive.SystemBa
 		counts.Media++
 	}
 	return counts, nil
+}
+
+// restoreSnapshots 恢复网页快照行（P1-2）。返回（新增行数，已存在跳过数）。
+//
+// 快照是用户数据：清单声明了、包内却缺正文文件时**直接报错**，不恢复成
+// 「行在、正文读不回」的空壳——那比不恢复更糟，用户会以为当时那份还在。
+func restoreSnapshots(ctx context.Context, tx *sql.Tx, backup archive.SystemBackup) (int, int, error) {
+	if len(backup.Snapshots) == 0 {
+		return 0, 0, nil
+	}
+	var items []struct {
+		SourceID    string  `json:"sourceId"`
+		CapturedAt  int64   `json:"capturedAt"`
+		ContentHash string  `json:"contentHash"`
+		HTMLPath    string  `json:"htmlPath"`
+		TextPath    *string `json:"textPath"`
+	}
+	if err := json.Unmarshal(backup.Snapshots, &items); err != nil || items == nil {
+		return 0, 0, errors.New("snapshots.json 必须是有效的 JSON 数组")
+	}
+	var missing []string
+	for _, item := range items {
+		if item.SourceID == "" || item.CapturedAt <= 0 || item.ContentHash == "" || !archive.IsSystemMediaPath(item.HTMLPath) {
+			return 0, 0, errors.New("备份里的网页快照记录格式无效，无法恢复")
+		}
+		if _, ok := backup.Media[item.HTMLPath]; !ok {
+			missing = append(missing, item.HTMLPath)
+			continue
+		}
+		if item.TextPath == nil || *item.TextPath == "" {
+			continue
+		}
+		if !archive.IsSystemMediaPath(*item.TextPath) {
+			return 0, 0, errors.New("备份里的网页快照记录格式无效，无法恢复")
+		}
+		if _, ok := backup.Media[*item.TextPath]; !ok {
+			missing = append(missing, *item.TextPath)
+		}
+	}
+	if len(missing) > 0 {
+		return 0, 0, fmt.Errorf("备份清单声明了 %d 条网页快照，但包内缺少 %d 个正文文件（如 %s），已拒绝恢复：不能把快照恢复成读不回正文的空记录",
+			len(items), len(missing), missing[0])
+	}
+	inserted, skipped := 0, 0
+	for _, item := range items {
+		var textValue any
+		if item.TextPath != nil && *item.TextPath != "" {
+			textValue = *item.TextPath
+		}
+		ok, err := insertIgnore(ctx, tx,
+			"INSERT INTO source_snapshots (source_id,captured_at,content_hash,html_path,text_path) VALUES (?,?,?,?,?) ON CONFLICT(source_id,captured_at) DO NOTHING",
+			item.SourceID, item.CapturedAt, item.ContentHash, item.HTMLPath, textValue)
+		if err != nil {
+			return inserted, skipped, errtext.Wrap("恢复网页快照失败", err)
+		}
+		if ok {
+			inserted++
+		} else {
+			skipped++
+		}
+	}
+	return inserted, skipped, nil
 }
 
 func insertIgnore(ctx context.Context, tx *sql.Tx, statement string, args ...any) (bool, error) {

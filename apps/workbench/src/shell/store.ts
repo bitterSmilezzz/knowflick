@@ -950,6 +950,70 @@ export interface AttachmentHit {
   snippet: string;
 }
 
+/** 网页快照（P1-2）：剪藏那一刻的正文，用户数据，随备份迁移。 */
+export interface SnapshotInfo {
+  materialId: string;
+  capturedAt: number;
+  contentHash: string;
+  htmlPath: string;
+  textPath: string;
+  htmlBytes: number;
+  textBytes: number;
+}
+
+/** 读回来的快照内容；Missing 表示行还在但正文文件没了，不能当空文件。 */
+export interface SnapshotBody extends SnapshotInfo {
+  html: string;
+  text: string;
+}
+
+/** 设置 → 存储里的单条快照。 */
+export interface SnapshotEntry {
+  materialId: string;
+  capturedAt: number;
+  contentHash: string;
+  bytes: number;
+  missing: boolean;
+}
+
+/** 按来源分组的占用。 */
+export interface SnapshotUsage {
+  totalBytes: number;
+  totalCount: number;
+  materials: Array<{
+    materialId: string;
+    title: string;
+    sourceUrl: string | null;
+    materialGone: boolean;
+    materialInTrash: boolean;
+    bytes: number;
+    snapshots: SnapshotEntry[];
+  }>;
+}
+
+export interface SnapshotDeleteResult {
+  materialId: string;
+  capturedAt: number;
+  found: boolean;
+  freedBytes: number;
+}
+
+export function saveSnapshot(materialID: string, html: string, text: string): Promise<SnapshotInfo> {
+  return invoke("snapshot_save", { materialID, html, text });
+}
+
+export function readSnapshot(materialID: string, capturedAt = 0): Promise<SnapshotBody> {
+  return invoke("snapshot_read", { materialID, capturedAt });
+}
+
+export function deleteSnapshot(materialID: string, capturedAt: number): Promise<SnapshotDeleteResult> {
+  return invoke("snapshot_delete", { materialID, capturedAt });
+}
+
+export function listSnapshots(): Promise<SnapshotUsage> {
+  return invoke("snapshot_list", {});
+}
+
 /** 可重建索引的文档原件（P1-3.4）：needsRebuild 为真表示缺行、修订过期或解析器已换。 */
 export interface AttachmentIndexTarget {
   materialId: string;

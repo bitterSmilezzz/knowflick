@@ -139,6 +139,7 @@ import {
   formatBilibiliPayload,
 } from "../../domain/sniffer";
 import { parseDocumentFile } from "../../domain/documentParser";
+import { saveSnapshot } from "../../shell/store";
 import { EmbeddingEngine, syncCardEmbeddings, syncNoteChunkEmbeddings } from "../../domain/embeddingEngine";
 import { useModalFocus } from "./useModalFocus";
 import { dbLibrarySignature } from "../../shell/store";
@@ -1130,7 +1131,16 @@ export function Workspace() {
       const page = digest(response.text, response.finalUrl);
       if (!page) throw new Error("未抽取到正文，素材已保留。可以点击编辑粘贴正文");
       await updateMaterial({ ...(entry.original as RawMaterial), rawText: page.aiNote, updatedAt: Date.now() });
-      setNotice("网页正文已抓取并保存，可编辑后再提炼");
+      // P1-2：只有这一刻手里才有网页原文。抓取成功即存快照——原页以后改版或 404，
+      // 仍能读回当时的正文。存不成不阻塞抓取结果本身，但要如实说明。
+      let snapshotNote = "";
+      try {
+        await saveSnapshot(entry.id, response.text, page.aiNote);
+        snapshotNote = "；已保存网页快照";
+      } catch (snapshotError) {
+        snapshotNote = `；快照未能保存：${userError(snapshotError)}`;
+      }
+      setNotice(`网页正文已抓取并保存${snapshotNote}，可编辑后再提炼`);
     });
 
   /**

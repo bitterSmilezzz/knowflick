@@ -1,0 +1,81 @@
+/**
+ * 设置 → 存储：网页快照占用与按来源删除（P1-2.4）。
+ *
+ * 快照是**用户数据**，不是可重建缓存：这里只做用户对单条快照的显式确认删除，
+ * 不做批量自动清理，也不把它混进「清理缓存」那类入口。
+ * 删除前必须说清「释放多少、不影响正文」。
+ */
+import { useCallback, useEffect, useState } from "react";
+import { deleteSnapshot, inShell, listSnapshots, readSnapshot, type SnapshotUsage } from "../../shell/store";
+import { userError } from "./userError";
+
+export function SnapshotUsagePanel() {
+  const [usage, setUsage] = useState<SnapshotUsage | null>(null);
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState("");
+  const desktop = inShell();
+
+  const load = useCallback(async () => {
+    if (!desktop) return;
+    try { setUsage(await listSnapshots()); }
+    catch (error) { setMessage(`读取快照占用失败：${userError(error)}`); }
+  }, [desktop]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  if (!desktop) {
+    return <p className="ws-hint">网页快照只在桌面客户端保存；浏览器体验不抓取网页原文。</p>;
+  }
+  if (!usage) return <p className="ws-hint">正在读取快照占用…</p>;
+
+  const remove = async (materialId: string, capturedAt: number, bytes: number) => {
+    const key = `${materialId}:${capturedAt}`;
+    setBusy(key);
+    setMessage("");
+    try {
+      // 删除前先把正文读出来确认这条确实存在，再说清释放多少——不靠猜测报数。
+      await readSnapshot(materialId, capturedAt);
+      const result = await deleteSnapshot(materialId, capturedAt);
+      setMessage(`已删除这条快照，释放 ${(result.freedBytes / 1024).toFixed(1)} KB；笔记正文与来源链接不受影响。`);
+      await load();
+    } catch (error) {
+      setMessage(`删除快照失败：${userError(error)}（预计释放 ${(bytes / 1024).toFixed(1)} KB）`);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="mail-section" data-section="snapshot-usage" style={{ marginTop: 12 }}>
+      <div className="mail-section-heading"><h3>网页快照占用</h3></div>
+      <p className="ws-hint" style={{ margin: 0 }}>
+        共 {usage.totalCount} 条，占用 {(usage.totalBytes / 1024 / 1024).toFixed(2)} MB。
+        快照是用户数据（原页改版或消失后只剩它能证明当时写了什么），因此不随「清理缓存」一起删。
+      </p>
+      {message ? <p className="ws-hint" role="status">{message}</p> : null}
+      {usage.materials.length === 0 ? (
+        <p className="ws-hint">还没有网页快照。在素材详情点「抓取正文」成功后会保存一份。</p>
+      ) : (
+        <ul className="ws-hint" aria-label="快照来源清单" style={{ margin: 0, paddingInlineStart: 18 }}>
+          {usage.materials.map((entry) => (
+            <li key={entry.materialId}>
+              「{entry.title}」{entry.materialInTrash ? "（在回收站）" : ""}：{entry.snapshots.length} 条，
+              {(entry.bytes / 1024).toFixed(1)} KB
+              {entry.snapshots.map((snapshot) => (
+                <span key={snapshot.capturedAt}>
+                  {" "}
+                  <button type="button" className="ws-md-note-link"
+                    disabled={busy === `${entry.materialId}:${snapshot.capturedAt}`}
+                    onClick={() => void remove(entry.materialId, snapshot.capturedAt, snapshot.bytes)}>
+                    删除 {new Date(snapshot.capturedAt).toLocaleDateString("zh-CN")} 的快照
+                  </button>
+                  {snapshot.missing ? "（正文文件已不在）" : ""}
+                </span>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

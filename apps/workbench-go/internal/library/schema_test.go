@@ -32,6 +32,7 @@ func TestCreateBuildsFullSchema(t *testing.T) {
 		"meta", "notes", "note_revisions", "note_chunks", "fts_notes", "fts_note_chunks",
 		"cards", "fts_cards", "materials", "fts_materials", "review_events",
 		"projects", "project_members", "goals", "goal_evidence",
+		"attachment_texts", "fts_attachment_texts", "source_snapshots",
 	} {
 		if !tableExists(t, lib.db, name) {
 			t.Fatalf("新建资料库缺少表 %s", name)

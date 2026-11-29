@@ -6,6 +6,7 @@ import { OFFICIAL_PLUGINS, PERMISSION_DESCRIPTIONS } from "../../domain/pluginRe
 import { pluginEnabledIn, readPluginSettings, togglePluginIn, writePluginSettings } from "../../domain/pluginSettings";
 import { McpGrantPanel } from "./McpGrantPanel";
 import { AttachmentIndexPanel } from "./AttachmentIndexPanel";
+import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
 import { LocalEmbedPanel } from "./LocalEmbedPanel";
@@ -680,6 +681,8 @@ export function WorkspaceSettings({
                 </p>
               </div>
             </section>
+
+            <SnapshotUsagePanel />
 
             <AttachmentIndexPanel dir={dir} />
 

@@ -4,6 +4,7 @@ import { Icon, sourceLabel } from "./Icon";
 import { attachmentBlob, attachmentMime, documentFileName, inlineImageUrl } from "./attachment";
 import { attachmentKindOf } from "../../domain/attachmentKind";
 import { AttachmentView } from "./AttachmentView";
+import { SnapshotPanel } from "./SnapshotPanel";
 import { openExternalUrl, readMedia, type RawMaterial } from "../../shell/store";
 import type { KnowledgeCard } from "../../domain/card";
 import { estimateTokenCount } from "../../domain/ingest";
@@ -273,6 +274,7 @@ export function EntryInspector({
                 </figcaption>
               </figure>
             ) : null}
+            {material ? <SnapshotPanel materialId={material.id} sourceUrl={material.sourceUrl ?? null} /> : null}
             {entry.url ? (
               <button
                 className="ws-source-link"

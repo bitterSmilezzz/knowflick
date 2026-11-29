@@ -33,7 +33,9 @@ type SystemBackup struct {
 	ReviewHistory  json.RawMessage
 	SearchHistory  json.RawMessage
 	DeletedRecords json.RawMessage
-	Media          map[string][]byte
+	// Snapshots 是网页快照行（P1-2），文件在 Media 里按 html_path/text_path 对应。
+	Snapshots json.RawMessage
+	Media     map[string][]byte
 }
 
 type backupManifest struct {
@@ -44,7 +46,7 @@ type backupManifest struct {
 	Checksums     map[string]string `json:"checksums"`
 }
 
-var systemMediaName = regexp.MustCompile(`^media/(audio|image|ink|document)/[A-Za-z0-9._-]+$`)
+var systemMediaName = regexp.MustCompile(`^media/(audio|image|ink|document|snapshot)/[A-Za-z0-9._-]+$`)
 
 // ReadSystemBackup 校验整包后才返回内容：清单、逐文件 SHA-256、条目白名单与计数必须一致。
 // 恢复写库前必须先过这一关——部分写入的备份比没有备份更糟。
@@ -86,9 +88,12 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	if manifest.Profile != "" && !isBrowser {
 		return backup, errors.New("备份包 profile 无效")
 	}
+	// 版本白名单必须显式列出：桌面 v13 才带网页快照，浏览器 v12 是另一条线
+	// （内容等同于 v4），桌面 12 从来没有存在过——放行它只会掩盖 profile 字段损坏。
 	isBrowserV12 := manifest.SchemaVersion == 12 && isBrowser
-	if manifest.SchemaVersion < 1 || (manifest.SchemaVersion > 11 && !isBrowserV12) || (isBrowser && !isBrowserV12) {
-		return backup, fmt.Errorf("不支持的备份包版本 %d（本应用支持 v1 到 v11 和浏览器 v12）", manifest.SchemaVersion)
+	desktopVersion := !isBrowser && (manifest.SchemaVersion >= 1 && manifest.SchemaVersion <= 11 || manifest.SchemaVersion == 13)
+	if !desktopVersion && !isBrowserV12 {
+		return backup, fmt.Errorf("不支持的备份包版本 %d（本应用支持 v1 到 v11、v13 和浏览器 v12）", manifest.SchemaVersion)
 	}
 	contentVersion := manifest.SchemaVersion
 	if isBrowserV12 {
@@ -103,7 +108,7 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	for _, threshold := range []struct {
 		version int
 		name    string
-	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}} {
+	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}} {
 		if contentVersion >= threshold.version && !(threshold.version == 10 && legacyMissingSearch) {
 			core = append(core, threshold.name)
 		}
@@ -191,6 +196,8 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 			backup.SearchHistory = body
 		case "deleted_records.json":
 			backup.DeletedRecords = body
+		case "snapshots.json":
+			backup.Snapshots = body
 		default:
 			if systemMediaName.MatchString(name) {
 				backup.Media[name] = body
@@ -274,6 +281,15 @@ func checkSystemStats(backup *SystemBackup, stats map[string]any) error {
 	check("artifacts", stats["artifacts"], len(artifacts))
 	check("notes", stats["notes"], len(notes))
 	check("media", stats["media"], len(backup.Media))
+	// 只有清单里声明了 snapshots 才比对：v13 之前的包没有这一项，
+	// 硬按 0 比对会把老包全部判坏。
+	if declared, present := stats["snapshots"]; present {
+		var snapshots []json.RawMessage
+		if json.Unmarshal(backup.Snapshots, &snapshots) != nil || snapshots == nil {
+			return errors.New("snapshots.json 必须是有效的 JSON 数组")
+		}
+		check("快照", declared, len(snapshots))
+	}
 	if len(problems) > 0 {
 		return fmt.Errorf("备份包计数对不上，拒绝恢复：%s", strings.Join(problems, "；"))
 	}

@@ -9,8 +9,25 @@ import { createZipArchive } from "./markdownExport";
 import { sha256Hex } from "./sha256";
 import { attachmentKindOf } from "./attachmentKind";
 
+/**
+ * v13 的快照条数核对：清单声明的条数必须与包内行数一致。
+ *
+ * 单独抽出来是为了能直接单测——恢复器整条路径需要一整套 v5–v11 前置文件才能跑到
+ * 这一步，靠造夹具测它会变成「测夹具」。规则本身很小：格式不对要报，条数不符要报。
+ */
+export function snapshotCountMismatch(declared: unknown, rows: unknown): string | null {
+  if (!Array.isArray(rows)) return "网页快照清单格式无效";
+  if (!Number.isSafeInteger(declared) || declared !== rows.length) {
+    return `网页快照数量不匹配（清单声明 ${String(declared)}，包内 ${rows.length} 条）`;
+  }
+  return null;
+}
+
 function isBackupMediaPath(path: string): boolean {
-  return path === path.trim() && attachmentKindOf(path) !== null;
+  if (path !== path.trim()) return false;
+  // 网页快照（桌面 v13）也走 media/：它不是笔记附件，但同样是用户数据，必须随包迁移。
+  if (/^media\/snapshot\/[A-Za-z0-9._-]+$/.test(path)) return true;
+  return attachmentKindOf(path) !== null;
 }
 import { validateReviewHistory, type ReviewHistorySnapshot } from "./reviewHistory";
 import { validateSearchHistorySnapshot } from "./searchHistory";
@@ -381,6 +398,8 @@ export interface BackupManifest {
     deletedMaterials?: number;
     deletedCards?: number;
     deletedArtifacts?: number;
+    /** 桌面 v13 起：网页快照条数（用户数据，声明了就必须在包里）。 */
+    snapshots?: number;
   };
   checksums: Record<string, string>;
 }
@@ -683,8 +702,13 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
   const isBrowserProfile = manifest.profile === "browser";
   if (manifest.profile !== undefined && !isBrowserProfile) throw new Error("备份包 profile 无效");
   const isBrowserV12 = manifest.schemaVersion === 12 && isBrowserProfile;
-  if (!Number.isInteger(manifest.schemaVersion) || manifest.schemaVersion < 1 || manifest.schemaVersion > 11 && !isBrowserV12 || isBrowserProfile && !isBrowserV12) {
-    throw new Error(`不支持的备份包版本 ${manifest.schemaVersion}（本应用支持 v1–v11 和浏览器 v12）`);
+  // 桌面 v13 在 v11 之上只多一件事：`snapshots.json`（网页快照行）。
+  // 快照是用户数据，不读它等于把「当时的正文」丢掉，所以必须认这个版本。
+  const isDesktopV13 = manifest.schemaVersion === 13 && !isBrowserProfile;
+  if (!Number.isInteger(manifest.schemaVersion) || manifest.schemaVersion < 1
+    || manifest.schemaVersion > 11 && !isBrowserV12 && !isDesktopV13
+    || isBrowserProfile && !isBrowserV12) {
+    throw new Error(`不支持的备份包版本 ${manifest.schemaVersion}（本应用支持 v1–v13 和浏览器 v12）`);
   }
   // 浏览器 v12 是独立能力分支；它保留 v4 基础文件与校验规则，不声称
   // 携带桌面 v5–v11 的项目、历史、订阅、邮箱或回收站数据。
@@ -705,6 +729,10 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
     !Object.hasOwn(manifest.checksums ?? {}, "search_history.json") && !Object.hasOwn(manifest.stats ?? {}, "searchHistory");
   if (contentVersion >= 10 && !legacyMissingSearch) coreFiles.push("search_history.json");
   if (contentVersion >= 11) coreFiles.push("deleted_records.json");
+  // v13 只在**真的有快照**时才带 snapshots.json（空库仍是 v11），所以这里不能
+  // 无条件要求它：以 manifest 是否声明为准，声明了就必须在包里且校验和匹配。
+  const declaredSnapshots = Object.hasOwn(manifest.checksums ?? {}, "snapshots.json");
+  if (declaredSnapshots) coreFiles.push("snapshots.json");
   if (isBrowserV12) coreFiles.push("browser_search_history.json");
   if (contentVersion >= 3) {
     for (const name of coreFiles) {
@@ -760,6 +788,13 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
   if (deletedRecords && (!Number.isSafeInteger(stats.deletedMaterials) || stats.deletedMaterials !== deletedRecords.materials.length ||
       !Number.isSafeInteger(stats.deletedCards) || stats.deletedCards !== deletedRecords.cards.length ||
       !Number.isSafeInteger(stats.deletedArtifacts) || stats.deletedArtifacts !== deletedRecords.artifacts.length)) statsErrors.push("回收站快照数量不匹配");
+  // v13：清单声明的快照条数必须与包内行数一致。快照是用户数据，
+  // 声明了却少行要报出来——不能静默当成「本来就没有」。
+  if (declaredSnapshots) {
+    const raw: unknown = JSON.parse(files.get("snapshots.json")!);
+    const mismatch = snapshotCountMismatch(stats.snapshots, raw);
+    if (mismatch) statsErrors.push(mismatch);
+  }
   let r4: unknown = undefined;
   if (contentVersion >= 5) {
     const rawR4: unknown = JSON.parse(files.get("r4.json")!);

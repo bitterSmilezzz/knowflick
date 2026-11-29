@@ -32,7 +32,10 @@ type SystemSnapshotV4 struct {
 	ReviewHistory  json.RawMessage
 	SearchHistory  json.RawMessage
 	DeletedRecords json.RawMessage
-	Media          map[string][]byte
+	// Snapshots 是网页快照行（P1-2）：快照是用户数据，必须随包迁移，
+	// 文件按 html_path/text_path 走 Media，行走 snapshots.json。
+	Snapshots json.RawMessage
+	Media     map[string][]byte
 }
 
 type systemManifest struct {
@@ -54,7 +57,7 @@ type systemEntry struct {
 
 var systemR4Tables = []string{"projects", "goals", "profile_claims", "profile_denials", "project_members", "goal_evidence"}
 
-var systemMediaPath = regexp.MustCompile(`^media/(audio|image|ink|document)/[A-Za-z0-9._-]+$`)
+var systemMediaPath = regexp.MustCompile(`^media/(audio|image|ink|document|snapshot)/[A-Za-z0-9._-]+$`)
 
 // IsSystemMediaPath 判断附件相对路径能否写入 .kfbackup。
 func IsSystemMediaPath(relative string) bool {
@@ -86,6 +89,10 @@ const systemV10NoR4Limitation = "当前备份格式不含项目、目标、个�
 const systemV11Limitation = "当前备份格式仍不含外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件和设置分别从数据库之外读取，不与 SQLite 快照处于同一事务"
 
 const systemV11NoR4Limitation = "当前备份格式仍不含项目、目标、个人画像、外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件和设置分别从数据库之外读取，不与 SQLite 快照处于同一事务"
+
+const systemV13Limitation = "当前备份格式仍不含外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件、网页快照和设置分别从数据库之外读取，不与 SQLite 快照处于同一事务"
+
+const systemV13NoR4Limitation = "当前备份格式仍不含项目、目标、个人画像、外部连接授权；邮箱密码不随包迁移，历史覆盖起点之前的复习不补造；搜索历史、附件、网页快照和设置分别从数据库之外读取，不与 SQLite 快照处于同一事务"
 
 // WriteSystemBackupV4 写入现有 TypeScript 恢复器兼容的基础 .kfbackup。
 // 校验和根据实际写入的字节生成，附件按二进制条目保存。
@@ -253,6 +260,25 @@ func WriteSystemBackupV4(dst io.Writer, snapshot SystemSnapshotV4, exportedAt ti
 		manifest.Stats["deletedCards"] = len(payload.Cards)
 		manifest.Stats["deletedArtifacts"] = len(payload.Artifacts)
 		entries = append(entries, systemEntry{"deleted_records.json", snapshot.DeletedRecords})
+	}
+	// v13：网页快照（P1-2）。快照是用户数据、原页改版后无法再生，必须随包迁移；
+	// 清单里写 snapshots 条数，恢复端才能区分「从未创建」与「应带而漏带」。
+	if len(snapshot.Snapshots) > 0 {
+		rows, err := countJSONArray("snapshots.json", snapshot.Snapshots)
+		if err != nil {
+			return err
+		}
+		// 空数组与「没有快照」等价：条数为 0 时不升版本、也不写条目——
+		// 否则每个空库的包都会平白升到 v13（老客户端读不了）。
+		if rows > 0 {
+			manifest.SchemaVersion = 13
+			manifest.Limitations = []string{systemV13NoR4Limitation}
+			if len(snapshot.R4) > 0 {
+				manifest.Limitations = []string{systemV13Limitation}
+			}
+			manifest.Stats["snapshots"] = rows
+			entries = append(entries, systemEntry{"snapshots.json", snapshot.Snapshots})
+		}
 	}
 	paths := make([]string, 0, len(snapshot.Media))
 	for relative := range snapshot.Media {

@@ -69,9 +69,20 @@ type backupNoteRevision struct {
 	SavedAt  int64  `json:"savedAt"`
 }
 
+// backupSnapshot 是网页快照行（P1-2）。它进 snapshots.json，文件按 html_path/text_path
+// 进备份包的媒体条目——行与文件必须一起迁，否则恢复出来的快照读不回正文。
+type backupSnapshot struct {
+	SourceID    string  `json:"sourceId"`
+	CapturedAt  int64   `json:"capturedAt"`
+	ContentHash string  `json:"contentHash"`
+	HTMLPath    string  `json:"htmlPath"`
+	TextPath    *string `json:"textPath"`
+}
+
 type backupDatabase struct {
 	cards          []cards.Card
 	materials      []backupMaterial
+	snapshots      []backupSnapshot
 	artifacts      []backupArtifact
 	notes          []backupNote
 	noteRevisions  []backupNoteRevision
@@ -101,6 +112,7 @@ func (l *Library) WriteSystemBackupV4(ctx context.Context, dst io.Writer, dir st
 		{database.materials, &snapshot.Materials},
 		{database.artifacts, &snapshot.Artifacts},
 		{database.notes, &snapshot.Notes},
+		{database.snapshots, &snapshot.Snapshots},
 		{database.knowledgeBases, &snapshot.KnowledgeBases},
 		{database.noteRevisions, &snapshot.NoteRevisions},
 		{database.r4, &snapshot.R4},
@@ -198,6 +210,13 @@ func (l *Library) captureBackupDatabase(ctx context.Context) (backupDatabase, er
 	if err != nil {
 		return backupDatabase{}, err
 	}
+	// 快照不按素材删除态过滤：素材进回收站时快照仍在（用户数据），
+	// 恢复素材后正文要能立刻读回，所以整表采集。
+	snapshots, err := readBackupRows(ctx, tx, `SELECT source_id,captured_at,content_hash,html_path,text_path
+		FROM source_snapshots ORDER BY source_id,captured_at DESC`, scanBackupSnapshot)
+	if err != nil {
+		return backupDatabase{}, errtext.Wrap("读取备份网页快照失败", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return backupDatabase{}, errtext.Wrap("读取备份快照失败", err)
 	}
@@ -210,7 +229,12 @@ func (l *Library) captureBackupDatabase(ctx context.Context) (backupDatabase, er
 		deletedRecords: deletedRecords,
 		r4:             r4,
 		knowledgeBases: knowledgeBases,
+		snapshots:      snapshots,
 	}, nil
+}
+
+func scanBackupSnapshot(rows *sql.Rows, item *backupSnapshot) error {
+	return rows.Scan(&item.SourceID, &item.CapturedAt, &item.ContentHash, &item.HTMLPath, &item.TextPath)
 }
 
 var r4Schemas = map[string][][4]any{
@@ -531,6 +555,16 @@ func (snapshot backupDatabase) readBackupMedia(ctx context.Context, dir string) 
 	for _, record := range snapshot.deletedRecords.Materials {
 		if record.Material.MediaPath != nil && *record.Material.MediaPath != "" {
 			wanted[*record.Material.MediaPath] = struct{}{}
+		}
+	}
+	// 快照的正文与提取文本同样是用户数据：行进了 snapshots.json，文件必须一起进包，
+	// 否则恢复后每条快照都是「行在、正文读不回」。
+	for _, item := range snapshot.snapshots {
+		if item.HTMLPath != "" {
+			wanted[item.HTMLPath] = struct{}{}
+		}
+		if item.TextPath != nil && *item.TextPath != "" {
+			wanted[*item.TextPath] = struct{}{}
 		}
 	}
 	paths := make([]string, 0, len(wanted))

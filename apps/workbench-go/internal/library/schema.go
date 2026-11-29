@@ -149,6 +149,22 @@ const SchemaSQL = `
             tokenize = 'unicode61 remove_diacritics 2'
         );
 
+        -- 网页快照（P1-2）：剪藏当时的正文另存为文件，行里只留路径与指纹。
+        -- 快照是**用户数据**（原页改版或消失后无法再生）：随 .kfbackup 迁移；
+        -- 素材软删除时**不**连带删快照——恢复素材后「当时那份正文」还得在，
+        -- 否则「来源不可复核」这句话就不诚实了（要么是快照在但页没了，
+        -- 要么明说不能复核，不能删完再说看不到）。
+        -- 大正文走文件（media/snapshot/*.html），库里只存相对路径；
+        -- text_path 是提取文本（沿用同一目录纪律），没有文本时为 NULL。
+        CREATE TABLE IF NOT EXISTS source_snapshots (
+            source_id           TEXT NOT NULL,        -- materials.id（不建外键：素材进回收站/被清掉不该抹掉快照）
+            captured_at         INTEGER NOT NULL,     -- 抓取时刻（毫秒）
+            content_hash        TEXT NOT NULL,        -- 正文指纹，与素材去重同口径（sha256 hex）
+            html_path           TEXT NOT NULL,        -- media/snapshot/*.html
+            text_path           TEXT,                 -- media/snapshot/*.txt，可为空
+            PRIMARY KEY (source_id, captured_at)
+        );
+
         CREATE TABLE IF NOT EXISTS artifacts (
             id                  TEXT PRIMARY KEY,
             artifact_type       TEXT NOT NULL,

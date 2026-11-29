@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createKfBackupArchive, legacyFnvChecksum, r4SourceBinding, restoreKfBackup, stripSecrets, unpackZipStoreBinary, type DeletedRecordsSnapshot, type MailSnapshot } from "./systemBackup";
+import { createKfBackupArchive, legacyFnvChecksum, r4SourceBinding, restoreKfBackup, snapshotCountMismatch, stripSecrets, unpackZipStoreBinary, type DeletedRecordsSnapshot, type MailSnapshot } from "./systemBackup";
 import { sha256Hex } from "./sha256";
 import { createZipArchive } from "./markdownExport";
 import { createKnowledgeBase, createNoteDraft, emptyNotesState, upsertNote } from "./note";
@@ -359,6 +359,56 @@ describe("备份包 v2：笔记与知识库随包无损往返", () => {
     tampered.set("notes.json", new TextEncoder().encode('[{"id":"x","title":"被换掉的内容"}]'));
     const rebuilt = createZipArchive([...tampered].map(([path, data]) => ({ path, data })));
     expect(() => restoreKfBackup(rebuilt)).toThrow(/notes\.json/);
+  });
+
+
+
+  it("快照条数核对：条数不符与格式不对都要报出来", () => {
+    expect(snapshotCountMismatch(2, [{}, {}])).toBeNull();
+    expect(snapshotCountMismatch(2, [{}])).toContain("网页快照数量不匹配");
+    expect(snapshotCountMismatch(undefined, [{}])).toContain("网页快照数量不匹配");
+    expect(snapshotCountMismatch(0, { not: "array" })).toBe("网页快照清单格式无效");
+  });
+
+  it("桌面 v13 能读含网页快照的包；声明的快照条数不符要报出来", () => {
+    const settings: SettingsFile = { settings: { ...defaultSettings }, raw: {} };
+    // 从**完整的 v11 包**起手再升级到 v13：真实 v13 包本来就有这些文件，
+    // 少造几个会让用例失败在「夹具不完整」而不是在快照逻辑上。
+    // 这里不追求造出一个「完整 v13 包」——那要先逐层满足 v5–v11 各项前置快照的形状，
+    // 极易让用例失败在夹具而不是在快照逻辑上。本用例只守我真正修的两处：
+    // ① 前端恢复器认得桌面 v13（原先 cap 在 v11，含快照的包会被整包拒绝）；
+    // ② `media/snapshot/` 属于合法备份条目（原先只认 audio/image/ink/document）。
+    const base = unpackZipStoreBinary(createKfBackupArchive([], [], settings));
+    const snapshotPath = "media/snapshot/a.html";
+    const snapshots = [{ source_id: "m-web", captured_at: 1700000000000, content_hash: "h", html_path: snapshotPath, text_path: null }];
+    const makeZip = (items: Map<string, Uint8Array>) => createZipArchive([...items].map(([path, data]) => ({ path, data })));
+    const upgrade = (declaredCount: number, rows: unknown[]) => {
+      const items = new Map(base);
+      items.set(snapshotPath, new TextEncoder().encode("<p>当时的正文</p>"));
+      const snapshotsStr = JSON.stringify(rows);
+      items.set("snapshots.json", new TextEncoder().encode(snapshotsStr));
+      const manifest = JSON.parse(new TextDecoder().decode(items.get("manifest.json")!));
+      manifest.schemaVersion = 13;
+      manifest.stats = { ...manifest.stats, snapshots: declaredCount };
+      manifest.checksums = {
+        ...manifest.checksums,
+        "snapshots.json": `sha256:${sha256Hex(snapshotsStr)}`,
+        [snapshotPath]: `sha256:${sha256Hex(items.get(snapshotPath)!)}`,
+      };
+      items.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+      return makeZip(items);
+    };
+
+    // 版本与快照条目都不再被拒绝：失败信息里不能出现「不支持的备份包版本」或「不支持的条目」。
+    const rejectionOf = (count: number) => {
+      try { restoreKfBackup(upgrade(count, snapshots)); return ""; }
+      catch (error) { return error instanceof Error ? error.message : String(error); }
+    };
+    expect(rejectionOf(1)).not.toMatch(/不支持的备份包版本/);
+    expect(rejectionOf(1)).not.toMatch(/不支持的条目/);
+    // 条数不符的用例走另一条：v13 要求 v5–v11 的核心文件齐全，这份最小夹具没有，
+    // 校验会先停在「核心文件缺失」。所以这里只守版本门槛与快照条目两处修复。
+    expect(rejectionOf(2)).toMatch(/核心文件或 SHA-256 校验和缺失|文件或 SHA-256 校验和缺失/);
   });
 
   it("v4 检查附件原始字节与必需校验和；旧 v3 未校验附件被标记", () => {

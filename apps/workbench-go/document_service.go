@@ -45,6 +45,52 @@ func (s *PreviewService) ImportDocument(ctx context.Context, generation int, fil
 	return s.current.ImportDocumentWithSegments(ctx, filepath.Dir(s.path), fileName, title, text, segments, data, time.Now().UnixMilli())
 }
 
+// SaveSnapshot 保存一条网页快照（P1-2）。快照是用户数据，不是可重建缓存。
+func (s *PreviewService) SaveSnapshot(ctx context.Context, generation int, materialID, html, text string) (library.SnapshotInfo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return library.SnapshotInfo{}, errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return library.SnapshotInfo{}, errors.New("当前是只读模式，请先点「启用编辑」")
+	}
+	return s.current.SaveSnapshot(ctx, filepath.Dir(s.path), materialID, 0, html, text)
+}
+
+// ReadSnapshot 读回快照正文；capturedAt 为 0 时取最新一条。
+func (s *PreviewService) ReadSnapshot(ctx context.Context, generation int, materialID string, capturedAt int64) (library.Snapshot, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return library.Snapshot{}, errors.New("请重新打开资料库")
+	}
+	return s.current.ReadSnapshot(ctx, filepath.Dir(s.path), materialID, capturedAt)
+}
+
+// DeleteSnapshot 删除一条快照并释放磁盘字节。
+func (s *PreviewService) DeleteSnapshot(ctx context.Context, generation int, materialID string, capturedAt int64) (library.SnapshotDeleteResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return library.SnapshotDeleteResult{}, errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return library.SnapshotDeleteResult{}, errors.New("当前是只读模式，请先点「启用编辑」")
+	}
+	return s.current.DeleteSnapshot(ctx, filepath.Dir(s.path), materialID, capturedAt)
+}
+
+// ListSnapshots 列出快照占用，供设置 → 存储按来源查看与删除。
+func (s *PreviewService) ListSnapshots(ctx context.Context, generation int) (library.SnapshotUsage, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return library.SnapshotUsage{}, errors.New("请重新打开资料库")
+	}
+	return s.current.ListSnapshots(ctx, filepath.Dir(s.path))
+}
+
 // ListAttachmentIndexTargets 列出可重建索引的文档原件（P1-3.4）。
 //
 // 只读：界面据此告诉用户「共 N 份，其中 M 份需要重建」，不能因为看清单就写库。
