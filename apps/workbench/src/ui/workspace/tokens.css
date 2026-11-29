@@ -70,6 +70,19 @@
   --ease: cubic-bezier(0.2, 0, 0.2, 1);
 }
 
+/* 原生控件（select 下拉、复选框、滚动条）要跟随**应用**主题，而不是系统主题。
+   之前只在 :root 上写 color-scheme: light dark，深色模式下原生 select 仍按系统
+   的浅色渲染成白底，而文字继承浅色墨色——白底白字，文字直接看不见。 */
+.ws[data-appearance="dark"],
+.ws-capsule-backdrop[data-appearance="dark"] {
+  color-scheme: dark;
+}
+
+.ws[data-appearance="light"],
+.ws-capsule-backdrop[data-appearance="light"] {
+  color-scheme: light;
+}
+
 .ws[data-appearance="dark"],
 .ws-capsule-backdrop[data-appearance="dark"],
 :root[data-appearance="dark"] {

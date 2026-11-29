@@ -284,6 +284,16 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   cursor: not-allowed;
 }
 
+/* 原生 select 的底色来自浏览器默认：深色模式下是白底，而文字继承浅色墨色，
+   于是「选择模板」这类下拉框在深色模式下白底白字。这里给 .ws 里的 select
+   兜底主题底色；.ws-field 等更具体的规则仍按各自样式生效。 */
+.ws select {
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+}
+
 .ws button:focus-visible,
 .ws summary:focus-visible,
 .ws input:focus-visible,

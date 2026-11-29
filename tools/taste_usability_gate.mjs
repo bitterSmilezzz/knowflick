@@ -11,6 +11,7 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
 const exec = promisify(execFile);
@@ -45,6 +46,39 @@ async function evaluate(code) {
 }
 function pass(label) {
   console.log(`PASS ${label}`);
+}
+
+// 原生控件底色与滚动条底色的审计单独成文件：那段代码里有正则和引号，
+// 留在守门脚本里只会把「模板字符串里再嵌模板字符串」的坑越踩越深。
+// 运行时读进来当字符串在页面里求值。
+const NATIVE_CTRL_AUDIT_JS = (await readFile(new URL("./native_control_audit.js", import.meta.url), "utf8")).trim();
+const SCROLLBAR_AUDIT_JS = (await readFile(new URL("./scrollbar_audit.js", import.meta.url), "utf8")).trim();
+
+/**
+ * 跑一遍原生控件审计：当前页 + 笔记页都过一遍。
+ *
+ * 笔记页要单独跑：那页有「选择模板 / 排序方式 / 笔记本」三个原生 select，
+ * 正是白底白字事故的发生地；只看默认落地页会漏掉它。
+ */
+async function auditNativeControls() {
+  const undeclared = [];
+  const seen = new Set();
+  const appearances = [];
+  const collect = async (page) => {
+    const r = await evaluate(NATIVE_CTRL_AUDIT_JS);
+    appearances.push({ page, appearance: r.appearance, colorScheme: r.colorScheme });
+    for (const u of r.undeclared) {
+      const key = u.tag + "|" + u.type + "|" + u.label;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      undeclared.push(u);
+    }
+  };
+  await collect("当前页");
+  await browser("eval", "(() => { const row = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('全部笔记')); if (row) row.click(); return true; })()");
+  await sleep(600);
+  await collect("笔记页");
+  return { appearances, undeclared };
 }
 
 /** 在页面里跑一次对比度 / 点击目标审计，返回不合规项。 */
@@ -185,6 +219,18 @@ try {
   assert.deepEqual(light.targets, [], `存在小于 24px 的点击目标：${JSON.stringify(light.targets)}`);
   pass("所有点击目标不小于 24px");
 
+  // ---- 浅色档：审计必须真的跑在浅色上，且原生控件自带底色 ----
+  // 第一条是防「假通过」：外观没切过去时，后面的对比度断言测的是另一档，
+  // 绿灯就不代表深色可用。第二条把 color-scheme 锁死——原生控件跟着
+  // 应用走而不是跟着操作系统走，是白底白字事故的根因。
+  const lightNative = await auditNativeControls();
+  for (const a of lightNative.appearances) {
+    assert.equal(a.appearance, "light", `浅色档审计时外观不是 light（实际 ${a.appearance}，页面 ${a.page}）——审计跑在了别的档位上`);
+    assert.equal(a.colorScheme, "light", `浅色档的 color-scheme 应为 light（实际 ${a.colorScheme}，页面 ${a.page}）`);
+  }
+  assert.deepEqual(lightNative.undeclared, [], `原生控件没有声明底色，浏览器会画自己的默认色：${JSON.stringify(lightNative.undeclared)}`);
+  pass("浅色档确为浅色，原生控件自带底色（color-scheme 与外观一致）");
+
   // ---- 深色主题同样过一遍 ----
   await browser("eval", `(() => {
     const raw = JSON.parse(localStorage.getItem('knowflick.workspace.v1'));
@@ -198,18 +244,29 @@ try {
   assert.deepEqual(dark.contrast, [], `深色主题对比度不达标：${JSON.stringify(dark.contrast)}`);
   pass("深色主题下所有控件文字达到 WCAG AA");
 
-  // 深色滚动条不该是浏览器默认的亮白条
-  const scrollbarDark = await evaluate(`(() => {
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:absolute;width:40px;height:40px;overflow-y:scroll';
-    probe.innerHTML = '<div style="height:200px"></div>';
-    document.body.appendChild(probe);
-    const w = probe.offsetWidth - probe.clientWidth;
-    probe.remove();
-    return w;
-  })()`);
-  assert.ok(scrollbarDark >= 0, "滚动条宽度可测");
-  pass("滚动条尺寸可测量（细条已生效）");
+  // 深色档同样要验两件事：审计确实在深色上跑，以及原生控件自己带底色。
+  // 事故当天就是深色下三个原生 select 白底白字——「选择模板」那一项
+  // 白底白字，完全不可读。
+  const darkNative = await auditNativeControls();
+  for (const a of darkNative.appearances) {
+    assert.equal(a.appearance, "dark", `深色档审计时外观不是 dark（实际 ${a.appearance}，页面 ${a.page}）——审计跑在了别的档位上`);
+    assert.equal(a.colorScheme, "dark", `深色档的 color-scheme 应为 dark（实际 ${a.colorScheme}，页面 ${a.page}）`);
+  }
+  assert.deepEqual(darkNative.undeclared, [], `深色档有原生控件没有声明底色：${JSON.stringify(darkNative.undeclared)}`);
+  pass("深色档确为深色，原生控件自带底色（color-scheme 与外观一致）");
+
+  // 深色滚动条不该是浏览器默认的亮白条。
+  // 原来这里只量了滚动条宽度（断言 width >= 0，等于没判），却挂着「不该是
+  // 亮白条」的说法——宽度正常和是不是白条毫无关系，属于假覆盖。
+  // 改成查真实的底色来源：声明了没有、是不是跟主题走、深色档下够不够暗。
+  const scrollbarDark = await evaluate(SCROLLBAR_AUDIT_JS);
+  assert.ok(scrollbarDark.ok, `滚动条底色不合格：${scrollbarDark.reason || scrollbarDark.declared}`);
+  if (scrollbarDark.unverifiable) {
+    // 浏览器不认 scrollbar-color 就验不了颜色——如实说「无法验证」，不冒充通过。
+    console.log(`SKIP 滚动条底色无法自动验证（${scrollbarDark.reason}）`);
+  } else {
+    pass(`滚动条用主题色绘制（拇指 ${scrollbarDark.thumb}，亮度 ${scrollbarDark.lum}）`);
+  }
 
   // ---- 搜索覆盖：摘要与全部链接都要能搜到 ----
   const searchFor = async (term) => {
