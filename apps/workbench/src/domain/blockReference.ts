@@ -3,6 +3,44 @@ import type { TextSelection } from "./markdownBlocks";
 import { readNoteReference, type NoteReference, type ReferenceSource } from "./noteReference";
 
 export type BlockReferenceStatus = "ok" | "modified" | "missing";
+/** 悬浮预览最多展示的字符数：块再长也不该把整段搬进浮层。 */
+export const MAX_BLOCK_PREVIEW = 600;
+
+export interface BlockPreview {
+  /** 预览头的说明，讲清「看到的是哪一份内容」。 */
+  label: string;
+  text: string;
+}
+
+function truncatePreview(text: string): string {
+  const flat = text.replace(/\r\n/g, "\n").trim();
+  const chars = [...flat];
+  return chars.length <= MAX_BLOCK_PREVIEW ? flat : `${chars.slice(0, MAX_BLOCK_PREVIEW).join("")}…`;
+}
+
+/**
+ * 悬浮预览的文案。
+ *
+ * 为什么要预览：引用卡上只有引用时的摘录，用户想判断「还要不要回原件」时看不出来。
+ * 预览给的是**源块现在**的样子——有效时直接读当前块，被改时给最接近的一块并说明，
+ * 失效时只回摘录并说清无法预览。三种状态都写明白，不让用户以为看到的就是原文。
+ */
+export function blockPreview(resolution: BlockReferenceResolution | undefined, excerpt: string): BlockPreview {
+  if (resolution?.status === "ok") {
+    return { label: "源块当前内容", text: truncatePreview(resolution.block.content) };
+  }
+  if (resolution?.status === "modified") {
+    const best = resolution.candidates[0];
+    return best
+      ? { label: "源块已修改，这是最接近的一块", text: truncatePreview(best.block.content) }
+      : { label: "源块已修改，但没有找到接近的块", text: excerpt };
+  }
+  if (resolution?.status === "missing") {
+    return { label: "源块已删除，只能看引用时的摘录", text: excerpt };
+  }
+  return { label: "来源笔记暂不可读，只能看引用时的摘录", text: excerpt };
+}
+
 
 /** 重绑候选：一个现存块 + 摘录在它里面的覆盖率。 */
 export interface BlockCandidate {

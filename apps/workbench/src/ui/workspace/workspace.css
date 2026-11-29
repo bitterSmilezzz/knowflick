@@ -3081,6 +3081,24 @@ body.capsule-window { overflow: hidden; background: transparent; }
   transition: color var(--duration) var(--ease);
 }
 .ws-md-note-link:hover { color: var(--ink); }
+
+/* 块引用悬浮预览：默认不占版面，hover 或键盘聚焦到引用卡时展开。 */
+.ws-md-block-preview {
+  display: none;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent-text);
+  background: var(--sunken);
+  font-size: var(--text-meta);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.ws-md-block-reference:hover .ws-md-block-preview,
+.ws-md-block-reference:focus-within .ws-md-block-preview { display: grid; }
+.ws-md-block-preview-label { color: var(--muted); }
+.ws-md-block-preview-body { color: var(--ink); }
 .ws-md-block-reference-actions {
   display: flex;
   flex-wrap: wrap;

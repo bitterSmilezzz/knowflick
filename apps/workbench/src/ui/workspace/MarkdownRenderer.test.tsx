@@ -141,6 +141,35 @@ describe("MarkdownRenderer", () => {
     expect(modified).toContain("重绑到第 1 块");
   });
 
+
+
+  it("嵌入显示时不重复弹悬浮预览：源块已经整段在正文里", () => {
+    const text = "> 《源笔记》：旧摘录\n> [回原件](knowflick://note/source?bfp=fp&embed=1)";
+    const block = { index: 0, content: "源块当前内容", charStart: 0, charEnd: 6 };
+    const html = renderToStaticMarkup(
+      <MarkdownRenderer text={text} blockRef={{ resolve: () => ({ status: "ok", block }), onOpen: () => {}, content: () => "源块当前内容" }} />
+    );
+    expect(html).toContain("嵌入的源块内容");
+    expect(html).not.toContain("源块预览");
+  });
+
+  it("引用卡带悬浮预览，显示源块当前内容而不只是摘录", () => {
+    const text = "> 《源笔记》：摘录\n> [回原件](knowflick://note/source?bfp=fingerprint)";
+    const block = { index: 0, content: "源块现在的完整内容", charStart: 0, charEnd: 9 };
+    const valid = renderToStaticMarkup(
+      <MarkdownRenderer text={text} blockRef={{ resolve: () => ({ status: "ok", block }), onOpen: () => {} }} />
+    );
+    expect(valid).toContain("源块预览");
+    expect(valid).toContain("源块当前内容");
+    expect(valid).toContain("源块现在的完整内容");
+
+    const missing = renderToStaticMarkup(
+      <MarkdownRenderer text={text} blockRef={{ resolve: () => ({ status: "missing", candidates: [] }), onOpen: () => {} }} />
+    );
+    // 失效时预览必须说清「只能看摘录」，不能让人以为看到了原文。
+    expect(missing).toContain("源块已删除，只能看引用时的摘录");
+  });
+
   it("嵌入模式渲染源块当前内容，取不到源块时退回摘录并说明", () => {
     const text = "> 《源笔记》：旧摘录\n> [回原件](knowflick://note/source?bfp=fp&embed=1)";
     const block = { index: 0, content: "源块现在的内容", charStart: 0, charEnd: 8 };

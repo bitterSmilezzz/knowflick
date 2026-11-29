@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  blockPreview,
   blockReferenceCandidates,
   blockReferenceLine,
   blockSelection,
@@ -23,6 +24,47 @@ const selection = { text: source.bodyMd, start, end: start + excerpt.length };
 const markdown = blockReferenceLine(source, selection)!;
 const fingerprint = extractNoteReferences(markdown)[0].blockFingerprint!;
 const citing = { id: "citing", title: "引用笔记", bodyMd: markdown };
+
+
+describe("块引用悬浮预览", () => {
+  const resolve = (body: string) => resolveBlockReference(body, blockFingerprint("这是原来的结论。"), excerpt);
+
+  it("有效时给源块当前内容，而不是引用时的摘录", () => {
+    // 真实情形：指纹按整块算，而引用行里的摘录被截到 120 字。
+    // 所以「有效」时预览必须比摘录更长，否则等于把摘录又显示了一遍。
+    const block = "甲".repeat(200);
+    const truncated = "甲".repeat(120) + "…";
+    const preview = blockPreview(resolveBlockReference(block, blockFingerprint(block), truncated), truncated);
+    expect(preview.label).toBe("源块当前内容");
+    expect([...preview.text].length).toBe(200);
+    expect(preview.text).not.toBe(truncated);
+  });
+
+  it("被改时给最接近的一块，并说明它是修改后的样子", () => {
+    const preview = blockPreview(resolve("# 结论\n这是原来的结论，只是换了说法。"), excerpt);
+    expect(preview.label).toBe("源块已修改，这是最接近的一块");
+    expect(preview.text).toContain("换了说法");
+  });
+
+  it("失效时只回摘录，并说清源块已删除", () => {
+    const preview = blockPreview({ status: "missing", candidates: [] }, excerpt);
+    expect(preview.label).toBe("源块已删除，只能看引用时的摘录");
+    expect(preview.text).toBe(excerpt);
+  });
+
+  it("来源读不到时也不假装有内容", () => {
+    expect(blockPreview(undefined, excerpt)).toEqual({
+      label: "来源笔记暂不可读，只能看引用时的摘录", text: excerpt,
+    });
+  });
+
+  it("超长源块截断，不把整段搬进浮层", () => {
+    const long = "字".repeat(2000);
+    const preview = blockPreview({ status: "ok", block: { index: 0, hash: "h", content: long } as never }, excerpt);
+    expect([...preview.text].length).toBe(601);
+    expect(preview.text.endsWith("…")).toBe(true);
+  });
+});
 
 describe("块引用", () => {
   it("含 emoji 的正文可按选区生成引用，粘贴保留选区外的正文", () => {
