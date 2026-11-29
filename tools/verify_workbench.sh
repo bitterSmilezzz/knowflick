@@ -121,6 +121,8 @@ fi
   # 这轮手工核对时发现 README / UI_CONSOLIDATION 写的门禁内容已经差了好几轮——
   # 靠人查迟早会再犯，交给脚本。
   python3 -m unittest discover -s tools -p test_check_doc_consistency.py
+  python3 -m unittest discover -s tools -p test_check_doc_paths.py
+  python3 -m unittest discover -s tools -p test_check_command_parity.py
   python3 -m unittest discover -s tools -p test_workflow_paths.py
   python3 -m unittest discover -s tools -p test_desktop_ci_triggers.py
   python3 -m unittest discover -s tools -p test_check_frontend_error_text.py
@@ -132,6 +134,13 @@ fi
   python3 -m unittest discover -s tools -p test_check_source_labels.py
   python3 -m unittest discover -s tools -p test_windows_console.py
   python3 tools/check_doc_consistency.py
+  # 文档引用的仓库文件必须真实存在：Rust 壳删掉后，现状文档仍拿已删的
+  # notes.rs / db.rs 当现行证据——那是伪证据，读者照着找不到东西。
+  python3 tools/check_doc_paths.py
+  # 桥接命令表必须指向真实存在的后端方法。Tauri 时代的「命令 / build.rs / capability
+  # 三处一致」检查随 Rust 壳一起删了——Tauri 的 ACL 确实没有可守的对象，但
+  # 「命令表写错方法名」这类问题还在，且运行时才炸。这里补一条 Go 侧的等价守卫。
+  python3 tools/check_command_parity.py
   # 前端把错误原样交给用户的地方也要有中文兜底。
   python3 tools/check_frontend_error_text.py
   # 会**落进用户数据**的文案也要中文（收件箱里直接显示的那些）。

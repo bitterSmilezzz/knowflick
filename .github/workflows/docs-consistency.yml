@@ -1,0 +1,61 @@
+name: 文档一致性
+
+# 文档里的「当前状态」与仓库实际对不上，靠人查迟早会再犯。
+# 这一条 workflow 只跑纯 Python 的文档守卫——秒级完成，不占 workbench 的额度。
+#
+# 为什么单独成一条而不是并进 workbench.yml：workbench 那条的 paths 只认
+# apps/** 与 tools/** 里的具体文件，docs/** 改动触发不了；而把 docs/** 加进
+# 它的 paths 会让每次改文档都烧一遍前端 + Go + 浏览器冒烟的额度，不划算。
+#
+# 这里守的是：
+#   - check_doc_consistency.py：文档里写的门禁内容、套数与实际一致；
+#   - check_doc_paths.py：文档引用的仓库文件真实存在（Rust 壳删后不再有伪证据）。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - 'README.md'
+      - 'CONTEXT.md'
+      - 'AGENTS.md'
+      - 'tools/check_doc_consistency.py'
+      - 'tools/test_check_doc_consistency.py'
+      - 'tools/check_doc_paths.py'
+      - 'tools/test_check_doc_paths.py'
+      - 'tools/workflow_paths.py'
+      - 'tools/test_workflow_paths.py'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'README.md'
+      - 'CONTEXT.md'
+      - 'AGENTS.md'
+      - 'tools/check_doc_consistency.py'
+      - 'tools/test_check_doc_consistency.py'
+      - 'tools/check_doc_paths.py'
+      - 'tools/test_check_doc_paths.py'
+      - 'tools/workflow_paths.py'
+      - 'tools/test_workflow_paths.py'
+
+jobs:
+  doc-checks:
+    name: 文档守卫
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: 文档守卫自检（反向验证）
+        run: python3 -m unittest discover -s tools -p 'test_check_doc_*.py' -v
+
+      - name: 文档与实际一致
+        run: python3 tools/check_doc_consistency.py
+
+      - name: 文档引用的仓库路径真实存在
+        run: python3 tools/check_doc_paths.py
