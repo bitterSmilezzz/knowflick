@@ -1,0 +1,49 @@
+[
+  {
+    "body": "# 甲\n\n第一段。\n\n## 乙\n\n第二段。",
+    "chunks": [
+      {
+        "Index": 0,
+        "Content": "# 甲\n\n第一段。",
+        "CharStart": 0,
+        "CharEnd": 10
+      },
+      {
+        "Index": 1,
+        "Content": "\n## 乙\n\n第二段。",
+        "CharStart": 10,
+        "CharEnd": 21
+      }
+    ]
+  },
+  {
+    "body": "第一段。\n\n第二段。\n\n第三段。",
+    "chunks": [
+      {
+        "Index": 0,
+        "Content": "第一段。\n\n第二段。\n\n第三段。",
+        "CharStart": 0,
+        "CharEnd": 16
+      }
+    ]
+  },
+  {
+    "body": "",
+    "chunks": []
+  },
+  {
+    "body": "   \n  ",
+    "chunks": []
+  },
+  {
+    "body": "🙋表情段落。\n\n第二段。",
+    "chunks": [
+      {
+        "Index": 0,
+        "Content": "🙋表情段落。\n\n第二段。",
+        "CharStart": 0,
+        "CharEnd": 12
+      }
+    ]
+  }
+]

@@ -22,6 +22,15 @@
 
 ## [Unreleased]
 
+- 工作台（P1-4 第一步）：**块身份与块切分落地**——新增 `src/domain/blockIdentity.ts`：`sliceBlocks` 与 Go `internal/library/chunker.go` **逐字对拍**（同一份夹具、块数/内容/偏移逐字段断言），`blockFingerprint` 给出块引用用的稳定 hash（归一化：去首尾空白、CRLF 转 LF、内部空白压成单空格——改字必变、纯排版空白不变）。
+
+- 修复（实现时踩到的真 bug）：块偏移是**码点**口径（对齐 Go `runeLen`），而 JS `String.slice` 用 UTF-16 索引——含 emoji 时「第二段。」会被截成「第二段」。新增 `sliceByCodepoints`/`codepointToIndex`，并有回归用例。
+
+- 工具：`tools/export_chunk_fixture.sh` 从 Go 重导跨端对拍夹具；改 `chunker.go` 的切分规则后必须重跑，否则对拍会红。
+
+- 修复（代码 P0，承 2026-11-29 审查 R1-38）：笔记保存的修订 CAS 移进写事务并加数据库层原子校验（`UPDATE ... WHERE current_revision=?` + `RowsAffected` 检查），两个写者基于同一修订并发保存不再静默覆盖；新增并发回归用例。
+
+
 - 文档（功能点层）：新增 [FEATURE_POINTS.md](docs/product/FEATURE_POINTS.md)——把三批 19 个 WP 拆成 **71 个用户可摸到的功能点**（P1 读回来 24、P2 结构化 25、P3 多端 22），每个追溯到能力编号。并立下规格分层标准：能力项（已完成）→ 功能点（已完成）→ 功能规格（**随批触发的合并挡板**：P1 规格挡 P1-1，P2 挡 P2-2，P3 挡 P3-1）。
 
 - 文档（P1 规格）：新增 [P1「读回来」规格](docs/product/specs/P1-READBACK-SPEC.md)——OCR 流水线、网页快照、附件全文索引、块引用与嵌入、表格公式、LaTeX/Mermaid 六个 WP 的入口、全部状态、数据契约（真实表与命令）、明确不做的边界与可执行验收清单。批内实现顺序：块身份最先（它定块 hash 形态），快照最后（依赖文本注册通道）。

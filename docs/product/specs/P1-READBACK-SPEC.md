@@ -194,7 +194,14 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
 
 ### 设计决定（承实现方案 §2.5）
 
-- 块身份 = `hash(归一化块文本)` 短前缀；引用形态沿用 **`noteReference.ts` 的 URL 体系**
+- **块切分与块身份已实现（2026-11-29）**：`src/domain/blockIdentity.ts` 的 `sliceBlocks` 与 Go
+  `internal/library/chunker.go` **逐字对拍**（夹具 `__fixtures__/chunk-fixture.json`，由
+  `tools/export_chunk_fixture.sh` 从 Go 导出；改 Go 切分必须重跑该脚本）。对拍用例：
+  `blockIdentity.crossend.test.ts`（7 项，含块数/内容/偏移逐字段一致、含 emoji 的偏移回原文复原）。
+  归一化规则已定：去首尾空白、CRLF→LF、**内部空白序列压成单空格**——改字（含标点）必变 hash，
+  纯排版空白变化不变。**偏移是码点口径**（对齐 Go `runeLen`），JS 侧取原文必须用 `sliceByCodepoints`，
+  直接 `String.slice` 在含 emoji 时会截断（这是实现时踩到的真 bug，已修并有回归）。
+- 块身份 = `blockFingerprint(块文本)`（归一化后内容哈希的 16 字符前缀）；引用形态沿用 **`noteReference.ts` 的 URL 体系**
   （`knowflick://note/<id>?bfp=<blockhash>`，**新参数 `bfp`**——既有 `fp` 是整篇内容指纹，两者并存、语义不同），**不新建表**——引用就存在正文里；
 - 「回落匹配」：按 hash 找不到时，用保存的原文快照在**相邻两块**内做相似匹配；命中 → 自动重绑 + 提示；
   不命中 → 标「已失效」并展示保存的原文快照。两条路都必须说话，禁止静默。
