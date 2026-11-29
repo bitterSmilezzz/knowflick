@@ -87,7 +87,7 @@ iOS/iPadOS 尚未获准进入开发，平板需求先覆盖 Android 平板；iPa
 
 ## 文件导航
 
-- [完整能力目录与需求映射](CAPABILITIES.md)：来源、编辑、组织、知识库、应用、开放接口、存储与平台；每组有交付阶段和边界。
+- [完整能力目录与需求映射](CAPABILITIES.md)：A–N 十四组共 182 项能力（来源、编辑、组织、知识库、检索、学习、协作、发布、同步、安全、扩展、平台、质量）；每组有交付阶段和边界。
 - [界面与交互方案](UI_SPEC.md)：桌面、手机、平板、闪念球及现有入口迁移。
 - [本地数据、检索与 AI 架构](LOCAL_DATA_AND_AI.md)：原件、切片、向量、去重、画像、同步与模块。
 - [实施路线与验收门槛](DELIVERY_ROADMAP.md)：R0–R5、首个开发批次、规模与质量目标。
@@ -100,6 +100,7 @@ iOS/iPadOS 尚未获准进入开发，平板需求先覆盖 Android 平板；iPa
 - [MCP 项目范围授权设计](MCP_SCOPED_ACCESS_DESIGN.md)：待实现的授权、撤销和迁移方案。
 - [验收运行记录](ACCEPTANCE_RUN.md)：门禁与冒烟的实际 PASS/FAIL/SKIP、审计项 ↔ 反例测试绑定、外部条件缺口（2026-10-26）。
 - [证据卫生与覆盖复活](EVIDENCE_HYGIENE.md)：文档伪证据的判定与守卫、永远跳过的用例如何复活、假通过的门禁如何纠正（2026-11-29）。
+- [跨产品功能调研：笔记、知识库与 LLM 知识库](research/2026-11-29-cross-product-capability-survey.md)：61 个产品的功能全集、跨平台覆盖矩阵、去重口径与 182 项能力的归并证据（2026-11-29）。
 - [笔记与采集官方资料调研](research/2026-10-24-notes-and-capture.md)。
 - [本地知识与 AI 官方资料调研](research/2026-10-24-local-knowledge-and-ai.md)。
 

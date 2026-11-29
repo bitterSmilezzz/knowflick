@@ -138,6 +138,7 @@ fi
   python3 -m unittest discover -s tools -p test_check_doc_consistency.py
   python3 -m unittest discover -s tools -p test_check_doc_paths.py
   python3 -m unittest discover -s tools -p test_check_command_parity.py
+  python3 -m unittest discover -s tools -p test_check_capability_ids.py
   python3 -m unittest discover -s tools -p test_workflow_paths.py
   python3 -m unittest discover -s tools -p test_desktop_ci_triggers.py
   python3 -m unittest discover -s tools -p test_check_frontend_error_text.py
@@ -156,6 +157,9 @@ fi
   # 三处一致」检查随 Rust 壳一起删了——Tauri 的 ACL 确实没有可守的对象，但
   # 「命令表写错方法名」这类问题还在，且运行时才炸。这里补一条 Go 侧的等价守卫。
   python3 tools/check_command_parity.py
+  # 能力编号是唯一权威（docs/product/CAPABILITIES.md）。其他文档引用了不存在的编号，
+  # 读者按图索骥就找不到东西——和「引用不存在的文件」是同一类伪证据，只是对象变成了编号。
+  python3 tools/check_capability_ids.py
   # 前端把错误原样交给用户的地方也要有中文兜底。
   python3 tools/check_frontend_error_text.py
   # 会**落进用户数据**的文案也要中文（收件箱里直接显示的那些）。

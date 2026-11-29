@@ -22,6 +22,13 @@
 
 ## [Unreleased]
 
+- 文档（能力目录）：**从 61 项扩到 182 项**（A–N 十四组）。新增 G 检索与发现、H 学习与记忆、I 协作共享治理、J 发布与呈现、K 同步备份迁移、L 安全隐私合规、M 开放扩展自动化、N 质量性能可达性八组，并在 A/B/C/F 组内补入块模型、公式图表、扫描、系统级入口、对象类型、自托管部署等条目。每条都带阶段与边界。
+
+- 调研：新增 [跨产品功能调研](docs/product/research/2026-11-29-cross-product-capability-survey.md)——61 个产品（个人笔记 26、学习阅读 6、团队知识库 8、LLM 知识库 8、数据库与中文办公 8、编辑器插件与同步 5）、跨平台覆盖矩阵、去重口径与可复现的覆盖率统计（3252 条产品×能力命中，155 项配关键词的能力里 152 项有产品证据）。**调研记录只引用能力编号，不另立一套编号**。
+
+- 守卫：新增 `tools/check_capability_ids.py`——文档里引用的能力编号必须在能力目录里真实存在（编号改名/删除/写错都报），附 7 项反向测试；接入 `verify_workbench.sh` 与 `docs-consistency.yml`。
+
+
 - 文档：现状类文档里的**伪证据**清掉——指向已删 Rust 文件的引用全部改成 Go 侧真实路径与真实用例名（`docs/product/README.md`、`docs/product/BACKUP_COMPLETENESS_PLAN.md`、`docs/product/R1_PROGRESS.md`–`R4_PROGRESS.md`、`docs/product/future-plan/04-ENGINEERING-DESIGN.md`）。历史文档（ADR、验收流水、发布记录）按口径不改写，只加现状说明。
 
 - 守卫：新增 `tools/check_command_parity.py`——前端桥接命令表的每一条都必须指向 Go 侧真实存在的服务方法（现为 137 条全部对上）。这是 ADR-0042 删除 Tauri「命令 / build.rs / capability 三处一致」检查后补的**等价守卫**：Tauri 的 ACL 确实没有可守的对象，但「命令表写错方法名」这类问题还在，且运行时才炸。附 9 项反向测试（`tools/test_check_command_parity.py`），接进门禁与 CI。
