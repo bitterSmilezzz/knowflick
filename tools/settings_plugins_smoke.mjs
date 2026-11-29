@@ -365,9 +365,15 @@ try {
 
   // 独立挂载设置页，以模拟上传回执验证缺口会展示给用户；不连接任何服务器。
   await browser("eval", `(async()=>{
-    window.__TAURI_INTERNALS__={invoke:async(command)=>{
+    window.kfWebdavUploadOptions=[];
+    window.kfWebdavCredentialWrites=0;
+    window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
       if(command==='read_webdav_credential') return '';
-      if(command==='write_webdav_credential') return null;
+      if(command==='write_webdav_credential'){ window.kfWebdavCredentialWrites++; return null; }
+      if(command==='webdav_upload_backup'){
+        window.kfWebdavUploadOptions.push(args.remember);
+        return {fileName:'test.kfbackup',bytes:10,sha256:'a'.repeat(64)};
+      }
       throw new Error('unavailable in test');
     }};
     document.body.innerHTML='<div id="webdav-test"></div>';
@@ -376,15 +382,24 @@ try {
     const {WorkspaceSettings}=await import('/src/ui/workspace/WorkspaceSettings.tsx');
     const {parseSettings}=await import('/src/domain/settings.ts');
     const {BACKUP_FORMAT_GAP}=await import('/src/domain/systemBackup.ts');
+    const {webdavUploadBackup}=await import('/src/shell/store.ts');
     dom.createRoot(document.getElementById('webdav-test')).render(React.createElement(WorkspaceSettings,{
       dir:'/test/library',file:parseSettings('{}'),apiKey:'',reviewEnabled:false,materials:[],cards:[],
-      onSave:async()=>{},onBack:()=>{},onWebdavUpload:async()=>({fileName:'test.kfbackup',bytes:10,sha256:'a'.repeat(64),gaps:[BACKUP_FORMAT_GAP]})
+      onSave:async()=>{},onBack:()=>{},onWebdavUpload:async(target)=>({
+        ...await webdavUploadBackup(target.url, target.username, target.password, target.passphrase, target.remember),
+        gaps:[BACKUP_FORMAT_GAP]
+      })
     }));return true;
   })()`);
   await check('!!document.querySelector(\'input[aria-label="WebDAV 地址"]\')', "桌面 WebDAV 设置已加载");
   await browser("fill", 'input[aria-label="WebDAV 地址"]', "https://example.test/backup");
   await browser("eval", `(()=>{document.querySelector('[data-action="webdav-upload"]').click();return true;})()`);
   await check('document.querySelector(\'[data-section="webdav"] [role="status"]\')?.innerText.includes("部分备份") && document.querySelector(\'[data-section="webdav"] [role="status"]\')?.innerText.includes("个人画像")', "WebDAV 回执明确显示缺口");
+
+  await check('window.kfWebdavUploadOptions.length === 1 && window.kfWebdavUploadOptions[0] === false && window.kfWebdavCredentialWrites === 0', "默认上传只用本次密码，无独立凭据写入");
+  await browser("eval", `(()=>{document.querySelector('[data-section="webdav"] input[type=checkbox]').click();return true;})()`);
+  await browser("eval", `(()=>{document.querySelector('[data-action="webdav-upload"]').click();return true;})()`);
+  await check('window.kfWebdavUploadOptions.length === 2 && window.kfWebdavUploadOptions[1] === true && window.kfWebdavCredentialWrites === 0', "勾选后由上传命令处理记住密码");
 
   console.log("Plugins / backup / MCP settings smoke complete.");
 } finally {

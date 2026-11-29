@@ -1,8 +1,4 @@
 import { useState, useEffect, type FormEvent } from "react";
-import {
-  readWebdavCredential,
-  writeWebdavCredential,
-} from "../../shell/store";
 import { normalizePaperTheme, personalizationEnabled, setPersonalization, type SettingsFile, type AiSettings } from "../../domain/settings";
 import { AI_PROVIDER_PRESETS, findPresetById } from "../../domain/aiPresets";
 import { probeConnection } from "../../domain/aiChat";
@@ -12,7 +8,7 @@ import { McpGrantPanel } from "./McpGrantPanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
 import { LocalEmbedPanel } from "./LocalEmbedPanel";
-import { inShell, type RawMaterial } from "../../shell/store";
+import { inShell, readWebdavCredential, type RawMaterial } from "../../shell/store";
 import type { KnowledgeCard } from "../../domain/card";
 import { SourceInsightPanel } from "./SourceInsightPanel";
 import { Icon } from "./Icon";
@@ -41,7 +37,7 @@ export interface WorkspaceSettingsProps {
   /** R3：备份到指定目录（版本化文件名 + SHA-256，挑目录的对话框在此触发）。 */
   onBackupToDirectory?: () => void;
   /** R3：上传备份包到 WebDAV（组包与导出同语义；返回文件名/SHA-256/大小）。 */
-  onWebdavUpload?: (target: { url: string; username: string; password: string; passphrase: string }) => Promise<{ fileName: string; sha256: string; bytes: number; gaps: string[]; version?: number; encrypted?: boolean }>;
+  onWebdavUpload?: (target: { url: string; username: string; password: string; passphrase: string; remember: boolean }) => Promise<{ fileName: string; sha256: string; bytes: number; gaps: string[]; version?: number; encrypted?: boolean }>;
   /** R3：备份口令（上传前加密与恢复解密共用）。口令不落盘，只在本次会话里有效。 */
   backupPassphrase?: string;
   onBackupPassphraseChange?: (value: string) => void;
@@ -84,14 +80,24 @@ export function WorkspaceSettings({
   const [webdavBusy, setWebdavBusy] = useState(false);
   const [webdavMessage, setWebdavMessage] = useState("");
   const [webdavReady, setWebdavReady] = useState(false);
+  const [webdavRemember, setWebdavRemember] = useState(false);
   // 上传前是否用口令加密：勾上后备份字节先加密再上行，对象名带 .enc。
   const [webdavEncrypt, setWebdavEncrypt] = useState(false);
   useEffect(() => {
-    void readWebdavCredential().then((stored) => {
-      setWebdavPass(stored || "");
-      setWebdavReady(true);
-    }).catch(() => setWebdavReady(true));
-  }, []);
+    if (!inShell()) return;
+    let active = true;
+    setWebdavPass("");
+    setWebdavReady(false);
+    setWebdavRemember(false);
+    void readWebdavCredential(dir).then((stored) => {
+      if (active) setWebdavPass(stored || "");
+    }).catch(() => {
+      if (active) setWebdavMessage("无法读取已保存的应用密码，请重新输入。");
+    }).finally(() => {
+      if (active) setWebdavReady(true);
+    });
+    return () => { active = false; };
+  }, [dir]);
   useEffect(() => {
     if (!webdavMessage || webdavMessage.includes("部分备份")) return;
     const timer = window.setTimeout(() => setWebdavMessage(""), 6000);
@@ -558,17 +564,17 @@ export function WorkspaceSettings({
                       type="button"
                       className="ws-bordered"
                       data-action="webdav-upload"
-                      disabled={webdavBusy || !webdavUrl.trim()}
+                      disabled={webdavBusy || !webdavReady || !webdavUrl.trim()}
                       onClick={() => {
                         setWebdavBusy(true);
                         setWebdavMessage("");
                         void (async () => {
                           try {
-                            await writeWebdavCredential(webdavPass);
                             const result = await onWebdavUpload({
                               url: webdavUrl.trim(),
                               username: webdavUser.trim(),
                               password: webdavPass,
+                              remember: webdavRemember,
                               passphrase: webdavEncrypt ? (backupPassphrase ?? "") : "",
                             });
                             setWebdavMessage(webdavBackupReceipt(result));
@@ -628,10 +634,14 @@ export function WorkspaceSettings({
                           <input aria-label="WebDAV 用户名" value={webdavUser} onChange={(e) => setWebdavUser(e.target.value)} />
                         </label>
                         <label className="ws-hint" style={{ display: "grid", gap: 4, flex: 1 }}>
-                          应用密码（存本机凭据文件，不进任何导出）
-                          <input type="password" aria-label="WebDAV 应用密码" value={webdavPass} onChange={(e) => setWebdavPass(e.target.value)} />
+                          应用密码
+                          <input type="password" aria-label="WebDAV 应用密码" disabled={!webdavReady || webdavBusy} value={webdavPass} onChange={(e) => setWebdavPass(e.target.value)} />
                         </label>
                       </div>
+                      <label className="ws-hint" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <input type="checkbox" checked={webdavRemember} disabled={!webdavReady || webdavBusy} onChange={(e) => setWebdavRemember(e.target.checked)} />
+                        上传成功后在本机记住应用密码
+                      </label>
                       <label className="ws-hint" style={{ display: "flex", gap: 8, alignItems: "center" }}>
                         <input
                           type="checkbox"
@@ -656,7 +666,7 @@ export function WorkspaceSettings({
                       {!webdavReady ? <p className="ws-hint">正在读取本机凭据…</p> : null}
                       <p className="ws-hint" style={{ margin: 0 }}>
                         这是单向备份（每次上传一个新的版本化快照），不是双向同步；
-                        地址与用户名随设置保存，应用密码只存本机 <code>credentials/webdav.credential</code>。
+                        地址与用户名随设置保存。勾选记住后，应用密码在上传成功时存入本机凭据文件。
                       </p>
                     </div>
                   </div>

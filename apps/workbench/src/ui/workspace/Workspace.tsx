@@ -36,6 +36,7 @@ import {
   projectList,
   projectMemberIndex,
   inShell,
+  importDocument,
   loadStore,
   saveSearchHistory,
   SEARCH_HISTORY_STORAGE_KEY,
@@ -113,7 +114,8 @@ import { imageMimeOf } from "../../domain/mediaMime";
 import { encodeSearchHistory, mergeSearchHistory, parseSearchHistory, pushSearchHistory, removeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
 import { InkPad, VoiceRecorder } from "./NotePads";
 import { formatDuration, inkTitle, type InkDocument } from "../../domain/ink";
-import { existingKeys } from "../../domain/contentHash";
+import { documentFileKey, existingKeys } from "../../domain/contentHash";
+import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates } from "../../domain/nearDuplicate";
 import { emailBodyForAi, makeMailDigestMetadata, type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
@@ -1316,15 +1318,26 @@ export function Workspace() {
     if (!docExtractorEnabled) {
       throw new Error("文档解析模块已关闭（设置 → 模块管理）。请重新启用「本地文档大纲与切片解析器」后再导入文档。");
     }
-    const doc = await parseDocumentFile(f.name, buffer);
-    const m = {
-      ...makeMaterial({ title: doc.title, text: doc.markdown, url: "" }),
-      sourceType: "document",
-    };
-    if (m.contentHash && seen.has(m.contentHash)) { skipped.push(f.name); return; }
-    if (m.contentHash) seen.add(m.contentHash);
-    await updateMaterial(m);
-    ok.push(doc.title);
+    const retainOriginal = inShell() && /\.(pdf|docx|pptx)$/i.test(f.name);
+    const bytes = new Uint8Array(buffer);
+    const fileKey = retainOriginal ? documentFileKey(f.name, sha256Hex(bytes)) : null;
+    if (fileKey && seen.has(fileKey)) { skipped.push(f.name); return; }
+    const doc = await parseDocumentFile(f.name, buffer).catch((error: unknown) => {
+      if (!retainOriginal) throw error;
+      return { title: f.name.replace(/\.[^/.]+$/, ""), markdown: "" };
+    });
+    let m: RawMaterial;
+    if (fileKey) {
+      m = await importDocument(f.name, doc.title, doc.markdown, bytes);
+      seen.add(fileKey);
+      setMaterials((old) => [m, ...old.filter((x) => x.id !== m.id)]);
+    } else {
+      m = { ...makeMaterial({ title: doc.title, text: doc.markdown, url: "" }), sourceType: "document" };
+      if (m.contentHash && seen.has(m.contentHash)) { skipped.push(f.name); return; }
+      await updateMaterial(m);
+      if (m.contentHash) seen.add(m.contentHash);
+    }
+    ok.push(m.title);
     // C04 近似重复候选：只提示、不自动删——两个相似观点可能时间/立场/项目
     // 不同。列给用户，去留由用户决定（候选保留双方独立出处）。
     const dupes = findNearDuplicates(
@@ -1334,7 +1347,7 @@ export function Workspace() {
         .map((x) => ({ id: x.id, title: x.title, body: x.rawText }))
     );
     for (const d of dupes.slice(0, 3)) {
-      nearDupeHints.push(`「${doc.title}」与库内「${d.title}」文字相近，请自行确认是否重复`);
+      nearDupeHints.push(`「${m.title}」与库内「${d.title}」文字相近，请自行确认是否重复`);
     }
   };
 
@@ -2810,7 +2823,7 @@ export function Workspace() {
                     // 前端只算「这次备份是不是完整」的说明，与实际上传对象同源同版本。
                     const [snapshot] = await Promise.all([collectBackupSnapshot(dir)]);
                     const gaps = backupCompleteness(snapshot);
-                    const result = await webdavUploadBackup(target.url, target.username || null, target.password || null, target.passphrase || null);
+                    const result = await webdavUploadBackup(target.url, target.username || null, target.password || null, target.passphrase || null, target.remember);
                     // 版本用**后端上报的**——那是从真正传上去的包里读出来的。
                     // 前端自己算的那份只是兜底（旧版后端没这个字段时才用）。
                     return webdavUploadResult(result, gaps, backupVersion(snapshot));

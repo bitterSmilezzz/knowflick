@@ -575,10 +575,6 @@ export function readWebdavCredential(dir?: string): Promise<string> {
   return invoke("read_webdav_credential", { dir: dir ?? null });
 }
 
-export function writeWebdavCredential(value: string, dir?: string): Promise<void> {
-  return invoke("write_webdav_credential", { dir: dir ?? null, value });
-}
-
 /**
  * 把当前库备份单向复制到 WebDAV。
  *
@@ -589,13 +585,14 @@ export async function webdavUploadBackup(
   baseUrl: string,
   username: string | null,
   password: string | null,
-  passphrase: string | null
+  passphrase: string | null,
+  remember = false,
 ): Promise<BackupCopyResult> {
   return invoke("webdav_upload_backup", {
     baseUrl,
     username,
     password,
-    remember: false,
+    remember,
     passphrase,
   });
 }
@@ -925,6 +922,10 @@ export function asrTranscribe(path: string, model?: string): Promise<Transcripti
  */
 export async function saveMedia(kind: "audio" | "ink" | "image", mime: string, data: Uint8Array, dir?: string): Promise<string> {
   return invoke("save_media", { dir: dir ?? null, kind, mime, dataB64: await bytesToBase64(data) });
+}
+
+export async function importDocument(fileName: string, title: string, text: string, data: Uint8Array): Promise<RawMaterial> {
+  return invoke("import_document", { fileName, title, text, dataB64: await bytesToBase64(data) });
 }
 
 export async function backupRestoreMedia(relative: string, data: Uint8Array, dir?: string): Promise<string> {
