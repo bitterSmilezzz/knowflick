@@ -69,7 +69,7 @@
 | 剪藏 | ✅ | `clipEngine.test.ts`、`clipEngine.crossend.test.ts`、`fixtures.test.ts`（真实 GBK/UTF-8 页面）、`tools/check_clip_parity.py`（三端一致） |
 | 笔记导入（文件） | ✅ | `import_ui_smoke.mjs`（28 项）、`subscription.test.ts`、`fixtures.test.ts`（真实 DOCX/PPTX/feed） |
 | **手写笔记** | ✅ | `notes_ui_smoke.mjs`（40 项，含「保存后阅读区**真的重绘出笔迹**」——按像素判定非透明像素，以及「清空笔迹要先点两次」）、`ink.test.ts`（7 项：归一化、撤销、损坏数据不崩） |
-| **语音笔记** | **A** | `notes_ui_smoke.mjs`（用 Chrome 合成麦克风跑完「开始 → 计时前进 → 停止 → 可回放 → 可保存」，并用浏览器解码器确认录到的字节**能解出真实时长与采样率**）、`apps/workbench-go` 的 `media_service.go` / `internal/media`（Go 侧落盘与读回）。**未验**：物理麦克风、系统权限、桌面附件落盘（见下「还没证据的」） |
+| **语音笔记** | **A** | `notes_ui_smoke.mjs`（用 Chrome 合成麦克风跑完「开始 → 计时前进 → 停止 → 可回放 → 可保存」，并用浏览器解码器确认录到的字节**能解出真实时长与采样率**）、`apps/workbench-go` 的 `media_service.go` / `internal/media`（Go 侧落盘与读回）。**当时未验**：物理麦克风、系统权限、桌面附件落盘——**2026-11-24 的 0.9.0-rc1 已补上 macOS 真机证据（见下文「真实麦克风」条）**，Windows/Linux 仍待验 |
 | AI 出卡 | **A** | `workspace_ui_smoke.mjs` **拦截 fetch 注入假模型响应**，验证整条链路：素材 → 请求 → 预览 → 确认 → 落库 → 回溯 materialId。仍然**没有真实模型的调用证据**（需要 API key），但链路本身是验过的 |
 | 刷卡 | ✅ | `desktop_interaction_smoke.mjs`（键盘划走）、`review_ui_smoke.mjs`（19 项：评分写回、间隔算出、掌握度前进、重载后仍在） |
 | 卡库和详情 | ✅ | `workspace_ui_smoke.mjs`（90 项）、`EntryInspector.test.tsx` |

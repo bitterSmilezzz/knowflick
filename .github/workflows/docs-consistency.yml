@@ -61,7 +61,12 @@ jobs:
           python-version: '3.12'
 
       - name: 文档守卫自检（反向验证）
-        run: python3 -m unittest discover -s tools -p 'test_check_doc_*.py' -v
+        # 顺带跑能力编号与划分两条守卫的反向测试：它们的 test 文件在本 workflow 的
+        # paths 里列出过，却不执行等于暗示了不存在的覆盖。
+        run: |
+          python3 -m unittest discover -s tools -p 'test_check_doc_*.py' -v
+          python3 -m unittest discover -s tools -p 'test_check_capability_ids.py'
+          python3 -m unittest discover -s tools -p 'test_check_capability_partition.py'
 
       - name: 文档与实际一致
         run: python3 tools/check_doc_consistency.py

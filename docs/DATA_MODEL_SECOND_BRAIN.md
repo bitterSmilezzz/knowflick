@@ -1,5 +1,10 @@
 # 数据模型规范 · AI 个人第二大脑（SQLite DDL 与同步契约）
 
+> **范围与状态（2026-11-29 核对）**：本文写于 Rust/Tauri 时代，只覆盖素材/卡片/产物/订阅四类实体；
+> 笔记与修订见 [NOTES_MODEL](NOTES_MODEL.md)、授权见 [product/MCP_SCOPED_ACCESS_DESIGN](product/MCP_SCOPED_ACCESS_DESIGN.md)，
+> 当前实现以 `apps/workbench-go/internal/library/schema.go` 为准（25 张表 + 4 个 FTS 影子表）。
+> 壳已换为 Go/Wails（ADR-0042），库路径实际是 `<dataRoot>/store/knowflick.db`（`main.go` 决定，本文的 `$DATA_DIR/knowflick.db` 少了一层 store）。
+
 > 状态：**已定稿（2026-10-18）**
 > 适用：`apps/workbench`（Tauri 2 + SQLite）及后续辐射的 Android / Web 端。
 > 关联： [ADR-0003](adr/0003-desktop-second-brain-architecture.md) · [PRODUCT_REDIRECT_2026-10-18.md](PRODUCT_REDIRECT_2026-10-18.md)
@@ -187,6 +192,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_cards USING fts5(
    - 删除操作绝不直接执行 `DELETE FROM`，而是将 `is_deleted = 1`，并记入 `deleted_at = now()`，`version = version + 1`；
    - 保证未来多设备增量拉取（`WHERE updated_at > last_sync_time`）时，能够向其他端可靠传播删除意图。
 4. **最后写入优先与字段级合并（Last-Write-Wins Merge Rule）**：
+
+   > **2026-11-29 限定**：本节 LWW 只适用于**旧 cards.json 归档合并**（`archive.ts` 的 mergeCard，按 editedAt 比较）；
+   > 新笔记的同步契约以 [实现方案](product/IMPLEMENTATION_PLAN_2026-11-29.md) §2.2 为准——revision 递增 + 冲突副本可见，
+   > 不用墙上时间直接覆盖长文（与 [LOCAL_DATA_AND_AI](product/LOCAL_DATA_AND_AI.md) 一致）。
    - 继承自既有 `apps/workbench/src/domain/archive.ts` 经过单测验证的合并规则：
      - 若 `id` 相同，比较 `updated_at`；新者覆盖旧者；
      - `details`：若版本时间戳相同，以较长内容优先；
@@ -287,7 +296,7 @@ source_url: "https://example.com/article"
 
 - 格式：单个 `.kfbackup`（标准 ZIP 文件）；
 - 内容：
-  - `knowflick.db`：完整的 SQLite 原生数据库文件；
+  - **注意（2026-11-29 修正）**：`.kfbackup` 实际是**分实体 JSON + 附件 + manifest**（`cards.json`/`materials.json`/`notes.json`/…），**不含 SQLite 数据库文件**，完整度以 [BACKUP_COMPLETENESS_PLAN](product/BACKUP_COMPLETENESS_PLAN.md) 的版本矩阵为准——原文「完整数据库 100% 往返」与本实现不符；原句保留为当时设想：`knowflick.db`：完整的 SQLite 原生数据库文件；
   - `settings.json`：软件设置与偏好；
   - `manifest.json`：备份元数据（版本、导出时间、设备信息、条目统计、SHA-256 校验和）。
 - 保证导出包通过自动化测试能够**逐字段 100% 往返还原**。

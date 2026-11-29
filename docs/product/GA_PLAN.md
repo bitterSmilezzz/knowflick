@@ -45,7 +45,7 @@
 | macOS 签名 | ad-hoc（`codesign -dv` 显示 `Signature=adhoc`）；所有者决定暂不申请付费证书 | 0.9 保持 ad-hoc + 安装指南；1.0 前接 Developer ID + notarytool + stapler |
 | macOS 架构 | 只有 arm64 | 矩阵加 Intel（`macos-13` 或 x64 runner），产物名 `macos-x64` |
 | Windows 签名 | 无，SmartScreen 会拦 | 0.9 用 [安装指南](../INSTALL_UNSIGNED.md) + SHA256 + provenance；1.0 前接 Authenticode + `signtool` |
-| Windows/Linux 首启 | 只有构建证据 | 真机/VM 安装、首启、五步闭环、卸载；证据进验收表 |
+| Windows/Linux 首启 | CI 已做静默安装 + 启动 + 卸载（`workbench-release.yml`），**五步业务闭环（导入→刷卡→测验→导出）未走** | 真机/VM 走完五步闭环；证据进验收表 |
 | 数据升级 | 未验 0.1.0 → 1.0 | 老库样本升级、失败回滚、备份/恢复、强杀恢复、双开 |
 | 真实依赖 | 模型/IMAP/麦克风均待验 | 真端点 + 真账号 + 物理麦克风，各留一条证据 |
 | 法务/隐私 | 只有 MIT LICENSE | THIRD_PARTY_NOTICES、隐私说明（本地优先、会联网的场景逐条列） |

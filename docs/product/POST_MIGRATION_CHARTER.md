@@ -1,6 +1,10 @@
 # 去 Rust 之后：下一阶段章程（2026-11-24）
 
 状态：第一套桌面已完成 Rust→Go 迁移（ADR-0042），三平台安装包与发布链路已通过 CI 与草稿 Release 验证。
+
+> **§0 与 §三 的状态已过期（2026-11-29 核对）**：PR #95 早已合入 `main`、`workbench-v0.1.0` 与
+> `0.9.0-rc1/rc2` 均已发布（rc2 经 PR #98）。读 §0/§三 的「636 提交待合、只差打 tag」时请当历史；
+> 当前口径以 [GA_PLAN](GA_PLAN.md) 的 M1 未开始与 [ACCEPTANCE_RUN](ACCEPTANCE_RUN.md) 为准。
 本文回答「接下来按什么顺序做、什么算做完」，不是功能清单；功能范围仍以
 [DELIVERY_ROADMAP](DELIVERY_ROADMAP.md) 的 R0–R5 与 [CAPABILITIES](CAPABILITIES.md) 为准。
 

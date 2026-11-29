@@ -6,7 +6,7 @@
 
 | 接口面 | 调用方向 | 数据与边界 |
 | --- | --- | --- |
-| 桌面应用内 | React → `ui/workspace/repository.ts` 或宿主适配 → `shell/store.ts` / `shell/mail.ts` → Tauri IPC → Rust → SQLite / 设备 / 网络 | 内部接口；Rust 校验参数和路径，界面处理加载、失败、重试与部分成功。桌面命令不等于 HTTP API。 |
+| 桌面应用内 | React → `ui/workspace/repository.ts` 或宿主适配 → `shell/store.ts` / `shell/mail.ts` → Wails 绑定 → Go → SQLite / 设备 / 网络 | 内部接口；Go 校验参数和路径，界面处理加载、失败、重试与部分成功。桌面命令不等于 HTTP API。**Rust 壳已随 ADR-0042 删除，本文原写的 Tauri IPC 口径作废**。 |
 | 浏览器体验 | 同一 React 界面 → 浏览器存储 / 领域逻辑；对话经浏览器 `fetch` | 目前主要用 `localStorage`，API Key 在 `sessionStorage`。受源隔离、浏览器配额、跨域和多标签写入竞争影响；没有 Rust、原生目录、IMAP、项目 MCP、桌面逐次历史等能力。 |
 | 外部 AI 客户端 | 外部客户端 → Node.js 本地 stdio MCP → 范围授权和 SQLite；旧入口额外读取 `cards.json` | 授权由桌面用户创建；每次请求重新核验。静态 Markdown / Skill 包是主动导出的文件，权限撤销不会修改已交付文件。 |
 | Android | Compose → Kotlin 领域和持久化 → App 私有 `filesDir/store`、系统分享/文件选择、旧 LAN 卡片协议 | 同桌面共享卡片、设置和学科契约；不读取桌面 SQLite，也不承诺现有 `.kfbackup` 全量恢复。 |
@@ -16,16 +16,16 @@
 
 ## 桌面 IPC 命令清单
 
-下表覆盖当前 `generate_handler!` 注册的 133 个命令，含历史兼容命令。以 Rust 签名、序列化结构和 TypeScript 适配为准；通常参数及返回对象使用 camelCase，具体可选项和返回值不能从名称猜测。带 `dir` 的接口一般允许传当前库目录或 `null` 使用默认库；不带 `dir` 的接口不能被界面假定支持切库。
+下表覆盖当前命令表登记的 **137** 条命令（`apps/workbench/src/shell/bridge/commandTable.ts`，由 `check_command_parity.py` 守），含历史兼容命令。以 **Go 方法签名**、序列化结构和 TypeScript 适配为准（原写的 `generate_handler!`/133 条/Rust 签名已随 ADR-0042 作废）；通常参数及返回对象使用 camelCase，具体可选项和返回值不能从名称猜测。带 `dir` 的接口一般允许传当前库目录或 `null` 使用默认库；不带 `dir` 的接口不能被界面假定支持切库。
 
 | 功能 | 命令 | 调用用途 |
 | --- | --- | --- |
 | 设置和文件 | `load_store`、`save_cards`、`save_settings`、`save_search_history`、`read_archive`、`read_api_key`、`write_api_key`、`export_archive`、`export_cards_json`、`read_text_file`、`read_import_report`、`save_import_report` | 载入库目录与兼容文件；持久化设置、最近搜索、最近导入报告；用户选择文件后读取；输出旧归档和 Android 卡片交换文件。凭据独立。 |
-| 媒体和附件 | `save_media`、`read_media`、`backup_restore_media` | 媒体字节经 Base64 传入/传出，不把大数组写进记录 JSON；Rust 约束类型、大小、扩展名和库内路径。恢复检查路径和冲突，实际落位改变时回写引用。 |
+| 媒体和附件 | `save_media`、`read_media`、`backup_restore_media` | 媒体字节经 Base64 传入/传出，不把大数组写进记录 JSON；**Go** 约束类型、大小、扩展名和库内路径（原 Rust 口径已随 ADR-0042 作废）。恢复检查路径和冲突，实际落位改变时回写引用。 |
 | 网络与外部打开 | `fetch_clip`、`complete_chat`、`request_embeddings`、`open_url` | 抓取返回正文和最终地址；模型请求返回文本或向量数组；打开 HTTP(S) 链接走系统浏览器。 |
 | 卡片、素材、产物 | `db_load_cards`、`db_upsert_card`、`db_delete_card`、`db_replace_cards`、`db_save_material`、`db_list_materials`、`db_update_material_status`、`db_get_stats`、`db_library_signature`、`db_save_artifact`、`db_list_artifacts`、`db_delete_artifact` | 列表与写入、兼容整库替换、收件箱状态、统计、外部更新检测、保存应用产物。常规保存用领域对应的单条写入；恢复不复用覆盖式更新。 |
 | 全文和卡片向量 | `db_search_cards_fts`、`db_search_materials_fts`、`db_backfill_material_fts`、`db_save_card_embedding`、`db_search_cards_vector`、`db_search_cards_hybrid`、`db_list_unembedded_card_ids`、`db_save_card_embeddings_batch`、`db_list_stale_embedding_card_ids` | 全文召回、补索引、向量身份校验、混合召回与批量重建；这些操作不定义来源对象本身。 |
-| 笔记与切片 | `note_upsert`、`note_ensure_from_material`、`note_get`、`note_list`、`note_delete`、`note_restore`、`note_restore_upsert`、`note_search`、`note_search_chunks`、`note_list_chunk_texts`、`note_save_chunk_embeddings`、`note_search_chunks_vector` | 版本校验、素材转独立笔记、分页、软删除、恢复、全文和切片召回。四条切片命令接受可选 `dir`，由工作区传入当前库。待嵌入块按模型和修订过滤；写入须回传读取时的 `content_revision`。 |
+| 笔记与切片 | `note_upsert`、`note_ensure_from_material`、`note_get`、`note_list`、`note_delete`、`note_restore`、`note_restore_upsert`、`note_search`、`note_search_chunks_vector`、`note_list_chunk_texts`、`note_save_chunk_embeddings`、`note_search_chunks_vector` | 版本校验、素材转独立笔记、分页、软删除、恢复、全文和切片召回。四条切片命令接受可选 `dir`，由工作区传入当前库。待嵌入块按模型和修订过滤；写入须回传读取时的 `content_revision`。 |
 | 知识库关系 | `kb_create`、`kb_list`、`kb_add_note`、`kb_remove_note`、`kb_membership`、`kb_restore_membership` | 知识库是范围，成员关系独立于笔记；恢复使用专门入口并保留关联时间、逐条报告结果。 |
 | 邮箱 | `mail_list_accounts`、`mail_save_account`、`mail_test_account`、`mail_remove_account`、`mail_sync_account`、`mail_sync_history`、`mail_list_rejected`、`mail_retry_rejected`、`mail_sync_due_accounts` | 管账号元数据，测试连接，增量与历史抓取，隔离和重试失败邮件，应用运行时按配置检查到期账号。返回状态与计数，不返回密码。 |
 | 订阅 | `db_list_subscriptions`、`db_save_subscription`、`db_mark_subscription_polled`、`db_delete_subscription` | 配置、最近轮询标记；读取网络资源复用抓取层，解析后进入素材。 |

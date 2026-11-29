@@ -16,13 +16,17 @@ rc2 已经在真机上跑通核心闭环，但 macOS 端仍有若干**「在别�
 
 ## 1. 现状盘点（已核对代码与真机）
 
-| 维度 | 现状 | 证据 |
+> **这张表是 rc2 基线（2026-11-24）**，不是当前状态。其中「原生菜单」「拖放文件」「拖放视觉反馈」
+> 三项已在该轮之后落地（`main.go` 现调用 `app.Menu.Set(buildMacMenu(...))`、开 `EnableFileDrop: true`、
+> 注册 `WindowFilesDropped` 钩子），§2 的 ✅ 标记才是当前进度。读这张表时以 §2 为准。
+
+| 维度 | rc2 基线（2026-11-24） | 证据（当时） |
 | --- | --- | --- |
 | 原生菜单 | 只有 Wails 默认菜单：KnowFlick / File / Edit / View / Window / Help | 真机 AX 树读到的菜单栏项；`Help` 项是 "Learn More → wails.io" |
-| 应用命令入口 | 无「记一条 / 测验 / 设置 / 导出备份」等原生菜单项；全部藏在网页界面 | `apps/workbench-go/main.go` 未调用 `app.Menu.Set` |
+| 应用命令入口 | 当时无原生菜单项（**现已实现**：`buildMacMenu` + 菜单事件驱动前端） | 当时 `main.go` 未调用 `app.Menu.Set` |
 | 快捷键 | ⌘K 搜索、⌘N 记录等只在 WebView 的 keydown 里生效 | `Workspace.tsx:698-766` |
-| 拖放文件 | 前端有 `onDrop` 处理器，但原生层未开启 `EnableFileDrop`，macOS 走不到 | `main.go:71-73` 未设该选项；Wails 运行时 `enableFileDrop` 标志为 false |
-| 拖放视觉反馈 | 无 `data-file-drop-target` 标记，也无激活态样式 | 前端无该属性；CSS 无对应规则 |
+| 拖放文件 | 当时原生层未开 `EnableFileDrop`（**现已开启**，并注册了 `WindowFilesDropped` 钩子） | 当时 `main.go` 未设该选项 |
+| 拖放视觉反馈 | 当时无 `data-file-drop-target` 标记（**现已实现**） | 前端当时无该属性 |
 | 窗口位置/尺寸 | 每次启动固定 1080×720，不记忆上次位置 | `main.go:72` 无保存逻辑 |
 | 首次启动 | 只读打开，用户需手动点「启用编辑」 | `OpenInitialLibrary` → `open(..., false)` |
 | 通知 | 走 `osascript display notification`，非原生通知中心，无法带图标/分类/点击动作 | `notification_service.go` |

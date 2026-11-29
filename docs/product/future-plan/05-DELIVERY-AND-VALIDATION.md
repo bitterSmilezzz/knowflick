@@ -40,14 +40,14 @@
 
 ## Windows 和 Linux 安装验收
 
-1. Windows 使用同一提交构建的 MSI，在独立测试账号安装并首启。Ubuntu 或 Debian 使用同一提交构建的 DEB，在桌面会话中安装并首启。记录系统版本、架构、包名、构建版本和 SHA-256。目标机需本地构建时，在 `apps/workbench` 执行 `npm ci`，再分别执行 `npm run tauri build -- --bundles msi` 或 `npm run tauri build -- --bundles deb`。依赖安装见 [发布工作流](../../../.github/workflows/workbench-release.yml) 和 [Windows 开发机上手](../../WINDOWS_ONBOARDING.md)。
+1. Windows 使用同一提交构建的 **NSIS `.exe`**（现口径，Tauri/MSI 已随 ADR-0042 作废），在独立测试账号安装并首启。Ubuntu 或 Debian 使用同一提交构建的 DEB，在桌面会话中安装并首启。记录系统版本、架构、包名、构建版本和 SHA-256。目标机需本地构建时，在仓库根执行 `./tools/package_workbench_go.sh`（Windows 出 EXE、Linux 出 DEB）。依赖安装见 [发布工作流](../../../.github/workflows/workbench-release.yml) 和 [Windows 开发机上手](../../WINDOWS_ONBOARDING.md)。
 2. 从空库导入实际 Markdown 文档，把素材转为笔记和卡片。用正文短语检索，打开笔记的引用，核对返回的笔记标题和原始素材。刷一张卡并完成一次测验评分，导出卡片和 `.kfbackup`。
 3. 重启确认笔记、卡片及学习进度仍在。用独立目标库恢复备份两次，核对条数、跳过数、附件 SHA-256 和来源链接。做升级验收时先从可安装的旧版本创建样本，再升级至候选包并复验。
 4. 分别登记系统文件选择器、快捷键、通知、麦克风、包内 MCP 和撤销。涉及系统权限的操作按独立测试账号记录，列明尚缺的设备或凭据。
 
 ## 发布准备和未决选择
 
-发布沿用 [多端协作规范](../../MULTI_PLATFORM.md)：GitHub 是双机协作中枢；各端独立版本、按当前端的分支和提交规则推进，合并前以最新 `main` 为基线。发布记录进 `docs/` 与 `CHANGELOG.md`；工作台版本在 `package.json` 和 `tauri.conf.json` 一致后按 `workbench-v*` 走 macOS DMG、Windows MSI、Linux DEB 的各自构建。Android 用独立 `android-v*` 与签名验证，冻结 JVM 宿主仍用 `desktop-v*`。安装包不进 Git；构建出产物只证明打包，真实首启与升级另外验收。
+发布沿用 [多端协作规范](../../MULTI_PLATFORM.md)：GitHub 是双机协作中枢；各端独立版本、按当前端的分支和提交规则推进，合并前以最新 `main` 为基线。发布记录进 `docs/` 与 `CHANGELOG.md`；工作台版本只认 `apps/workbench/package.json`，按 `workbench-v*` 走 macOS DMG、Windows NSIS EXE、Linux DEB 的各自构建（ADR-0042 后无 tauri.conf.json，也没有 MSI）。Android 用独立 `android-v*` 与签名验证，冻结 JVM 宿主仍用 `desktop-v*`。安装包不进 Git；构建出产物只证明打包，真实首启与升级另外验收。
 
 | 待定项 | 何时决定、需要什么证据 |
 | --- | --- |

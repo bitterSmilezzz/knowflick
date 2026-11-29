@@ -11,7 +11,7 @@ R2 交付定义：网页、文件、图片、录音/会议、邮件与首批外�
 | 1 | 統一笔记模型迁移（素材→笔记） | **已验收** | `cf9e8e9`：`note_ensure_from_material`（幂等键 source_material_id）+ Go 用例 `TestEnsureNoteFromMaterialIsIdempotent`（原素材保留/FSRS 不动/可编辑/中文错误）+ 素材详情「转为可编辑笔记」入口 | 素材列表页的批量映射未做（单篇显式触发是契约口径） |
 | 2 | 导入向导：格式检测/失败清单/幂等重跑 | **已验收**（M1–M4 继承 + 回归） | `import_ui_smoke.mjs` 既有断言（格式检测、失败点名、重复跳过、幂等重跑、素材型备份） | — |
 | 3 | 转换报告（持久化） | **已验收** | `bc49c7b`+`4fef1d5`：`importReport.ts` 纯函数 4 测试 + `import_report.json` 持久化 + 侧栏回看 + 冒烟（刷新后仍在、含失败原因与成功条目） | 报告只保留最近一次（历史导入记录归 R3 同步批次） |
-| 4 | 正文分块索引（可回原件） | **已验收** | `98aeb62`：`apps/workbench-go/internal/library/chunker.go` 的分块用例（标题边界/偏移对齐/硬切/空态）+ `note_chunks`/`fts_note_chunks`（content_revision 随修订）+ `note_search_chunks`（命中块带父笔记与偏移）+ LIKE 兜底测试 | 向量化分块（每块向量而非整篇）属 R2 后续，见下 |
+| 4 | 正文分块索引（可回原件） | **已验收** | `98aeb62`：`apps/workbench-go/internal/library/chunker.go` 的分块用例（标题边界/偏移对齐/硬切/空态）+ `note_chunks`/`fts_note_chunks`（content_revision 随修订）+ 块级检索（**命令名曾写作 `note_search_chunks`，实际登记的是 `note_search_chunks_vector`**，以 `commandTable.ts` 为准）+ LIKE 兜底测试 | 向量化分块（每块向量而非整篇）属 R2 后续，见下 |
 | 5 | 向量空间版本化 | **已验收** | `0043c0a`：card_embeddings 加 provider/model（老库 ALTER 迁移）+ 四函数带身份三元组 + `apps/workbench-go/internal/library/` 的向量身份用例（同维度不同模型不混算/切模型旧身份不可见/身份可审计）+ 引擎按 embedTexts 实际路径记录身份 | — |
 | 6 | 近似重复候选（C04） | **已验收** | `1cfc517`+`63019dd`：`nearDuplicate.ts` simhash+汉明距离（阈值 12）5 测试 + 导入冒烟（只提示不自动删、notes 不减少） | 短文本 simhash 不稳定（如实记录）；差异预览目前是提示条文案而非并排 diff 视图 |
 | 7 | 邮件授权适配（QQ/163 实测只读、Gmail OAuth） | 待真实验证 | Go `apps/workbench-go/internal/imap/imap.go` 的 LOGIN over TLS 已实现并有单测；**需要真实账号**——无账号无法补证 | Gmail/Microsoft 的 OAuth 是独立工程，按路线图标注不给兼容承诺 |
@@ -55,8 +55,7 @@ content_revision——笔记被编辑、分块重建后，拿旧任务结果写�
 
 ## R2 自动化可完成部分的结论（2026-10-25）
 
-R2 中凡不依赖外部资源的实现项已全部落地并验收（映射/报告/分块索引/
-向量版本化/近似重复/向量化分块 + 导入向导继承）。剩余三项的性质：
+R2 中**本文列表里**不依赖外部资源的实现项已落地并验收（映射/报告/分块索引/向量版本化/近似重复/向量化分块 + 导入向导继承——**这是当时的列表口径，不是「R2 全部实现项」**：能力目录里 A04 图片 OCR、A06 视频、A08 会议、A15 扫描、B07 高亮批注、C06 自动主题等仍属未做/有限可用，见 [统一功能图谱](UNIFIED_CAPABILITY_MAP.md)）。剩余三项的性质：
 邮件授权 = 需真实账号与网络；检索基准 = 需人工标注（路线图口径）；
 差异视图 = 增强项非缺口。R2 的「来源→统一笔记模型→可检索可引用」
 主链路对文件/网页/笔记三类来源已闭环并有测试，邮件来源的界面与

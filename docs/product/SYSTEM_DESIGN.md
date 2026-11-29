@@ -26,9 +26,9 @@
 | # | 属性 | 怎么验证（已存在） |
 | --- | --- | --- |
 | 1 | **单一真相源**：本地 SQLite 是唯一权威；FTS/向量/OCR 文本全是可丢弃派生 | `restore_core_test.go`（空库恢复）、`PRAGMA integrity_check` 既有用例 |
-| 2 | **单一命令路径**：前端只经命令表调后端，137 条全部指向真实方法 | `check_command_parity.py` |
+| 2 | **单一命令路径**：前端业务命令只经命令表调后端，137 条全部指向真实方法。**已知例外**：系统通知走 `shell/bridge/wails.ts` 直呼 `SendSystemNotification`，不在命令表内（待登记为独立通道或纳入命令表） | `check_command_parity.py` |
 | 3 | **每个新域落到指名接缝**（§4）：不存在「自带一套存储+一套网络+一套状态」的功能 | `check_capability_partition.py`（划分）+ 本文 §4 清单（评审项） |
-| 4 | **数据先于功能**：schema 改动必须带幂等建表 + 老库测试 | `schema_test.go` 口径 + 老库测试命名约定 `Test*OnOldLibrary` |
+| 4 | **数据先于功能**：schema 改动必须带幂等建表 + 老库测试 | 现有 `TestCreateMigratesLegacyLibrary`（`schema_test.go`）；**新增 schema 测试沿用 `Test*OnOldLibrary` 命名约定（该约定待首批实现落地，暂无实例）** |
 | 5 | **面向用户的错误全中文**：Go 侧走 `errtext`，前端有中文兜底 | `check_go_error_messages.py`、`check_frontend_error_text.py` |
 | 6 | **权限判定在后端**：前端隐藏按钮不是授权；检索先过滤后排序 | `mcp_scoped_server_test.mjs` |
 | 7 | **界面状态齐全**：加载 / 空 / 成功 / 部分失败 / 失败 / 权限拒绝，六态可演示 | `taste_usability_gate.mjs` + 各冒烟 |
@@ -45,7 +45,7 @@
 │    文件·网络·外部进程（ASR/OCR）                          │
 │    apps/workbench-go/main.go + internal/*（31 包）        │
 ├──────────────────────────────────────────────────────────┤
-│ L4 数据与领域服务：SQLite（21 表）· 检索融合 ·            │
+│ L4 数据与领域服务：SQLite（25 表 + 4 FTS 影子）· 检索融合 │
 │    备份恢复 · 加密 · 凭据 · 同步（P3）                    │
 │    internal/library · mail* · archive · e2ee · creds      │
 ├──────────────────────────────────────────────────────────┤
@@ -53,11 +53,11 @@
 │    store.ts · mail.ts · repository.ts（桌面/浏览器选路）  │
 │    apps/workbench/src/shell/**                            │
 ├──────────────────────────────────────────────────────────┤
-│ L2 领域规则（纯 TS，无 I/O）：约 90 个模块 · 判别联合 ·   │
+│ L2 领域规则（纯 TS，无 I/O）：80 个源模块 / 96 个测试 ·  │
 │    可独立单测（crossend 用例与 Kotlin 对拍）              │
 │    apps/workbench/src/domain/**                           │
 ├──────────────────────────────────────────────────────────┤
-│ L1 界面：Workspace（装配）+ 50 个视图组件 + 胶囊窗口      │
+│ L1 界面：Workspace（装配）+ 约 50 个视图组件 + 胶囊窗口   │
 │    apps/workbench/src/ui/**                               │
 └──────────────────────────────────────────────────────────┘
         依赖方向：只能向下引用；L2 不依赖 L1/L3；跨层传 DTO 不传组件
@@ -101,7 +101,7 @@
 
 | 接缝 | 接什么 | 怎么接 | 守卫 |
 | --- | --- | --- | --- |
-| **S1 存储接缝** | 新实体/新派生数据 | `internal/library/schema.go` 的 `Create` 建表 + `ensureColumn` 加列；派生数据必须标「可重建」 | `schema_test.go` + 老库测试命名约定 `Test*OnOldLibrary` |
+| **S1 存储接缝** | 新实体/新派生数据 | `internal/library/schema.go` 的 `Create` 建表 + `ensureColumn` 加列；派生数据必须标「可重建」 | `TestCreateMigratesLegacyLibrary` + 约定 `Test*OnOldLibrary`（待落地） |
 | **S2 服务接缝** | 新命令/新查询 | Go 服务方法 → 重新生成 bindings → `commandTable.ts` 登记 | `check_command_parity.py`（137 条全部指向真实方法） |
 | **S3 领域接缝** | 新业务规则 | `src/domain/` 新纯函数模块 + `.test.ts`；无 React、无 I/O；跨端规则加 `.crossend.test.ts` | `npm test`（936+ 用例）+ `check_clip_parity.py`（跨端样本法） |
 | **S4 界面接缝** | 新视图/新状态 | 新组件文件（50 个既有组件为范本）；六态齐全；入口在 Workspace 装配 | `taste_usability_gate.mjs`（对比度/焦点/空态/六态） |
@@ -114,8 +114,8 @@
 
 ## 5. 后台任务模型（先说现状，再说规则）
 
-**现状（已核实）**：仓库里唯一的后台执行族是邮件，且分层清晰——
-`internal/mailschedule.RunDue`（到期判定，纯函数）→ `internal/mailsync.Run`（单次执行）→
+**现状（已核实，含反例）**：后台工作现有三类——① **渲染层 60 秒计时器**：邮件到期同步、订阅轮询、系统回顾通知（都在 `Workspace.tsx` 的 `setInterval`，需要窗口存活）；② **Go 手工同步编排**：邮件的「判定→执行→编排」三段（`mailschedule.RunDue` → `mailsync.Run` → `mailrunner.Run`）；③ **内存态长任务**：ASR 模型下载（进度只在 `asrDownloads` map，崩溃即丢）。**三段式范本只覆盖第②类**；第①类是新功能的现状负担，第③类是反面教材——
+② 的分层是 `internal/mailschedule.RunDue`（到期判定，纯函数）→ `internal/mailsync.Run`（单次执行）→
 `internal/mailrunner.Run`（编排：重试/间隔/停止）。**它不是通用框架，但它是范本。**
 
 **规则：新后台负载（P1 的 OCR/索引重建、P3 的同步）复用这三段式形态，不新造框架：**
@@ -123,6 +123,10 @@
 1. **判定**（纯函数，可单测）：什么该跑？输入状态表 + now，输出待办列表（对标 `RunDue`）；
 2. **执行**（单次、可取消、有超时）：一次跑一个单元，返回结果与错误（对标 `Run` + `httpx` 超时纪律）；
 3. **编排**（有状态）：队列、并发上限、间隔、退避、停止条件（对标 `mailrunner.Run` 的 `Config`）。
+
+**现有反例（不要照抄）**：ASR 模型下载的进度只存在内存里的 `asrDownloads map`（`preview.go`），
+进程一崩进度就没了、重开后界面只能从头再来。这正是本规则要避免的形态——新负载（OCR/索引/同步）
+**必须把状态落到表里**，重启后可续跑或明确失败。
 
 任务状态落在各自域表里（如 `ocr_texts.status`），**不建全局任务表**——
 [LOCAL_DATA_AND_AI](LOCAL_DATA_AND_AI.md) 建议的 Job/Change/Tombstone 里，
@@ -188,7 +192,7 @@ L2  开关规则：OCR 关闭 → 融合跳过影子表（纯函数分支，单�
 ## 9. 边界：本文不决定的事
 
 - 不决定 P2/P3 的表结构终稿（实现方案 §2 已给方向，规格随批触发）；
-- 不引入全局状态库、依赖注入框架、微服务拆分——现有规模（31 个 Go 包 / 约 90 个 domain 模块 /
+- 不引入全局状态库、依赖注入框架、微服务拆分——现有规模（31 个 Go 包 / 80 个 domain 源模块 /
   3218 行装配层）没到需要它们的阈值；触发条件：**跨页共享状态超过 5 个**，或**装配层再增长 50%**；
 - 不承诺协作服务端、插件沙箱、托管站点的架构（待拍板项，见实现方案 §8）。
 

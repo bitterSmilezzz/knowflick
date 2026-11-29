@@ -1,14 +1,14 @@
 # P1「读回来」功能规格（2026-11-29）
 
-本规格覆盖 [功能点层](../FEATURE_POINTS.md) P1 批次的 6 个 WP / 24 个功能点。
+本规格覆盖 [功能点层](../FEATURE_POINTS.md) P1 批次的 6 个 WP / 27 个功能点。
 **按规格分层标准，这份规格是 P1-1 合并的前置条件**；文中每个 WP 都给出入口、主流程、
 全部状态、数据契约（真实表与命令）、明确不做的边界、可执行的验收清单。
 
 通用约束（六个 WP 共用，各节不重复）：
 
-- **派生数据可丢弃**：OCR 文本、快照、附件索引都是派生层——删除后可重建，**原件永远不动**（C07）；
+- **派生数据分两档**：附件索引（解析结果）可删可重建；但 **OCR 的人工纠错（`corrected_text`）与网页快照是用户数据**——纠错是用户亲手改的，快照在原页改版后无法再生。两者**不进「可清理」列表**，随备份迁移，删除只能由用户逐条确认；
 - **错误全中文 + 下一步**：走 `internal/errtext` 的 `Wrap`，守卫 `check_go_error_messages.py` 会拦；
-- **后台执行有进度、可取消**：统一走「后台任务模型」（见 [系统设计](../SYSTEM_DESIGN.md) §6），不各写一套轮询；
+- **后台执行有进度、可取消**：统一走「后台任务模型」（见 [系统设计](../SYSTEM_DESIGN.md) §5），不各写一套轮询；
 - **失败不阻塞主链路**：识别/解析/渲染失败时，导入与编辑照常完成，失败项单独列出。
 
 ## 1. P1-1 OCR 流水线（P1-1.1 ~ P1-1.6）
@@ -26,32 +26,40 @@
   「对已有附件补识别」按钮（带进度与取消）。
 - **失败态**：失败原因中文化（如「识别服务未就绪：先在设置里完成模型下载」——模式对齐 ASR 面板
   `AsrModelPanel.tsx` 的既有文案风格）。失败**不影响导入与编辑**，条目上显示「未识别」徽标 + 重试按钮。
+- **取消与重启**：用户可以取消排队/进行中的识别，状态转 `cancelled`；应用异常退出后，
+  下次打开库时把残留的 `running` 行重置为 `queued`（**必须做**，否则那一页会永久停在「识别中」）。
 
 ### 数据与契约
 
 ```sql
 CREATE TABLE IF NOT EXISTS ocr_texts (
-  entity_kind TEXT NOT NULL,        -- material|attachment（先只做 material 附件）
-  entity_id TEXT NOT NULL,
+  owner_kind TEXT NOT NULL,         -- material|note：附件挂在素材上时是 material，笔记内粘贴的图归属所属笔记
+  owner_id TEXT NOT NULL,           -- **非空且必可达**：普通新建笔记没有 source_material_id，所以不能用素材 id 当唯一归属——按「这条附件在界面里显示在哪篇内容下」取 owner
+  relative_path TEXT NOT NULL,      -- 附件在 media/ 下的相对路径：库内没有附件表，路径就是附件的身份
   page INTEGER NOT NULL,            -- 单页图片固定 1
-  text TEXT NOT NULL,               -- 人工纠错后存 corrected_text，见下
-  corrected_text TEXT,              -- 非空时检索用 corrected_text，否则用 text
+  text TEXT NOT NULL,               -- 引擎原始输出
+  corrected_text TEXT,              -- 人工纠错；非空时以它为准（写时同步重建 FTS 行）
   provider TEXT NOT NULL,
   confidence REAL,
-  status TEXT NOT NULL,             -- queued|running|done|failed
+  status TEXT NOT NULL,             -- queued|running|done|failed|cancelled
   error TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  PRIMARY KEY (entity_kind, entity_id, page)
+  PRIMARY KEY (owner_kind, owner_id, relative_path, page)
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
-  entity_id UNINDEXED, page UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2'
+  owner_kind UNINDEXED, owner_id UNINDEXED, relative_path UNINDEXED, page UNINDEXED, text,
+  tokenize = 'unicode61 remove_diacritics 2'
 );
 ```
 
-- **检索融合**：`note_search_chunks` 与素材检索的结果并集里加入 OCR 命中——实现上在 Go 检索入口
-  `internal/library` 的检索函数后并一次 `fts_ocr_texts` 查询（命中带 `page`），**不改前端检索协议**，
-  命中结构体加可选字段。前端 `EntryInspector.tsx` / 搜索结果组件显示「附件 · 第 n 页」。
+- **检索融合**：在 Go 检索入口 `internal/library` 的既有函数（`Search`、`SearchMaterials`、
+  `SearchNoteChunksVector`）之后并一次 `fts_ocr_texts` 查询（命中带 `relative_path` 与 `page`），
+  **不改前端检索协议**，命中结构体加可选字段。**必须同时有 LIKE 兜底**——现有笔记与素材检索
+  都靠它兜住「FTS5 把连续中文切成整段 token」的坑（`library.go` 的 `Search` 段、CHANGELOG 有记录），
+  OCR 文本同样以中文为主，只走 FTS 会大概率搜不到。前端 `EntryInspector.tsx` / 搜索结果组件显示「附件 · 第 n 页」。
+- **纠错与索引同步**：保存 `corrected_text` 时**在同一事务里重建该页的 FTS 行**（删旧行 + 插新值），
+  否则会出现「搜新值不中、搜旧值仍中」。清空纠错时用 `text` 重建。
 - **命令**（进 `commandTable.ts`，触发 `check_command_parity.py`）：`ocr_status`（查附件识别状态）、
   `ocr_retry`（单条重试）、`ocr_recover_text`（保存人工纠错）、`ocr_backfill`（补识别，带 limit）。
 - **提供方**：内置本地引擎，以**外部进程**方式调用（模式对齐 `internal/asr` 对 `afconvert`/whisper 的用法），
@@ -62,13 +70,23 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 - 不做表格结构还原、手写体承诺、公式识别；不做云端 OCR；不把置信度当「准确率」展示；
 - 不做实时取景识别（那是 A15 的后续增强）；识别文本**不回写**进正文（保持原件/派生分离）。
 
-### 验收清单（全部可执行）
+### 验收清单
 
-1. `TestOcrPipelineOnSeededLibrary`：夹具库上跑「入队→完成→可检索→纠错→检索用纠错值」全链路；
-2. `TestOcrFailureDoesNotBlockImport`：引擎不可用时导入仍成功，状态为 failed 且错误中文化；
-3. `TestOcrDisabledFallsBackToFullText`：开关关闭后检索不出现 OCR 命中也不报错；
-4. 冒烟：`ocr_smoke.mjs`（新增）——导入含文字图片 → 等待识别完成 → 搜图内文字 → 命中并打开 → 纠错 → 再搜命中新值；
-5. 老库：`TestOcrTablesAppearOnOldLibrary`——`ensureColumn`/建表幂等，旧数据不变（守卫口径同 §2.1）。
+> **这些用例与冒烟脚本目前都还不存在**——本规格是开工前置条件，不是已完成证据。
+> 每条都标了「待建」；实现时必须先建用例再声称通过。
+>
+> **防假通过**：`go test -run <名字>` 在用例不存在时输出 `ok … [no tests to run]` 并以 0 退出，
+> 看起来是 PASS。本仓已有同类事故（`EVIDENCE_HYGIENE.md` 记录的门禁假通过），所以本规格要求：
+> 验收时用 `go test -run <名字> -v` 且在输出里**看到 `=== RUN`** 才算过；冒烟脚本文件不存在即判失败。
+
+1. **待建** `TestOcrPipelineOnSeededLibrary`：夹具库上跑「入队→完成→可检索→纠错→检索用纠错值」全链路；
+2. **待建** `TestOcrFailureDoesNotBlockImport`：引擎不可用时导入仍成功，状态为 failed 且错误中文化；
+3. **待建** `TestOcrDisabledFallsBackToFullText`：开关关闭后检索不出现 OCR 命中也不报错；
+4. **待建** `TestOcrCorrectionRebuildsFts`：纠错后旧值不再命中、新值命中；
+5. **待建** `TestOcrChineseLikeFallback`：两字中文（如「预算」）在 OCR 文本上能命中（FTS 分词切不动时的兜底）；
+6. **待建** `TestOcrStaleRunningResetOnOpen`：模拟进程崩溃留下 `running` 行，重开库后重置为 `queued`（否则永久卡在「识别中」）；
+7. **待建** 冒烟 `ocr_smoke.mjs`——导入含文字图片 → 等待识别完成 → 搜图内文字 → 命中并打开 → 纠错 → 再搜命中新值；
+8. **待建** `TestOcrTablesAppearOnOldLibrary`——建表幂等，旧数据不变。
 
 ## 2. P1-2 网页快照（P1-2.1 ~ P1-2.4）
 
@@ -82,6 +100,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 - **查看**：素材详情新增「快照」标签页：正文快照（只读渲染）+ 抓取时间 + 与当前在线版本「对比」入口
   （后续增强，首批只做只读快照）。
 - **清理**：设置 → 存储：快照占用量、按来源删除；删除前显示「将释放 X MB，不影响笔记正文」（P1-2.4）。
+- **恢复后的重建**：整库恢复会带回`notes`/`materials` 但不上带 OCR 与附件索引行（它们是派生数据）。
+  恢复完成后必须**重新入队**（或明确提示「新恢复的内容待识别」），否则「图里的字能搜到」会静默失效。
 
 ### 数据与契约
 
@@ -103,13 +123,15 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 ### 边界
 
 - 不做整站归档、不做 JS 执行后的渲染快照（SPA 页面如实记录「快照可能不完整」）；
+- **只存正文 HTML 与提取文本，不存图片/CSS/脚本**——图文页离线打开时图片不显示，界面必须说清
+  「快照只保留文字」；用户故事里「看到的必须是当时那份」限定为**正文文字**；
 - 不做自动定时重抓（那是订阅的事，A13）；登录墙内容遵守 A02 的「不绕过访问控制」。
 
 ### 验收清单
 
-1. `TestSnapshotRoundTripOnSeededLibrary`：剪藏 → 快照落盘 → 删除在线不可达 → 仍能读回文本；
-2. `TestSnapshotDeleteKeepsNote`：删快照后笔记正文与引用完好，容量统计下降；
-3. 冒烟：`snapshot_smoke.mjs`——剪藏真实页面 → 断网（服务拦截）→ 查看快照内容仍在。
+1. **待建** `TestSnapshotRoundTripOnSeededLibrary`：剪藏 → 快照落盘 → 删除在线不可达 → 仍能读回文本；
+2. **待建** `TestSnapshotDeleteKeepsNote`：删快照后笔记正文与引用完好，容量统计下降；
+3. **待建** 冒烟：`snapshot_smoke.mjs`——剪藏真实页面 → 断网（服务拦截）→ 查看快照内容仍在。
 
 ## 3. P1-3 附件全文索引（P1-3.1 ~ P1-3.4）
 
@@ -132,8 +154,12 @@ CREATE TABLE IF NOT EXISTS attachment_texts (
   PRIMARY KEY (material_id, relative_path, page)
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
-  material_id UNINDEXED, page UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2'
+  material_id UNINDEXED, relative_path UNINDEXED, page UNINDEXED, text,
+  tokenize = 'unicode61 remove_diacritics 2'
 );
+```
+
+**FTS 必须带 `relative_path` 维度**：同一素材两份附件的第一页可能文本相同，缺了路径就分不清命中来自哪个文件，无法按契约「定位到文件与页」。
 ```
 
 - **过期与重建**（P1-3.4）：`content_revision` 与素材修订比对，不一致即重建——复用块向量的既有过期纪律
@@ -147,9 +173,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
 
 ### 验收清单
 
-1. `TestAttachmentIndexOnSeededLibrary`：DOCX/PDF 导入 → 可搜 → 命中带页码 → 修订后过期重建；
-2. `TestAttachmentIndexRebuildIsIdempotent`：重建两遍结果一致，删除素材后索引行消失；
-3. 冒烟：`attachment_search_smoke.mjs`——导入带已知句子的 PDF → 全局搜索 → 命中显示「第 n 页」→ 打开定位。
+1. **待建** `TestAttachmentIndexOnSeededLibrary`：DOCX/PDF 导入 → 可搜 → 命中带页码 → 修订后过期重建；
+2. **待建** `TestAttachmentIndexRebuildIsIdempotent`：重建两遍结果一致，删除素材后索引行消失；
+3. **待建** 冒烟：`attachment_search_smoke.mjs`——导入带已知句子的 PDF → 全局搜索 → 命中显示「第 n 页」→ 打开定位。
 
 ## 4. P1-4 块引用与嵌入（P1-4.1 ~ P1-4.5）
 
@@ -159,7 +185,7 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
 ### 设计决定（承实现方案 §2.5）
 
 - 块身份 = `hash(归一化块文本)` 短前缀；引用形态沿用 **`noteReference.ts` 的 URL 体系**
-  （`knowflick://note/<id>?fp=<blockhash>`），**不新建表**——引用就存在正文里，与既有引用/指纹机制同构；
+  （`knowflick://note/<id>?bfp=<blockhash>`，**新参数 `bfp`**——既有 `fp` 是整篇内容指纹，两者并存、语义不同），**不新建表**——引用就存在正文里；
 - 「回落匹配」：按 hash 找不到时，用保存的原文快照在**相邻两块**内做相似匹配；命中 → 自动重绑 + 提示；
   不命中 → 标「已失效」并展示保存的原文快照。两条路都必须说话，禁止静默。
 
@@ -183,11 +209,11 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
 
 ### 验收清单
 
-1. `TestBlockHashStableAcrossRechunk`：同一文本不同分块参数 → 同一 hash；
-2. `TestBlockReferenceSurvivesEditBeforeIt`：前面插入段落（序号全变）→ 引用仍指原段；
-3. `TestBlockReferenceRewrittenReportsModified`：整段改写 → 状态 modified，重绑后指向新块；
-4. `TestBlockReferenceMissingShowsSnapshot`：整段删除 → 状态 missing，显示保存的快照；
-5. 冒烟：`block_reference_smoke.mjs`——建两篇 → 复制引用 → 悬浮预览 → 嵌入 → 改源块 → 面板出现「已修改」。
+1. **待建** `TestBlockHashStableAcrossRechunk`：同一文本不同分块参数 → 同一 hash；
+2. **待建** `TestBlockReferenceSurvivesEditBeforeIt`：前面插入段落（序号全变）→ 引用仍指原段；
+3. **待建** `TestBlockReferenceRewrittenReportsModified`：整段改写 → 状态 modified，重绑后指向新块；
+4. **待建** `TestBlockReferenceMissingShowsSnapshot`：整段删除 → 状态 missing，显示保存的快照；
+5. **待建** 冒烟：`block_reference_smoke.mjs`——建两篇 → 复制引用 → 悬浮预览 → 嵌入 → 改源块 → 面板出现「已修改」。
 
 ## 5. P1-5 表格公式（P1-5.1 ~ P1-5.4）
 
@@ -210,10 +236,10 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
 
 ### 验收清单
 
-1. `testTableFormulaAggregates`：sum/avg/count/min/max 在中英文列名上正确；
-2. `testTableFormulaErrorsAreSpecific`：循环引用、除零、未知列各自有中文错误；
-3. `testTableFormulaSurvivesRoundTrip`：导出 Markdown 再导入，公式原文保留；
-4. 冒烟：`table_formula_smoke.mjs`——建表 → 写公式 → 改数据 → 结果更新 → 导出再导入公式仍在。
+1. **待建** `testTableFormulaAggregates`：sum/avg/count/min/max 在中英文列名上正确；
+2. **待建** `testTableFormulaErrorsAreSpecific`：循环引用、除零、未知列各自有中文错误；
+3. **待建** `testTableFormulaSurvivesRoundTrip`：导出 Markdown 再导入，公式原文保留；
+4. **待建** 冒烟：`table_formula_smoke.mjs`——建表 → 写公式 → 改数据 → 结果更新 → 导出再导入公式仍在。
 
 ## 6. P1-6 LaTeX 与 Mermaid（P1-6.1 ~ P1-6.4）
 
@@ -235,9 +261,9 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
 
 ### 验收清单
 
-1. `MarkdownRenderer.test.tsx`：三种定界渲染、编号、失败降级、节点上限降级，各有用例；
-2. 断网用例：`npm run dev` 下断网渲染结果一致（本地依赖零请求）；
-3. 冒烟：`formula_diagram_smoke.mjs`——写公式与流程图 → 渲染 → 改源码即更新 → 写坏语法 → 显示源码与原因 → 保存成功。
+1. **待建** `MarkdownRenderer.test.tsx`：三种定界渲染、编号、失败降级、节点上限降级，各有用例；
+2. **待建** 断网用例：`npm run dev` 下断网渲染结果一致（本地依赖零请求）；
+3. **待建** 冒烟：`formula_diagram_smoke.mjs`——写公式与流程图 → 渲染 → 改源码即更新 → 写坏语法 → 显示源码与原因 → 保存成功。
 
 ## 7. 交付顺序与依赖（批内）
 
