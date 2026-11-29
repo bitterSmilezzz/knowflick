@@ -518,7 +518,8 @@ function Preview() {
     if (!lib || busy || !webdavURL.trim()) { fail(new Error("请填写 WebDAV 地址")); return; }
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await UploadBackupToWebDAV(lib.generation, webdavURL.trim(), webdavUser.trim(), webdavSecret, webdavRemember);
+      // 预览页没有口令输入，明文上传；加密入口在正式工作台设置页。
+      const result = await UploadBackupToWebDAV(lib.generation, webdavURL.trim(), webdavUser.trim(), webdavSecret, webdavRemember, "");
       if (webdavRemember) await WriteWebDAVCredential(lib.generation, webdavSecret);
       setNotice(`已上传 ${result.fileName}（${result.bytes} 字节，SHA-256 ${result.sha256}）。这是单向复制，不会删除云端旧对象。`);
     } catch (cause) { fail(cause); } finally { setBusy(false); }

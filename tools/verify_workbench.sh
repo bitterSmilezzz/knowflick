@@ -74,6 +74,21 @@ if [ "$SCOPE" != web ]; then
   # 它在 go 分片里，因为主要成本是编译 Go；CI 的 go-checks job 先跑过 npm ci。
   cd "$ROOT"
   run_step "回环判定两端对照" node tools/check_loopback_parity.mjs
+  # Wails 绑定 ↔ 前端调用点：Go 方法加了参数而前端没跟上，只有这一档能发现。
+  # CI 的 go-checks job 会跑 tools/build_workbench_go.sh（重新生成绑定 + tsc
+  # go-preview），本地门禁此前不跑——于是出现「本地绿、CI 红」。这里补上：
+  # 重新生成绑定，再拿它类型检查 go-preview。缺 Wails CLI 时明说跳过。
+  if command -v wails3 >/dev/null || [[ -x "$(go env GOPATH)/bin/wails3" ]]; then
+    export PATH="$(go env GOPATH)/bin:$PATH"
+    (
+      cd "$ROOT/apps/workbench-go"
+      wails3 generate bindings -ts -i -b -names -noevents -d ../workbench/go-preview/bindings
+    )
+    run_step "go-preview 类型检查（对照新生成的 Wails 绑定）" \
+      "$ROOT/apps/workbench/node_modules/.bin/tsc" --project "$ROOT/apps/workbench/go-preview/tsconfig.json"
+  else
+    echo "跳过 go-preview 绑定类型检查：需要 Wails CLI v3.1.0（go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0）"
+  fi
 fi
 
   if [ "$SCOPE" != go ]; then

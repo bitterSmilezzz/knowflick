@@ -18,6 +18,8 @@ export function PreviewSettings({ generation, onBack, onReload }: Props) {
   const [file, setFile] = useState<SettingsFile | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [error, setError] = useState("");
+  // 备份口令：只在本次会话里有效，不落盘——加密与解密共用同一口令。
+  const [backupPassphrase, setBackupPassphrase] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -65,9 +67,13 @@ export function PreviewSettings({ generation, onBack, onReload }: Props) {
         const bytes = new TextEncoder().encode(JSON.stringify(snapshot, null, 2));
         await CopyBackupToDirectory(directory, await bytesToBase64(bytes));
       }}
+      backupPassphrase={backupPassphrase}
+      onBackupPassphraseChange={setBackupPassphrase}
       onWebdavUpload={async (target) => {
-        const result = await UploadBackupToWebDAV(generation, target.url, target.username, target.password, true);
-        return { fileName: result.fileName, sha256: result.sha256, bytes: result.bytes, gaps: result.gaps ?? [], version: result.version };
+        // 口令非空时后端先加密再上传（对象名带 .enc）；回执里的版本与
+        // 加密标记都取自后端——那是从真正传上去的包里读出来的。
+        const result = await UploadBackupToWebDAV(generation, target.url, target.username, target.password, true, target.passphrase);
+        return { fileName: result.fileName, sha256: result.sha256, bytes: result.bytes, gaps: result.gaps ?? [], version: result.version, encrypted: result.encrypted };
       }}
     />
   </section>;
