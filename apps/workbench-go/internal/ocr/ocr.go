@@ -1,0 +1,125 @@
+// Package ocr 调本机 OCR 引擎（外部进程），把识别结果整理成可入库的逐行文本。
+//
+// 与 internal/asr 同一套纪律：Go 不链接平台框架，只在需要时起一个子进程，
+// 用 ctx 控制超时，失败时给中文原因与下一步。**不内置、也不调用任何云端 OCR。**
+//
+// 引擎用脚本而不是编译好的二进制，是因为它依赖系统的文字识别框架：
+// tools/ocr_vision.swift 由 swift 直接执行。Windows / Linux 上没有这个引擎，
+// 调用方必须按「引擎不可用」处理（failed + 可重试），不能静默跳过。
+package ocr
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"knowflick.local/workbench-go/internal/errtext"
+)
+
+// DefaultTimeout 是一次识别的上限。Vision 的 accurate 模式单图通常几秒内，
+// 给足余量但不允许无限挂起——挂住的是用户正在用的界面。
+const DefaultTimeout = 90 * time.Second
+
+// Line 是引擎输出的一行：页码、置信度与文字。
+type Line struct {
+	Page       int
+	Confidence float64
+	Text       string
+}
+
+// Result 是一次识别的结果。
+type Result struct {
+	Lines     []Line
+	Text      string
+	ElapsedMS int64
+}
+
+// ErrEngineMissing 表示本机没有可用的识别引擎。
+var ErrEngineMissing = errors.New("本机没有可用的文字识别引擎：macOS 使用系统 Vision（需装有 swift），其他平台暂未接入")
+
+// EnginePath 解析引擎脚本位置；找不到就返回 ErrEngineMissing。
+//
+// 只在仓库里找，不去 PATH 里猜：脚本随源码分发，猜测会引入「跑的是别处的同名文件」。
+func EnginePath(root string) (string, error) {
+	script := root + "/tools/ocr_vision.swift"
+	if _, err := exec.LookPath("swift"); err != nil {
+		return "", ErrEngineMissing
+	}
+	return script, nil
+}
+
+// ParseLines 解析引擎的行协议：`page<TAB>confidence<TAB>text`。
+//
+// 为什么单独抽出来：这是进程之间的契约，解析错了会让「识别成功但没有文字」
+// 这种故障静默发生。跳过空行，但不静默丢掉格式错误的行——那说明引擎与
+// 调用方的契约漂了，要报出来而不是当作没识别到。
+func ParseLines(raw string) ([]Line, error) {
+	lines := make([]Line, 0)
+	for _, row := range strings.Split(raw, "\n") {
+		if strings.TrimSpace(row) == "" {
+			continue
+		}
+		parts := strings.SplitN(row, "\t", 3)
+		if len(parts) != 3 {
+			return nil, fmt.Errorf("识别引擎输出的行格式无效（应为 页码、置信度、文字三段）：%q", row)
+		}
+		page, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+		if err != nil || page < 1 {
+			return nil, fmt.Errorf("识别引擎输出的页码无效：%q", parts[0])
+		}
+		confidence, err := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+		if err != nil || confidence < 0 || confidence > 1 {
+			return nil, fmt.Errorf("识别引擎输出的置信度无效：%q", parts[1])
+		}
+		text := strings.TrimSpace(parts[2])
+		if text == "" {
+			continue
+		}
+		lines = append(lines, Line{Page: page, Confidence: confidence, Text: text})
+	}
+	return lines, nil
+}
+
+// Recognize 识别一张图片。engineRoot 是仓库根（引擎脚本在其 tools/ 下）。
+func Recognize(ctx context.Context, engineRoot, imagePath string) (Result, error) {
+	engine, err := EnginePath(engineRoot)
+	if err != nil {
+		return Result{}, err
+	}
+	if _, err := exec.LookPath("swift"); err != nil {
+		return Result{}, ErrEngineMissing
+	}
+	timed, cancel := context.WithTimeout(ctx, DefaultTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(timed, "swift", engine, imagePath)
+	var stdout, stderr strings.Builder
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	start := time.Now()
+	if err := cmd.Run(); err != nil {
+		if errors.Is(timed.Err(), context.DeadlineExceeded) {
+			return Result{}, fmt.Errorf("识别超时（超过 %d 秒），可以重试或只识别单页", int(DefaultTimeout.Seconds()))
+		}
+		reason := strings.TrimSpace(stderr.String())
+		if reason == "" {
+			return Result{}, errtext.Wrap("文字识别失败", err)
+		}
+		return Result{}, errors.New(reason)
+	}
+	lines, err := ParseLines(stdout.String())
+	if err != nil {
+		return Result{}, err
+	}
+	if len(lines) == 0 {
+		return Result{}, errors.New("这张图片里没有识别到文字（可能不是文字图片）")
+	}
+	texts := make([]string, 0, len(lines))
+	for _, line := range lines {
+		texts = append(texts, line.Text)
+	}
+	return Result{Lines: lines, Text: strings.Join(texts, "\n"), ElapsedMS: time.Since(start).Milliseconds()}, nil
+}
