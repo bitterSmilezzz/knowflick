@@ -139,6 +139,7 @@ fi
   python3 -m unittest discover -s tools -p test_check_doc_paths.py
   python3 -m unittest discover -s tools -p test_check_command_parity.py
   python3 -m unittest discover -s tools -p test_check_capability_ids.py
+  python3 -m unittest discover -s tools -p test_check_capability_partition.py
   python3 -m unittest discover -s tools -p test_workflow_paths.py
   python3 -m unittest discover -s tools -p test_desktop_ci_triggers.py
   python3 -m unittest discover -s tools -p test_check_frontend_error_text.py
@@ -160,6 +161,9 @@ fi
   # 能力编号是唯一权威（docs/product/CAPABILITIES.md）。其他文档引用了不存在的编号，
   # 读者按图索骥就找不到东西——和「引用不存在的文件」是同一类伪证据，只是对象变成了编号。
   python3 tools/check_capability_ids.py
+  # 统一功能图谱要把 182 项能力**恰好**分到 14 个域：漏一项读者会以为它不重要，
+  # 重一项则「做完了没有」永远说不清。这两种漂移不会让别的东西报错。
+  python3 tools/check_capability_partition.py
   # 前端把错误原样交给用户的地方也要有中文兜底。
   python3 tools/check_frontend_error_text.py
   # 会**落进用户数据**的文案也要中文（收件箱里直接显示的那些）。

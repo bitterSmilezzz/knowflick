@@ -101,6 +101,8 @@ iOS/iPadOS 尚未获准进入开发，平板需求先覆盖 Android 平板；iPa
 - [验收运行记录](ACCEPTANCE_RUN.md)：门禁与冒烟的实际 PASS/FAIL/SKIP、审计项 ↔ 反例测试绑定、外部条件缺口（2026-10-26）。
 - [证据卫生与覆盖复活](EVIDENCE_HYGIENE.md)：文档伪证据的判定与守卫、永远跳过的用例如何复活、假通过的门禁如何纠正（2026-11-29）。
 - [跨产品功能调研：笔记、知识库与 LLM 知识库](research/2026-11-29-cross-product-capability-survey.md)：61 个产品的功能全集、跨平台覆盖矩阵、去重口径与 182 项能力的归并证据（2026-11-29）。
+- [统一功能图谱](UNIFIED_CAPABILITY_MAP.md)：把 182 项按用户视角分成 14 个域，每项恰好属于一个域，并标注现状等级与证据出处（2026-11-29）。
+- [实现方案研究](IMPLEMENTATION_PLAN_2026-11-29.md)：从能力到代码——五处数据模型改动、三批交付（读回来/结构化/多端）、每批的完成定义与风险（2026-11-29）。
 - [笔记与采集官方资料调研](research/2026-10-24-notes-and-capture.md)。
 - [本地知识与 AI 官方资料调研](research/2026-10-24-local-knowledge-and-ai.md)。
 

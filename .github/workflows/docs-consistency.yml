@@ -27,6 +27,8 @@ on:
       - 'tools/test_check_doc_paths.py'
       - 'tools/check_capability_ids.py'
       - 'tools/test_check_capability_ids.py'
+      - 'tools/check_capability_partition.py'
+      - 'tools/test_check_capability_partition.py'
       - 'tools/workflow_paths.py'
       - 'tools/test_workflow_paths.py'
   pull_request:
@@ -41,6 +43,8 @@ on:
       - 'tools/test_check_doc_paths.py'
       - 'tools/check_capability_ids.py'
       - 'tools/test_check_capability_ids.py'
+      - 'tools/check_capability_partition.py'
+      - 'tools/test_check_capability_partition.py'
       - 'tools/workflow_paths.py'
       - 'tools/test_workflow_paths.py'
 
@@ -67,3 +71,6 @@ jobs:
 
       - name: 文档引用的能力编号真实存在
         run: python3 tools/check_capability_ids.py
+
+      - name: 统一功能图谱不重不漏
+        run: python3 tools/check_capability_partition.py
