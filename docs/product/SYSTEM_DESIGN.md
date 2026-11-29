@@ -88,7 +88,7 @@
 | DM10 安全隐私合规 | L4 + L1 设置 | `internal/creds`/`e2ee` + `WorkspaceSettings.tsx`「版本与隐私」 |
 | DM11 开放扩展 | L6 + L4 授权 | `tools/mcp-*` + `internal/mcpgrants`（范围/审计/撤销）+ `McpGrantPanel.tsx` |
 | DM12 平台宿主 | L5 + Android 第二套 | `main.go` 能力注册；`apps/android` 接新契约是 P3-5 |
-| DM13 质量性能可达性 | 横切 | 门禁矩阵（18 套冒烟 + 品味门禁 + 静态守卫）+ N01/N02 性能预算 |
+| DM13 质量性能可达性 | 横切 | 门禁矩阵（19 套冒烟 + 品味门禁 + 静态守卫）+ N01/N02 性能预算 |
 | DM14 本地基础 | L4/L5 底座 | `dataroot`/设置/模型配置 `embedding_service`/ASR `internal/asr` |
 
 **读法**：一个域通常「主层 + 两侧」。判断新功能放哪，先看它改变的是**数据**（L4）、

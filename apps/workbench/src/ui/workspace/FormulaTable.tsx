@@ -14,10 +14,11 @@ import {
  * 统计行只是查看口径：开关与各列函数存在界面状态里，不写回笔记——
  * 写回会把「用户选了哪种聚合」和「用户在表里写的数据」混在一起，还会产生修订噪音。
  */
-export function FormulaTable({ table, aligns, renderCell }: {
+export function FormulaTable({ table, aligns, headerNodes, rowNodes }: {
   table: ParsedTable;
   aligns: ("left" | "center" | "right" | null)[];
-  renderCell: (text: string) => React.ReactNode;
+  headerNodes: React.ReactNode[];
+  rowNodes: React.ReactNode[][];
 }): React.ReactElement {
   const [statsOpen, setStatsOpen] = useState(false);
   const [choices, setChoices] = useState<Record<string, StatFunction>>({});
@@ -29,8 +30,8 @@ export function FormulaTable({ table, aligns, renderCell }: {
       <table className="ws-md-table">
         <thead>
           <tr>
-            {table.headers.map((header, idx) => (
-              <th key={idx} align={align(idx)}>{renderCell(header)}</th>
+            {headerNodes.map((node, idx) => (
+              <th key={idx} align={align(idx)}>{node}</th>
             ))}
           </tr>
         </thead>
@@ -48,7 +49,7 @@ export function FormulaTable({ table, aligns, renderCell }: {
                     ) : computed !== undefined ? (
                       <span className="ws-md-formula-value" title={row[cidx] ?? ""}>{computed}</span>
                     ) : (
-                      renderCell(row[cidx] ?? "")
+                      rowNodes[ridx][cidx]
                     )}
                   </td>
                 );

@@ -40,6 +40,7 @@ SUITES=(
   import_ui_smoke
   notes_ui_smoke
   notes_editor_smoke
+  formula_diagram_smoke
   note_retrieval_smoke
   creative_smoke
   review_reminder_smoke

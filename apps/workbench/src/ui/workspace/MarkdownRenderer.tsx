@@ -4,6 +4,9 @@ import { blockReferenceStatusLabel, type BlockCandidate, type BlockReferenceReso
 import { attachmentKindOf } from "../../domain/attachmentKind";
 import { parseColumnAligns } from "../../domain/tableAlign";
 import { AttachmentView, type AttachmentPayload } from "./AttachmentView";
+import "katex/dist/katex.min.css";
+import { findMathSegments, MAX_MATH_NODES, renderMath } from "../../domain/mathRender";
+import { MermaidBlock, MAX_MERMAID_NODES } from "./MermaidBlock";
 import { parseTableAt } from "../../domain/tableFormula";
 import { FormulaTable } from "./FormulaTable";
 
@@ -33,10 +36,35 @@ export interface BlockReferenceBridge {
  * 拒绝外链图片（与下方链接的安全口径一致：非 http/https 不给可执行导航），
  * 也拒绝任何非 media/ 路径，避免被用来探测文件系统。
  */
+/** 把一段纯文本里的 $...$ / $$...$$ / \[...\] 换成 KaTeX 节点；超预算或失败都保留源码。 */
+function renderMathInline(text: string, budget: { math: number }): React.ReactNode {
+  if (budget.math === 0) return text;
+  const segments = findMathSegments(text).slice(0, budget.math);
+  budget.math -= segments.length;
+  if (segments.length === 0) return text;
+  const out: React.ReactNode[] = [];
+  let cursor = 0;
+  segments.forEach((seg, idx) => {
+    if (seg.start > cursor) out.push(text.slice(cursor, seg.start));
+    const rendered = renderMath(seg.tex, seg.display);
+    if (rendered.html) {
+      out.push(
+        <span key={`math-${idx}`} className="ws-math" dangerouslySetInnerHTML={{ __html: rendered.html }} />,
+      );
+    } else {
+      out.push(<span key={`math-${idx}`} className="ws-math-error">{text.slice(seg.start, seg.end)}（{rendered.error}）</span>);
+    }
+    cursor = seg.end;
+  });
+  if (cursor < text.length) out.push(text.slice(cursor));
+  return <>{out}</>;
+}
+
 function renderInline(
   text: string,
-  resolveAttachment?: (path: string) => AttachmentPayload | null,
-  onOpenReference?: OpenReference
+  resolveAttachment: ((path: string) => AttachmentPayload | null) | undefined,
+  onOpenReference: OpenReference | undefined,
+  budget: { math: number }
 ): React.ReactNode {
   // 正则匹配: **bold**, `code`, [label](url), ![alt](media/...)
   const regex = /(!\[[^\]]*\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
@@ -88,13 +116,27 @@ function renderInline(
         </a>
       );
     }
-    return part;
+    return renderMathInline(part, budget);
   });
 }
 
-/**
- * 结构化轻量 Markdown 渲染器 (纯 React 节点，免 XSS 风险)
- */
+function displayMathAt(lines: readonly string[], start: number): { raw: string; next: number } | null {
+  const opening = lines[start].trim();
+  const close = opening.startsWith("$$") ? "$$" : opening.startsWith("\\[") ? "\\]" : null;
+  if (!close) return null;
+  for (let end = start; end < lines.length; end++) {
+    const line = lines[end].trim();
+    if (end > start && line.startsWith("```")) return null;
+    if (!line.endsWith(close) || (end === start && line.length <= 2)) continue;
+    const raw = lines.slice(start, end + 1).join("\n").trim();
+    const [segment] = findMathSegments(raw);
+    if (segment?.display && segment.start === 0 && segment.end === raw.length) return { raw, next: end + 1 };
+    return null;
+  }
+  return null;
+}
+
+/** 结构化 Markdown 预览，原稿由调用方持有。 */
 export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blockRef, embedDepth = 0, onToggleTodo }: {
   text: string;
   /** 给了才把正文里的 `![](media/…)` 渲染成附件（见 renderInline 的安全口径）。 */
@@ -115,6 +157,8 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
   if (!text) return <div className="ws-prose" />;
 
   const lines = text.split(/\r?\n/);
+  const budget = { math: MAX_MATH_NODES };
+  let diagrams = 0;
   const elements: React.ReactNode[] = [];
   let i = 0;
 
@@ -124,6 +168,16 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
 
     if (!trimmed) {
       i++;
+      continue;
+    }
+
+    // Mermaid 代码块：动态 import + strict 安全级别，失败时只显示源码与中文原因。
+    if (trimmed === "```mermaid" || (trimmed.startsWith("```") && trimmed.slice(3).trim().toLowerCase() === "mermaid")) {
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) codeLines.push(lines[i++]);
+      i++; // skip closing fence
+      elements.push(<MermaidBlock key={`mermaid-${i}`} code={codeLines.join("\n")} enabled={++diagrams <= MAX_MERMAID_NODES} />);
       continue;
     }
 
@@ -144,13 +198,20 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
       continue;
     }
 
+    const display = displayMathAt(lines, i);
+    if (display) {
+      elements.push(<div key={`display-math-${i}`} className="ws-math-block">{renderMathInline(display.raw, budget)}</div>);
+      i = display.next;
+      continue;
+    }
+
     // Consume all Markdown heading levels (including indented headings), so
     // unsupported '#' lines cannot stall the paragraph parser at the same index.
     const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
     if (heading) {
       elements.push(heading[1].length <= 2
-        ? <h2 key={`heading-${i}`}>{renderInline(heading[2], resolveAttachment, onOpenReference)}</h2>
-        : <h3 key={`heading-${i}`}>{renderInline(heading[2], resolveAttachment, onOpenReference)}</h3>);
+        ? <h2 key={`heading-${i}`}>{renderInline(heading[2], resolveAttachment, onOpenReference, budget)}</h2>
+        : <h3 key={`heading-${i}`}>{renderInline(heading[2], resolveAttachment, onOpenReference, budget)}</h3>);
       i++;
       continue;
     }
@@ -225,7 +286,7 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
       }
       elements.push(
         <blockquote key={`quote-${i}`}>
-          <p>{renderInline(quoteLines.join(" "), resolveAttachment, onOpenReference)}</p>
+          <p>{renderInline(quoteLines.join(" "), resolveAttachment, onOpenReference, budget)}</p>
         </blockquote>
       );
       continue;
@@ -262,11 +323,11 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
                     onChange={() => onToggleTodo?.(item.line)}
                   />
                   <span className={item.done ? "ws-md-todo-text ws-md-todo-done" : "ws-md-todo-text"}>
-                    {renderInline(item.text, resolveAttachment, onOpenReference)}
+                    {renderInline(item.text, resolveAttachment, onOpenReference, budget)}
                   </span>
                 </label>
               ) : (
-                renderInline(item.text, resolveAttachment, onOpenReference)
+                renderInline(item.text, resolveAttachment, onOpenReference, budget)
               )}
             </li>
           ))}
@@ -285,7 +346,7 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
       elements.push(
         <ol key={`ol-${i}`}>
           {listItems.map((item, idx) => (
-            <li key={idx}>{renderInline(item, resolveAttachment, onOpenReference)}</li>
+            <li key={idx}>{renderInline(item, resolveAttachment, onOpenReference, budget)}</li>
           ))}
         </ol>
       );
@@ -294,8 +355,8 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
 
     // 6. 表格：表头行 + 分隔行（`| --- |`）。列数不齐时按表头补齐——
     // 少一列的单元格在渲染时会被丢掉，用户看不出自己漏填了。
-    if (/^\|.*\|\s*$/.test(trimmed) && i + 1 < lines.length && /^\|[\s:|-]+\|\s*$/.test(lines[i + 1].trim())) {
-      const table = parseTableAt(lines, i)!;
+    const table = parseTableAt(lines, i);
+    if (table) {
       const aligns = parseColumnAligns(lines[i + 1].trim()).slice(0, table.headers.length);
       while (aligns.length < table.headers.length) aligns.push(null);
       i += 2 + table.rows.length;
@@ -304,7 +365,9 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
           key={`table-${i}`}
           table={table}
           aligns={aligns}
-          renderCell={(cell) => renderInline(cell, resolveAttachment, onOpenReference)}
+          headerNodes={table.headers.map((cell) => renderInline(cell, resolveAttachment, onOpenReference, budget))}
+          rowNodes={table.rows.map((row) => row.map((cell) =>
+            cell.startsWith("=") ? cell : renderInline(cell, resolveAttachment, onOpenReference, budget)))}
         />
       );
       continue;
@@ -319,12 +382,13 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
       !lines[i].trim().startsWith(">") &&
       !lines[i].trim().startsWith("```") &&
       !/^[-*]\s+/.test(lines[i].trim()) &&
-      !/^\d+\.\s+/.test(lines[i].trim())
+      !/^\d+\.\s+/.test(lines[i].trim()) &&
+      (paraLines.length === 0 || !displayMathAt(lines, i))
     ) {
       paraLines.push(lines[i]);
       i++;
     }
-    elements.push(<p key={`p-${i}`}>{renderInline(paraLines.join("\n"), resolveAttachment, onOpenReference)}</p>);
+    elements.push(<p key={`p-${i}`}>{renderInline(paraLines.join("\n"), resolveAttachment, onOpenReference, budget)}</p>);
   }
 
   return <div className="ws-prose">{elements}</div>;

@@ -2,7 +2,7 @@
 # ADR-0002 第一套桌面：与 .github/workflows/workbench.yml 同口径的本地门禁。
 #
 # 用法：
-#   ./tools/verify_workbench.sh           # 全部（本机默认：含 18 套浏览器冒烟）
+#   ./tools/verify_workbench.sh           # 全部（本机默认：含 19 套浏览器冒烟）
 #   ./tools/verify_workbench.sh web       # 只前端：单测 + 类型检查 + 全部守卫
 #   ./tools/verify_workbench.sh go        # 只 Go 后端：go vet + go test ./...
 #
@@ -184,7 +184,7 @@ fi
   # 文字色不用裸 accent、纯文本里不留 Markdown 标记。
   python3 tools/check_design_tokens.py
 
-  # 全部浏览器冒烟：18 套界面级回归。
+  # 全部浏览器冒烟：19 套界面级回归。
   # 它们要真实浏览器与运行中的 Vite，CI 环境两者都没有（脚本会 SKIP）；
   # 但在本机，门禁应当把它们一起跑完——否则界面退化只在「谁记得手动跑」时才被发现。
   if [ "$SCOPE" = all ]; then ./tools/run_all_smokes.sh; fi

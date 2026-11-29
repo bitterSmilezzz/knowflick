@@ -11,12 +11,7 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       external: ["/wails/runtime.js"],
-      // 把 node_modules 单独成块：主包过大时让依赖部分可长期缓存（WP10 基线对比用）。
-      output: {
-        manualChunks(id) {
-          if (id.includes("node_modules")) return "vendor";
-        },
-      },
+      // 保留 Rollup 的动态导入边界，Mermaid 仅在打开图表预览时加载。
     },
   },
 });

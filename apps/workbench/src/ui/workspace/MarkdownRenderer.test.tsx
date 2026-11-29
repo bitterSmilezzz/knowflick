@@ -182,6 +182,36 @@ describe("MarkdownRenderer", () => {
     expect(html).not.toContain("ws-md-stat-row");
   });
 
+  it("行内与块级 LaTeX 渲染为 KaTeX，失败时显示源码与中文原因", () => {
+    const good = renderToStaticMarkup(<MarkdownRenderer text={"能量是 $E=mc^2$，块级 $$x^2$$ 与 \\[y\\]"} />);
+    expect(good).toContain("katex");
+    expect(good.match(/class="ws-math"/g)?.length).toBe(3);
+    const bad = renderToStaticMarkup(<MarkdownRenderer text="坏的公式 $\\frac{$ 之后正文还在" />);
+    expect(bad).toContain("ws-math-error");
+    expect(bad).toContain("之后正文还在");
+  });
+
+  it("Mermaid 代码块在静态渲染里显示源码，超数量上限显示占位说明", () => {
+    const md = "```mermaid\ngraph TD; A-->B;\n```";
+    const html = renderToStaticMarkup(<MarkdownRenderer text={md} />);
+    expect(html).toContain("graph TD; A--&gt;B;");
+    expect(html).toContain("ws-mermaid-block");
+    const many = Array.from({ length: 21 }, () => md).join("\n\n");
+    const over = renderToStaticMarkup(<MarkdownRenderer text={many} />);
+    expect(over.match(/超过 20 个/g)).toHaveLength(1);
+  });
+  it("单独的多行公式保留空行，超出预算的公式仍显示源码", () => {
+    const multi = ["正文", "$$", "x^2", "", "\\tag{2}", "$$"].join("\n");
+    const html = renderToStaticMarkup(<MarkdownRenderer text={multi} />);
+    expect(html).toContain("ws-math-block");
+    expect(html).toContain("<mtext>(2)</mtext>");
+    const many = `${"$x$ ".repeat(200)}$overflow$`;
+    const limited = renderToStaticMarkup(<MarkdownRenderer text={many} />);
+    expect(limited.match(/class="ws-math"/g)).toHaveLength(200);
+    expect(limited).toContain("$overflow$");
+  });
+
+
   it("renders inline links with target blank", () => {
     const md = "请访问 [SQLite 官网](https://sqlite.org) 了解详情。";
     const el = MarkdownRenderer({ text: md });

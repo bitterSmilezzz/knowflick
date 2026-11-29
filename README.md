@@ -78,7 +78,7 @@ cd apps/workbench && npm ci          # 前端依赖（go-preview 构建也要用
 ./tools/package_workbench_go.sh      # 本机安装包：macOS .app + .dmg / Linux .deb / Windows NSIS .exe
 
 # 只改前端时可用浏览器模式（无壳能力）：cd apps/workbench && npm run dev
-# 门禁里还包含 18 套浏览器冒烟（界面级回归）。它们要真实浏览器与运行中的 Vite，
+# 门禁里还包含 19 套浏览器冒烟（界面级回归）。它们要真实浏览器与运行中的 Vite，
 # 所以开着一个 dev server 时才会跑；缺工具就明确 SKIP，不会让门禁红掉。
 npm run dev &                        # 另开一个终端：apps/workbench 里起前端 dev server
 ./tools/run_all_smokes.sh            # 只跑浏览器冒烟

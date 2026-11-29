@@ -3068,6 +3068,12 @@ body.capsule-window { overflow: hidden; background: transparent; }
   gap: 8px;
   font-size: 12px;
 }
+.ws-math-block { white-space: pre-wrap; }
+.ws-math { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
+.ws-math-error { color: var(--danger); font-size: 12px; }
+.ws-mermaid-block { margin: 8px 0; overflow-x: auto; }
+.ws-mermaid-block svg { max-width: 100%; height: auto; }
+.ws-mermaid-error, .ws-mermaid-note { color: var(--danger); font-size: 12px; }
 .nv-body {
   flex: 1;
   min-height: 0;

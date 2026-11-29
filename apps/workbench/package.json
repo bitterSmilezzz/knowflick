@@ -11,6 +11,8 @@
     "gate:taste": "node ../../tools/browser_resource_guard.mjs run node ../../tools/taste_usability_gate.mjs && node ../../tools/browser_resource_guard.mjs run node ../../tools/usability_journey_smoke.mjs"
   },
   "dependencies": {
+    "katex": "^0.19.1",
+    "mermaid": "^12.4.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
