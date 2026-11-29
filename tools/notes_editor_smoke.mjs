@@ -795,14 +795,43 @@ try {
     const el = document.querySelector(".nv-body");
     return document.activeElement === el && el.value.slice(el.selectionStart, el.selectionEnd) === ${JSON.stringify(sourceBlock)};
   })()`, "回原件选中含正确 UTF-16 偏移的原块");
-  await setNative(".nv-body", sourceBody.replace("关键结论", "更新内容"));
+  // 局部改写：保留被引用的那几个字，才能验证「可复核 + 重绑」这条路径。
+  // （整句替换掉按规则应判「失效」——那是另一条断言，见最后一段。）
+  await setNative(".nv-body", sourceBody.replace("摘要里的关键结论。", "摘要里的关键结论，另加一句说明。"));
   await check(`document.querySelector("[data-save-status]")?.getAttribute("data-save-status") === "saved"`, "来源改写已保存");
   await openByTitle(targetTitle);
   await b("eval", `document.querySelector(".nv-preview").open = true`);
-  await check(`document.querySelector(".ws-md-block-reference")?.innerText.includes("无法确认原块，请复核")`, "源块改写后预览提示复核");
+  await check(`document.querySelector(".ws-md-block-reference")?.innerText.includes("源块已修改，请复核")`, "源块改写后预览提示复核");
   await check(`Array.from(document.querySelectorAll(".nv-audit-list li")).some((el) =>
-    el.textContent.includes(${JSON.stringify(targetTitle)}) && el.textContent.includes("无法确认原块，请复核"))`,
+    el.textContent.includes(${JSON.stringify(targetTitle)}) && el.textContent.includes("源块已修改，请复核"))`,
   "块引用问题进入全库体检");
+  // 重绑：点候选块把引用指到改后的内容，状态随之回到「引用有效」。
+  await b("eval", `(() => {
+    const button = Array.from(document.querySelectorAll(".ws-md-block-rebind"))[0];
+    if (button) button.click();
+    return true;
+  })()`);
+  await check(`document.querySelector(".ws-md-block-reference")?.innerText.includes("引用有效")`, "重绑后引用指到改后的块");
+  await check(`document.querySelector(".nv-body").value.includes("另加一句说明")`, "重绑同步了摘录快照");
+  // 嵌入：切到嵌入显示后，正文预览里出现源块的当前内容，且引用仍在（不丢引用）。
+  await b("eval", `(() => {
+    const button = Array.from(document.querySelectorAll(".ws-md-block-reference button"))
+      .find((el) => el.textContent === "嵌入显示");
+    if (button) button.click();
+    return true;
+  })()`);
+  await check(`(() => {
+    const embed = document.querySelector(".ws-md-block-embed");
+    return !!embed && embed.innerText.includes("另加一句说明");
+  })()`, "嵌入模式渲染源块当前内容");
+  await check(`document.querySelector(".nv-body").value.includes("embed=1")`, "嵌入开关写回正文");
+  await b("eval", `(() => {
+    const button = Array.from(document.querySelectorAll(".ws-md-block-reference button"))
+      .find((el) => el.textContent === "只看摘录");
+    if (button) button.click();
+    return true;
+  })()`);
+  await check(`!document.querySelector(".nv-body").value.includes("embed=1")`, "可以切回只看摘录");
   await openByTitle(sourceTitle);
   await clickButton("移入回收站");
   await clickButton("再点一次移入回收站");
@@ -811,7 +840,7 @@ try {
   await b("eval", `document.querySelector(".nv-preview").open = true`);
   await check(`(() => {
     const quote = document.querySelector(".ws-md-block-reference");
-    return quote?.innerText.includes("块引用已失效") && quote.innerText.includes("关键结论") && !quote.querySelector("button");
+    return quote?.innerText.includes("块引用已失效") && quote.innerText.includes("另加一句说明") && !quote.querySelector("button");
   })()`, "源笔记删除后保留摘录供查阅");
 
   console.log('Notes editor smoke: ' + count + ' checks passed.');

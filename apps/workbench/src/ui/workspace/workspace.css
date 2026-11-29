@@ -3073,6 +3073,16 @@ body.capsule-window { overflow: hidden; background: transparent; }
   min-height: 0;
   resize: none;
   border: 1px solid var(--line);
+.ws-md-block-embed {
+  border-left: 2px solid var(--line);
+  padding-left: 10px;
+}
+.ws-md-block-embed-missing {
+  color: var(--muted);
+}
+.ws-md-block-rebind {
+  font-size: 12px;
+}
   border-radius: 4px;
   background: var(--surface);
   color: var(--ink);

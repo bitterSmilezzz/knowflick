@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { blockReferenceLine, blockSelection, pastedBlockReference, resolveBlockReference } from "./blockReference";
+import {
+  blockReferenceCandidates,
+  blockReferenceLine,
+  blockSelection,
+  excerptOfBlock,
+  REBIND_MIN_SCORE,
+  pastedBlockReference,
+  rebindBlockReference,
+  resolveBlockReference,
+  setBlockReferenceEmbed,
+} from "./blockReference";
+import { blockFingerprint } from "./blockIdentity";
 import { insertMarkdownBlock } from "./noteAttachmentInsert";
 import { findBacklinks } from "./noteBacklink";
 import { extractNoteReferences, noteReferenceLine } from "./noteReference";
@@ -64,18 +75,61 @@ describe("块引用", () => {
     expect(bodyMd.slice(range.start, range.end)).toBe(excerpt);
   });
 
-  it("改写、局部移除及重复块都需要复核", () => {
-    const rewritten = source.bodyMd.replace("原来的", "更新后的");
-    expect(resolveBlockReference(rewritten, fingerprint)).toEqual({ status: "modified" });
-    expect(resolveBlockReference("# 仅剩开头\n开场", fingerprint)).toEqual({ status: "modified" });
-    expect(resolveBlockReference(`${source.bodyMd}\n\n# 结论\n这是原来的结论。`, fingerprint)).toEqual({ status: "modified" });
+  it("局部改写判为可复核（带候选），整段删除判为失效", () => {
+    // 改一句：摘录里大部分字还在 → modified，且候选指向被改后的那块。
+    const rewritten = source.bodyMd.replace("原来的结论。", "更新后的结论。");
+    const modified = resolveBlockReference(rewritten, fingerprint, excerpt);
+    expect(modified.status).toBe("modified");
+    if (modified.status !== "ok") {
+      expect(modified.candidates[0]?.block.content).toContain("更新后的结论。");
+      expect(modified.candidates[0]?.score).toBeGreaterThanOrEqual(REBIND_MIN_SCORE);
+    }
+    // 整段删掉：剩下的块里没有这段文字 → missing（不是「请复核」）。
+    const deleted = resolveBlockReference("# 开头 😀\n开场", fingerprint, excerpt);
+    expect(deleted.status).toBe("missing");
+    expect(blockReferenceCandidates("# 开头 😀\n开场", excerpt)).toEqual([]);
+    // 重复块：同指纹出现两次时定位有歧义，不能猜序号。
+    const duplicated = resolveBlockReference(`${source.bodyMd}\n\n# 结论\n这是原来的结论。`, fingerprint, excerpt);
+    expect(duplicated.status).toBe("modified");
     expect(auditReferences([{ ...source, bodyMd: rewritten }, citing])).toMatchObject([
       { targetId: source.id, status: "changed", isBlockReference: true, excerpt },
     ]);
+    expect(auditReferences([{ ...source, bodyMd: "# 开头 😀\n开场" }, citing])).toMatchObject([
+      { targetId: source.id, status: "missing", isBlockReference: true, excerpt },
+    ]);
+  });
+
+  it("重绑把引用指到选中的新块，并同步摘录快照", () => {
+    const rewritten = source.bodyMd.replace("原来的结论。", "更新后的结论。");
+    const ref = extractNoteReferences(markdown)[0];
+    const candidate = blockReferenceCandidates(rewritten, excerpt)[0];
+    expect(candidate).toBeTruthy();
+    const rebound = rebindBlockReference(citing.bodyMd, ref, candidate.block)!;
+    const next = extractNoteReferences(rebound)[0];
+    expect(next.blockFingerprint).toBe(blockFingerprint(candidate.block.content));
+    expect(next.excerpt).toBe(excerptOfBlock(candidate.block.content));
+    expect(resolveBlockReference(rewritten, next.blockFingerprint!, next.excerpt).status).toBe("ok");
+    // 正文里没有这条引用时如实返回 null，不静默乱改。
+    expect(rebindBlockReference("没有引用的正文", ref, candidate.block)).toBeNull();
+  });
+
+  it("嵌入开关写回 URI，且不影响旧引用与其它参数", () => {
+    const ref = extractNoteReferences(markdown)[0];
+    const embedded = setBlockReferenceEmbed(citing.bodyMd, ref, true)!;
+    expect(embedded).toContain("&embed=1");
+    const parsed = extractNoteReferences(embedded)[0];
+    expect(parsed.embed).toBe(true);
+    expect(parsed.blockFingerprint).toBe(ref.blockFingerprint);
+    const restored = setBlockReferenceEmbed(embedded, parsed, false)!;
+    expect(restored).not.toContain("embed=1");
+    expect(restored).toBe(citing.bodyMd);
+    // 整篇引用（没有 bfp）不参与块引用改写。
+    const whole = noteReferenceLine(source);
+    expect(setBlockReferenceEmbed(whole, { ...ref, blockFingerprint: undefined }, true)).toBeNull();
   });
 
   it("源笔记不存在或已清空时显示失效，删除体检项保留同源的整篇引用", () => {
-    expect(resolveBlockReference(" \n", fingerprint)).toEqual({ status: "missing" });
+    expect(resolveBlockReference(" \n", fingerprint, excerpt)).toEqual({ status: "missing", candidates: [] });
     const wholeNoteRef = noteReferenceLine(source);
     const bodyMd = `${wholeNoteRef}\n\n${markdown}`;
     const issues = auditReferences([{ ...source, isDeleted: true }, { ...citing, bodyMd }]);

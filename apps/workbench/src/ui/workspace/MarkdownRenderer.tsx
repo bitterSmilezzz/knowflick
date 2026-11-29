@@ -1,11 +1,28 @@
 import React from "react";
-import { parseReferenceUri, readNoteReference, type ReferenceSourceKind } from "../../domain/noteReference";
-import { blockReferenceStatusLabel, type BlockReferenceStatus } from "../../domain/blockReference";
+import { parseReferenceUri, readNoteReference, type NoteReference, type ReferenceSourceKind } from "../../domain/noteReference";
+import { blockReferenceStatusLabel, type BlockCandidate, type BlockReferenceResolution } from "../../domain/blockReference";
 import { attachmentKindOf } from "../../domain/attachmentKind";
 import { parseColumnAligns } from "../../domain/tableAlign";
 import { AttachmentView, type AttachmentPayload } from "./AttachmentView";
 
 type OpenReference = (id: string, kind: ReferenceSourceKind, blockFingerprint?: string) => void;
+
+/**
+ * 块引用需要的宿主能力。给不齐时退化成「只显示摘录」——
+ * 阅读面板、邮件摘要这类只读场景本来就不该能重绑或切嵌入。
+ */
+export interface BlockReferenceBridge {
+  /** 当前状态：有效 / 源块已改（可重绑）/ 失效。 */
+  resolve: (ref: NoteReference) => BlockReferenceResolution;
+  /** 打开来源笔记并选中原块。 */
+  onOpen: (ref: NoteReference) => void;
+  /** 源笔记正文（嵌入模式要渲染它）。 */
+  content?: (noteId: string) => string | undefined;
+  /** 用户选中某个候选块重绑。 */
+  onRebind?: (ref: NoteReference, candidate: BlockCandidate) => void;
+  /** 切换嵌入模式（写回正文，随自动保存落盘）。 */
+  onToggleEmbed?: (ref: NoteReference, embed: boolean) => void;
+}
 
 /**
  * 格式化行内元素（加粗、行内代码、超链接、库内附件图片）
@@ -76,14 +93,17 @@ function renderInline(
 /**
  * 结构化轻量 Markdown 渲染器 (纯 React 节点，免 XSS 风险)
  */
-export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blockReferenceStatus, onToggleTodo }: {
+export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blockRef, embedDepth = 0, onToggleTodo }: {
   text: string;
   /** 给了才把正文里的 `![](media/…)` 渲染成附件（见 renderInline 的安全口径）。 */
   /** 返回按种类的载荷：图片/录音给 URL，笔迹给解析后的文档。 */
   resolveAttachment?: (path: string) => AttachmentPayload | null;
   /** 允许在正文中打开库内笔记或素材。 */
   onOpenReference?: OpenReference;
-  blockReferenceStatus?: (id: string, fingerprint: string) => BlockReferenceStatus;
+  /** 块引用的宿主能力（见 BlockReferenceBridge）；不给就只显示摘录与状态标签。 */
+  blockRef?: BlockReferenceBridge;
+  /** 嵌入链只展开一层：内层再遇到嵌入时只显示摘录，避免 A→B→A 无限递归。 */
+  embedDepth?: number;
   /**
    * 勾选正文里的待办。给了才把 `- [ ]` 渲染成可点的复选框——
    * 没有它的地方（邮件摘要、阅读面板）待办只读，避免「看起来能点却点不动」。
@@ -136,17 +156,56 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
     const ref = found?.reference;
     const fingerprint = ref?.blockFingerprint;
     if (found && ref && fingerprint && found.linkLine === i + 1) {
-      const status = blockReferenceStatus?.(ref.noteId, fingerprint);
+      const resolution = blockRef?.resolve(ref);
+      const status = resolution?.status;
+      const embeddedBody = ref.embed && resolution?.status === "ok" && embedDepth < 1
+        ? blockRef?.content?.(ref.noteId)
+        : undefined;
       elements.push(
         <blockquote key={`block-reference-${i}`} className="ws-md-block-reference">
-          <p>《{ref.title}》：{ref.excerpt}</p>
+          {embeddedBody !== undefined ? (
+            <div className="ws-md-block-embed" aria-label="嵌入的源块内容">
+              <MarkdownRenderer
+                text={embeddedBody}
+                resolveAttachment={resolveAttachment}
+                onOpenReference={onOpenReference}
+                embedDepth={embedDepth + 1}
+              />
+            </div>
+          ) : (
+            <p>《{ref.title}》：{ref.excerpt}</p>
+          )}
           <div className="ws-md-block-reference-actions">
             {status ? <span>{blockReferenceStatusLabel(status)}</span> : null}
-            {onOpenReference && status !== "missing" ? (
-              <button type="button" className="ws-md-note-link" onClick={() => onOpenReference(ref.noteId, "note", fingerprint)}>
+            {/* 嵌入位置取不到源块时，占位说明必须说清「看到的是引用时的摘录」。 */}
+            {ref.embed && status !== "ok" ? <span className="ws-md-block-embed-missing">嵌入的源块不可用，下面是引用时的摘录</span> : null}
+            {blockRef && status && status !== "missing" ? (
+              <button type="button" className="ws-md-note-link" onClick={() => blockRef.onOpen(ref)}>
                 {status === "modified" ? "打开来源笔记" : "回原件"}
               </button>
+            ) : onOpenReference && status !== "missing" ? (
+              <button type="button" className="ws-md-note-link" onClick={() => onOpenReference(ref.noteId, "note", fingerprint)}>
+                打开来源笔记
+              </button>
             ) : null}
+            {blockRef?.onToggleEmbed && status === "ok" ? (
+              <button type="button" className="ws-md-note-link" onClick={() => blockRef.onToggleEmbed?.(ref, !ref.embed)}>
+                {ref.embed ? "只看摘录" : "嵌入显示"}
+              </button>
+            ) : null}
+            {blockRef?.onRebind && resolution?.status === "modified"
+              ? resolution.candidates.map((candidate) => (
+                  <button
+                    key={`rebind-${candidate.block.index}`}
+                    type="button"
+                    className="ws-md-note-link ws-md-block-rebind"
+                    title={`把引用改到这一块：${candidate.block.content.slice(0, 60)}`}
+                    onClick={() => blockRef.onRebind?.(ref, candidate)}
+                  >
+                    {`重绑到第 ${candidate.block.index + 1} 块`}
+                  </button>
+                ))
+              : null}
           </div>
         </blockquote>
       );

@@ -34,6 +34,8 @@ export interface NoteReference {
   fingerprint: string | null;
   /** 仅笔记块引用携带，旧引用的快照结构保持兼容。 */
   blockFingerprint?: string;
+  /** 块引用是否以「嵌入」方式显示（`embed=1`）；旧引用没有这个参数。 */
+  embed?: boolean;
 }
 
 /** 引用指向的源（笔记或素材的统一形状）。 */
@@ -121,6 +123,7 @@ export function readNoteReference(lines: readonly string[], start: number): { re
         kind: parsed.kind,
         fingerprint: parsed.fingerprint,
         ...(parsed.blockFingerprint ? { blockFingerprint: parsed.blockFingerprint } : {}),
+        ...(parsed.embed ? { embed: true } : {}),
       },
       linkLine: i,
     };
@@ -131,7 +134,7 @@ export function readNoteReference(lines: readonly string[], start: number): { re
 /** 解析笔记、素材及块引用的内部 URI。 */
 export function parseReferenceUri(
   uri: string
-): { id: string; kind: ReferenceSourceKind; fingerprint: string | null; blockFingerprint?: string } | null {
+): { id: string; kind: ReferenceSourceKind; fingerprint: string | null; blockFingerprint?: string; embed?: boolean } | null {
   const queryAt = uri.indexOf("?");
   const raw = queryAt === -1 ? uri : uri.slice(0, queryAt);
   const query = new URLSearchParams(queryAt === -1 ? "" : uri.slice(queryAt + 1));
@@ -140,7 +143,8 @@ export function parseReferenceUri(
     const id = raw.slice(NOTE_URI_SCHEME.length);
     const bfp = query.get("bfp");
     if (!id) return null;
-    return { id, kind: "note", fingerprint, ...(bfp ? { blockFingerprint: bfp } : {}) };
+    const embed = bfp && query.get("embed") === "1" ? true : undefined;
+    return { id, kind: "note", fingerprint, ...(bfp ? { blockFingerprint: bfp } : {}), ...(embed ? { embed } : {}) };
   }
   if (raw.startsWith(MATERIAL_URI_SCHEME)) {
     const id = raw.slice(MATERIAL_URI_SCHEME.length);

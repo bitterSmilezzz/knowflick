@@ -109,22 +109,60 @@ describe("MarkdownRenderer", () => {
   it("保留失效块引用的快照，且摘录里的 Markdown 不会生成链接", () => {
     const text = "> 《源笔记》：[原文](https://example.com)\n> [回原件](knowflick://note/source?bfp=fingerprint)";
     const html = renderToStaticMarkup(
-      <MarkdownRenderer text={text} blockReferenceStatus={() => "missing"} onOpenReference={() => {}} />
+      <MarkdownRenderer text={text} blockRef={{ resolve: () => ({ status: "missing", candidates: [] }), onOpen: () => {} }} />
     );
     expect(html).toContain("[原文](https://example.com)");
     expect(html).toContain("块引用已失效");
     expect(html).not.toContain("<a ");
+    // 失效时不给可点的回原件：点了也到不了那块。
     expect(html).not.toContain("<button");
   });
 
-  it("有效块可以回原件，需要复核的块可以打开来源笔记", () => {
+  it("有效块可以回原件，改写的块给出重绑入口", () => {
     const text = "> 《源笔记》：摘录\n> [回原件](knowflick://note/source?bfp=fingerprint)";
-    const valid = renderToStaticMarkup(<MarkdownRenderer text={text} blockReferenceStatus={() => "ok"} onOpenReference={() => {}} />);
+    const block = { index: 0, content: "# 结论\n改后的结论。", charStart: 0, charEnd: 12 };
+    const valid = renderToStaticMarkup(
+      <MarkdownRenderer text={text} blockRef={{ resolve: () => ({ status: "ok", block }), onOpen: () => {} }} />
+    );
     expect(valid).toContain("引用有效");
     expect(valid).toContain(">回原件</button>");
-    const modified = renderToStaticMarkup(<MarkdownRenderer text={text} blockReferenceStatus={() => "modified"} onOpenReference={() => {}} />);
-    expect(modified).toContain("无法确认原块，请复核");
-    expect(modified).toContain(">打开来源笔记</button>");
+    const modified = renderToStaticMarkup(
+      <MarkdownRenderer
+        text={text}
+        blockRef={{
+          resolve: () => ({ status: "modified", candidates: [{ block, score: 0.8 }] }),
+          onOpen: () => {},
+          onRebind: () => {},
+        }}
+      />
+    );
+    expect(modified).toContain("源块已修改，请复核");
+    expect(modified).toContain("打开来源笔记");
+    expect(modified).toContain("重绑到第 1 块");
+  });
+
+  it("嵌入模式渲染源块当前内容，取不到源块时退回摘录并说明", () => {
+    const text = "> 《源笔记》：旧摘录\n> [回原件](knowflick://note/source?bfp=fp&embed=1)";
+    const block = { index: 0, content: "源块现在的内容", charStart: 0, charEnd: 8 };
+    const embedded = renderToStaticMarkup(
+      <MarkdownRenderer
+        text={text}
+        blockRef={{
+          resolve: () => ({ status: "ok", block }),
+          onOpen: () => {},
+          content: () => "# 来源\n源块现在的内容",
+          onToggleEmbed: () => {},
+        }}
+      />
+    );
+    expect(embedded).toContain("源块现在的内容");
+    expect(embedded).toContain("只看摘录");
+    const missing = renderToStaticMarkup(
+      <MarkdownRenderer text={text} blockRef={{ resolve: () => ({ status: "missing", candidates: [] }), onOpen: () => {}, content: () => "不该渲染" }} />
+    );
+    expect(missing).toContain("旧摘录");
+    expect(missing).not.toContain("不该渲染");
+    expect(missing).toContain("嵌入的源块不可用");
   });
 
   it("renders inline links with target blank", () => {

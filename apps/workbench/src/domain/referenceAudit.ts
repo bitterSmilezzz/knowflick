@@ -77,8 +77,16 @@ export function auditReferences(
       const blockKey = referenceBlockKey(ref, occurrences);
       const sources = ref.kind === "note" ? noteSources : materialSources;
       const source = sources.get(ref.noteId);
-      const blockStatus = ref.blockFingerprint ? resolveBlockReference(source?.bodyMd, ref.blockFingerprint).status : null;
-      const status = blockStatus === "modified" ? "changed" : blockStatus ?? referenceStatus(ref, sources);
+      const blockStatus = ref.blockFingerprint
+        ? resolveBlockReference(source?.bodyMd, ref.blockFingerprint, ref.excerpt).status
+        : null;
+      const status = blockStatus === null
+        ? referenceStatus(ref, sources)
+        : blockStatus === "ok"
+          ? "ok"
+          : blockStatus === "modified"
+            ? "changed"
+            : "missing";
       if (status === "ok") continue;
       const sourceVersion = status === "changed" && source ? referenceFingerprint(source) : "";
       issues.push({

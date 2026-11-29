@@ -70,7 +70,14 @@ import { rescheduleTodoInBody, snoozeTodoInBody } from "../../domain/noteDueActi
 import { addIgnoredDue, pruneIgnoredDue, removeIgnoredDue, splitIgnoredDue } from "../../domain/dueIgnore";
 import { attachmentKindOf } from "../../domain/attachmentKind";
 import { insertAttachmentRef, insertMarkdownBlock } from "../../domain/noteAttachmentInsert";
-import { blockReferenceLine, blockSelection, pastedBlockReference, resolveBlockReference } from "../../domain/blockReference";
+import {
+  blockReferenceLine,
+  blockSelection,
+  pastedBlockReference,
+  rebindBlockReference,
+  resolveBlockReference,
+  setBlockReferenceEmbed,
+} from "../../domain/blockReference";
 import { canRedo, canUndo, emptyHistory, recordEdit, redoEdit, undoEdit, type EditHistory } from "../../domain/editHistory";
 import { deleteTableColumn, deleteTableRow, findTableAt, insertTableColumn, insertTableRow, setTableCell, setTableColumnAlign, tableCellAt } from "../../domain/tableOps";
 import { parseInk, type InkDocument } from "../../domain/ink";
@@ -1289,6 +1296,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     [selectedId, title, body, state.notes, materials],
   );
 
+  /** 取某篇笔记的当前正文：正在编辑的那篇以编辑器为准（可能还没保存）。 */
+  const sourceBodyOf = (noteId: string): string | undefined =>
+    noteId === selectedId ? body : referenceNotes.get(noteId)?.bodyMd;
+
   const openReference = (id: string, kind: ReferenceSourceKind, fingerprint?: string) => {
     if (kind === "material") {
       if (onOpenMaterial && materials.some((material) => material.id === id)) onOpenMaterial(id);
@@ -2269,9 +2280,28 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
                   return url ? { kind, url } : null;
                 }}
                 onOpenReference={openReference}
-                blockReferenceStatus={(id, fingerprint) => {
-                  const sourceBody = id === selectedId ? body : referenceNotes.get(id)?.bodyMd;
-                  return resolveBlockReference(sourceBody, fingerprint).status;
+                blockRef={{
+                  resolve: (ref) => resolveBlockReference(sourceBodyOf(ref.noteId), ref.blockFingerprint ?? "", ref.excerpt),
+                  onOpen: (ref) => openReference(ref.noteId, ref.kind, ref.blockFingerprint),
+                  content: (noteId) => sourceBodyOf(noteId),
+                  onRebind: (ref, candidate) => {
+                    const next = rebindBlockReference(body, ref, candidate.block);
+                    if (!next) {
+                      setStatusNote("这条引用已不在当前正文里，没有改动。");
+                      return;
+                    }
+                    onEdit(title, next);
+                    setStatusNote(`已重绑到第 ${candidate.block.index + 1} 块，引用现在指向改后的内容。`);
+                  },
+                  onToggleEmbed: (ref, embed) => {
+                    const next = setBlockReferenceEmbed(body, ref, embed);
+                    if (!next) {
+                      setStatusNote("这条引用已不在当前正文里，没有改动。");
+                      return;
+                    }
+                    onEdit(title, next);
+                    setStatusNote(embed ? "已改为嵌入显示，源块更新后这里跟着变。" : "已改回只显示引用时的摘录。");
+                  },
                 }}
               />
             </details>

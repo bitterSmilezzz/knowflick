@@ -153,6 +153,13 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 ```sql
 CREATE TABLE IF NOT EXISTS attachment_texts (
   material_id TEXT NOT NULL,
+
+> **开工前提缺口（2026-11-29 核实，未解决）**：本文 §3 的「按 `relative_path` 定位到文件第 n 页」目前**没有底座**——
+> 文档导入（`Workspace.tsx` 的 `parseDocumentFile` 分支）把 PDF/DOCX/PPTX **解析成文本后丢掉原文件字节**，
+> 只以 `sourceType: "document"` 的素材行保存正文；而 `internal/media` 只接受 `audio` / `image` / `ink` 三种附件，
+> `attachmentKind` 也只认这三类。因此要落地 P1-3 必须先决定：**是否把原始文档作为附件落盘**（新附件种类 + 备份与容量口径），
+> 以及解析是否产出**逐页**文本。这两件事都改数据模型，属于要先拍板的设计决定，不是可以顺手补的实现细节。
+> 在它们定下来之前，P1-3 的索引表与命令不应先建——那会造出一张永远填不满的表。
   relative_path TEXT NOT NULL,      -- media 内相对路径，与附件引用一致
   page INTEGER NOT NULL,            -- 非分页文档固定 1
   text TEXT NOT NULL,
@@ -204,8 +211,11 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
   直接 `String.slice` 在含 emoji 时会截断（这是实现时踩到的真 bug，已修并有回归）。
 - 块身份 = `blockFingerprint(块文本)`。引用沿用 `noteReference.ts` 的两行 Markdown，链接为
   `knowflick://note/<id>?bfp=<blockhash>`。`bfp` 是块指纹，既有 `fp` 仍表示整篇正文指纹。
-- 只有唯一同指纹块可定位。源笔记有正文却找不到唯一匹配时，提示「无法确认原块，请复核」。
-  源笔记被删除、找不到或没有可引用的正文时，显示「块引用已失效」。两种情况下都保留原摘录。
+- 只有唯一同指纹块可定位。找不到唯一匹配时，用**引用时保存的摘录**做覆盖率匹配（bigram 覆盖率 ≥ 0.5）：
+  过半文字还在某块里 → 「源块已修改，请复核」并给出重绑候选；否则 → 「块引用已失效」。
+  源笔记被删除或没有正文时同样判失效。三种情况下都保留引用时的摘录。
+- **为什么不用整篇指纹区分**：整篇指纹只能说明「正文变没变」——块被删和被改都会让它变，两者分不开，
+  而用户要的处置不同（改写可重绑、删除只能看快照）。判据必须是摘录本身。
 
 ### 交互规格
 
@@ -213,7 +223,11 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
   复用 `noteAttachmentInsert.ts` 的选区插入逻辑，在光标处形成独立引用块，随正文自动保存。
 - 正文预览显示引用时的标题、摘录和状态。唯一匹配时，「回原件」打开来源并选中原块。
   需要复核时可以打开来源笔记，引用体检同步列出问题。
-- 悬浮预览、只读块嵌入和显式重绑待实现。重绑需要用户确认目标块。
+- **显式重绑**：状态为「已修改」时，预览里按覆盖率列出候选块（最多 3 个），点「重绑到第 n 块」
+  把引用指过去并同步摘录快照——**只在用户点击后发生**，不做自动重绑。
+- **块嵌入**：有效引用可切「嵌入显示 / 只看摘录」，切换写回 URI（`embed=1`）随正文自动保存。
+  嵌入只展开一层（内层再遇嵌入只显示摘录），源块不可用时显示占位说明 + 引用时的摘录。
+- 悬浮预览待实现。
 
 ### 数据与契约
 
@@ -230,12 +244,15 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
 
 1. 指纹稳定性见 `blockIdentity.test.ts` 与 Go/TS 分块对拍。不同分块参数改变块边界后的回落匹配待验收。
 2. 源块前插入独立段落、原块不变时仍按指纹定位（`blockReference.test.ts`）。
-3. 改写、局部删除或多个同指纹块会提示复核，显式重绑待验收（`blockReference.test.ts`）。
-4. 源笔记缺失或清空时引用失效并保留摘录（`blockReference.test.ts`、`MarkdownRenderer.test.tsx`）。
+3. 改写（覆盖率 ≥ 0.5）提示复核并给出候选，点候选后状态回到有效；多个同指纹块也判为需复核
+   （`blockReference.test.ts`、`notes_editor_smoke.mjs`）。
+4. 整段删除、源笔记缺失或清空时引用失效并保留摘录，且不给可点的回原件
+   （`blockReference.test.ts`、`MarkdownRenderer.test.tsx`、`notes_editor_smoke.mjs`）。
 5. 跨笔记复制、粘贴、回跳、改写和回收站回归由 `tools/notes_editor_smoke.mjs` 覆盖。
    复制走真实 `navigator.clipboard.writeText`；粘贴用带 `DataTransfer` 的真实 `ClipboardEvent` 覆盖 `onPaste`，
    因为 headless 里 CLI 的 `clipboard paste` 与页面剪贴板通道不互通。**桌面端手动 Ctrl+V 尚未真机验证。**
-   悬浮预览、块嵌入与显式重绑待验收。
+   嵌入与重绑的界面路径由同一套冒烟覆盖（切换嵌入 → 渲染源块 → 切回；重绑 → 状态回到有效）。
+   悬浮预览仍待验收。
 
 ## 5. P1-5 表格公式（P1-5.1 ~ P1-5.4）
 
