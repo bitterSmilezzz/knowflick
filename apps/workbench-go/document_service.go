@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"knowflick.local/workbench-go/internal/materials"
 	"knowflick.local/workbench-go/internal/library"
+	"knowflick.local/workbench-go/internal/materials"
 	"knowflick.local/workbench-go/internal/media"
 )
 

@@ -159,17 +159,20 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 ```sql
 CREATE TABLE IF NOT EXISTS attachment_texts (
   material_id TEXT NOT NULL,
-
-  relative_path TEXT NOT NULL,      -- media 内相对路径，与附件引用一致
-  page INTEGER NOT NULL,            -- 非分页文档固定 1
-  text TEXT NOT NULL,
-  parser TEXT NOT NULL,             -- pdf-textlayer|docx|pptx|xlsx|snapshot
-  content_revision INTEGER NOT NULL,-- 随素材修订，过期即重建
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY (material_id, relative_path, page)
+  relative_path    TEXT NOT NULL,  -- media 内相对路径，与附件引用一致
+  position_kind    TEXT NOT NULL CHECK (position_kind IN ('page','slide','section','paragraph','sheet')),
+  position_index   INTEGER NOT NULL CHECK (position_index >= 1),
+  label            TEXT NOT NULL,
+  text             TEXT NOT NULL,
+  parser           TEXT NOT NULL,   -- pdf-textlayer|docx|pptx
+  content_revision INTEGER NOT NULL,-- 与素材修订比对，不一致即重建
+  updated_at       INTEGER NOT NULL,
+  PRIMARY KEY (material_id, relative_path, position_index)
 );
+CREATE INDEX IF NOT EXISTS idx_attachment_texts_path ON attachment_texts(material_id, relative_path);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
-  material_id UNINDEXED, relative_path UNINDEXED, page UNINDEXED, text,
+  material_id UNINDEXED, relative_path UNINDEXED, position_kind UNINDEXED,
+  position_index UNINDEXED, label, text,
   tokenize = 'unicode61 remove_diacritics 2'
 );
 ```
@@ -190,9 +193,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
 
 ### 验收清单
 
-1. **待建** `TestAttachmentIndexOnSeededLibrary`：DOCX/PDF 导入 → 可搜 → 命中带页码 → 修订后过期重建；
-2. **待建** `TestAttachmentIndexRebuildIsIdempotent`：重建两遍结果一致，删除素材后索引行消失；
-3. **待建** 冒烟：`attachment_search_smoke.mjs`——导入带已知句子的 PDF → 全局搜索 → 命中显示「第 n 页」→ 打开定位。
+1. **已落地** `attachment_index_test.go`：带分段导入后附件索引可命中并带回位置；空分段仍导入素材；软删除同一事务清索引（幂等）；旧库两次打开迁移幂等且迁移后马上可命中；过期修订行不参与命中。
+2. **已落地** 同文件：两字中文（「预算」）走 LIKE 兜底命中；结果条数与片段长度双封顶；emoji 代理对不被截断。
+3. **待建** 冒烟 `attachment_search_smoke.mjs`：桌面导入带已知句子的 PPTX → 全局搜索 → 命中显示「第 n 张幻灯片」→ 打开定位。
+   浏览器体验没有附件索引层，端到端按钮只能在桌面真机上验；`SearchAttachmentTexts` 服务与 `attachment_search` 命令已由 `check_command_parity.py` 守着。
+4. **待建** `TestParserSwitchInvalidatesOldIndex` 与「重建全部」入口（带进度、可取消）：本批只落地了「过期行不参与命中」，重建入口留待后续。
 
 ## 4. P1-4 块引用与嵌入（P1-4.1 ~ P1-4.5）
 

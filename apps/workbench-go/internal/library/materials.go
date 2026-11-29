@@ -174,7 +174,7 @@ func (l *Library) DeleteMaterial(ctx context.Context, id string, now int64) (boo
 }
 
 // UndeleteMaterial 把回收站里的素材恢复：清删除态并重建素材索引。
-//（名字避开 RestoreMaterial——那条是备份恢复入口，语义完全不同。）
+// （名字避开 RestoreMaterial——那条是备份恢复入口，语义完全不同。）
 //
 // 附件分段索引不随删除保留（软删除时已删干净）：恢复时只重建素材索引，
 // 分段索引由「重新索引附件」重建，避免把旧修订号的文本当成当前内容。

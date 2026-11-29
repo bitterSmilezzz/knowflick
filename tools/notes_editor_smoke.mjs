@@ -864,6 +864,10 @@ try {
     return true;
   })()`);
   await check(`document.querySelector(".ws-md-stat-row") !== null`, "统计行可展开");
+
+  // 附件命中（P1-3）不在浏览器冒烟里断言：这条路径要桌面附件索引，浏览器体验没有这层；
+  // 它在 Go 侧由 attachment_index_test.go 的索引与检索用例守着，界面上线时再补一次真机验证。
+
   console.log('Notes editor smoke: ' + count + ' checks passed.');
 } finally {
   await b("close").catch(() => {});
