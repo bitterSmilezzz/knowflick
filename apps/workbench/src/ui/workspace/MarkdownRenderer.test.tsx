@@ -106,6 +106,27 @@ describe("MarkdownRenderer", () => {
     expect(types).toContain("p");
   });
 
+  it("保留失效块引用的快照，且摘录里的 Markdown 不会生成链接", () => {
+    const text = "> 《源笔记》：[原文](https://example.com)\n> [回原件](knowflick://note/source?bfp=fingerprint)";
+    const html = renderToStaticMarkup(
+      <MarkdownRenderer text={text} blockReferenceStatus={() => "missing"} onOpenReference={() => {}} />
+    );
+    expect(html).toContain("[原文](https://example.com)");
+    expect(html).toContain("块引用已失效");
+    expect(html).not.toContain("<a ");
+    expect(html).not.toContain("<button");
+  });
+
+  it("有效块可以回原件，需要复核的块可以打开来源笔记", () => {
+    const text = "> 《源笔记》：摘录\n> [回原件](knowflick://note/source?bfp=fingerprint)";
+    const valid = renderToStaticMarkup(<MarkdownRenderer text={text} blockReferenceStatus={() => "ok"} onOpenReference={() => {}} />);
+    expect(valid).toContain("引用有效");
+    expect(valid).toContain(">回原件</button>");
+    const modified = renderToStaticMarkup(<MarkdownRenderer text={text} blockReferenceStatus={() => "modified"} onOpenReference={() => {}} />);
+    expect(modified).toContain("无法确认原块，请复核");
+    expect(modified).toContain(">打开来源笔记</button>");
+  });
+
   it("renders inline links with target blank", () => {
     const md = "请访问 [SQLite 官网](https://sqlite.org) 了解详情。";
     const el = MarkdownRenderer({ text: md });

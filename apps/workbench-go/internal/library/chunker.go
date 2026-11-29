@@ -43,6 +43,7 @@ func ChunkMarkdown(body string) []Chunk {
 			bufferStart = para.start
 		}
 		if paraChars >= HardLimitChars {
+			flush()
 			hardSplit(&chunks, para)
 			bufferStart = para.start + paraChars
 			continue

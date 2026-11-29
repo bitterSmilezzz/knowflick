@@ -197,40 +197,45 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
 - **块切分与块身份已实现（2026-11-29）**：`src/domain/blockIdentity.ts` 的 `sliceBlocks` 与 Go
   `internal/library/chunker.go` **逐字对拍**（夹具 `__fixtures__/chunk-fixture.json`，由
   `tools/export_chunk_fixture.sh` 从 Go 导出；改 Go 切分必须重跑该脚本）。对拍用例：
-  `blockIdentity.crossend.test.ts`（7 项，含块数/内容/偏移逐字段一致、含 emoji 的偏移回原文复原）。
+  `blockIdentity.crossend.test.ts`（含块数、内容、偏移对拍，以及含 emoji 的原文复原）。
+  超长段落硬切前会先输出已缓冲的短块，确保顺序和偏移都能回到原文。
   归一化规则已定：去首尾空白、CRLF→LF、**内部空白序列压成单空格**——改字（含标点）必变 hash，
   纯排版空白变化不变。**偏移是码点口径**（对齐 Go `runeLen`），JS 侧取原文必须用 `sliceByCodepoints`，
   直接 `String.slice` 在含 emoji 时会截断（这是实现时踩到的真 bug，已修并有回归）。
-- 块身份 = `blockFingerprint(块文本)`（归一化后内容哈希的 16 字符前缀）；引用形态沿用 **`noteReference.ts` 的 URL 体系**
-  （`knowflick://note/<id>?bfp=<blockhash>`，**新参数 `bfp`**——既有 `fp` 是整篇内容指纹，两者并存、语义不同），**不新建表**——引用就存在正文里；
-- 「回落匹配」：按 hash 找不到时，用保存的原文快照在**相邻两块**内做相似匹配；命中 → 自动重绑 + 提示；
-  不命中 → 标「已失效」并展示保存的原文快照。两条路都必须说话，禁止静默。
+- 块身份 = `blockFingerprint(块文本)`。引用沿用 `noteReference.ts` 的两行 Markdown，链接为
+  `knowflick://note/<id>?bfp=<blockhash>`。`bfp` 是块指纹，既有 `fp` 仍表示整篇正文指纹。
+- 只有唯一同指纹块可定位。源笔记有正文却找不到唯一匹配时，提示「无法确认原块，请复核」。
+  源笔记被删除、找不到或没有可引用的正文时，显示「块引用已失效」。两种情况下都保留原摘录。
 
 ### 交互规格
 
-- **复制引用**：编辑器选中一段 → 浮动菜单「复制块引用」；粘贴进另一篇正文时由粘贴管线转成引用块
-  （复用附件引用插入的既有管线 `noteAttachmentInsert.ts` 同层）；
-- **渲染**：引用块显示「来源笔记标题 + 块摘录 + 状态」；悬浮预览复用 `NoteSearchPreview.tsx` 的浮层；
-- **嵌入**：引用块可切换「嵌入模式」——正文里直接渲染源块当前内容（只读）；源笔记删除后显示占位与快照；
-- **审计面板**：复用 `ReferenceAuditPanel.tsx`，块引用进入同一审计清单（失效/已修改可批量查看）。
+- 在源笔记中选中同一块里的文字，从编辑器工具栏点「复制块引用」。粘贴到另一篇笔记正文时，
+  复用 `noteAttachmentInsert.ts` 的选区插入逻辑，在光标处形成独立引用块，随正文自动保存。
+- 正文预览显示引用时的标题、摘录和状态。唯一匹配时，「回原件」打开来源并选中原块。
+  需要复核时可以打开来源笔记，引用体检同步列出问题。
+- 悬浮预览、只读块嵌入和显式重绑待实现。重绑需要用户确认目标块。
 
 ### 数据与契约
 
-- 无新表。解析在 `domain/markdownBlocks.ts`（已有块切分）扩展「块 hash」；引用解析扩展 `noteReference.ts`；
-- 命令：`resolve_block_reference`（返回当前内容 + 状态 ok/modified/missing + 建议重绑目标）。
+- 引用随 Markdown 正文保存。`blockIdentity.ts` 负责切分和指纹，`noteReference.ts` 解析引用，
+  `blockReference.ts` 从当前正文返回 `ok`（含原块）、`modified`（需复核）或 `missing`（失效）。
+  这条链路使用已经读取的正文，无需改表、迁移或新增宿主命令。
 
 ### 边界
 
-- 不做跨库引用（C09 之前）；不做引用的循环检测告警（嵌入链 A→B→A 渲染一层后截断并提示）；
-- 不做块级权限（单用户）；嵌入不做双向编辑（源块只在源笔记里改）。
+- 块身份跟随切分后的内容。原块边界变动、同指纹出现多次时需要复核。后续嵌入限制为一层，并保持只读。
+- 跨库引用留待 C09。当前以单用户笔记库为范围。
 
 ### 验收清单
 
-1. **待建** `TestBlockHashStableAcrossRechunk`：同一文本不同分块参数 → 同一 hash；
-2. **待建** `TestBlockReferenceSurvivesEditBeforeIt`：前面插入段落（序号全变）→ 引用仍指原段；
-3. **待建** `TestBlockReferenceRewrittenReportsModified`：整段改写 → 状态 modified，重绑后指向新块；
-4. **待建** `TestBlockReferenceMissingShowsSnapshot`：整段删除 → 状态 missing，显示保存的快照；
-5. **待建** 冒烟：`block_reference_smoke.mjs`——建两篇 → 复制引用 → 悬浮预览 → 嵌入 → 改源块 → 面板出现「已修改」。
+1. 指纹稳定性见 `blockIdentity.test.ts` 与 Go/TS 分块对拍。不同分块参数改变块边界后的回落匹配待验收。
+2. 源块前插入独立段落、原块不变时仍按指纹定位（`blockReference.test.ts`）。
+3. 改写、局部删除或多个同指纹块会提示复核，显式重绑待验收（`blockReference.test.ts`）。
+4. 源笔记缺失或清空时引用失效并保留摘录（`blockReference.test.ts`、`MarkdownRenderer.test.tsx`）。
+5. 跨笔记复制、粘贴、回跳、改写和回收站回归由 `tools/notes_editor_smoke.mjs` 覆盖。
+   复制走真实 `navigator.clipboard.writeText`；粘贴用带 `DataTransfer` 的真实 `ClipboardEvent` 覆盖 `onPaste`，
+   因为 headless 里 CLI 的 `clipboard paste` 与页面剪贴板通道不互通。**桌面端手动 Ctrl+V 尚未真机验证。**
+   悬浮预览、块嵌入与显式重绑待验收。
 
 ## 5. P1-5 表格公式（P1-5.1 ~ P1-5.4）
 

@@ -32,6 +32,8 @@ export interface NoteReference {
   kind: ReferenceSourceKind;
   /** 引用时源内容的指纹——用来判断源是否已改过。 */
   fingerprint: string | null;
+  /** 仅笔记块引用携带，旧引用的快照结构保持兼容。 */
+  blockFingerprint?: string;
 }
 
 /** 引用指向的源（笔记或素材的统一形状）。 */
@@ -92,47 +94,53 @@ export function applyNoteReference(bodyMd: string, source: ReferenceSource, exce
 
 /** 从正文里解析出全部引用（顺序与正文出现顺序一致）。 */
 export function extractNoteReferences(bodyMd: string): NoteReference[] {
+  const lines = bodyMd.split(/\r?\n/);
   const out: NoteReference[] = [];
-  const lines = bodyMd.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const quote = /^>\s*(.*)$/.exec(lines[i]);
-    if (!quote) continue;
-    const text = quote[1].trim();
-    const m = /^《(.+?)》：(.*)$/.exec(text);
-    if (!m) continue;
-    // 下一行（或同块里的下一行）应当是回原件链接
-    let uri: string | null = null;
-    for (let j = i + 1; j < lines.length && j <= i + 2; j++) {
-      const link = /^>\s*\[回原件\]\((.*)\)\s*$/.exec(lines[j] ?? "");
-      if (link) {
-        uri = link[1];
-        break;
-      }
-      if (!/^>\s*/.test(lines[j] ?? "")) break;
-    }
-    if (!uri) continue;
-    const parsed = parseReferenceUri(uri);
-    if (!parsed) continue;
-    out.push({
-      noteId: parsed.id,
-      title: m[1],
-      excerpt: m[2].trim(),
-      kind: parsed.kind,
-      fingerprint: parsed.fingerprint,
-    });
+    const found = readNoteReference(lines, i);
+    if (found) out.push(found.reference);
   }
   return out;
 }
 
-/** 解析引用 URI：`knowflick://note/<id>?fp=<指纹>`。 */
+export function readNoteReference(lines: readonly string[], start: number): { reference: NoteReference; linkLine: number } | null {
+  const quote = /^>\s*《(.+?)》：(.*)$/.exec(lines[start]?.trim() ?? "");
+  if (!quote) return null;
+  for (let i = start + 1; i < lines.length && i <= start + 2; i++) {
+    const line = lines[i].trim();
+    if (!line.startsWith(">")) break;
+    const link = /^>\s*\[回原件\]\((.*)\)$/.exec(line);
+    if (!link) continue;
+    const parsed = parseReferenceUri(link[1]);
+    if (!parsed || (parsed.blockFingerprint && i !== start + 1)) break;
+    return {
+      reference: {
+        noteId: parsed.id,
+        title: quote[1],
+        excerpt: quote[2].trim(),
+        kind: parsed.kind,
+        fingerprint: parsed.fingerprint,
+        ...(parsed.blockFingerprint ? { blockFingerprint: parsed.blockFingerprint } : {}),
+      },
+      linkLine: i,
+    };
+  }
+  return null;
+}
+
+/** 解析笔记、素材及块引用的内部 URI。 */
 export function parseReferenceUri(
   uri: string
-): { id: string; kind: ReferenceSourceKind; fingerprint: string | null } | null {
-  const raw = uri.split("?")[0] ?? "";
-  const fingerprint = uri.includes("?fp=") ? (uri.split("?fp=")[1] ?? "").trim() || null : null;
+): { id: string; kind: ReferenceSourceKind; fingerprint: string | null; blockFingerprint?: string } | null {
+  const queryAt = uri.indexOf("?");
+  const raw = queryAt === -1 ? uri : uri.slice(0, queryAt);
+  const query = new URLSearchParams(queryAt === -1 ? "" : uri.slice(queryAt + 1));
+  const fingerprint = query.get("fp")?.trim() || null;
   if (raw.startsWith(NOTE_URI_SCHEME)) {
     const id = raw.slice(NOTE_URI_SCHEME.length);
-    return id ? { id, kind: "note", fingerprint } : null;
+    const bfp = query.get("bfp");
+    if (!id) return null;
+    return { id, kind: "note", fingerprint, ...(bfp ? { blockFingerprint: bfp } : {}) };
   }
   if (raw.startsWith(MATERIAL_URI_SCHEME)) {
     const id = raw.slice(MATERIAL_URI_SCHEME.length);

@@ -111,6 +111,7 @@ export function sliceBlocks(body: string): BlockSlice[] {
       bufferStart = para.start;
     }
     if (paraChars >= HARD_LIMIT_CHARS) {
+      flush();
       const runes = [...para.text];
       for (let pos = 0; pos < runes.length; pos += TARGET_CHUNK_CHARS) {
         const take = Math.min(TARGET_CHUNK_CHARS, runes.length - pos);

@@ -1,4 +1,4 @@
-import type { ReferenceIssue } from "../../domain/referenceAudit";
+import { referenceIssueText, type ReferenceIssue } from "../../domain/referenceAudit";
 import { issueKey } from "../../domain/referenceIgnore";
 import { auditCounts, auditPage, type AuditFilter } from "../../domain/referenceQueue";
 
@@ -91,9 +91,7 @@ export function ReferenceAuditPanel({
                 {`《${issue.noteTitle}》`}
               </button>
               <span className="nv-audit-target">
-                {issue.status === "missing"
-                  ? `→ 《${issue.targetTitle}》已不在库里，这条引用已失效`
-                  : `→ 《${issue.targetTitle}》的内容改过了，这条引用可能过期`}
+                {`→ ${referenceIssueText(issue)}`}
               </span>
               {issue.excerpt ? <span className="nv-audit-target">{`「${issue.excerpt.slice(0, 120)}」`}</span> : null}
               {onRemove ? (
@@ -151,7 +149,7 @@ export function ReferenceAuditPanel({
             {ignored.map((issue) => (
               <li key={issueKey(issue)}>
                 <span className="nv-audit-target">
-                  {`《${issue.noteTitle}》→ 《${issue.targetTitle}》（${issue.status === "missing" ? "失效" : "过期"}）`}
+                  {`《${issue.noteTitle}》→ ${referenceIssueText(issue)}`}
                   {issue.excerpt ? `「${issue.excerpt.slice(0, 120)}」` : ""}
                 </span>
                 {onUnignore ? (

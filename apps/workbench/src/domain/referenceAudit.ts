@@ -1,5 +1,6 @@
 import { contentHashOf } from "./contentHash";
-import { extractNoteReferences, parseReferenceUri, referenceFingerprint, referenceStatus, type NoteReference, type ReferenceSource } from "./noteReference";
+import { blockReferenceStatusLabel, resolveBlockReference } from "./blockReference";
+import { extractNoteReferences, readNoteReference, referenceFingerprint, referenceStatus, type NoteReference, type ReferenceSource } from "./noteReference";
 
 /**
  * 引用体检（C05 的底座）：把「库里所有笔记的引用」扫一遍，找出失效与过期的。
@@ -24,6 +25,7 @@ export interface ReferenceIssue {
   targetId: string;
   targetTitle: string;
   status: ReferenceIssueStatus;
+  isBlockReference?: boolean;
   /** 引用快照与同内容出现序号；正文前增删段落不会让忽略错位。 */
   referenceKey?: string;
   /** 用于区分同篇中指向同一目标的不同片段。 */
@@ -55,25 +57,29 @@ function referenceBlockKey(ref: NoteReference, occurrences: Map<string, number>)
 export function auditReferences(
   notes: readonly AuditNote[],
   materials: readonly AuditMaterial[] = [],
+  referencingNotes: readonly AuditNote[] = notes,
 ): ReferenceIssue[] {
-  const sources = new Map<string, ReferenceSource>();
+  const noteSources = new Map<string, ReferenceSource>();
   for (const n of notes) {
     if (n.isDeleted) continue;
-    sources.set(n.id, { id: n.id, title: n.title, bodyMd: n.bodyMd, kind: "note" });
+    noteSources.set(n.id, { id: n.id, title: n.title, bodyMd: n.bodyMd, kind: "note" });
   }
+  const materialSources = new Map<string, ReferenceSource>();
   for (const m of materials) {
-    sources.set(m.id, { id: m.id, title: m.title, bodyMd: m.rawText, kind: "material" });
+    materialSources.set(m.id, { id: m.id, title: m.title, bodyMd: m.rawText, kind: "material" });
   }
 
   const issues: ReferenceIssue[] = [];
-  for (const note of notes) {
+  for (const note of referencingNotes) {
     if (note.isDeleted) continue;
     const occurrences = new Map<string, number>();
     for (const ref of extractNoteReferences(note.bodyMd)) {
       const blockKey = referenceBlockKey(ref, occurrences);
-      const status = referenceStatus(ref, sources);
-      if (status === "ok") continue;
+      const sources = ref.kind === "note" ? noteSources : materialSources;
       const source = sources.get(ref.noteId);
+      const blockStatus = ref.blockFingerprint ? resolveBlockReference(source?.bodyMd, ref.blockFingerprint).status : null;
+      const status = blockStatus === "modified" ? "changed" : blockStatus ?? referenceStatus(ref, sources);
+      if (status === "ok") continue;
       const sourceVersion = status === "changed" && source ? referenceFingerprint(source) : "";
       issues.push({
         noteId: note.id,
@@ -81,6 +87,7 @@ export function auditReferences(
         targetId: ref.noteId,
         targetTitle: ref.title || "无标题",
         status,
+        ...(blockStatus ? { isBlockReference: true } : {}),
         referenceKey: `${blockKey}:${sourceVersion}`,
         excerpt: ref.excerpt,
       });
@@ -92,6 +99,16 @@ export function auditReferences(
       a.targetTitle.localeCompare(b.targetTitle, "zh-CN")
   );
 }
+export function referenceIssueText(issue: ReferenceIssue): string {
+  const target = `《${issue.targetTitle}》`;
+  if (issue.isBlockReference) {
+    return `${target} · ${blockReferenceStatusLabel(issue.status === "changed" ? "modified" : "missing")}`;
+  }
+  return issue.status === "missing"
+    ? `${target}已不在库里，这条引用已失效`
+    : `${target}的内容改过了，这条引用可能过期，请复核`;
+}
+
 /**
  * 从正文里删掉指向某个目标的引用块（C05「就地处理」）。
  *
@@ -110,22 +127,10 @@ export function removeReferenceFromBody(
   const drop = new Set<number>();
   const occurrences = new Map<string, number>();
   for (let i = 0; i < lines.length; i++) {
-    const quote = /^>\s*《(.+?)》：(.*)$/.exec(lines[i].trim());
-    if (!quote) continue;
-    let uri: string | null = null;
-    let linkLine = -1;
-    for (let j = i + 1; j < lines.length && j <= i + 2; j++) {
-      const link = /^>\s*\[回原件\]\((.*)\)\s*$/.exec(lines[j]);
-      if (link) { uri = link[1]; linkLine = j; break; }
-      if (!/^>\s*/.test(lines[j])) break;
-    }
-    if (!uri || linkLine === -1) continue;
-    const parsed = parseReferenceUri(uri);
-    if (!parsed || parsed.id !== targetId) continue;
-    if (referenceKey) {
-      const ref = extractNoteReferences(lines.slice(i, linkLine + 1).join("\n"))[0];
-      if (!ref || !referenceKey.startsWith(`${referenceBlockKey(ref, occurrences)}:`)) continue;
-    }
+    const found = readNoteReference(lines, i);
+    if (!found || found.reference.noteId !== targetId) continue;
+    const { reference, linkLine } = found;
+    if (referenceKey && !referenceKey.startsWith(`${referenceBlockKey(reference, occurrences)}:`)) continue;
     drop.add(i);
     drop.add(linkLine);
   }

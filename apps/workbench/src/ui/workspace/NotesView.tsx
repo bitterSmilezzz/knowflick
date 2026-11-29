@@ -49,13 +49,12 @@ import type { RawMaterial } from "../../shell/store";
 import {
   applyNoteReference,
   excerptOf,
-  extractNoteReferences,
-  referenceStatus,
   type ReferenceSource,
+  type ReferenceSourceKind,
 } from "../../domain/noteReference";
 import { MARKDOWN_ACTIONS, applyMarkdownAction, type MarkdownAction } from "../../domain/markdownEdit";
 import { findBacklinks } from "../../domain/noteBacklink";
-import { auditReferences, removeReferenceFromBody, type ReferenceIssue } from "../../domain/referenceAudit";
+import { auditReferences, referenceIssueText, removeReferenceFromBody, type ReferenceIssue } from "../../domain/referenceAudit";
 import { NOTE_SORT_LABELS, sortNotes, type NoteSortMode } from "../../domain/noteSort";
 import { insertLink, insertTable, type TextSelection } from "../../domain/markdownBlocks";
 import { noteFromMarkdown } from "../../domain/noteImport";
@@ -70,7 +69,8 @@ import { collectDueTodos, type DueTodoItem } from "../../domain/dueInbox";
 import { rescheduleTodoInBody, snoozeTodoInBody } from "../../domain/noteDueAction";
 import { addIgnoredDue, pruneIgnoredDue, removeIgnoredDue, splitIgnoredDue } from "../../domain/dueIgnore";
 import { attachmentKindOf } from "../../domain/attachmentKind";
-import { insertAttachmentRef } from "../../domain/noteAttachmentInsert";
+import { insertAttachmentRef, insertMarkdownBlock } from "../../domain/noteAttachmentInsert";
+import { blockReferenceLine, blockSelection, pastedBlockReference, resolveBlockReference } from "../../domain/blockReference";
 import { canRedo, canUndo, emptyHistory, recordEdit, redoEdit, undoEdit, type EditHistory } from "../../domain/editHistory";
 import { deleteTableColumn, deleteTableRow, findTableAt, insertTableColumn, insertTableRow, setTableCell, setTableColumnAlign, tableCellAt } from "../../domain/tableOps";
 import { parseInk, type InkDocument } from "../../domain/ink";
@@ -233,6 +233,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   }, [listQuery, showTrash, showArchived, notebookFilter]);
 
   const activeNotes = useMemo(() => listNotes(state), [state]);
+  const referenceNotes = useMemo(
+    () => new Map(state.notes.filter((note) => !note.isDeleted).map((note) => [note.id, note])),
+    [state.notes],
+  );
   // 待办（B10）从正文现算：正文是唯一真相，不另存一份勾选状态。
   const todos = useMemo(() => parseNoteTodos(body), [body]);
   // 到期概览（B10）：日期写在正文里，这里只算「逾期/今天」并列出最近几件。
@@ -610,6 +614,23 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
       target.focus();
       target.setSelectionRange(next.start, next.end);
     });
+  };
+
+  const copyBlockReference = async () => {
+    if (!selectedId) return;
+    const line = blockReferenceLine({ id: selectedId, title, bodyMd: body, kind: "note" }, currentSelection());
+    setViewNotice("");
+    if (!line) {
+      setViewError("请选择同一个正文块内的文字，再复制块引用。");
+      return;
+    }
+    setViewError("");
+    try {
+      await navigator.clipboard.writeText(line);
+      setViewNotice("已复制块引用，可粘贴到另一篇笔记的正文。");
+    } catch {
+      setViewError("无法访问剪贴板，块引用未复制。");
+    }
   };
 
   /**
@@ -1263,27 +1284,43 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     setStatusNote(`已引用《${source.title || "无标题笔记"}》——引用块里可点「回原件」跳回来源。`);
   };
 
-  /**
-   * 当前正文的引用状态（R2「矛盾与过期提示」）：
-   * 源被改过 → changed（可能已过期）；源不在了 → missing（引用已失效）。
-   */
-  const referenceIssues = useMemo(() => {
-    const sources = new Map<string, ReferenceSource>();
-    for (const n of activeNotes) {
-      sources.set(n.id, { id: n.id, title: n.title, bodyMd: n.bodyMd, kind: "note" });
-    }
-    for (const m of materials) {
-      sources.set(m.id, { id: m.id, title: m.title, bodyMd: m.rawText, kind: "material" });
-    }
-    const issues: { noteId: string; title: string; status: "changed" | "missing" }[] = [];
-    for (const ref of extractNoteReferences(body)) {
-      const status = referenceStatus(ref, sources);
-      if (status !== "ok") issues.push({ noteId: ref.noteId, title: ref.title, status });
-    }
-    return issues;
-  }, [body, activeNotes, materials]);
+  const referenceIssues = useMemo(
+    () => selectedId ? auditReferences(state.notes, materials, [{ id: selectedId, title, bodyMd: body }]) : [],
+    [selectedId, title, body, state.notes, materials],
+  );
 
-  /** 可引用的来源：其它笔记 + 素材（R2「多来源引用」）。 */
+  const openReference = (id: string, kind: ReferenceSourceKind, fingerprint?: string) => {
+    if (kind === "material") {
+      if (onOpenMaterial && materials.some((material) => material.id === id)) onOpenMaterial(id);
+      else setStatusNote("引用的原始素材不可用，这条引用已失效。");
+      return;
+    }
+    const target = referenceNotes.get(id);
+    if (!target) {
+      setStatusNote("引用的原笔记已不在库里，这条引用已失效。");
+      return;
+    }
+    openNote(target);
+    if (!fingerprint) {
+      setStatusNote(`已跳到《${target.title || "无标题笔记"}》。`);
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      const editor = bodyRef.current;
+      if (!editor || selectedIdRef.current !== id) return;
+      const sourceBody = currentSession()?.snapshot().draft.bodyMd ?? editor.value;
+      const resolved = resolveBlockReference(sourceBody, fingerprint);
+      if (resolved.status !== "ok") {
+        setStatusNote("已打开来源笔记，请复核原块。");
+        return;
+      }
+      const range = blockSelection(sourceBody, resolved.block);
+      editor.focus();
+      editor.setSelectionRange(range.start, range.end);
+      setStatusNote("已定位到引用的原块。");
+    });
+  };
+
   // 到期待办（B10）：全库汇总「逾期 / 今天到期」，打开工作台就能看见。
   // 忽略记录按库目录分开存在本地：它是「看的人」的偏好，不写进正文。
   const [ignoredDue, setIgnoredDue] = useState<string[]>([]);
@@ -1843,10 +1880,8 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
             {referenceIssues.length > 0 ? (
               <div className="nv-ref-issues" role="status" aria-label="引用状态">
                 {referenceIssues.map((issue) => (
-                  <span key={`${issue.noteId}-${issue.status}`} className="nv-ref-issue">
-                    {issue.status === "missing"
-                      ? `《${issue.title}》已不在库里——这条引用已失效`
-                      : `《${issue.title}》的内容改过了——这条引用可能已过期，请复核`}
+                  <span key={issue.referenceKey} className="nv-ref-issue">
+                    {referenceIssueText(issue)}
                   </span>
                 ))}
               </div>
@@ -2038,6 +2073,15 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
               >
                 链接
               </button>
+              <button
+                type="button"
+                className="nv-format"
+                title="选中同一个正文块内的文字，再复制引用"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void copyBlockReference()}
+              >
+                复制块引用
+              </button>
             </div>
             <textarea
               ref={bodyRef}
@@ -2046,6 +2090,13 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
               placeholder="开始写…（Markdown：# 标题、- 列表、- [ ] 待办、> 引用、``` 代码）"
               value={body}
               onChange={(e) => onEdit(title, e.target.value)}
+              onPaste={(e) => {
+                const snippet = pastedBlockReference(e.clipboardData.getData("text/plain"));
+                if (!snippet) return;
+                e.preventDefault();
+                const { value: text, selectionStart: start, selectionEnd: end } = e.currentTarget;
+                applyBlock(insertMarkdownBlock({ text, start, end }, snippet));
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") e.currentTarget.blur();
                 // Ctrl/Cmd+Z 撤销、Ctrl/Cmd+Shift+Z 或 Ctrl+Y 重做。
@@ -2217,22 +2268,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
                   const url = objectUrls.get(p);
                   return url ? { kind, url } : null;
                 }}
-                onOpenReference={(id, kind) => {
-                  if (kind === "material") {
-                    if (onOpenMaterial && materials.some((material) => material.id === id)) {
-                      onOpenMaterial(id);
-                    } else {
-                      setStatusNote("引用的原始素材不可用，这条引用已失效。");
-                    }
-                    return;
-                  }
-                  const target = activeNotes.find((n) => n.id === id);
-                  if (target) {
-                    openNote(target);
-                    setStatusNote(`已跳到《${target.title || "无标题笔记"}》。`);
-                  } else {
-                    setStatusNote("引用的原笔记已不在库里（可能被删除）——这条引用已失效。");
-                  }
+                onOpenReference={openReference}
+                blockReferenceStatus={(id, fingerprint) => {
+                  const sourceBody = id === selectedId ? body : referenceNotes.get(id)?.bodyMd;
+                  return resolveBlockReference(sourceBody, fingerprint).status;
                 }}
               />
             </details>

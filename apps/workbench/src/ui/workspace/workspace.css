@@ -3061,6 +3061,13 @@ body.capsule-window { overflow: hidden; background: transparent; }
   transition: color var(--duration) var(--ease);
 }
 .ws-md-note-link:hover { color: var(--ink); }
+.ws-md-block-reference-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
 .nv-body {
   flex: 1;
   min-height: 0;

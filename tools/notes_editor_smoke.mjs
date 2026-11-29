@@ -31,7 +31,7 @@ async function check(expression, label) {
   }
   // 现场要够诊断用：只看「保存状态 + 笔记数」看不出「回收站里为什么没有恢复按钮」，
   // 而 CI 上拿不到日志、注解只留得下最后几行——所以把页面状态一次性打全。
-  const scene = await ev(`JSON.stringify({page:document.querySelector('[data-page]')?.getAttribute('data-page'),status:document.querySelector('[data-save-status]')?.getAttribute('data-save-status'),notes:JSON.parse(localStorage.getItem('knowflick.notes.v1')||'{}').notes?.length,entries:document.querySelectorAll('.nv-entry').length,restore:document.querySelectorAll('.nv-restore').length,query:document.querySelector('[aria-label="搜索笔记"]')?.value})`);
+  const scene = await ev(`JSON.stringify({page:document.querySelector('[data-page]')?.getAttribute('data-page'),status:document.querySelector('[data-save-status]')?.getAttribute('data-save-status'),notes:JSON.parse(localStorage.getItem('knowflick.notes.v1')||'{}').notes?.length,entries:document.querySelectorAll('.nv-entry').length,restore:document.querySelectorAll('.nv-restore').length,query:document.querySelector('[aria-label="搜索笔记"]')?.value,body:document.querySelector('.nv-body')?.value.slice(0,200),focus:document.activeElement?.className})`);
   console.error(`FAIL ${label}；现场：${scene}`);
   assert.fail(label);
   return false;
@@ -739,6 +739,80 @@ try {
   await new Promise((res) => setTimeout(res, 900));
   const afterRedoBody = await ev("document.querySelector('.nv-body').value");
   await check(`${JSON.stringify(afterRedoBody)}.includes('撤销测试乙')`, '重做把那次改动找回来');
+
+  // 29. 块引用：通过浏览器剪贴板复制、粘贴，回到源块，再验证变更与失效。
+  const clickButton = (label) => b("find", "role", "button", "click", "--name", label, "--exact");
+  const openByTitle = (title) => b("eval", `Array.from(document.querySelectorAll(".nv-entry"))
+    .find((el) => el.querySelector(".nv-entry-title")?.textContent === ${JSON.stringify(title)}).click()`);
+  const sourceTitle = "块引用来源";
+  const targetTitle = "块引用目标";
+  const sourceBlock = "# 引用块\n摘要里的关键结论。";
+  const sourceBody = `# 开场 😀\n第一段\n\n${sourceBlock}`;
+  await clickButton("新建笔记");
+  await setNative(".nv-title", sourceTitle);
+  await setNative(".nv-body", sourceBody);
+  await b("eval", `(() => {
+    const el = document.querySelector(".nv-body");
+    const start = el.value.indexOf("关键结论");
+    el.setSelectionRange(start, start + "关键结论".length);
+  })()`);
+  // 把 `navigator.clipboard.writeText` 包一层留一份真本：既不绕过真实写入，
+  // 又能在页面内拿到「到底写进去了什么」，供粘贴断言使用。
+  await b("eval", `(() => {
+    const clipboard = navigator.clipboard;
+    const original = clipboard.writeText.bind(clipboard);
+    clipboard.writeText = (text) => {
+      window.__kfCopiedText = text;
+      return original(text);
+    };
+    return true;
+  })()`);
+  await clickButton("复制块引用");
+  await check("document.body.innerText.includes('已复制块引用')", "选区复制得到块引用");
+  await check("window.__kfCopiedText?.includes('knowflick://note/') && window.__kfCopiedText.includes('?bfp=')", "复制写入了带块指纹的引用");
+  await clickButton("新建笔记");
+  await setNative(".nv-title", targetTitle);
+  await setNative(".nv-body", "引用前引用后");
+  // 粘贴：headless 里 CLI 的 clipboard paste 与页面剪贴板通道不互通（实测正文不变），
+  // 所以用**刚写入的真实载荷**派发 ClipboardEvent，覆盖 onPaste 处理器；
+  // 桌面端「手动 Ctrl+V」仍属未验证，规格里已如实登记。
+  await b("eval", `(() => {
+    const el = document.querySelector(".nv-body");
+    el.focus();
+    el.setSelectionRange(3, 3);
+    const data = new DataTransfer();
+    data.setData("text/plain", window.__kfCopiedText);
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    return true;
+  })()`);  await check(`(() => {
+    const text = document.querySelector(".nv-body").value;
+    return text.startsWith("引用前\\n\\n> 《块引用来源》：关键结论") && text.includes("?bfp=") && text.endsWith("\\n\\n引用后");
+  })()`, "块引用粘贴到光标位置，保留原正文");
+  await b("eval", `document.querySelector(".nv-preview").open = true`);
+  await check(`document.querySelector(".ws-md-block-reference")?.innerText.includes("引用有效")`, "预览显示有效块引用");
+  await b("click", ".ws-md-block-reference button");
+  await check(`(() => {
+    const el = document.querySelector(".nv-body");
+    return document.activeElement === el && el.value.slice(el.selectionStart, el.selectionEnd) === ${JSON.stringify(sourceBlock)};
+  })()`, "回原件选中含正确 UTF-16 偏移的原块");
+  await setNative(".nv-body", sourceBody.replace("关键结论", "更新内容"));
+  await check(`document.querySelector("[data-save-status]")?.getAttribute("data-save-status") === "saved"`, "来源改写已保存");
+  await openByTitle(targetTitle);
+  await b("eval", `document.querySelector(".nv-preview").open = true`);
+  await check(`document.querySelector(".ws-md-block-reference")?.innerText.includes("无法确认原块，请复核")`, "源块改写后预览提示复核");
+  await check(`Array.from(document.querySelectorAll(".nv-audit-list li")).some((el) =>
+    el.textContent.includes(${JSON.stringify(targetTitle)}) && el.textContent.includes("无法确认原块，请复核"))`,
+  "块引用问题进入全库体检");
+  await openByTitle(sourceTitle);
+  await clickButton("移入回收站");
+  await clickButton("再点一次移入回收站");
+  await check(`Array.from(document.querySelectorAll(".nv-entry-title")).every((el) => el.textContent !== ${JSON.stringify(sourceTitle)})`, "来源进入回收站");
+  await openByTitle(targetTitle);
+  await b("eval", `document.querySelector(".nv-preview").open = true`);
+  await check(`(() => {
+    const quote = document.querySelector(".ws-md-block-reference");
+    return quote?.innerText.includes("块引用已失效") && quote.innerText.includes("关键结论") && !quote.querySelector("button");
+  })()`, "源笔记删除后保留摘录供查阅");
 
   console.log('Notes editor smoke: ' + count + ' checks passed.');
 } finally {

@@ -46,7 +46,11 @@ export function insertAttachmentRef(
   label: string,
 ): TextRange {
   const alt = attachmentAlt(label);
-  const snippet = `![${alt}](${path})`;
+  return insertMarkdownBlock(range, `![${alt}](${path})`);
+}
+
+/** 在选区插入独立的 Markdown 块，保留选区外的正文。 */
+export function insertMarkdownBlock(range: TextRange, snippet: string): TextRange {
   const before = range.text.slice(0, range.start);
   const after = range.text.slice(range.end);
   // 前面不是行首就补两个换行：Markdown 里图片独占一行才稳。

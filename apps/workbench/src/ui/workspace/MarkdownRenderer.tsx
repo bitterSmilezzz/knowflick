@@ -1,10 +1,11 @@
 import React from "react";
-import { parseReferenceUri, type ReferenceSourceKind } from "../../domain/noteReference";
+import { parseReferenceUri, readNoteReference, type ReferenceSourceKind } from "../../domain/noteReference";
+import { blockReferenceStatusLabel, type BlockReferenceStatus } from "../../domain/blockReference";
 import { attachmentKindOf } from "../../domain/attachmentKind";
 import { parseColumnAligns } from "../../domain/tableAlign";
 import { AttachmentView, type AttachmentPayload } from "./AttachmentView";
 
-type OpenReference = (id: string, kind: ReferenceSourceKind) => void;
+type OpenReference = (id: string, kind: ReferenceSourceKind, blockFingerprint?: string) => void;
 
 /**
  * 格式化行内元素（加粗、行内代码、超链接、库内附件图片）
@@ -49,7 +50,9 @@ function renderInline(
             key={idx}
             type="button"
             className="ws-md-note-link"
-            onClick={() => onOpenReference(reference.id, reference.kind)}
+            onClick={() => reference.blockFingerprint
+              ? onOpenReference(reference.id, reference.kind, reference.blockFingerprint)
+              : onOpenReference(reference.id, reference.kind)}
           >
             {linkMatch[1]}
           </button>
@@ -73,13 +76,14 @@ function renderInline(
 /**
  * 结构化轻量 Markdown 渲染器 (纯 React 节点，免 XSS 风险)
  */
-export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, onToggleTodo }: {
+export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blockReferenceStatus, onToggleTodo }: {
   text: string;
   /** 给了才把正文里的 `![](media/…)` 渲染成附件（见 renderInline 的安全口径）。 */
   /** 返回按种类的载荷：图片/录音给 URL，笔迹给解析后的文档。 */
   resolveAttachment?: (path: string) => AttachmentPayload | null;
   /** 允许在正文中打开库内笔记或素材。 */
   onOpenReference?: OpenReference;
+  blockReferenceStatus?: (id: string, fingerprint: string) => BlockReferenceStatus;
   /**
    * 勾选正文里的待办。给了才把 `- [ ]` 渲染成可点的复选框——
    * 没有它的地方（邮件摘要、阅读面板）待办只读，避免「看起来能点却点不动」。
@@ -128,10 +132,33 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, onT
       i++;
       continue;
     }
+    const found = readNoteReference(lines, i);
+    const ref = found?.reference;
+    const fingerprint = ref?.blockFingerprint;
+    if (found && ref && fingerprint && found.linkLine === i + 1) {
+      const status = blockReferenceStatus?.(ref.noteId, fingerprint);
+      elements.push(
+        <blockquote key={`block-reference-${i}`} className="ws-md-block-reference">
+          <p>《{ref.title}》：{ref.excerpt}</p>
+          <div className="ws-md-block-reference-actions">
+            {status ? <span>{blockReferenceStatusLabel(status)}</span> : null}
+            {onOpenReference && status !== "missing" ? (
+              <button type="button" className="ws-md-note-link" onClick={() => onOpenReference(ref.noteId, "note", fingerprint)}>
+                {status === "modified" ? "打开来源笔记" : "回原件"}
+              </button>
+            ) : null}
+          </div>
+        </blockquote>
+      );
+      i = found.linkLine + 1;
+      continue;
+    }
+
     // 3. 引用块 >
     if (trimmed.startsWith(">")) {
       const quoteLines: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith(">")) {
+        if (quoteLines.length && readNoteReference(lines, i)?.reference.blockFingerprint) break;
         quoteLines.push(lines[i].replace(/^\s*>\s?/, ""));
         i++;
       }
