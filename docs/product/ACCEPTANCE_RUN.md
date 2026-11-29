@@ -9,6 +9,25 @@
 
 > 现状说明（2026-11-29）：本文件是**历史验收流水**，其中的 Rust / Tauri 字样记录的是当时的事实。按「历史文档不改写」的口径保留原样；现行技术栈、以及这些历史证据里哪些还站得住，见 [ADR-0042](../adr/0042-remove-tauri-rust.md) 与 [证据卫生与覆盖复活](EVIDENCE_HYGIENE.md)。
 
+## 2026-11-29（下午）：统一功能图谱与实现方案研究
+
+本轮只改文档与文档守卫，**没有改前端与 Go 代码**。CI 结论：文档一致性 success；Android success；
+Workbench 的「前端单测 + 守卫」与「Go 单测」success，**浏览器冒烟首次 failure、重跑 success**。
+
+| 项 | 结果 | 证据与范围 |
+| --- | --- | --- |
+| 统一功能图谱划分 | PASS | `tools/check_capability_partition.py`：182 项能力各自恰好属于一个域，14 域项数之和为 182；反向测试 3 项（含「域项数之和」与「编号唯一」）全过 |
+| 能力编号引用 | PASS | `tools/check_capability_ids.py`：文档引用的编号全部存在 |
+| 文档路径引用 | PASS | `tools/check_doc_paths.py` 扫 41 份文档，全部可解析 |
+| 本机 web 门禁 | PASS | `./tools/verify_workbench.sh web` 退出码 0，两条新守卫在门禁内执行 |
+| 跨机 CI | PASS（重跑后） | 见上；失败套件为 `workspace_ui_smoke` 的「capture lands in the reader」 |
+
+**登记为已知抖动，不是「已修」**：`workspace_ui_smoke` 的「快速捕捉后内容出现在阅读区」这一断言
+在 CI 上已连续两轮首跑失败、重跑通过（上一轮失败的是 `notes_editor_smoke` 与 `note_retrieval_smoke`，同一类现象）。
+共同点是「操作后立刻断言界面已更新」，在 14/16 个浏览器进程、约 1.8 GB RSS 的满负载下容易读到中间态。
+处置建议（未实施，留待下一轮）：把这类断言改为**带超时的轮询**而不是固定等待；
+在那之前，**首跑失败 + 重跑通过不足以证明「代码没问题」**——只能说「未复现为稳定失败」。
+
 ## 2026-11-29：证据治理、覆盖复活与界面判据补齐
 
 环境 macOS arm64，分支 `workbench/evidence-hygiene-and-ui-gates`，基线 `391fc02` 加本轮工作树。
