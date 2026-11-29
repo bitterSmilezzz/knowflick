@@ -64,6 +64,13 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
   `ocr_retry`（单条重试）、`ocr_recover_text`（保存人工纠错）、`ocr_backfill`（补识别，带 limit）。
 - **提供方**：内置本地引擎，以**外部进程**方式调用（模式对齐 `internal/asr` 对 `afconvert`/whisper 的用法），
   进程退出码与超时处理复用 `httpx` 的超时纪律。**不内置任何云端 OCR**。
+- **macOS 引擎已实测（2026-11-30）**：`tools/ocr_vision.swift` 走系统 Vision 框架，单图输出
+  `page<TAB>confidence<TAB>text` 行协议；本机支持 33 种识别语言且含中文，无需第三方依赖。
+  **实测同时也暴露了限制**：一张 64px 中文测试图把「季度预算 1,240 万」识别成「李度预算1,240万」
+  （「季」→「李」），英文「KnowFlick OCR」完全正确，置信度 0.3／0.5 也说明它自己并不确定。
+  所以 P1-1.3 的人工纠错不是可选项：**不要把置信度当准确率展示，也不要在界面暗示识别可靠**。
+- **Windows / Linux 尚无引擎**：本切片只落地 macOS 路径。其他平台必须按「引擎不可用」处理
+  （状态 failed + 中文原因 + 可重试），不能静默跳过或假装识别成功。
 
 ### 边界（明确不做）
 
