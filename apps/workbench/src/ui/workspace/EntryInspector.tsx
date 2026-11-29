@@ -15,6 +15,8 @@ import { useDeleteConfirm } from "./useDeleteConfirm";
 
 interface Props {
   entry: Entry;
+  /** 搜索命中的附件位置（P1-3）：显示「第 n 页 / 第 n 张幻灯片」，没有就不显示。 */
+  attachmentHits?: Array<{ positionKind: string; positionIndex: number; label: string; snippet: string }>;
   /** 当前库目录：附件按这个目录读写，避免自定义库时写到别处。 */
   dir?: string;
   readerRef?: RefObject<HTMLElement | null>;
@@ -35,6 +37,7 @@ interface Props {
 
 export function EntryInspector({
   entry,
+  attachmentHits,
   dir,
   readerRef,
   onSave,
@@ -233,6 +236,16 @@ export function EntryInspector({
                 <div className="ws-prose" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text}</div>
               </>
             ) : <MarkdownRenderer text={entry.text} />}
+            {material && attachmentHits?.length ? (
+              <ul className="ws-attachment-hits" aria-label="附件命中位置">
+                {attachmentHits.slice(0, 5).map((hit) => (
+                  <li key={`${hit.positionKind}-${hit.positionIndex}`}>
+                    <span className="ws-hint">{hit.label}</span>
+                    <span>{hit.snippet}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {material && documentPath ? (
               <figure className="ws-attachment" data-attachment="document">
                 <AttachmentView payload={{ kind: "document", path: documentPath, fileName: documentFileName(material), dir }} alt={material.title} />

@@ -5,9 +5,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"knowflick.local/workbench-go/internal/materials"
+	"knowflick.local/workbench-go/internal/library"
 	"knowflick.local/workbench-go/internal/media"
 )
 
@@ -15,9 +17,13 @@ import (
 // 先于解码拒绝，避免为了判大小先分配几十 MB；解码后再按真字节复核一次。
 const maxDocumentB64Chars = int64(media.MaxDocument)/3*4 + 8
 
+// maxDocumentSegmentsChars 是分段 JSON 的上限：分段正文总量远小于原件本身，
+// 超过这个量说明前端算错了，宁可拒绝也不把库撑爆。
+const maxDocumentSegmentsChars = 8 * media.MaxDocument
+
 // ImportDocument 导入桌面端解析过的 PDF / DOCX / PPTX：正文由前端提取，
 // Go 只保存原始字节，返回规范化的素材行（含 mediaPath / fileSha256）。
-func (s *PreviewService) ImportDocument(ctx context.Context, generation int, fileName, title, text, dataB64 string) (materials.Material, error) {
+func (s *PreviewService) ImportDocument(ctx context.Context, generation int, fileName, title, text, segments, dataB64 string) (materials.Material, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.current == nil || s.generation != generation {
@@ -33,5 +39,20 @@ func (s *PreviewService) ImportDocument(ctx context.Context, generation int, fil
 	if err != nil {
 		return materials.Material{}, errors.New("文档数据无效，无法解码")
 	}
-	return s.current.ImportDocument(ctx, filepath.Dir(s.path), fileName, title, text, data, time.Now().UnixMilli())
+	if len(strings.TrimSpace(segments)) > maxDocumentSegmentsChars {
+		return materials.Material{}, errors.New("文档分段数据过大，已中止导入")
+	}
+	return s.current.ImportDocumentWithSegments(ctx, filepath.Dir(s.path), fileName, title, text, segments, data, time.Now().UnixMilli())
+}
+
+// SearchAttachmentTexts 检索附件索引（P1-3）：命中带附件相对路径与页 / 幻灯片序号。
+//
+// 只读检索，与素材检索同一条融合口径；返回条数与片段长度由库层封顶。
+func (s *PreviewService) SearchAttachmentTexts(ctx context.Context, generation int, query string, limit int) ([]library.AttachmentHit, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.SearchAttachmentTexts(ctx, query, limit)
 }

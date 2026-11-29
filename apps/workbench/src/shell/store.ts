@@ -938,6 +938,22 @@ export async function importDocument(
   });
 }
 
+/** 附件索引命中（P1-3）：materialId + 附件相对路径 + 页 / 幻灯片序号。 */
+export interface AttachmentHit {
+  materialId: string;
+  materialTitle: string;
+  relativePath: string;
+  positionKind: string;
+  positionIndex: number;
+  label: string;
+  parser: string;
+  snippet: string;
+}
+
+export function searchAttachmentTexts(query: string, limit = 20): Promise<AttachmentHit[]> {
+  return invoke("attachment_search", { query, limit });
+}
+
 export async function backupRestoreMedia(relative: string, data: Uint8Array, dir?: string): Promise<string> {
   return invoke("backup_restore_media", { dir: dir ?? null, relative, dataB64: await bytesToBase64(data) });
 }

@@ -145,6 +145,42 @@ func (l *Library) saveMaterialAttachmentWithPath(ctx context.Context, material I
 	return material.ID, relative, nil
 }
 
+// saveMaterialAttachmentWithSegments 与 saveMaterialAttachmentWithPath 同一事务，
+// 额外在同一事务里写入附件文本分段与全文索引（文档导入用）。
+//
+// 顺序：素材行 + 素材索引 → 附件字节 → 关联附件 → 附件分段索引 → 提交。
+// 分段写在最后、但仍在同一个事务里：任一步失败，素材、索引、附件引用全部回滚，
+// 分段也不会以「没有素材」的孤儿行出现。
+func (l *Library) saveMaterialAttachmentWithSegments(ctx context.Context, material ImportedMaterial, dir, kind, mime string, data []byte, segments []AttachmentSegment, parser string, now int64) (string, string, error) {
+	if len(segments) == 0 {
+		return l.saveMaterialAttachmentWithPath(ctx, material, dir, kind, mime, data)
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback()
+	inserted, err := insertImportedMaterial(ctx, tx, material)
+	if err != nil {
+		return "", "", err
+	}
+	if !inserted {
+		return "", "", errors.New("素材标识冲突，请重试")
+	}
+	relative, err := linkMaterialAttachment(ctx, tx, material.ID, dir, kind, mime, data)
+	if err != nil {
+		return "", "", err
+	}
+	// 新素材的版本固定为 1（见 insertImportedMaterial），索引修订号与它对齐。
+	if err := writeAttachmentSegments(ctx, tx, material.ID, relative, segments, parser, 1, now); err != nil {
+		return "", "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", "", err
+	}
+	return material.ID, relative, nil
+}
+
 func commitMaterialAttachment(ctx context.Context, tx *sql.Tx, id, dir, kind, mime string, data []byte) (string, error) {
 	relative := ""
 	err := media.SaveLinked(dir, kind, mime, data, func(saved string) error {
@@ -161,6 +197,28 @@ func commitMaterialAttachment(ctx context.Context, tx *sql.Tx, id, dir, kind, mi
 			return errors.New("未能将附件关联到素材")
 		}
 		return tx.Commit()
+	})
+	return relative, err
+}
+
+// linkMaterialAttachment 把附件字节写盘并关联到素材行，返回相对路径；**不提交事务**。
+// 需要提交前再做其它写入（如附件分段索引）的路径用这个，提交由调用方决定。
+func linkMaterialAttachment(ctx context.Context, tx *sql.Tx, id, dir, kind, mime string, data []byte) (string, error) {
+	relative := ""
+	err := media.SaveLinked(dir, kind, mime, data, func(saved string) error {
+		relative = saved
+		result, err := tx.ExecContext(ctx, "UPDATE materials SET media_path = ?, media_size_bytes = ? WHERE id = ?", relative, len(data), id)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return errors.New("未能将附件关联到素材")
+		}
+		return nil
 	})
 	return relative, err
 }

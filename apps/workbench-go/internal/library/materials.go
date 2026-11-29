@@ -132,6 +132,86 @@ func (l *Library) UpdateMaterialStatus(ctx context.Context, id, status string, n
 	return materials.UpdateStatus(ctx, l.db, id, status, now)
 }
 
+// DeleteMaterial 软删一条素材（进回收站），并在同一事务里清掉它的全文索引。
+//
+// 素材的「删除」此前只存在于备份恢复侧（v11 回收站），没有写入入口；
+// 补这条路径的同时必须把索引一起清掉：fts_materials 与 fts_attachment_texts
+// 都没有素材行的外键，留着就会让已删除素材继续命中检索。
+// 返回 false 表示素材不存在或已在回收站（幂等）。
+func (l *Library) DeleteMaterial(ctx context.Context, id string, now int64) (bool, error) {
+	if !l.writable {
+		return false, ErrReadOnly
+	}
+	if strings.TrimSpace(id) == "" {
+		return false, errors.New("素材标识无效")
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, errtext.Wrap("无法开始删除素材", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, "UPDATE materials SET is_deleted = 1, deleted_at = ?, updated_at = ?, version = version + 1 WHERE id = ? AND is_deleted = 0", now, now, id)
+	if err != nil {
+		return false, errtext.Wrap("删除素材失败", err)
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if changed == 0 {
+		return false, nil
+	}
+	if err := removeAttachmentIndex(ctx, tx, id, nil); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM fts_materials WHERE material_id = ?", id); err != nil {
+		return false, errtext.Wrap("清理素材索引失败", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, errtext.Wrap("删除素材失败", err)
+	}
+	return true, nil
+}
+
+// UndeleteMaterial 把回收站里的素材恢复：清删除态并重建素材索引。
+//（名字避开 RestoreMaterial——那条是备份恢复入口，语义完全不同。）
+//
+// 附件分段索引不随删除保留（软删除时已删干净）：恢复时只重建素材索引，
+// 分段索引由「重新索引附件」重建，避免把旧修订号的文本当成当前内容。
+// 返回 false 表示素材不存在或不在回收站（幂等）。
+func (l *Library) UndeleteMaterial(ctx context.Context, id string, now int64) (bool, error) {
+	if !l.writable {
+		return false, ErrReadOnly
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, errtext.Wrap("无法开始恢复素材", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, "UPDATE materials SET is_deleted = 0, deleted_at = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND is_deleted = 1", now, id)
+	if err != nil {
+		return false, errtext.Wrap("恢复素材失败", err)
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if changed == 0 {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM fts_materials WHERE material_id = ?", id); err != nil {
+		return false, errtext.Wrap("恢复素材索引失败", err)
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO fts_materials (material_id, title, raw_text, source_url) "+
+		"SELECT id, title, raw_text, COALESCE(source_url, '') FROM materials WHERE id = ?", id); err != nil {
+		return false, errtext.Wrap("恢复素材索引失败", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, errtext.Wrap("恢复素材失败", err)
+	}
+	return true, nil
+}
+
 // ConvertMaterialToCard 把素材转成卡片并标为已处理；同一事务提交。
 func (l *Library) ConvertMaterialToCard(ctx context.Context, materialID, cardID string, now int64) (bool, error) {
 	if !l.writable {

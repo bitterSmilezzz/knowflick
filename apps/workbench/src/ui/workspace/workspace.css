@@ -1002,6 +1002,26 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 .ws-attachment-audio { width: 100%; }
 .ws-attachment figcaption { font-size: var(--text-meta); color: var(--muted); }
+/* 附件命中位置：搜索命中的是文件里的第几页 / 第几张幻灯片，不是只列文件名。 */
+.ws-attachment-hits {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ws-attachment-hits li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--sunken);
+  font-size: var(--text-meta);
+  overflow-wrap: anywhere;
+}
 
 /* 被勾选的行：左侧一条强调色竖条 + 淡底，别只靠颜色区分。 */
 .ws-entry-picked {

@@ -117,6 +117,38 @@ const SchemaSQL = `
             tokenize = 'unicode61 remove_diacritics 2'
         );
 
+        -- 附件文本索引（P1-3）：导入 PDF/DOCX/PPTX 时按页/幻灯片/章节切分入库，
+        -- 检索命中要能指回「哪个附件的第几处」。分段由前端解析后随导入一起传进来，
+        -- 与素材、附件、素材索引在**同一个事务**里写（失败则一条都不可见）。
+        -- position_kind 是分段口径（page|slide|section|paragraph|sheet），position_index
+        -- 在该口径内从 1 开始；label 只用于界面展示，允许为空。
+        -- content_revision 与素材 version 对齐：修订变了即过期，检索不再信任旧行。
+        -- parser 是索引行身份（pdf-textlayer|docx|pptx），换解析器要连索引一起重建。
+        CREATE TABLE IF NOT EXISTS attachment_texts (
+            material_id         TEXT NOT NULL,
+            relative_path       TEXT NOT NULL,
+            position_kind       TEXT NOT NULL DEFAULT 'page'
+                                CHECK (position_kind IN ('page','slide','section','paragraph','sheet')),
+            position_index      INTEGER NOT NULL CHECK (position_index >= 0),
+            label               TEXT NOT NULL DEFAULT '',
+            text                TEXT NOT NULL,
+            parser              TEXT NOT NULL,
+            content_revision    INTEGER NOT NULL,
+            updated_at          INTEGER NOT NULL,
+            PRIMARY KEY (material_id, relative_path, position_index)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_attachment_texts_path ON attachment_texts(relative_path);
+
+        -- FTS5 虚表没有主键约束，只能靠「先删后插」同步；行集合与 attachment_texts 一一对应。
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
+            material_id UNINDEXED,
+            relative_path UNINDEXED,
+            position_index UNINDEXED,
+            text,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+
         CREATE TABLE IF NOT EXISTS artifacts (
             id                  TEXT PRIMARY KEY,
             artifact_type       TEXT NOT NULL,

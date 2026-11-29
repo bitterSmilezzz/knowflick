@@ -56,7 +56,21 @@ func safeDocumentName(raw string) (string, error) {
 
 // ImportDocument 导入一份文档原件：正文由前端解析后传入，Go 只保存原始字节与素材行。
 // 同一份文件可重复导入（新标识、新附件），去重交给前端按 fileName + fileSha256 决定。
+//
+// 等价于 ImportDocumentWithSegments 且不建附件文本索引——保留旧签名是为了不打断
+// 既有调用方与测试；新导入路径（带页/幻灯片分段）应走 ImportDocumentWithSegments。
 func (l *Library) ImportDocument(ctx context.Context, dir, fileName, title, text string, data []byte, now int64) (materials.Material, error) {
+	return l.ImportDocumentWithSegments(ctx, dir, fileName, title, text, "", data, now)
+}
+
+// ImportDocumentWithSegments 导入一份文档原件及其附件文本分段。
+//
+// segmentsJSON 是前端解析结果（[{kind,index,label,text}]）；空字符串 / null / [] 都合法，
+// 表示没有可索引文字（扫描件），素材与原件照常保存，索引行数为 0。
+//
+// 素材行、素材全文索引、附件字节与附件分段索引在**同一个事务**里提交：
+// 任一步失败（含分段格式无效、FTS 写入失败）都不留下可见素材，也不留孤立的索引行。
+func (l *Library) ImportDocumentWithSegments(ctx context.Context, dir, fileName, title, text, segmentsJSON string, data []byte, now int64) (materials.Material, error) {
 	var empty materials.Material
 	if !l.writable {
 		return empty, ErrReadOnly
@@ -74,6 +88,11 @@ func (l *Library) ImportDocument(ctx context.Context, dir, fileName, title, text
 	}
 	if len(data) > media.MaxDocument {
 		return empty, errors.New("文档超过 32 MiB 上限")
+	}
+	// 分段先校验：JSON 坏了就不该落盘，更不该先写半个素材再回滚。
+	segments, err := attachmentSegments(segmentsJSON)
+	if err != nil {
+		return empty, err
 	}
 	body := text
 	if strings.TrimSpace(body) == "" {
@@ -99,7 +118,7 @@ func (l *Library) ImportDocument(ctx context.Context, dir, fileName, title, text
 		ID: uuid.NewString(), SourceType: "document", Title: displayTitle, RawText: body,
 		MetadataJSON: string(metadata), InboxStatus: "inbox", CreatedAt: now, UpdatedAt: now,
 	}
-	id, relative, err := l.saveMaterialAttachmentWithPath(ctx, material, dir, "document", mimeType, data)
+	id, relative, err := l.saveMaterialAttachmentWithSegments(ctx, material, dir, "document", mimeType, data, segments, attachmentParser(mimeType), now)
 	if err != nil {
 		return empty, err
 	}

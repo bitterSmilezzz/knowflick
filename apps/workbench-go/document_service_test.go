@@ -15,17 +15,17 @@ func TestImportDocumentServiceGuardsAndCanonicalResult(t *testing.T) {
 	ctx := context.Background()
 	payload := []byte("%PDF-1.7 service round trip")
 	encoded := base64.StdEncoding.EncodeToString(payload)
-	if _, err := service.ImportDocument(ctx, 1, "服务.pdf", "服务", "正文", encoded); err == nil || !strings.Contains(err.Error(), "只读") {
+	if _, err := service.ImportDocument(ctx, 1, "服务.pdf", "服务", "正文", "[]", encoded); err == nil || !strings.Contains(err.Error(), "只读") {
 		t.Fatalf("read-only import: %v", err)
 	}
 	writable, err := service.EnableEditing(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ImportDocument(ctx, writable.Generation-1, "服务.pdf", "服务", "正文", encoded); err == nil {
+	if _, err := service.ImportDocument(ctx, writable.Generation-1, "服务.pdf", "服务", "正文", "[]", encoded); err == nil {
 		t.Fatal("stale generation accepted a document import")
 	}
-	item, err := service.ImportDocument(ctx, writable.Generation, "服务.pdf", "服务", "正文", encoded)
+	item, err := service.ImportDocument(ctx, writable.Generation, "服务.pdf", "服务", "正文", "[]", encoded)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,10 +44,10 @@ func TestImportDocumentServiceGuardsAndCanonicalResult(t *testing.T) {
 	if err != nil || read != encoded {
 		t.Fatalf("original read back through the service: %v", err)
 	}
-	if _, err := service.ImportDocument(ctx, writable.Generation, "表格.xlsx", "表格", "正文", encoded); err == nil {
+	if _, err := service.ImportDocument(ctx, writable.Generation, "表格.xlsx", "表格", "正文", "[]", encoded); err == nil {
 		t.Fatal("disallowed format accepted through the service")
 	}
-	if _, err := service.ImportDocument(ctx, writable.Generation, "服务.pdf", "服务", "正文", "不是 base64"); err == nil {
+	if _, err := service.ImportDocument(ctx, writable.Generation, "服务.pdf", "服务", "正文", "[]", "不是 base64"); err == nil {
 		t.Fatal("undecodable payload accepted")
 	}
 }
