@@ -39,6 +39,24 @@ describe("阅读区附件", { timeout: 30_000 }, () => {
     expect(html).not.toContain("<audio");
   });
 
+
+  it("附件命中显示到具体位置，不只列文件名", () => {
+    const html = renderToStaticMarkup(<EntryInspector
+      entry={entry({ original: {
+        id: "d1", sourceType: "document", title: "季度复盘", sourceUrl: null,
+        rawText: "季度复盘正文", contentHash: "h", mediaPath: "media/document/d1.pptx",
+        mediaSizeBytes: 10, metadataJson: JSON.stringify({ mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", fileName: "季度复盘.pptx", fileSha256: "a".repeat(64) }),
+        inboxStatus: "inbox", createdAt: Date.now(), updatedAt: Date.now(),
+      } as never })}
+      attachmentHits={[{ positionKind: "slide", positionIndex: 3, label: "第 3 张幻灯片", snippet: "预算 1,240 万" }]}
+      onSave={noop} onArchive={noop} onConvert={noop} onAi={noop}
+      onFetch={noop} onFavorite={noop} busy={false} onSettings={() => {}} aiReady={false}
+    />);
+    expect(html).toContain("附件命中位置");
+    expect(html).toContain("第 3 张幻灯片");
+    expect(html).toContain("预算 1,240 万");
+  });
+
   it("录音显示播放器，手写显示重绘画面", () => {
     const audio = entry({
       title: "语音笔记",
