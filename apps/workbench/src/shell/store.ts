@@ -924,8 +924,18 @@ export async function saveMedia(kind: "audio" | "ink" | "image", mime: string, d
   return invoke("save_media", { dir: dir ?? null, kind, mime, dataB64: await bytesToBase64(data) });
 }
 
-export async function importDocument(fileName: string, title: string, text: string, data: Uint8Array): Promise<RawMaterial> {
-  return invoke("import_document", { fileName, title, text, dataB64: await bytesToBase64(data) });
+/**
+ * 导入一份文档原件并登记它的定位分段（P1-3）。
+ *
+ * segments 是解析器给出的「第 n 页 / 第 n 张幻灯片 / 第 n 节」文本，宿主在**同一个事务**里
+ * 写素材、原件与分段索引；空数组表示这份文档没有可信位置（例如缺少放映关系表的 PPTX）。
+ */
+export async function importDocument(
+  fileName: string, title: string, text: string, data: Uint8Array, segments: unknown[] = []
+): Promise<RawMaterial> {
+  return invoke("import_document", {
+    fileName, title, text, segments: JSON.stringify(segments), dataB64: await bytesToBase64(data),
+  });
 }
 
 export async function backupRestoreMedia(relative: string, data: Uint8Array, dir?: string): Promise<string> {

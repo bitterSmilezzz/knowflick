@@ -1324,11 +1324,12 @@ export function Workspace() {
     if (fileKey && seen.has(fileKey)) { skipped.push(f.name); return; }
     const doc = await parseDocumentFile(f.name, buffer).catch((error: unknown) => {
       if (!retainOriginal) throw error;
-      return { title: f.name.replace(/\.[^/.]+$/, ""), markdown: "" };
+      // 解析失败但仍保留原件时，不假装有位置：分段留空，索引照常写素材行。
+      return { title: f.name.replace(/\.[^/.]+$/, ""), markdown: "", indexSegments: undefined };
     });
     let m: RawMaterial;
     if (fileKey) {
-      m = await importDocument(f.name, doc.title, doc.markdown, bytes);
+      m = await importDocument(f.name, doc.title, doc.markdown, bytes, doc.indexSegments ?? []);
       seen.add(fileKey);
       setMaterials((old) => [m, ...old.filter((x) => x.id !== m.id)]);
     } else {
