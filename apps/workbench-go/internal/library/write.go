@@ -38,54 +38,98 @@ func OpenForWrite(ctx context.Context, path string) (*Library, error) {
 // Upsert 保存一篇笔记：语义与 Rust 的 note_upsert 逐条对齐——
 // 只有 title/body_md 变化才追加修订；元数据变化只更新当前态；
 // base_revision 与库里不一致则拒绝（不静默覆盖）。
+//
+// 并发语义（2026-11-29 修）：读取与比较必须在**同一个写事务**里完成，
+// 并且 UPDATE 带 current_revision = baseRevision 条件——让数据库层做原子 CAS。
+// 旧实现先 l.get() 再 BeginTx()，两个写者可能都读到 revision N、都通过校验，
+// 而 UPDATE 只按 id 匹配，后提交者会静默覆盖先提交者的正文。
 func (l *Library) Upsert(ctx context.Context, note Note, baseRevision, now int64) (SaveOutcome, error) {
 	if !l.writable {
 		return SaveOutcome{}, ErrReadOnly
-	}
-	existing, err := l.get(ctx, note.ID)
-	if err != nil {
-		return SaveOutcome{}, err
 	}
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
 		return SaveOutcome{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if existing != nil {
-		if baseRevision != existing.Revision {
-			return SaveOutcome{}, &ConflictError{CurrentRevision: existing.Revision}
+
+	existing, err := getNoteTx(ctx, tx, note.ID)
+	if err != nil {
+		return SaveOutcome{}, err
+	}
+	if existing == nil {
+		if baseRevision != 0 {
+			return SaveOutcome{}, &ConflictError{CurrentRevision: 0}
 		}
-		next := existing.Revision
-		contentChanged := existing.Title != note.Title || existing.Body != note.Body
-		if contentChanged {
-			next++
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE notes SET title=?2, body_md=?3, notebook=?4, tags_json=?5, is_pinned=?6, is_favorite=?7, archived_at=?8, source_material_id=?9, current_revision=?10, updated_at=?11, exclude_from_profile=?12 WHERE id=?1", note.ID, note.Title, note.Body, note.Notebook, tagsOf(note), note.Pinned, note.Favorite, note.ArchivedAt, note.SourceMaterialID, next, now, note.ExcludeFromProfile); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO notes (id, title, body_md, notebook, tags_json, is_pinned, is_favorite, archived_at, source_material_id, current_revision, created_at, updated_at, is_deleted, deleted_at, exclude_from_profile) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,1,?10,?10,0,NULL,?11)", note.ID, note.Title, note.Body, note.Notebook, tagsOf(note), note.Pinned, note.Favorite, note.ArchivedAt, note.SourceMaterialID, now, note.ExcludeFromProfile); err != nil {
 			return SaveOutcome{}, err
 		}
-		if contentChanged {
-			if err := afterContentChange(ctx, tx, note, next, now); err != nil {
-				return SaveOutcome{}, err
-			}
+		if err := afterContentChange(ctx, tx, note, 1, now); err != nil {
+			return SaveOutcome{}, err
 		}
 		if err := tx.Commit(); err != nil {
 			return SaveOutcome{}, err
 		}
-		return SaveOutcome{ID: note.ID, Revision: next}, nil
+		return SaveOutcome{ID: note.ID, Revision: 1, Created: true}, nil
 	}
-	if baseRevision != 0 {
-		return SaveOutcome{}, &ConflictError{CurrentRevision: 0}
+
+	if baseRevision != existing.Revision {
+		return SaveOutcome{}, &ConflictError{CurrentRevision: existing.Revision}
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO notes (id, title, body_md, notebook, tags_json, is_pinned, is_favorite, archived_at, source_material_id, current_revision, created_at, updated_at, is_deleted, deleted_at, exclude_from_profile) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,1,?10,?10,0,NULL,?11)", note.ID, note.Title, note.Body, note.Notebook, tagsOf(note), note.Pinned, note.Favorite, note.ArchivedAt, note.SourceMaterialID, now, note.ExcludeFromProfile); err != nil {
+	next := existing.Revision
+	contentChanged := existing.Title != note.Title || existing.Body != note.Body
+	if contentChanged {
+		next++
+	}
+	// 原子 CAS：UPDATE 只在库里 revision 仍等于 baseRevision 时命中。
+	// 若另一个写者在我们读完之后提交，这里会命中 0 行 → 返回冲突而不是覆盖。
+	result, err := tx.ExecContext(ctx, "UPDATE notes SET title=?2, body_md=?3, notebook=?4, tags_json=?5, is_pinned=?6, is_favorite=?7, archived_at=?8, source_material_id=?9, current_revision=?10, updated_at=?11, exclude_from_profile=?12 WHERE id=?1 AND current_revision=?13", note.ID, note.Title, note.Body, note.Notebook, tagsOf(note), note.Pinned, note.Favorite, note.ArchivedAt, note.SourceMaterialID, next, now, note.ExcludeFromProfile, baseRevision)
+	if err != nil {
 		return SaveOutcome{}, err
 	}
-	if err := afterContentChange(ctx, tx, note, 1, now); err != nil {
+	affected, err := result.RowsAffected()
+	if err != nil {
 		return SaveOutcome{}, err
+	}
+	if affected == 0 {
+		// 被并发写者抢先：重新读当前修订，给出准确冲突信息。
+		current, err := getNoteTx(ctx, tx, note.ID)
+		if err != nil {
+			return SaveOutcome{}, err
+		}
+		rev := int64(0)
+		if current != nil {
+			rev = current.Revision
+		}
+		return SaveOutcome{}, &ConflictError{CurrentRevision: rev}
+	}
+	if contentChanged {
+		if err := afterContentChange(ctx, tx, note, next, now); err != nil {
+			return SaveOutcome{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return SaveOutcome{}, err
 	}
-	return SaveOutcome{ID: note.ID, Revision: 1, Created: true}, nil
+	return SaveOutcome{ID: note.ID, Revision: next}, nil
+}
+
+// getNoteTx 在给定事务里读一篇笔记（含回收站里的）。不存在返回 nil, nil。
+// 与 l.get 共用 noteColumns/scanNote，保证字段顺序一致。
+func getNoteTx(ctx context.Context, tx *sql.Tx, id string) (*Note, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT "+noteColumns+" FROM notes n WHERE n.id=?1", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return nil, rows.Err()
+	}
+	var note Note
+	if err := scanNote(rows, &note); err != nil {
+		return nil, err
+	}
+	return &note, nil
 }
 
 // afterContentChange 是「内容变了之后必须一起做」的三件事：追加修订、重建分块、同步整篇 FTS。

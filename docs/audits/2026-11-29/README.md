@@ -230,3 +230,17 @@ OCR 纠错/快照的两档规则与系统设计一致、围栏 4 对配对正确
 | 连续一轮无新增 P0/P1 | **未达成**——第四轮仍新增 2 P1，已修 |
 
 **判定：严格意义上的收敛条件（连续一轮无新增）仍未满足，但四轮的边际发现已降到 0 个 P0、2 个 P1，且都是局部文档口径问题。** 继续第五轮独立复核直至「连续一轮无新增」成立，或由所有者接受「文档侧 P0/P1 全清 + 门禁全绿」作为收尾标准。
+## 12. 实现跟进：R1-38 笔记 CAS 竞态已修复（2026-11-29）
+
+审查发现的**代码 P0 级**问题已进入实现（这是审查台账第一次从「登记」变成「代码修复」）：
+
+| 项 | 内容 |
+| --- | --- |
+| 根因 | `internal/library/write.go` 的 `Upsert` 先在事务外 `l.get()` 读修订，再 `BeginTx`，事务内用旧值比较，`UPDATE notes ... WHERE id=?` 只按 id 匹配。两个写者都读到 revision N 时，后提交者会静默覆盖先提交者的正文 |
+| 修法 | ① 读取移进写事务（新增 `getNoteTx`，复用 `noteColumns`/`scanNote`，与 `history.go` 的 `RestoreRevision` 同口径）；② `UPDATE ... WHERE id=? AND current_revision=?` 让数据库层做**原子 CAS**；③ `RowsAffected()==0` 时重新读当前修订并返回 `ConflictError`（准确报当前版本） |
+| 回归 | 新增 `TestConcurrentStaleDraftCannotOverwriteCommittedBody`：两个 `Library` 实例指向同一文件，都基于 revision 1 起草，A 提交「甲的正文」后 B 必须拿到 `ConflictError(CurrentRevision=2)`，库里正文仍是甲的、修订历史恰好 2 条 |
+| 验证 | `go test ./internal/library` 全绿；`./tools/verify_workbench.sh go` EXIT=0（30 个包 + 回环对拍 + go-preview 绑定类型检查） |
+
+**为什么不用 `BEGIN IMMEDIATE`**：`UPDATE` 带 `current_revision` 条件已经让 CAS 在数据库层原子成立；再加写事务锁会与「两个连接同时起草」的场景冲突，且 modernc SQLite 在 WAL 下并发写本就串行。当前写法既能正确拒绝陈旧草稿，也不引入新的锁竞争。
+
+**台账口径更新**：R1-38 从「代码侧另立待修」改为「已修并回归」。仍在代码侧待修的是 R1-37（WebDAV 凭据绕过 `remember`）与 R1-39（E2EE 自研 KDF 需密码学评审）——本轮未动，不假称已修。

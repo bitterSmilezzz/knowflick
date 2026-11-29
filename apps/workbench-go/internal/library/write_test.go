@@ -105,6 +105,49 @@ func TestStaleBaseRevisionIsRejected(t *testing.T) {
 	}
 }
 
+// TestConcurrentStaleDraftCannotOverwriteCommittedBody 是 2026-11-29 CAS 竞态的回归。
+// 两个写者都读到 revision 1，A 先提交正文「甲」，B 拿同一 baseRevision=1 写「乙」时必须冲突，
+// 且库里正文仍是「甲」——旧实现在事务外读、UPDATE 只按 id，会让 B 静默覆盖 A。
+func TestConcurrentStaleDraftCannotOverwriteCommittedBody(t *testing.T) {
+	libA, path := newWritable(t)
+	ctx := context.Background()
+	if _, err := libA.Upsert(ctx, draftNote("race", "标题", "原始正文"), 0, 1000); err != nil {
+		t.Fatal(err)
+	}
+	libB, err := OpenForWrite(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { libB.Close() })
+
+	// 两个写者都基于 revision 1 起草（模拟同时打开同一篇笔记）。
+	draftA := draftNote("race", "标题", "写者甲的正文")
+	draftB := draftNote("race", "标题", "写者乙的正文")
+
+	// 用 channel 强制交错：A 完成写入后 B 才提交。
+	// 即使 B 在 A 提交前就调用了 Upsert，数据库层 revision 条件也会挡住它。
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if _, err := libA.Upsert(ctx, draftA, 1, 2000); err != nil {
+			t.Errorf("writer A: %v", err)
+		}
+	}()
+	<-done
+
+	_, err = libB.Upsert(ctx, draftB, 1, 3000)
+	var conflict *ConflictError
+	if !errors.As(err, &conflict) || conflict.CurrentRevision != 2 {
+		t.Fatalf("stale writer must conflict at 2, got %v", err)
+	}
+	if body := readBody(t, path, "race"); body != "写者甲的正文" {
+		t.Fatalf("committed body was overwritten: %q", body)
+	}
+	if revs := countRows(t, path, "SELECT COUNT(*) FROM note_revisions WHERE note_id='race'"); revs != 2 {
+		t.Fatalf("revisions: %d, want 2", revs)
+	}
+}
+
 func TestCreateWithBaseRevisionIsRejected(t *testing.T) {
 	lib, _ := newWritable(t)
 	_, err := lib.Upsert(context.Background(), draftNote("n2", "标题", "正文"), 3, 1000)
