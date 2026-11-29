@@ -351,15 +351,35 @@ func (l *Library) SearchAttachmentTexts(ctx context.Context, query string, limit
 			live+" AND fts_attachment_texts MATCH ?"+
 			" ORDER BY bm25(fts_attachment_texts), m.created_at DESC, a.material_id, a.relative_path, a.position_index LIMIT ?",
 		strings.Join(terms, " AND "), limit)
+	if err == nil && len(hits) == 0 {
+		// 兜底分支同样用原始词做片段定位（见上）。
+		hits, err = l.queryAttachmentHits(ctx, words,
+			cols+" FROM attachment_texts a JOIN materials m ON m.id = a.material_id"+live+
+				" AND a.text LIKE ?"+
+				" ORDER BY m.created_at DESC, a.material_id, a.relative_path, a.position_index LIMIT ?",
+			"%"+clean+"%", limit)
+	}
+	if err != nil || !l.hasOCR || len(hits) >= limit {
+		return hits, err
+	}
+	ocrHits, err := l.searchOCRAttachments(ctx, words, strings.Join(terms, " AND "), clean, limit-len(hits))
+	if err != nil {
+		return nil, err
+	}
+	return append(hits, ocrHits...), nil
+}
+
+// OCR 复用附件命中协议，索引的 text 已经是该页的生效文本。
+func (l *Library) searchOCRAttachments(ctx context.Context, words []string, match, clean string, limit int) ([]AttachmentHit, error) {
+	const base = "SELECT f.owner_id, m.title, f.relative_path, 'page', f.page, '第 ' || f.page || ' 页', 'ocr', f.text" +
+		" FROM fts_ocr_texts f JOIN materials m ON m.id = f.owner_id" +
+		" WHERE f.owner_kind = 'material' AND m.is_deleted = 0"
+	const order = "m.created_at DESC, f.owner_id, f.relative_path, f.page LIMIT ?"
+	hits, err := l.queryAttachmentHits(ctx, words, base+" AND fts_ocr_texts MATCH ? ORDER BY bm25(fts_ocr_texts), "+order, match, limit)
 	if err != nil || len(hits) > 0 {
 		return hits, err
 	}
-	// 兜底分支同样用原始词做片段定位（见上）。
-	return l.queryAttachmentHits(ctx, words,
-		cols+" FROM attachment_texts a JOIN materials m ON m.id = a.material_id"+live+
-			" AND a.text LIKE ?"+
-			" ORDER BY m.created_at DESC, a.material_id, a.relative_path, a.position_index LIMIT ?",
-		"%"+clean+"%", limit)
+	return l.queryAttachmentHits(ctx, words, base+" AND f.text LIKE ? ORDER BY "+order, "%"+clean+"%", limit)
 }
 
 // queryAttachmentHits 执行一次命中查询。terms 只用于**取片段**的定位（必须是原文里

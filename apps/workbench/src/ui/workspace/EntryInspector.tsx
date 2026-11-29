@@ -5,6 +5,7 @@ import { attachmentBlob, attachmentMime, documentFileName, inlineImageUrl } from
 import { attachmentKindOf } from "../../domain/attachmentKind";
 import { AttachmentView } from "./AttachmentView";
 import { SnapshotPanel } from "./SnapshotPanel";
+import { OCRPanel } from "./OCRPanel";
 import { openExternalUrl, readMedia, type RawMaterial } from "../../shell/store";
 import type { KnowledgeCard } from "../../domain/card";
 import { estimateTokenCount } from "../../domain/ingest";
@@ -275,6 +276,13 @@ export function EntryInspector({
               </figure>
             ) : null}
             {material ? <SnapshotPanel materialId={material.id} sourceUrl={material.sourceUrl ?? null} /> : null}
+            {material ? (
+              <OCRPanel
+                ownerKind="material"
+                ownerID={material.id}
+                attachments={attachmentKindOf(material.mediaPath ?? "") === "image" ? [material.mediaPath as string] : []}
+              />
+            ) : null}
             {entry.url ? (
               <button
                 className="ws-source-link"

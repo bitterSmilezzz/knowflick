@@ -1031,6 +1031,36 @@ export function backupRestoreSnapshots(snapshot: unknown, dir?: string): Promise
   return invoke("backup_restore_snapshots", { dir: dir ?? null, snapshot });
 }
 
+/** 一页附件的识别状态（P1-1）。 */
+export interface OCRStatusRow {
+  relativePath: string;
+  page: number;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  error: string;
+  provider: string;
+  confidence: number | null;
+  text: string;
+  correctedText: string;
+  hasCorrection: boolean;
+}
+
+export function enqueueOCR(ownerKind: "material" | "note", ownerID: string, relativePath: string, page = 1): Promise<boolean> {
+  return invoke("ocr_enqueue", { ownerKind, ownerID, relativePath, page });
+}
+
+/** 跑一批排队中的识别；引擎缺失时如实记为失败，返回计数。 */
+export function runOCR(repoRoot = ""): Promise<{ done: number; failed: number }> {
+  return invoke("ocr_run", { repoRoot });
+}
+
+export function ocrStatus(ownerKind: "material" | "note", ownerID: string): Promise<OCRStatusRow[]> {
+  return invoke("ocr_status", { ownerKind, ownerID });
+}
+
+export function saveOCRCorrection(ownerKind: "material" | "note", ownerID: string, relativePath: string, page: number, corrected: string): Promise<boolean> {
+  return invoke("ocr_save_correction", { ownerKind, ownerID, relativePath, page, corrected });
+}
+
 /** 可重建索引的文档原件（P1-3.4）：needsRebuild 为真表示缺行、修订过期或解析器已换。 */
 export interface AttachmentIndexTarget {
   materialId: string;

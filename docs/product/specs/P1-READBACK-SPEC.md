@@ -79,22 +79,33 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 
 ### 验收清单
 
-> **这些用例与冒烟脚本目前都还不存在**——本规格是开工前置条件，不是已完成证据。
-> 每条都标了「待建」；实现时必须先建用例再声称通过。
+> **状态（2026-11-30 更新）**：Go 库层切片已落地，用例在 `apps/workbench-go/internal/library/ocr_test.go`；
+> 前端入口在素材详情「附件文字识别」面板。下面逐条标注实际覆盖情况——**不是整份清单都已完成**。
 >
 > **防假通过**：`go test -run <名字>` 在用例不存在时输出 `ok … [no tests to run]` 并以 0 退出，
 > 看起来是 PASS。本仓已有同类事故（`EVIDENCE_HYGIENE.md` 记录的门禁假通过），所以本规格要求：
 > 验收时用 `go test -run <名字> -v` 且在输出里**看到 `=== RUN`** 才算过；冒烟脚本文件不存在即判失败。
 
-1. **待建** `TestOcrPipelineOnSeededLibrary`：夹具库上跑「入队→完成→可检索→纠错→检索用纠错值」全链路；
-2. **待建** `TestOcrFailureDoesNotBlockImport`：引擎不可用时导入仍成功，状态为 failed 且错误中文化；
-3. **待建** `TestOcrDisabledFallsBackToFullText`：开关关闭后检索不出现 OCR 命中也不报错；
-4. **待建** `TestOcrCorrectionRebuildsFts`：纠错后旧值不再命中、新值命中；
-5. **待建** `TestOcrChineseLikeFallback`：两字中文（如「预算」）在 OCR 文本上能命中（FTS 分词切不动时的兜底）；
-6. **待建** `TestOcrStaleRunningResetOnOpen`：模拟进程崩溃留下 `running` 行，重开库后重置为 `queued`（否则永久卡在「识别中」）；
-7. **待建** `TestOcrCorrectionSurvivesBackupRestore`：建纠错 → 导出带 ocrCorrections.count 的备份 → 空库恢复 → 纠错仍在；另造「清单声明 1 条纠错但包内缺行」的坏包 → 回执报缺失；
-8. **待建** 冒烟 `ocr_smoke.mjs`——导入含文字图片 → 等待识别完成 → 搜图内文字 → 命中并打开 → 纠错 → 再搜命中新值；
-8. **待建** `TestOcrTablesAppearOnOldLibrary`——建表幂等，旧数据不变。
+1. **已落地** `TestOcrPipelineOnSeededLibrary`：入队 → 识别 → 可检索 → 纠错 → 检索用纠错值。真机用例（`KF_OCR_TEST_IMAGE`）实测 Vision 返回「李度预算1,240万」并全部通过。
+2. **已落地** `TestOcrFailureDoesNotBlockImport`：引擎不可用时状态为 `failed`、错误字段保留中文原因，素材仍可读。
+3. **待建** `TestOcrDisabledFallsBackToFullText`：识别总开关尚未实现（见下「本切片未做」）。
+4. **已落地** `TestOcrCorrectionRebuildsFts`：纠错后旧值不再命中、新值命中；清空纠错恢复原文。
+5. **已落地** `TestOcrChineseLikeFallback`：两字中文在 OCR 文本上能命中（LIKE 兜底）。
+6. **已落地** `TestOcrStaleRunningResetOnOpen`：崩溃留下的 `running` 行在重开库时重置为 `queued`。
+7. **待建** `TestOcrCorrectionSurvivesBackupRestore`：纠错**尚未进备份**——它与网页快照同属用户数据，下一批必须补（见功能点层 P1-1.3）。
+8. **待建** 冒烟 `ocr_smoke.mjs`：需要真机跑一次真实图片识别，浏览器体验没有引擎也没有识别存储。
+9. **已落地** `TestOcrTablesAppearOnOldLibrary`：建表幂等，旧数据不变；只读旧库也能打开。
+10. **已落地** `TestOcrRunCapsAtOnePageAndClaimsOldest`：单次只原子认领最早的一页，其余保持 `queued`——这是接口语义，前端必须循环调用。
+11. **已落地** `TestOcrMaterialSoftDeleteRemovesSearchAndKeepsCorrection`：素材进回收站时 OCR 不再可检索，人工纠错保留。
+
+### 本切片明确未做
+
+- **取消与进度**：`RunOCR` 每次最多认领 1 页，前端靠循环 + 「停止」按钮中止后续轮次；没有统一的后台任务模型（那是系统设计 §5 的事）。
+- **识别总开关**（设置 → AI 与识别）：尚未实现，所以第 3 条无法验收。
+- **笔记内图片**：面板只挂在素材详情，归属 `note` 的后端能力已有、界面未接。
+- **PDF 按页**：依赖 P1-3 的文本层解析器，未做。
+- **纠错随备份迁移**：未做（第 7 条）。
+- **向量检索融合**：只并入 `SearchAttachmentTexts`，未进向量通道。
 
 ## 2. P1-2 网页快照（P1-2.1 ~ P1-2.4）
 

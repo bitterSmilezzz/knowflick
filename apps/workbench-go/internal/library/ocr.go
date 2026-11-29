@@ -1,0 +1,359 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"knowflick.local/workbench-go/internal/errtext"
+	"knowflick.local/workbench-go/internal/media"
+	"knowflick.local/workbench-go/internal/ocr"
+)
+
+const visionOCRProvider = "vision"
+
+// 同进程用多个连接打开同一库时，打开动作不能把正在识别的页误认作崩溃残留。
+var activeOCR = struct {
+	sync.Mutex
+	databases map[string]bool
+}{databases: make(map[string]bool)}
+
+// OCRRunCounts 统计本次写入库的完成和失败页数。
+type OCRRunCounts struct {
+	Done   int `json:"done"`
+	Failed int `json:"failed"`
+}
+
+// OCRStatusRow 是素材详情中一页识别结果的状态与可编辑文本。
+type OCRStatusRow struct {
+	RelativePath  string   `json:"relativePath"`
+	Page          int      `json:"page"`
+	Status        string   `json:"status"`
+	Error         string   `json:"error"`
+	Provider      string   `json:"provider"`
+	Confidence    *float64 `json:"confidence"`
+	Text          string   `json:"text"`
+	CorrectedText string   `json:"correctedText"`
+	HasCorrection bool     `json:"hasCorrection"`
+}
+
+type ocrPage struct {
+	ownerKind, ownerID, relativePath string
+	page                             int
+}
+
+const liveOCROwner = `(
+    (ocr_texts.owner_kind = 'material' AND EXISTS (
+        SELECT 1 FROM materials WHERE id = ocr_texts.owner_id AND is_deleted = 0
+    )) OR (ocr_texts.owner_kind = 'note' AND EXISTS (
+        SELECT 1 FROM notes WHERE id = ocr_texts.owner_id AND is_deleted = 0
+    ))
+)`
+
+func ocrOwnerTable(kind, id string) (string, error) {
+	if strings.TrimSpace(id) == "" {
+		return "", errors.New("缺少文字识别的素材或笔记标识，请重新打开条目")
+	}
+	switch kind {
+	case "material":
+		return "materials", nil
+	case "note":
+		return "notes", nil
+	default:
+		return "", errors.New("文字识别只支持素材或笔记，请检查附件归属")
+	}
+}
+
+func validateOCRPage(relativePath string, page int) error {
+	if !strings.HasPrefix(relativePath, "media/") || !fs.ValidPath(relativePath) || strings.ContainsAny(relativePath, "\\:\x00") {
+		return errors.New("附件路径无效，请重新选择库内附件")
+	}
+	if page < 1 {
+		return errors.New("文字识别页码从 1 开始，请重新选择附件页")
+	}
+	return nil
+}
+
+// EnqueueOCR 为一个可访问的附件页入队，或重试已经失败或取消的页。
+func (l *Library) EnqueueOCR(ctx context.Context, ownerKind, ownerID, relativePath string, page int, now int64) (bool, error) {
+	if !l.writable {
+		return false, ErrReadOnly
+	}
+	ownerTable, err := ocrOwnerTable(ownerKind, ownerID)
+	if err != nil {
+		return false, err
+	}
+	if err := validateOCRPage(relativePath, page); err != nil {
+		return false, err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, errtext.Wrap("无法开始文字识别入队", err)
+	}
+	defer tx.Rollback()
+	ownerQuery := "SELECT 1 FROM " + ownerTable + " WHERE id = ? AND is_deleted = 0"
+	res, err := tx.ExecContext(ctx, `
+        INSERT INTO ocr_texts (owner_kind, owner_id, relative_path, page, text, provider, status, created_at, updated_at)
+        SELECT ?, ?, ?, ?, '', '', 'queued', ?, ? WHERE EXISTS (`+ownerQuery+`)
+        ON CONFLICT (owner_kind, owner_id, relative_path, page) DO UPDATE SET
+            status = 'queued', error = NULL, updated_at = excluded.updated_at
+        WHERE ocr_texts.status IN ('failed', 'cancelled')`, ownerKind, ownerID, relativePath, page, now, now, ownerID)
+	if err != nil {
+		return false, errtext.Wrap("文字识别入队失败", err)
+	}
+	changed, err := res.RowsAffected()
+	if err != nil {
+		return false, errtext.Wrap("无法确认文字识别入队结果", err)
+	}
+	if changed == 0 {
+		var reachable bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS ("+ownerQuery+")", ownerID).Scan(&reachable); err != nil {
+			return false, errtext.Wrap("无法检查附件归属", err)
+		}
+		if !reachable {
+			return false, errors.New("找不到文字识别对应的素材或笔记，请刷新或从回收站恢复后重试")
+		}
+		return false, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return false, errtext.Wrap("文字识别入队失败", err)
+	}
+	return true, nil
+}
+
+// RunOCR 同步处理最早入队的一页。单次最多启动一次识别，引擎有 90 秒时限。
+func (l *Library) RunOCR(ctx context.Context, dir, repoRoot string, now int64) (OCRRunCounts, error) {
+	if !l.writable {
+		return OCRRunCounts{}, ErrReadOnly
+	}
+	activeOCR.Lock()
+	if activeOCR.databases[l.dbPath] {
+		activeOCR.Unlock()
+		return OCRRunCounts{}, nil
+	}
+	activeOCR.databases[l.dbPath] = true
+	activeOCR.Unlock()
+	defer func() {
+		activeOCR.Lock()
+		delete(activeOCR.databases, l.dbPath)
+		activeOCR.Unlock()
+	}()
+
+	var item ocrPage
+	err := l.db.QueryRowContext(ctx, `
+        UPDATE ocr_texts SET status = 'running', updated_at = ?
+        WHERE rowid = (
+            SELECT rowid FROM ocr_texts WHERE status = 'queued' AND `+liveOCROwner+`
+            ORDER BY created_at, owner_kind, owner_id, relative_path, page LIMIT 1
+        ) RETURNING owner_kind, owner_id, relative_path, page`, now).
+		Scan(&item.ownerKind, &item.ownerID, &item.relativePath, &item.page)
+	if errors.Is(err, sql.ErrNoRows) {
+		return OCRRunCounts{}, nil
+	}
+	if err != nil {
+		return OCRRunCounts{}, errtext.Wrap("无法领取待识别附件", err)
+	}
+
+	text, confidence, reason := recognizeOCRPage(ctx, dir, repoRoot, item)
+	// 上层请求退出时仍须收尾，免得留下只能通过重开库恢复的 running 行。
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return l.finishOCR(writeCtx, item, now, text, confidence, reason)
+}
+
+func recognizeOCRPage(ctx context.Context, dir, repoRoot string, item ocrPage) (string, float64, error) {
+	if runtime.GOOS != "darwin" {
+		return "", 0, ocr.ErrEngineMissing
+	}
+	engine, err := ocr.EnginePath(repoRoot)
+	if err != nil {
+		return "", 0, err
+	}
+	if _, err := os.Stat(engine); errors.Is(err, os.ErrNotExist) {
+		return "", 0, ocr.ErrEngineMissing
+	} else if err != nil {
+		return "", 0, errtext.Wrap("无法检查文字识别引擎", err)
+	}
+	if item.ownerKind != "material" {
+		return "", 0, errors.New("暂未接入笔记附件识别，请将图片导入为素材后重试")
+	}
+	ext := filepath.Ext(item.relativePath)
+	if item.page != 1 || imageMIME(ext) == "" {
+		return "", 0, errors.New("当前只支持单张图片的第 1 页，请将要识别的页面导入为图片后重试")
+	}
+	data, err := media.Read(dir, item.relativePath)
+	if err != nil {
+		return "", 0, errtext.Wrap("无法读取要识别的图片，请检查原件后重试", err)
+	}
+	if len(data) == 0 || len(data) > media.MaxImage {
+		return "", 0, errors.New("图片必须有内容且不超过 16 MB，请检查原件后重试")
+	}
+
+	// Vision 接收路径。把 media.Read 校验过的字节交给它，避免外部进程再次解析库内路径。
+	image, err := os.CreateTemp("", "knowflick-ocr-*"+ext)
+	if err != nil {
+		return "", 0, errtext.Wrap("无法准备文字识别文件", err)
+	}
+	defer os.Remove(image.Name())
+	_, writeErr := image.Write(data)
+	if err := errors.Join(writeErr, image.Close()); err != nil {
+		return "", 0, errtext.Wrap("无法写入文字识别文件", err)
+	}
+	result, err := ocr.Recognize(ctx, repoRoot, image.Name())
+	if errors.Is(err, ocr.ErrEngineMissing) {
+		return "", 0, ocr.ErrEngineMissing
+	}
+	if err != nil {
+		return "", 0, errtext.Wrap("文字识别失败，请检查图片后重试", err)
+	}
+	var confidence float64
+	for _, line := range result.Lines {
+		if line.Page != item.page || math.IsNaN(line.Confidence) {
+			return "", 0, errors.New("文字识别引擎返回了无效的页码或置信度，请重试")
+		}
+		confidence += line.Confidence
+	}
+	return result.Text, confidence / float64(len(result.Lines)), nil
+}
+
+func (l *Library) finishOCR(ctx context.Context, item ocrPage, now int64, text string, confidence float64, reason error) (OCRRunCounts, error) {
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return OCRRunCounts{}, errtext.Wrap("无法开始保存文字识别结果", err)
+	}
+	defer tx.Rollback()
+	status, provider := "done", visionOCRProvider
+	var confidenceValue, errorValue any = confidence, nil
+	counts := OCRRunCounts{Done: 1}
+	if reason != nil {
+		status, provider, text = "failed", "", ""
+		confidenceValue, errorValue = nil, reason.Error()
+		counts = OCRRunCounts{Failed: 1}
+	}
+	res, err := tx.ExecContext(ctx, `
+        UPDATE ocr_texts SET status = ?, provider = ?, text = ?, confidence = ?, error = ?, updated_at = ?
+        WHERE owner_kind = ? AND owner_id = ? AND relative_path = ? AND page = ? AND status = 'running'`,
+		status, provider, text, confidenceValue, errorValue, now, item.ownerKind, item.ownerID, item.relativePath, item.page)
+	if err != nil {
+		return OCRRunCounts{}, errtext.Wrap("保存文字识别结果失败", err)
+	}
+	changed, err := res.RowsAffected()
+	if err != nil {
+		return OCRRunCounts{}, errtext.Wrap("无法确认文字识别结果", err)
+	}
+	if changed == 0 {
+		return OCRRunCounts{}, nil
+	}
+	if err := rebuildOCRIndex(ctx, tx, item); err != nil {
+		return OCRRunCounts{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return OCRRunCounts{}, errtext.Wrap("保存文字识别结果失败", err)
+	}
+	return counts, nil
+}
+
+// OCRStatus 读取未删除素材或笔记的逐页识别状态。
+func (l *Library) OCRStatus(ctx context.Context, ownerKind, ownerID string) ([]OCRStatusRow, error) {
+	if _, err := ocrOwnerTable(ownerKind, ownerID); err != nil {
+		return nil, err
+	}
+	items := make([]OCRStatusRow, 0)
+	if !l.hasOCR {
+		return items, nil
+	}
+	rows, err := l.db.QueryContext(ctx, `
+        SELECT relative_path, page, status, COALESCE(error, ''), provider, confidence, text, COALESCE(corrected_text, '')
+        FROM ocr_texts WHERE owner_kind = ? AND owner_id = ? AND `+liveOCROwner+`
+        ORDER BY relative_path, page`, ownerKind, ownerID)
+	if err != nil {
+		return nil, errtext.Wrap("读取文字识别状态失败", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item OCRStatusRow
+		if err := rows.Scan(&item.RelativePath, &item.Page, &item.Status, &item.Error, &item.Provider, &item.Confidence, &item.Text, &item.CorrectedText); err != nil {
+			return nil, errtext.Wrap("读取文字识别状态失败", err)
+		}
+		item.HasCorrection = item.CorrectedText != ""
+		items = append(items, item)
+	}
+	return items, errtext.Wrap("读取文字识别状态失败", rows.Err())
+}
+
+// SaveOCRCorrection 保存人工纠错并在同一事务内重建该页索引。空字符串清除纠错。
+func (l *Library) SaveOCRCorrection(ctx context.Context, ownerKind, ownerID, relativePath string, page int, corrected string, now int64) (bool, error) {
+	if !l.writable {
+		return false, ErrReadOnly
+	}
+	if _, err := ocrOwnerTable(ownerKind, ownerID); err != nil {
+		return false, err
+	}
+	if err := validateOCRPage(relativePath, page); err != nil {
+		return false, err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, errtext.Wrap("无法开始保存文字识别纠错", err)
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE ocr_texts SET corrected_text = NULLIF(?, ''), updated_at = ?
+        WHERE owner_kind = ? AND owner_id = ? AND relative_path = ? AND page = ? AND `+liveOCROwner,
+		corrected, now, ownerKind, ownerID, relativePath, page)
+	if err != nil {
+		return false, errtext.Wrap("保存文字识别纠错失败", err)
+	}
+	changed, err := res.RowsAffected()
+	if err != nil {
+		return false, errtext.Wrap("无法确认文字识别纠错结果", err)
+	}
+	if changed == 0 {
+		return false, errors.New("找不到要纠错的文字识别页，请刷新后重试")
+	}
+	if err := rebuildOCRIndex(ctx, tx, ocrPage{ownerKind, ownerID, relativePath, page}); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, errtext.Wrap("保存文字识别纠错失败", err)
+	}
+	return true, nil
+}
+
+func rebuildOCRIndex(ctx context.Context, tx *sql.Tx, item ocrPage) error {
+	args := []any{item.ownerKind, item.ownerID, item.relativePath, item.page}
+	const key = "owner_kind = ? AND owner_id = ? AND relative_path = ? AND page = ?"
+	if _, err := tx.ExecContext(ctx, "DELETE FROM fts_ocr_texts WHERE "+key, args...); err != nil {
+		return errtext.Wrap("清理旧的文字识别索引失败", err)
+	}
+	_, err := tx.ExecContext(ctx, `
+        INSERT INTO fts_ocr_texts (owner_kind, owner_id, relative_path, page, text)
+        SELECT owner_kind, owner_id, relative_path, page, COALESCE(NULLIF(corrected_text, ''), text)
+        FROM ocr_texts WHERE `+key+` AND COALESCE(NULLIF(corrected_text, ''), text) <> '' AND `+liveOCROwner, args...)
+	return errtext.Wrap("重建文字识别索引失败", err)
+}
+
+// ResetStaleOCR 把异常退出后遗留的识别页放回队列。
+func (l *Library) ResetStaleOCR(ctx context.Context, now int64) (int, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	activeOCR.Lock()
+	defer activeOCR.Unlock()
+	if activeOCR.databases[l.dbPath] {
+		return 0, nil
+	}
+	res, err := l.db.ExecContext(ctx, "UPDATE ocr_texts SET status = 'queued', updated_at = ? WHERE status = 'running'", now)
+	if err != nil {
+		return 0, errtext.Wrap("恢复待识别附件失败", err)
+	}
+	count, err := res.RowsAffected()
+	return int(count), errtext.Wrap("无法确认恢复的待识别附件数量", err)
+}

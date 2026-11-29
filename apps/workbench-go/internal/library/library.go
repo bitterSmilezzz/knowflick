@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"knowflick.local/workbench-go/internal/cards"
 	_ "modernc.org/sqlite"
@@ -21,7 +22,9 @@ const PageSize = 60
 type Library struct {
 	db       *sql.DB
 	dir      string
+	dbPath   string
 	writable bool
+	hasOCR   bool
 }
 
 // Note 是笔记的完整 DTO，字段与顺序对齐 Rust 的 NoteDto / NOTE_COLUMNS。
@@ -98,7 +101,22 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 		}
 		rows.Close()
 	}
-	return &Library{db: db, dir: filepath.Dir(path)}, nil
+	// 可写库已完成迁移。只读旧库没有 OCR 表时仍然允许打开和搜索。
+	lib := &Library{db: db, dir: filepath.Dir(path), dbPath: path, writable: migrate, hasOCR: migrate}
+	if migrate {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			lib.dbPath = resolved
+		}
+		if _, err := lib.ResetStaleOCR(ctx, time.Now().UnixMilli()); err != nil {
+			db.Close()
+			return nil, err
+		}
+	} else if err := db.QueryRowContext(ctx,
+		"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'fts_ocr_texts')").Scan(&lib.hasOCR); err != nil {
+		db.Close()
+		return nil, errtext.Wrap("无法检查资料库文字识别索引", err)
+	}
+	return lib, nil
 }
 
 func databaseURI(path string) (url.URL, error) {

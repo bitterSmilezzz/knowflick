@@ -1,0 +1,145 @@
+/**
+ * 附件文字识别（P1-1）：状态、重试与人工纠错。
+ *
+ * 三层口径必须同时诚实：
+ * - 引擎可能不存在（Windows/Linux 没有 Vision），那就是 failed + 中文原因 + 可重试，**不是**「没识别到文字」；
+ * - 置信度不是准确率，界面不给百分比，也不暗示「识别可靠」；实测中文「季度预算」会被认成「李度预算」；
+ * - 识别文本不回写正文（原件与派生分离），纠错只改索引用的那一份。
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { enqueueOCR, inShell, ocrStatus, runOCR, saveOCRCorrection, type OCRStatusRow } from "../../shell/store";
+import { userError } from "./userError";
+
+interface Props {
+  ownerKind: "material" | "note";
+  ownerID: string;
+  /** 这一条内容下可识别的附件路径（图片/PDF 的库内相对路径）。 */
+  attachments: string[];
+}
+
+const STATUS_LABEL: Record<OCRStatusRow["status"], string> = {
+  queued: "排队中",
+  running: "识别中",
+  done: "已识别",
+  failed: "识别失败",
+  cancelled: "已取消",
+};
+
+export function OCRPanel({ ownerKind, ownerID, attachments }: Props) {
+  const [rows, setRows] = useState<OCRStatusRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const cancelled = useRef(false);
+  const desktop = inShell();
+
+  const load = useCallback(async () => {
+    if (!desktop) return;
+    try { setRows(await ocrStatus(ownerKind, ownerID)); }
+    catch (error) { setMessage(`读取识别状态失败：${userError(error)}`); }
+  }, [desktop, ownerKind, ownerID]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  /**
+   * 跑一轮识别。Go 侧每次只原子认领一页（LIMIT 1 + RETURNING），
+   * 所以这里必须循环调用，直到某一轮既没成功也没失败为止。
+   */
+  const runAll = async () => {
+    setBusy(true);
+    setMessage("");
+    cancelled.current = false;
+    let done = 0;
+    let failed = 0;
+    try {
+      for (let guard = 0; guard < 500; guard++) {
+        if (cancelled.current) break;
+        const counts = await runOCR("");
+        done += counts.done;
+        failed += counts.failed;
+        if (counts.done + counts.failed === 0) break;
+      }
+      setMessage(`识别结束：成功 ${done} 页${failed ? `，失败 ${failed} 页（原因见下方）` : ""}。`);
+      await load();
+    } catch (error) {
+      setMessage(`识别中断：${userError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const enqueueAll = async () => {
+    setMessage("");
+    try {
+      for (const path of attachments) await enqueueOCR(ownerKind, ownerID, path, 1);
+      await load();
+      setMessage(`已把 ${attachments.length} 个附件加入识别队列。`);
+    } catch (error) {
+      setMessage(`入队失败：${userError(error)}`);
+    }
+  };
+
+  const saveCorrection = async (row: OCRStatusRow) => {
+    const key = `${row.relativePath}#${row.page}`;
+    const value = draft[key] ?? row.correctedText;
+    try {
+      await saveOCRCorrection(ownerKind, ownerID, row.relativePath, row.page, value);
+      setMessage(value.trim() ? "纠错已保存，检索用的就是这段文字。" : "已清除纠错，检索回到识别原文。");
+      await load();
+    } catch (error) {
+      setMessage(`保存纠错失败：${userError(error)}`);
+    }
+  };
+
+  if (!desktop) return null;
+  if (attachments.length === 0) return null;
+
+  return (
+    <div className="mail-section" data-section="ocr" style={{ marginTop: 12 }}>
+      <div className="mail-section-heading"><h3>附件文字识别</h3></div>
+      <p className="ws-hint" style={{ margin: 0 }}>
+        识别结果只用于检索与复制，<strong>不会回写正文</strong>。置信度不是准确率——
+        实测中文会被认错（如「季度预算」被识别成「李度预算」），所以识别错了请直接改下面的文本。
+      </p>
+      {message ? <p className="ws-hint" role="status">{message}</p> : null}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" className="ws-bordered" data-action="ocr-enqueue" disabled={busy} onClick={() => void enqueueAll()}>
+          加入识别队列
+        </button>
+        <button type="button" className="ws-bordered" data-action="ocr-run" disabled={busy} onClick={() => void runAll()}>
+          {busy ? "识别中…" : "开始识别"}
+        </button>
+        {busy ? <button type="button" className="ws-bordered" onClick={() => { cancelled.current = true; }}>停止</button> : null}
+      </div>
+      {rows.length === 0 ? <p className="ws-hint">还没有识别记录。点「加入识别队列」再点「开始识别」。</p> : null}
+      {rows.length > 0 ? (
+        <ul className="ws-hint" aria-label="识别状态" style={{ margin: 0, paddingInlineStart: 18 }}>
+          {rows.map((row) => {
+            const key = `${row.relativePath}#${row.page}`;
+            return (
+              <li key={key}>
+                <span>{row.relativePath.split("/").pop()} 第 {row.page} 页：{STATUS_LABEL[row.status]}</span>
+                {row.status === "failed" && row.error ? <span>（{row.error}）</span> : null}
+                {row.status === "done" ? (
+                  <div style={{ display: "grid", gap: 4, marginTop: 4 }}>
+                    <textarea
+                      aria-label={`纠错：第 ${row.page} 页`}
+                      rows={2}
+                      value={draft[key] ?? row.correctedText}
+                      placeholder={row.text.slice(0, 120)}
+                      onChange={(event) => setDraft((old) => ({ ...old, [key]: event.target.value }))}
+                    />
+                    <span>
+                      <button type="button" className="ws-md-note-link" onClick={() => void saveCorrection(row)}>保存纠错</button>
+                      {row.hasCorrection ? "（检索当前用的是纠错文本）" : "（检索当前用的是识别原文）"}
+                    </span>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

@@ -149,6 +149,42 @@ const SchemaSQL = `
             tokenize = 'unicode61 remove_diacritics 2'
         );
 
+        CREATE TABLE IF NOT EXISTS ocr_texts (
+            owner_kind      TEXT NOT NULL CHECK (owner_kind IN ('material','note')),
+            owner_id        TEXT NOT NULL CHECK (length(trim(owner_id)) > 0),
+            relative_path   TEXT NOT NULL CHECK (length(trim(relative_path)) > 0),
+            page            INTEGER NOT NULL CHECK (page >= 1),
+            text            TEXT NOT NULL,
+            corrected_text  TEXT,
+            provider        TEXT NOT NULL,
+            confidence      REAL,
+            status          TEXT NOT NULL CHECK (status IN ('queued','running','done','failed','cancelled')),
+            error           TEXT,
+            created_at      INTEGER NOT NULL,
+            updated_at      INTEGER NOT NULL,
+            PRIMARY KEY (owner_kind, owner_id, relative_path, page)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_ocr_texts_queue ON ocr_texts(status, created_at, owner_kind, owner_id, relative_path, page);
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
+            owner_kind UNINDEXED, owner_id UNINDEXED, relative_path UNINDEXED, page UNINDEXED, text,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+
+        -- 素材进回收站只移除全文索引，人工纠错随素材保留。恢复时同步重建索引。
+        CREATE TRIGGER IF NOT EXISTS sync_ocr_material_visibility AFTER UPDATE OF is_deleted ON materials
+        WHEN OLD.is_deleted <> NEW.is_deleted AND EXISTS (
+            SELECT 1 FROM ocr_texts WHERE owner_kind = 'material' AND owner_id = NEW.id
+        ) BEGIN
+            DELETE FROM fts_ocr_texts WHERE owner_kind = 'material' AND owner_id = NEW.id;
+            INSERT INTO fts_ocr_texts (owner_kind, owner_id, relative_path, page, text)
+            SELECT owner_kind, owner_id, relative_path, page, COALESCE(NULLIF(corrected_text, ''), text)
+            FROM ocr_texts
+            WHERE owner_kind = 'material' AND owner_id = NEW.id AND NEW.is_deleted = 0
+              AND COALESCE(NULLIF(corrected_text, ''), text) <> '';
+        END;
+
         -- 网页快照（P1-2）：剪藏当时的正文另存为文件，行里只留路径与指纹。
         -- 快照是**用户数据**（原页改版或消失后无法再生）：随 .kfbackup 迁移；
         -- 素材软删除时**不**连带删快照——恢复素材后「当时那份正文」还得在，
@@ -404,12 +440,7 @@ func Create(ctx context.Context, path string) (*Library, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, errtext.Wrap("创建资料库目录失败", err)
 	}
-	lib, err := openWith(ctx, path, createPragma, true, true)
-	if err != nil {
-		return nil, err
-	}
-	lib.writable = true
-	return lib, nil
+	return openWith(ctx, path, createPragma, true, true)
 }
 
 // ensureSchema 执行建表批次并补齐历史遗留的列（与 Rust init_tables 的迁移段逐条对齐）。
