@@ -25,7 +25,7 @@
 
 | # | 属性 | 怎么验证（已存在） |
 | --- | --- | --- |
-| 1 | **单一真相源**：本地 SQLite 是唯一权威；FTS/向量/OCR 文本全是可丢弃派生 | `restore_core_test.go`（空库恢复）、`PRAGMA integrity_check` 既有用例 |
+| 1 | **单一真相源**：本地 SQLite 是唯一权威；FTS/向量/**引擎**识别结果可丢弃重建，但 **OCR 人工纠错与网页快照是用户数据**，随备份迁移 | `restore_core_test.go`（空库恢复）、`PRAGMA integrity_check` 既有用例 |
 | 2 | **单一命令路径**：前端业务命令只经命令表调后端，137 条全部指向真实方法。**已知例外**：系统通知走 `shell/bridge/wails.ts` 直呼 `SendSystemNotification`，不在命令表内（待登记为独立通道或纳入命令表） | `check_command_parity.py` |
 | 3 | **每个新域落到指名接缝**（§4）：不存在「自带一套存储+一套网络+一套状态」的功能 | `check_capability_partition.py`（划分）+ 本文 §4 清单（评审项） |
 | 4 | **数据先于功能**：schema 改动必须带幂等建表 + 老库测试 | 现有 `TestCreateMigratesLegacyLibrary`（`schema_test.go`）；**新增 schema 测试沿用 `Test*OnOldLibrary` 命名约定（该约定待首批实现落地，暂无实例）** |

@@ -16,7 +16,7 @@
 
 ## 桌面 IPC 命令清单
 
-下表覆盖当前命令表登记的 **137** 条命令（`apps/workbench/src/shell/bridge/commandTable.ts`，由 `check_command_parity.py` 守），含历史兼容命令。以 **Go 方法签名**、序列化结构和 TypeScript 适配为准（原写的 `generate_handler!`/133 条/Rust 签名已随 ADR-0042 作废）；通常参数及返回对象使用 camelCase，具体可选项和返回值不能从名称猜测。带 `dir` 的接口一般允许传当前库目录或 `null` 使用默认库；不带 `dir` 的接口不能被界面假定支持切库。
+**下表是 2026-11-12 的功能分组快照，不是完整命令清单**：独立复核逐条对账只覆盖 **132/137** 条（漏 `write_file_bytes`、`note_history_list`、`note_history_read`、`read_dropped_file`、`write_text_file`，且重复登记 `note_search_chunks_vector`）。**权威清单是 `apps/workbench/src/shell/bridge/commandTable.ts`（137 条，由 `check_command_parity.py` 守）**，需要准确参数时以它为准；下表只用于理解分组与调用用途。以 **Go 方法签名**、序列化结构和 TypeScript 适配为准（原写的 `generate_handler!`/133 条/Rust 签名已随 ADR-0042 作废）；通常参数及返回对象使用 camelCase，具体可选项和返回值不能从名称猜测。带 `dir` 的接口一般允许传当前库目录或 `null` 使用默认库；不带 `dir` 的接口不能被界面假定支持切库。
 
 | 功能 | 命令 | 调用用途 |
 | --- | --- | --- |
