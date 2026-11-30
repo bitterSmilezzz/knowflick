@@ -9,6 +9,7 @@ import { AttachmentIndexPanel } from "./AttachmentIndexPanel";
 import { OCRBackfillPanel } from "./OCRBackfillPanel";
 import { PropertySchemaPanel } from "./PropertySchemaPanel";
 import { TagTreePanel } from "./TagTreePanel";
+import { ViewsPanel } from "./ViewsPanel";
 import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
@@ -694,6 +695,8 @@ export function WorkspaceSettings({
             <PropertySchemaPanel />
 
             <TagTreePanel />
+
+            <ViewsPanel />
 
             <LocalEmbedPanel />
 

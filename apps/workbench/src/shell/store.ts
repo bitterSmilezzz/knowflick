@@ -1050,6 +1050,51 @@ export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): 
 }
 
 
+/** 保存的视图（P2-2）。**视图只存配置，不存数据副本**。 */
+export type ViewKind = "table" | "kanban" | "calendar" | "gallery";
+export interface NoteView {
+  id: string;
+  name: string;
+  kind: ViewKind;
+  filterJson: string;
+  sortJson: string;
+  groupProperty: string | null;
+  dateProperty: string | null;
+  imageProperty: string | null;
+  columnsJson: string;
+  createdAt: number;
+  updatedAt: number;
+}
+export interface ViewRow {
+  noteId: string;
+  title: string;
+  body: string;
+  values: Record<string, unknown>;
+}
+export interface ViewGroup {
+  optionId: string;
+  label: string;
+  rows: ViewRow[];
+}
+export interface ViewResult {
+  view: NoteView;
+  rows: ViewRow[];
+  groups: ViewGroup[];
+  total: number;
+  hasMore: boolean;
+  /** 未填日期的条数（日历必须单独报出，否则用户以为数据丢了）。 */
+  undatedCount: number;
+  /** 没有图片的条数（画廊同理）。 */
+  unimagedCount: number;
+}
+export function listNoteViews(): Promise<NoteView[]> { return invoke("view_list", {}); }
+export function createNoteView(view: NoteView): Promise<void> { return invoke("view_create", { view }); }
+export function updateNoteView(view: NoteView): Promise<void> { return invoke("view_update", { view }); }
+export function renameNoteView(id: string, name: string): Promise<void> { return invoke("view_rename", { id, name }); }
+export function deleteNoteView(id: string): Promise<void> { return invoke("view_delete", { id }); }
+/** 按视图求值。每次调用都现算，不缓存——缓存会让「改一处、处处更新」落空。 */
+export function queryNoteView(id: string): Promise<ViewResult> { return invoke("view_query", { id }); }
+
 /** 笔记别名（P2-3）。别名与标题同权参与检索，但标题仍唯一；别名允许重名。 */
 export interface AliasHit {
   noteId: string;

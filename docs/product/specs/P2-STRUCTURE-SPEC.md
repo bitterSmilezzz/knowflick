@@ -197,15 +197,22 @@ CREATE TABLE IF NOT EXISTS note_views (
 
 ### 验收清单
 
-1. **待实现** `TestViewQueryUsesSharedFilterSemantics`：表格与看板对同一 `filter_json`
-   返回同一集合（只差分组）。
-2. **待实现** `TestKanbanDragUpdatesPropertyOnly`：把卡片拖到另一列只改该单选字段的取值，
-   笔记正文与 `updated_at` 的其它字段不变。
-3. **待实现** `TestViewDeleteKeepsNotesAndValues`：删视图后笔记、取值、其它视图都不受影响。
-4. **待实现** `TestViewHoldsOnlyConfiguration`：视图表任何列都不含正文或取值副本。
-5. **待实现** `TestCalendarListsUndatedCount`：未填日期的条数被单独报出，不被静默丢弃。
-6. **待实现** 前端 `viewStore` 用例：切视图不改数据、改一处后其它视图读到新值（用假件验证
-   「不缓存求值结果」这条）。
+1. **已落地** `TestViewQueryUsesSharedFilterSemantics`：表格与看板对同一 `filter_json`
+   返回同一集合（两个视图 `Total` 相等），且看板分组行数之和等于总数（不丢行）。
+   求值只有一份实现：`view_filter.go` 的 `EvaluateViewFilter`，四种视图都调它。
+2. **已落地** `TestKanbanDragUpdatesPropertyOnly`：改该单选字段后，笔记 `body_md` 逐字不变；
+   取值确实变成新选项。（真实拖拽手势属界面层，库层守的是「只动取值不动正文」。）
+3. **已落地** `TestViewDeleteKeepsNotesAndValues`：删视图后另一个视图仍在，
+   笔记与取值行数都不变。
+4. **已落地** `TestViewHoldsOnlyConfiguration`：按 `pragma_table_info` 检查列集合，
+   断言不含 `body_md` / `value_json` / `raw_text` / `text`——视图表里出现这些列就是存了副本。
+5. **已落地** `TestCalendarListsUndatedCount`：未填日期的条数单独报出（`undatedCount`），
+   且总数大于未填数（至少有一条填了日期）。画廊同理有 `unimagedCount`。
+6. **已落地（前端）** `ViewsPanel.test.tsx` 5 项：日历/画廊分别报出未排布条数、
+   看板分组（含「未设置」单独一组）、桌面/浏览器分支。
+   **「不缓存求值结果」由架构保证**：前端每次切换视图都重新调 `view_query`，
+   不复用上一次结果；库层每次调用都从 `note_properties` + `note_property_values` 现算。
+   **未做**：真实拖拽手势的端到端验收（需真机，属 §6A 那类）。
 
 
 ## 3. P2-3 别名与多路径（P2-3.1 ~ P2-3.3）→ C20

@@ -353,6 +353,23 @@ const SchemaSQL = `
         );
         CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(property_id);
 
+        -- 保存的视图（P2-2）。**视图是投影，不是副本**：这一行只存「怎么显示」
+        -- （类型、筛选、排序、分组字段、列配置），绝不存正文或取值快照。
+        -- 存副本看起来更快，但一复制就永久分叉——改一处、处处更新才是这一批的要求。
+        CREATE TABLE IF NOT EXISTS note_views (
+            id             TEXT PRIMARY KEY,
+            name           TEXT NOT NULL,
+            kind           TEXT NOT NULL CHECK (kind IN ('table','kanban','calendar','gallery')),
+            filter_json    TEXT NOT NULL DEFAULT '{"conditions":[]}',
+            sort_json      TEXT NOT NULL DEFAULT '[]',
+            group_property TEXT,
+            date_property  TEXT,
+            image_property TEXT,
+            columns_json   TEXT NOT NULL DEFAULT '[]',
+            created_at     INTEGER NOT NULL,
+            updated_at     INTEGER NOT NULL
+        );
+
         -- 笔记别名（P2-3）。别名与标题同权参与检索，但**标题仍唯一**，别名允许重名
         -- （重名时搜索返回多条，不静默取第一条）。
         -- 为什么单独建表而不是塞进 tags_json：别名要能反查「这个词命中哪些笔记」，
