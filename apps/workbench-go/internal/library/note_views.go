@@ -316,6 +316,15 @@ func (l *Library) QueryNoteView(ctx context.Context, id string) (ViewResult, err
 	if err != nil {
 		return result, err
 	}
+	// 排序在筛选之后：切换排序不该改变「有哪些行」，只改顺序（规格 §1）。
+	sorts, err := parseViewSorts(view.SortJSON)
+	if err != nil {
+		return result, err
+	}
+	kept, err = SortViewRows(defs, kept, sorts)
+	if err != nil {
+		return result, err
+	}
 	result.View = view
 	result.Total = len(kept)
 	if result.Total > PageSize {
@@ -356,7 +365,7 @@ func (l *Library) QueryNoteView(ctx context.Context, id string) (ViewResult, err
 	return result, nil
 }
 
-// notePropertyDefs 读字段定义成 map。
+// parseViewSorts 解析视图排序配置。空串等价于不排序。
 func (l *Library) notePropertyDefs(ctx context.Context) (map[string]NoteProperty, error) {
 	items, err := l.ListNoteProperties(ctx)
 	if err != nil {
@@ -459,4 +468,57 @@ func (l *Library) kanbanGroups(ctx context.Context, def NoteProperty, rows []Vie
 		groups = append(groups, ViewGroup{OptionID: "", Label: "未设置", Rows: unset})
 	}
 	return groups, nil
+}
+
+// parseViewSorts 解析视图排序配置：空串或 [] 等价于不排序。
+func parseViewSorts(raw string) ([]ViewSort, error) {
+	text := strings.TrimSpace(raw)
+	if text == "" || text == "null" {
+		return nil, nil
+	}
+	var sorts []ViewSort
+	if err := json.Unmarshal([]byte(text), &sorts); err != nil {
+		return nil, errors.New("视图排序配置不是合法的 JSON")
+	}
+	return sorts, nil
+}
+
+// FilterNotes 是**独立筛选入口**（P2-1.3）：不依赖已有视图，直接按一组条件求值。
+//
+// 为什么要它：视图是「存下来的显示方式」，但用户经常只是想临时筛一下。
+// 让它复用 EvaluateViewFilter + SortViewRows，就不再是第二套比较规则。
+func (l *Library) FilterNotes(ctx context.Context, filterJSON, sortJSON string) (ViewResult, error) {
+	result := ViewResult{Rows: []ViewRow{}, Groups: []ViewGroup{}}
+	defs, err := l.notePropertyDefs(ctx)
+	if err != nil {
+		return result, err
+	}
+	rows, err := l.viewRows(ctx)
+	if err != nil {
+		return result, err
+	}
+	filter, err := parseViewFilter(filterJSON)
+	if err != nil {
+		return result, err
+	}
+	kept, err := l.EvaluateViewFilter(ctx, defs, rows, filter)
+	if err != nil {
+		return result, err
+	}
+	sorts, err := parseViewSorts(sortJSON)
+	if err != nil {
+		return result, err
+	}
+	kept, err = SortViewRows(defs, kept, sorts)
+	if err != nil {
+		return result, err
+	}
+	result.Total = len(kept)
+	if result.Total > PageSize {
+		result.HasMore = true
+		kept = kept[:PageSize]
+	}
+	result.Rows = kept
+	result.View = NoteView{ID: "", Name: "临时筛选", Kind: "table", FilterJSON: filterJSON, SortJSON: sortJSON}
+	return result, nil
 }

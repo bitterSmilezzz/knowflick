@@ -11,6 +11,7 @@ import { PropertySchemaPanel } from "./PropertySchemaPanel";
 import { TagTreePanel } from "./TagTreePanel";
 import { ViewsPanel } from "./ViewsPanel";
 import { NoteTypesPanel } from "./NoteTypesPanel";
+import { NoteFilterPanel } from "./NoteFilterPanel";
 import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
@@ -700,6 +701,8 @@ export function WorkspaceSettings({
             <ViewsPanel />
 
             <NoteTypesPanel />
+
+            <NoteFilterPanel />
 
             <LocalEmbedPanel />
 

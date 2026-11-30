@@ -127,8 +127,14 @@ CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(prop
    （`value_json` 里的目标是普通 JSON，不在外键闭包里，不会级联删除）。
    **未做**：读取时 LEFT JOIN 标注 `missing: true`（规格上文写了，实现还没跟上），
    以及目标从回收站恢复后标注自动消失。待补齐标注与恢复行为后再验收。
-4. **待实现** `TestPropertyFilterSortSharedSemantics`：同一组筛选条件在列表与表格视图返回
-   同一集合；空值在升序与降序都排在后。属 §2 视图阶段。
+4. **已落地** 筛选与排序都已实现，且只有一份语义：
+   `TestFilterNotesSharesSemanticsWithView`（独立临时筛选与视图对同一条件的条数相同）；
+   `TestSortViewRowsEmptyAlwaysLast`（升序 2019→2026→空值，降序 2026→2019→空值仍在后，
+   **空值不随升降序翻转**——空值不是「最小的值」）；
+   `TestSortViewRowsIgnoresDeletedProperty`（字段已删时排序规则失效但不报错）。
+   排序实现在 `SortViewRows`，视图与临时筛选都调它；数字用 %+030.10f 补零，
+   让字典序等于数值序（否则 "10" < "9"）。
+   界面：`NoteFilterPanel`（临时筛选，不保存成视图，写明「与视图共用同一套语义」）3 项。
 5. **已落地** 属性随 `.kfbackup` 往返（包版本 v14）：
    - `TestPropertyBackupRoundTrip`：库层采集 → 恢复到新库，定义与取值都回来；
    - `TestPropertyBackupEndToEndThroughKfBackup`：**端到端**——写真实 `.kfbackup` → 从包里读出

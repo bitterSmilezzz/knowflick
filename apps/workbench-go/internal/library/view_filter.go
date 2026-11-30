@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"knowflick.local/workbench-go/internal/errtext"
@@ -221,4 +222,78 @@ func (l *Library) EvaluateViewFilter(ctx context.Context, defs map[string]NotePr
 		}
 	}
 	return kept, nil
+}
+
+// ViewSort 是一条排序规则。
+type ViewSort struct {
+	PropertyID string `json:"propertyId"`
+	Desc       bool   `json:"desc"`
+}
+
+// SortViewRows 按排序规则重排。
+//
+// **空值一律排在后，不随升降序翻转**——空值不是「最小的值」，
+// 升序时把它排最前、降序时排最后，用户会以为数据在跳。这条是规格 §1 的硬口径。
+func SortViewRows(defs map[string]NoteProperty, rows []ViewRow, sorts []ViewSort) ([]ViewRow, error) {
+	kept := make([]ViewRow, len(rows))
+	copy(kept, rows)
+	if len(sorts) == 0 {
+		return kept, nil
+	}
+	// 稳定排序：先按最后一条规则排，再往前 —— 多级排序的标准做法。
+	for index := len(sorts) - 1; index >= 0; index-- {
+		rule := sorts[index]
+		def, ok := defs[rule.PropertyID]
+		if !ok {
+			// 字段已删：排序规则失效但不报错——视图不该因为删字段就打不开。
+			continue
+		}
+
+		sort.SliceStable(kept, func(i, j int) bool {
+			left, leftOK := sortableValue(def.Kind, kept[i].Values[rule.PropertyID])
+			right, rightOK := sortableValue(def.Kind, kept[j].Values[rule.PropertyID])
+			// 空值恒定排在后，与升/降序无关。
+			if !leftOK && !rightOK {
+				return false
+			}
+			if !leftOK {
+				return false
+			}
+			if !rightOK {
+				return true
+			}
+			if rule.Desc {
+				return left > right
+			}
+			return left < right
+		})
+
+	}
+	return kept, nil
+}
+
+// sortableValue 把取值转成可比较的字符串键；空值返回 false。
+//
+// 用字符串比较而不是数值：日期（YYYY-MM-DD）与文本都能按字典序，
+// 数字先补零对齐位数——否则 "10" < "9"。这样三种类型共用一把尺子。
+func sortableValue(kind string, raw json.RawMessage) (string, bool) {
+	if raw == nil || isEmptyPropertyValue(kind, raw) {
+		return "", false
+	}
+	switch kind {
+	case "number":
+		var value float64
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return "", false
+		}
+		// 固定宽度 + 符号处理，保证字典序等于数值序。
+		return fmt.Sprintf("%+030.10f", value), true
+	case "date", "text", "select":
+		var text string
+		if err := json.Unmarshal(raw, &text); err != nil || strings.TrimSpace(text) == "" {
+			return "", false
+		}
+		return text, true
+	}
+	return "", false
 }

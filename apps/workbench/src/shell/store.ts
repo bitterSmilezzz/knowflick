@@ -1130,6 +1130,11 @@ export function dueVerifications(limit = 50): Promise<Verification[]> {
   return invoke("verification_due", { limit });
 }
 
+/** 临时筛选（P2-1.3）：不依赖已有视图，复用同一套求值与排序。 */
+export function filterNotes(filterJson: string, sortJson = "[]"): Promise<ViewResult> {
+  return invoke("note_filter", { filterJson, sortJson });
+}
+
 /** 保存的视图（P2-2）。**视图只存配置，不存数据副本**。 */
 export type ViewKind = "table" | "kanban" | "calendar" | "gallery";
 export interface NoteView {

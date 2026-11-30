@@ -184,3 +184,33 @@ func TestViewKanbanRequiresSelectProperty(t *testing.T) {
 		t.Fatalf("拒绝理由要说清需要单选字段：%v", err)
 	}
 }
+
+// 独立筛选与视图用同一套语义：同一组条件、同样的条数。
+func TestFilterNotesSharesSemanticsWithView(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	seedViewFixture(t, lib)
+	ctx := t.Context()
+	filter := "{\"conditions\":[{\"propertyId\":\"p-status\",\"op\":\"eq\",\"value\":\"reading\"}]}"
+	if err := lib.CreateNoteView(ctx, NoteView{ID: "v1", Name: "表格", Kind: "table", FilterJSON: filter}, 5); err != nil {
+		t.Fatal(err)
+	}
+	view, err := lib.QueryNoteView(ctx, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	filtered, err := lib.FilterNotes(ctx, filter, "[]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Total != filtered.Total {
+		t.Fatalf("独立筛选与视图应得同一条数：视图 %d / 筛选 %d", view.Total, filtered.Total)
+	}
+	// 排序也走同一套：按日期降序时，填了日期的排前面。
+	desc, err := lib.FilterNotes(ctx, "{\"conditions\":[]}", "[{\"propertyId\":\"p-date\",\"desc\":true}]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(desc.Rows) == 0 || desc.Rows[0].NoteID != "note-book" {
+		t.Fatalf("按日期降序时填了日期的应在最前：%v", idsOf(desc.Rows))
+	}
+}

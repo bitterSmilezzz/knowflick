@@ -80,6 +80,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "verification_set": {"service": "PreviewService","method": "SetVerification","args": ["generation","verification"]},
   "verification_log": {"service": "PreviewService","method": "VerificationLog","args": ["generation","kind","id","limit"]},
   "verification_due": {"service": "PreviewService","method": "DueVerifications","args": ["generation","limit"]},
+  "note_filter": {"service": "PreviewService","method": "FilterNotes","args": ["generation","filterJson","sortJson"]},
   "view_list": {"service": "PreviewService","method": "ListNoteViews","args": ["generation"]},
   "view_create": {"service": "PreviewService","method": "CreateNoteView","args": ["generation","view"]},
   "view_update": {"service": "PreviewService","method": "UpdateNoteView","args": ["generation","view"]},

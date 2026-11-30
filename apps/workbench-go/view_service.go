@@ -88,3 +88,14 @@ func (s *PreviewService) QueryNoteView(ctx context.Context, generation int, id s
 	}
 	return s.current.QueryNoteView(ctx, id)
 }
+
+// FilterNotes 临时筛选：不依赖已有视图，复用同一套求值与排序。
+func (s *PreviewService) FilterNotes(ctx context.Context, generation int, filterJSON, sortJSON string) (library.ViewResult, error) {
+	var result library.ViewResult
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return result, errors.New("请重新打开资料库")
+	}
+	return s.current.FilterNotes(ctx, filterJSON, sortJSON)
+}
