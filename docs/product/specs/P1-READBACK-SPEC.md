@@ -21,11 +21,15 @@
 - **入口 1（自动）**：图片导入 / 粘贴 / 拖放时，入库成功后自动入队识别（`domain/ocrQueue.ts` 的
   `shouldAutoEnqueueOCR`：需在桌面壳、素材确实落了附件文件、且模块开着）。导入回执**不等**识别，
   入队失败只写日志，不阻塞导入。状态在素材详情的附件区显示：`排队中 → 识别中（页 n/总页）→ 已识别 / 失败`。
-  **PDF 不自动入队**：按页识别已支持，但整份 PDF 需要逐页入队，批量补识别入口未做。
+  **PDF 不自动入队**：导入一份 PDF 时只入队第 1 页；其余页由入口 3 的批量补识别逐页补上
+  （权限与「一次入队多少页」的预算：见下）。
 - **入口 2（手动）**：附件区每张图片/每份 PDF 有「重新识别」；识别完成后有「查看识别文本」抽屉——
   左原图右文本，逐页对应，文本可直接编辑（P1-1.3）。
 - **入口 3（设置）**：在设置的「功能模块与官方插件」中切换「本地图片文字识别」（`official-image-ocr`），默认开启。
-  识别固定使用本机引擎。「对已有附件补识别」入口待实现。
+  识别固定使用本机引擎。同一区域下方有「对已有附件补识别」面板（`OCRBackfillPanel.tsx`）：
+  给库里已有的**素材附件**（图片与 PDF）逐页补入队列并跑完，按批推进、可停止。
+  **笔记内粘贴的图片不在这个面板里**（在笔记编辑器的附件识别里补）；关闭模块时面板说明去哪开，
+  不给点了没反应的按钮。面板文案与范围一致，不写成「库里所有图片」。
 - **关闭后的行为**：暂停识别队列，拒绝新增任务与执行请求，检索继续使用普通全文索引。
   队列、识别结果和人工纠错均保留，重新开启后可继续处理与检索。
   设置文件读取失败时，搜索仍可使用普通全文索引，识别执行会显示设置读取错误。
@@ -66,7 +70,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 - **纠错与索引同步**：保存 `corrected_text` 时**在同一事务里重建该页的 FTS 行**（删旧行 + 插新值），
   否则会出现「搜新值不中、搜旧值仍中」。清空纠错时用 `text` 重建。
 - **命令**（进 `commandTable.ts`，触发 `check_command_parity.py`）：`ocr_status`（查附件识别状态）、
-  `ocr_retry`（单条重试）、`ocr_recover_text`（保存人工纠错）、`ocr_backfill`（补识别，带 limit）。
+  `ocr_recover_text`（保存人工纠错）、`ocr_backfill`（补识别，带 `limit` 页数与续扫 `cursor`）、
+  `ocr_cancel_all`（全库停止：补识别的停止按钮用，取消落库而不是只停前端循环）。
+  **单条重试没有独立命令**：走 `ocr_enqueue`——`EnqueueOCR` 的 `ON CONFLICT` 只在
+  `failed`/`cancelled` 时重置为 `queued`，所以「对一条失败页再点一次入队」就是重试。
 - **提供方**：内置本地引擎，以**外部进程**方式调用（模式对齐 `internal/asr` 对 `afconvert`/whisper 的用法），
   进程退出码与超时处理复用 `httpx` 的超时纪律。**不内置任何云端 OCR**。
 - **macOS 引擎已实测（2026-11-30）**：`apps/workbench-go/internal/ocr/ocr_vision.swift` 随宿主内嵌，使用本机 Swift 调用系统 Vision 框架。
@@ -110,11 +117,19 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 12. **有限可用** `TestOcrNoteOwnedImageIsSearchableUnderNoteTitle`：库层能按笔记归属返回图片 OCR 命中与标题，笔记进回收站后隐藏命中。
     `TestOcrMixedOwnersBothSurface` 验证同词跨归属命中，`TestOcrNoteImageRemovedFromBodyIsNotSearchable` 验证正文引用变化。
     全局搜索按归属显示结果，点击笔记行打开对应正文。桌面真机导航待验收。
-14. **有限可用** `TestOcrPdfPageUsesRealPageNumber`：两页中文 PDF 的第 2 页渲染后识别出「第二页复购率结论」，
-    命中带第 2 页出处。真实扫描件与复杂排版 PDF 未验收（自制样例覆盖的是文字层 PDF 渲染）。
 13. **已落地** `TestOcrCancelMarksQueuedAndRunningButKeepsDone`：取消只动排队中与识别中，
     已完成的页与纠错保留，重复取消计数为 0，取消后的页可重新入队。
     `TestOCRServiceCancelsRunningProcess` 用可控的外部进程验证运行中状态可读，取消能中断进程且保留 `cancelled`。
+14. **有限可用** `TestOcrPdfPageUsesRealPageNumber`：两页中文 PDF 的第 2 页渲染后识别出「第二页复购率结论」，
+    命中带第 2 页出处。真实扫描件与复杂排版 PDF 未验收（自制样例覆盖的是文字层 PDF 渲染）。
+15. **有限可用** 补识别（入口 3）：`TestOcrBackfillEnqueuesOnlyMissingPages`（已识别的页不重排、结果不变）、
+    `TestOcrBackfillCursorDoesNotRescanPrefix`（续扫不回头，否则「跳过」越滚越大）、
+    `TestOcrBackfillRequeuesFailedPageOnlyOnce`（失败页只重排一次，不无限重试）、
+    `TestOcrBackfillHonoursPageLimit`（`limit` 按**页**截断，如实测：`limit=1` 时名额被图片占掉、PDF 一页都排不上）、
+    `TestOCRServiceCancelAllStopsQueue`（库级取消真正落库；关闭模块后仍可取消）。
+    前端：`domain/ocrBackfill` 9 项 + `OCRBackfillPanel` 3 项。
+    **有限可用** 是因为：只扫**素材附件**（笔记内图片要靠笔记编辑器），且真机 UI 冒烟未建
+    （`TestOcrBackfillHonoursPageLimit` 还依赖 `KF_OCR_TEST_PDF` 指向的多页 PDF，未设时跳过）。
 
 ### 本切片明确未做
 
@@ -126,13 +141,21 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
   已完成的结果与人工纠错保留，取消过的页可重新入队。之前「停止」只停住前端循环，
   排队行仍是 `queued`，重开界面会继续跑（用户以为停了、实际没停）。
   取消请求会通知当前归属的识别进程退出，其迟到结果不会覆盖取消状态。
-- ~~自动入队~~：已做（入口 1，见上）。PDF 不自动入队——按页识别未实现。
+- ~~自动入队~~：已做（入口 1，见上）。PDF 导入时只自动入队第 1 页；其余页由入口 3 补识别逐页补上。
 - ~~笔记内图片~~：已做——识别不再拒绝 `note` 归属，检索补了笔记支路（命中带笔记标题），
   笔记编辑器按正文里的 `media/image/` 引用挂识别面板；笔记进回收站后同样不再可检索。
   录音与手写仍不识别（本切片只做单张图片第 1 页）。
+- ~~补识别入口~~：已做——设置页 `OCRBackfillPanel` 一次点「开始补识别」按批推进整库。
+  两个必须成立的点：① `limit` 是**页数**，一份 200 页 PDF 不该一次灌满队列；
+  ② 续扫用游标，每批从上一批停下的地方往后扫（理由见上）。
+  停止按钮走 `ocr_cancel_all`（全库落成 `cancelled`），不是只停前端循环。
 - ~~PDF 按页~~：已做——`pdf_page.swift` 用 PDFKit 渲染指定页为 PNG（2 倍放大），再交给 Vision。
   页码由 PDFKit 直接给出，不按「latin1 解压内容流」的解析器猜页号（那会给出错误出处）。
-  仍需逐页入队：`ocr_backfill` 式的「整份 PDF 批量补识别」未做。
+  逐页入队由 `EnqueueOCRBackfill` 承担：limit 是**页数**上限，回执带 `hasMore` + `cursor`
+  （`createdAt:id:page`），下一批从游标往后扫而不是回到库头。**这一条不是可选优化**：
+  每次都从库头开始时，已完成页每批都被重复计数、失败页每批都被重新排队，一份永远失败的 PDF
+  会让补识别原地打转，界面一直停在「补识别中」。读不出页数（PDF 损坏）与入队失败分开计数，
+  前者计入 `unreadable`、后者计入 `enqueueFailed`。
 - ~~纠错随备份迁移~~：已做（第 7 条）。
 - **向量检索融合**：只并入 `SearchAttachmentTexts`，未进向量通道。
 

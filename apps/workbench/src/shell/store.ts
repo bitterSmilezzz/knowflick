@@ -1069,6 +1069,34 @@ export function cancelOCR(ownerKind: "material" | "note", ownerID: string): Prom
   return invoke("ocr_cancel", { ownerKind, ownerID });
 }
 
+/** 一次补识别入队的回执（页数，不是份数）。 */
+export interface OCRBackfillCounts {
+  queued: number;
+  skipped: number;
+  /** 读不出页数的附件数（PDF 损坏之类，与识别失败原因不同）。 */
+  unreadable: number;
+  /** 入队本身失败的页数。 */
+  enqueueFailed: number;
+  /** 游标之后是否还有没扫过的页。 */
+  hasMore: boolean;
+  /** 续扫位置：原样传给下一次调用。 */
+  cursor: string;
+}
+
+/**
+ * 给库里已有的图片与 PDF 逐页补入识别队列。
+ *
+ * limit 是本次最多入队多少**页**；cursor 是上一批返回的续扫位置（空串等于从头开始）。
+ */
+export function enqueueOCRBackfill(limit: number, cursor = ""): Promise<OCRBackfillCounts> {
+  return invoke("ocr_backfill", { limit, cursor });
+}
+
+/** 停掉全库排队中与识别中的页（补识别的「停止」；真正落库，不只是停住循环）。 */
+export function cancelOCRAll(): Promise<number> {
+  return invoke("ocr_cancel_all", {});
+}
+
 export function ocrStatus(ownerKind: "material" | "note", ownerID: string): Promise<OCRStatusRow[]> {
   return invoke("ocr_status", { ownerKind, ownerID });
 }

@@ -6,6 +6,7 @@ import { OFFICIAL_PLUGINS, PERMISSION_DESCRIPTIONS } from "../../domain/pluginRe
 import { pluginEnabledIn, readPluginSettings, togglePluginIn, writePluginSettings } from "../../domain/pluginSettings";
 import { McpGrantPanel } from "./McpGrantPanel";
 import { AttachmentIndexPanel } from "./AttachmentIndexPanel";
+import { OCRBackfillPanel } from "./OCRBackfillPanel";
 import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
@@ -685,6 +686,8 @@ export function WorkspaceSettings({
             <SnapshotUsagePanel />
 
             <AttachmentIndexPanel dir={dir} />
+
+            <OCRBackfillPanel enabled={pluginEnabledIn(file.raw, "official-image-ocr")} />
 
             <LocalEmbedPanel />
 

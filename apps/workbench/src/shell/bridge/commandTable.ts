@@ -71,6 +71,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "snapshot_list": {"service": "PreviewService","method": "ListSnapshots","args": ["generation"]},
   "snapshot_media_paths": {"service": "PreviewService","method": "SnapshotMediaPaths","args": ["generation"]},
   "ocr_enqueue": {"service": "PreviewService","method": "EnqueueOCR","args": ["generation","ownerKind","ownerID","relativePath","page"]},
+  "ocr_backfill": {"service": "PreviewService","method": "EnqueueOCRBackfill","args": ["generation","limit","cursor"]},
+  "ocr_cancel_all": {"service": "PreviewService","method": "CancelOCRAll","args": ["generation"]},
   "ocr_cancel": {"service": "PreviewService","method": "CancelOCR","args": ["generation","ownerKind","ownerID"]},
   "ocr_run": {"service": "PreviewService","method": "RunOCR","args": ["generation"]},
   "ocr_status": {"service": "PreviewService","method": "OCRStatus","args": ["generation","ownerKind","ownerID"]},

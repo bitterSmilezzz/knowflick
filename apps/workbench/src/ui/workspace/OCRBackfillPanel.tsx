@@ -1,0 +1,108 @@
+/**
+ * 「对已有附件补识别」面板（P1-1 入口 3）。
+ *
+ * 自动入队只覆盖新导入；老库、当初关着模块导入的、以及修好引擎后想重跑的，
+ * 没有这个入口就永远补不上。批次节奏、续扫与停止条件在 domain/ocrBackfill.ts 里，
+ * 那里有回归；本组件只做状态与呈现。
+ *
+ * 与识别面板同一口径：关闭模块时说明去哪开，不给点了没反应的按钮。
+ */
+import { useRef, useState } from "react";
+import { cancelOCRAll, enqueueOCRBackfill, inShell, runOCR } from "../../shell/store";
+import { backfillText, runOCRBackfill, stopOCRBackfill, type BackfillResult } from "../../domain/ocrBackfill";
+import { userError } from "./userError";
+
+interface Props {
+  /** 识别模块开关：关闭时不入队、不识别。 */
+  enabled: boolean;
+}
+
+export function OCRBackfillPanel({ enabled }: Props) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<BackfillResult | null>(null);
+  const [message, setMessage] = useState("");
+  const cancelled = useRef(false);
+  const desktop = inShell();
+
+  // 浏览器体验没有识别引擎，也没有识别存储：不渲染这个入口。
+  if (!desktop) return null;
+
+  const io = {
+    enqueue: (limit: number, cursor: string) => enqueueOCRBackfill(limit, cursor),
+    run: () => runOCR(),
+    cancelAll: () => cancelOCRAll(),
+  };
+
+  const start = async () => {
+    setBusy(true);
+    setMessage("");
+    setResult(null);
+    cancelled.current = false;
+    try {
+      const finished = await runOCRBackfill(io, {
+        isCancelled: () => cancelled.current,
+        onProgress: (progress) => setResult({ ...progress }),
+      });
+      setResult(finished);
+      setMessage(
+        finished.queued === 0 && finished.skipped > 0 && !finished.cancelled
+          ? "没有需要补识别的页：已有的识别结果都还在。"
+          : backfillText(finished),
+      );
+    } catch (error) {
+      setMessage(`补识别中断：${userError(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /**
+   * 停止：只把前端循环停住不算取消——排队行仍是 queued，重开界面会接着跑。
+   * 所以同时把全库排队中/识别中的页落成 cancelled。
+   */
+  const stop = async () => {
+    cancelled.current = true;
+    try {
+      setMessage(await stopOCRBackfill(io));
+    } catch (error) {
+      setMessage(`取消失败：${userError(error)}`);
+    }
+  };
+
+  return (
+    <section data-group="ocr-backfill" className="ws-settings-card">
+      <div className="ws-settings-card-head">
+        <div>
+          <h2>对已有附件补识别</h2>
+          <p className="ws-hint">
+            给库里已有的素材附件（图片与 PDF）逐页补做文字识别。已识别的页不会重做，
+            已有人工纠错的结果也不会被覆盖。PDF 按页处理，每批入队少量页，随时可以停。
+            <strong>笔记里粘贴的图片不在这里补</strong>：在笔记编辑器里打开附件识别即可。
+          </p>
+        </div>
+      </div>
+      {!enabled ? (
+        <p className="ws-hint" role="status">
+          识别模块已关闭。可在上面的「功能模块与官方插件」中开启「本地图片文字识别」。
+        </p>
+      ) : (
+        <>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <button type="button" className="ws-bordered" data-action="ocr-backfill" disabled={busy} onClick={() => void start()}>
+              {busy ? "补识别中…" : "开始补识别"}
+            </button>
+            {busy ? (
+              <button type="button" className="ws-bordered" data-action="ocr-backfill-stop" onClick={() => void stop()}>
+                停止
+              </button>
+            ) : null}
+          </div>
+          {result ? (
+            <p className="ws-hint" role="status" data-ocr-backfill-progress>{backfillText(result)}</p>
+          ) : null}
+          {message ? <p className="ws-hint" role="status">{message}</p> : null}
+        </>
+      )}
+    </section>
+  );
+}
