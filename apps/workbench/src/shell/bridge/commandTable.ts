@@ -71,7 +71,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "snapshot_list": {"service": "PreviewService","method": "ListSnapshots","args": ["generation"]},
   "snapshot_media_paths": {"service": "PreviewService","method": "SnapshotMediaPaths","args": ["generation"]},
   "ocr_enqueue": {"service": "PreviewService","method": "EnqueueOCR","args": ["generation","ownerKind","ownerID","relativePath","page"]},
-  "ocr_run": {"service": "PreviewService","method": "RunOCR","args": ["generation","repoRoot"]},
+  "ocr_run": {"service": "PreviewService","method": "RunOCR","args": ["generation"]},
   "ocr_status": {"service": "PreviewService","method": "OCRStatus","args": ["generation","ownerKind","ownerID"]},
   "ocr_save_correction": {"service": "PreviewService","method": "SaveOCRCorrection","args": ["generation","ownerKind","ownerID","relativePath","page","corrected"]},
   "attachment_index_targets": {"service": "PreviewService","method": "ListAttachmentIndexTargets","args": ["generation"]},

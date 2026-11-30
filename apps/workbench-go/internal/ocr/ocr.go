@@ -4,15 +4,17 @@
 // 用 ctx 控制超时，失败时给中文原因与下一步。**不内置、也不调用任何云端 OCR。**
 //
 // 引擎用脚本而不是编译好的二进制，是因为它依赖系统的文字识别框架：
-// tools/ocr_vision.swift 由 swift 直接执行。Windows / Linux 上没有这个引擎，
+// 内嵌的 ocr_vision.swift 由本机 Swift 执行。Windows / Linux 上没有这个引擎，
 // 调用方必须按「引擎不可用」处理（failed + 可重试），不能静默跳过。
 package ocr
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -41,16 +43,8 @@ type Result struct {
 // ErrEngineMissing 表示本机没有可用的识别引擎。
 var ErrEngineMissing = errors.New("本机没有可用的文字识别引擎：macOS 使用系统 Vision（需装有 swift），其他平台暂未接入")
 
-// EnginePath 解析引擎脚本位置；找不到就返回 ErrEngineMissing。
-//
-// 只在仓库里找，不去 PATH 里猜：脚本随源码分发，猜测会引入「跑的是别处的同名文件」。
-func EnginePath(root string) (string, error) {
-	script := root + "/tools/ocr_vision.swift"
-	if _, err := exec.LookPath("swift"); err != nil {
-		return "", ErrEngineMissing
-	}
-	return script, nil
-}
+//go:embed ocr_vision.swift
+var visionScript string
 
 // ParseLines 解析引擎的行协议：`page<TAB>confidence<TAB>text`。
 //
@@ -84,18 +78,19 @@ func ParseLines(raw string) ([]Line, error) {
 	return lines, nil
 }
 
-// Recognize 识别一张图片。engineRoot 是仓库根（引擎脚本在其 tools/ 下）。
-func Recognize(ctx context.Context, engineRoot, imagePath string) (Result, error) {
-	engine, err := EnginePath(engineRoot)
-	if err != nil {
-		return Result{}, err
+// Recognize 用随宿主分发的脚本识别一张图片。
+func Recognize(ctx context.Context, imagePath string) (Result, error) {
+	if runtime.GOOS != "darwin" {
+		return Result{}, ErrEngineMissing
 	}
-	if _, err := exec.LookPath("swift"); err != nil {
+	swift, err := exec.LookPath("swift")
+	if err != nil {
 		return Result{}, ErrEngineMissing
 	}
 	timed, cancel := context.WithTimeout(ctx, DefaultTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(timed, "swift", engine, imagePath)
+	cmd := exec.CommandContext(timed, swift, "-", imagePath)
+	cmd.Stdin = strings.NewReader(visionScript)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

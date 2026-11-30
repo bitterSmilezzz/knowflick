@@ -90,6 +90,8 @@
 | `network:fetch` | 允许发起外网 HTTP(S) 请求（如爬虫、抓取） | 宿主代理网络栈，禁止私自打开原始 TCP Socket |
 | `clipboard:read` | 允许读取系统剪贴板（如快速抓取链接） | 仅在用户主动触发或全局胶囊聚焦时开放 |
 | `fs:read_temp` | 允许读取用户拖入的临时文件 | 只能读取 dialog 选中的文件路径，无权遍历用户主目录 |
+| `storage:materials:read` | 读取素材及其附件 | 读取库内素材记录与关联原件 |
+| `storage:ocr:write` | 保存识别状态和人工纠错 | 写入文字识别记录及相应全文索引 |
 | `storage:materials:write` | 允许往素材层（Layer 1）追加内容 | 只能写入 `materials` 表 |
 | `storage:cards:read` | 允许检索和读取原子知识卡（Layer 2） | 遵循只读查询限制 |
 | `storage:cards:write` | 允许增删改知识卡或更新复习状态 | 受事务与审计时间戳护航 |
@@ -99,7 +101,7 @@
 
 ## 4. 官方内置插件矩阵（第一阶段）
 
-在 M1–M4 阶段，所有功能解耦为 5 个官方内置插件：
+M1–M4 阶段定义了五个内置插件，后续增加了 MCP 外部接入和图片文字识别。每个插件的当前状态见设置页。
 
 | 插件 ID | 插件名称 | 默认状态 | 资源硬预算 | 核心能力 |
 |---|---|---|---|---|
@@ -108,6 +110,8 @@
 | `official-review-fsrs` | 温故知新（滑动刷卡与测验） | **关闭（一键开启）** | 禁用时 0 MB，开启时 <20 MB | 原 Tinder 划卡、SM-2/FSRS 算法、测验统计 |
 | `official-speech-asr` | 本地语音转文字（Whisper） | **关闭（按需下载）** | 禁用时 0 MB，推理时 <600 MB | 基于 whisper.cpp，纯本地离线口述与灵感录入 |
 | `official-cognitive-brief` | 认知简报与知识周报 | **开启** | 仅按周触发，无常驻内存 | 聚合新收知识点、分析关注趋势、挑出旧内容温故 |
+| `official-mcp-server` | MCP 外部代理协议服务 | **开启** | 按需启动 | 使用项目授权访问工作台数据 |
+| `official-image-ocr` | 本地图片文字识别 | **开启** | 每次一页，90 秒超时 | 通过 Swift 调用 macOS Vision，识别文本用于全文检索 |
 
 ---
 

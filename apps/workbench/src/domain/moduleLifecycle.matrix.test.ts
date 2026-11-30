@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { isPluginEnabled, OFFICIAL_PLUGINS } from "./pluginRegistry";
-import { readPluginSettings } from "./pluginSettings";
+import { readPluginSettings, writePluginSettings } from "./pluginSettings";
 import { handleMcpRequest } from "./mcpServer";
 
 /**
  * 官方模块开关生命周期与行为矩阵（T09，收口审计 KF-012）：
- * 覆盖 6 个官方模块的启用状态消费点、关闭时的阻断/降级策略以及旧内容可读不变式。
+ * 覆盖 7 个官方模块的启用状态消费点、关闭时的阻断/降级策略以及旧内容可读不变式。
  */
 
 describe("T09 官方模块开关行为矩阵（KF-012）", () => {
-  it("所有 6 个官方插件均有明确的默认状态与元数据声明", () => {
-    expect(OFFICIAL_PLUGINS).toHaveLength(6);
+  it("所有 7 个官方插件均有明确的默认状态与元数据声明", () => {
+    expect(OFFICIAL_PLUGINS).toHaveLength(7);
     const ids = OFFICIAL_PLUGINS.map((p) => p.id);
     expect(ids).toContain("official-inbox-sniff");
     expect(ids).toContain("official-doc-extractor");
@@ -18,6 +18,7 @@ describe("T09 官方模块开关行为矩阵（KF-012）", () => {
     expect(ids).toContain("official-cognitive-brief");
     expect(ids).toContain("official-speech-asr");
     expect(ids).toContain("official-mcp-server");
+    expect(ids).toContain("official-image-ocr");
   });
 
   describe("1. official-inbox-sniff（智能链接嗅探）", () => {
@@ -61,6 +62,24 @@ describe("T09 官方模块开关行为矩阵（KF-012）", () => {
       expect(isPluginEnabled("official-speech-asr", on)).toBe(true);
       const off = readPluginSettings({ plugins: { "official-speech-asr": { enabled: false } } });
       expect(isPluginEnabled("official-speech-asr", off)).toBe(false);
+    });
+  });
+
+  describe("7. official-image-ocr（本地图片文字识别）", () => {
+    it("默认开启；显式关闭后为 false", () => {
+      // 规格要求默认开：导入图片后应当直接能识别，用户不用先去找开关。
+      expect(isPluginEnabled("official-image-ocr", {})).toBe(true);
+      const off = readPluginSettings({ plugins: { "official-image-ocr": { enabled: false } } });
+      expect(isPluginEnabled("official-image-ocr", off)).toBe(false);
+    });
+
+    it("关闭状态落在 settings.json 的 plugins 节——Go 侧读的就是这个节点", () => {
+      // 界面藏按钮不算「关闭」：真正的判定在 Go 服务层（ocr_service.go 里的 ocrPluginID）。
+      // 两边靠同一个键名对齐，所以这里断言落盘位置，而不是只断言内存里的布尔值。
+      const written = writePluginSettings({}, { "official-image-ocr": { enabled: false } });
+      const plugins = written.plugins as Record<string, { enabled: boolean }>;
+      expect(plugins["official-image-ocr"].enabled).toBe(false);
+      expect(readPluginSettings(written)["official-image-ocr"].enabled).toBe(false);
     });
   });
 

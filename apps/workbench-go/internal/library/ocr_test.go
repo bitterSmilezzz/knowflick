@@ -112,13 +112,9 @@ func TestOcrPipelineOnSeededLibrary(t *testing.T) {
 		t.Skip("设置 KF_OCR_TEST_IMAGE 指向带文字的图片后运行真机识别")
 	}
 	lib, dir := newDocumentLibrary(t)
-	root, err := filepath.Abs("../../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
 	id, relative := importOCRImage(t, lib, dir, file)
 	enqueueTestOCR(t, lib, ocrImage, 2)
-	counts, err := lib.RunOCR(t.Context(), dir, root, 3)
+	counts, err := lib.RunOCR(t.Context(), dir, 3)
 	pending, pendingErr := lib.OCRStatus(t.Context(), "material", ocrMaterial)
 	if pendingErr != nil || len(pending) != 1 || pending[0].Status != "queued" {
 		t.Fatalf("首个任务成功后，本次调用仍应保留其它排队项：%+v, %v", pending, pendingErr)
@@ -166,7 +162,7 @@ func TestOcrFailureDoesNotBlockImport(t *testing.T) {
 	}
 	lib, dir := newDocumentLibrary(t)
 	id, _ := importOCRImage(t, lib, dir, file)
-	counts, err := lib.RunOCR(t.Context(), dir, t.TempDir(), 2)
+	counts, err := lib.RunOCR(t.Context(), dir, 2)
 	items, statusErr := lib.OCRStatus(t.Context(), "material", id)
 	if err != nil || counts != (OCRRunCounts{Failed: 1}) || statusErr != nil || len(items) != 1 {
 		t.Fatalf("识别回执：%+v, %v；状态：%+v, %v", counts, err, items, statusErr)
@@ -230,6 +226,49 @@ func TestOcrChineseLikeFallback(t *testing.T) {
 	hits, err := lib.SearchAttachmentTexts(t.Context(), "预算", 10)
 	if err != nil || len(hits) != 1 || hits[0].Parser != "ocr" || !strings.Contains(hits[0].Snippet, "预算") {
 		t.Fatalf("连续中文的附件搜索结果：%+v，%v", hits, err)
+	}
+}
+
+// 规格第 3 条：识别模块关闭后，检索必须回退到全文索引（附件文本 + 素材正文），
+// 且不能报错——用户关的是「扫描仪」，不是整个搜索。
+func TestOcrDisabledFallsBackToFullText(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	const documentText = "扫描件预算口径核定"
+	segments := marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Label: "第 1 页", Text: documentText}})
+	document, err := lib.ImportDocumentWithSegments(t.Context(), dir, "扫描件.pdf", "扫描件", "扫描件正文", segments, []byte("%PDF-1.7"), 1700000020000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ocrText = "识别得到的预算口径"
+	seedOCRText(t, lib, ocrText)
+	// 前提：开关开着时，OCR 命中确实会出现在结果里——否则下面的「消失」可能只是本来就没有。
+	hits, err := lib.SearchAttachmentTexts(t.Context(), "预算口径", AttachmentHitLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawDocument, sawOCR bool
+	for _, hit := range hits {
+		sawDocument = sawDocument || (hit.Parser == "pdf-textlayer" && hit.MaterialID == document.ID)
+		sawOCR = sawOCR || hit.Parser == ocrAttachmentParser
+	}
+	if !sawDocument || !sawOCR {
+		t.Fatalf("开关开启时两类命中都应出现：附件=%v OCR=%v（%+v）", sawDocument, sawOCR, hits)
+	}
+
+	// 关闭后：同一查询不再带 OCR 命中，但全文命中照旧，且**不报错**。
+	hits, err = lib.SearchAttachmentTextsWithoutOCR(t.Context(), "预算口径", AttachmentHitLimit)
+	if err != nil {
+		t.Fatalf("关闭识别后检索不应报错：%v", err)
+	}
+	if len(hits) != 1 || hits[0].Parser != "pdf-textlayer" || hits[0].MaterialID != document.ID {
+		t.Fatalf("关闭识别后应只剩全文命中：%+v", hits)
+	}
+	// 纠错文本留在库里：关开关不是删数据，重新打开就恢复。
+	if items, statusErr := lib.OCRStatus(t.Context(), "material", ocrMaterial); statusErr != nil || len(items) != 1 || items[0].Text != ocrText {
+		t.Fatalf("关闭开关不应清掉识别结果：%+v, %v", items, statusErr)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "预算口径", AttachmentHitLimit); err != nil || len(hits) != 2 {
+		t.Fatalf("重新打开后 OCR 命中应恢复：%+v, %v", hits, err)
 	}
 }
 
@@ -337,7 +376,7 @@ func TestOcrRunCapsAtOnePageAndClaimsOldest(t *testing.T) {
 	enqueueTestOCR(t, lib, "media/image/a.png", 10)
 	enqueueTestOCR(t, lib, "media/image/z.png", 1)
 	enqueueTestOCR(t, lib, "media/image/m.png", 5)
-	counts, err := lib.RunOCR(t.Context(), dir, t.TempDir(), 11)
+	counts, err := lib.RunOCR(t.Context(), dir, 11)
 	items, statusErr := lib.OCRStatus(t.Context(), "material", ocrMaterial)
 	if err != nil || counts != (OCRRunCounts{Failed: 1}) || statusErr != nil || len(items) != 3 {
 		t.Fatalf("识别回执：%+v, %v；状态：%+v, %v", counts, err, items, statusErr)

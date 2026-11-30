@@ -20,7 +20,10 @@ describe("插件架构与注册表 (PluginRegistry)", () => {
       expect(ids).toContain(specId);
     }
     expect(ids).toContain("official-mcp-server");
-    expect(OFFICIAL_PLUGINS.length).toBe(6);
+    // OCR 是后加的第 7 个官方模块（P1-1）。
+    expect(ids).toContain("official-image-ocr");
+    // 数量断言只作为「清单被增删要显式改这里」的提醒：真正有意义的是上面的逐个 id。
+    expect(OFFICIAL_PLUGINS.length).toBe(7);
 
     for (const plugin of OFFICIAL_PLUGINS) {
       expect(plugin.name).toBeTruthy();

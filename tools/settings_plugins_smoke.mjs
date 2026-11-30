@@ -81,8 +81,29 @@ try {
     "说明这是给 Anki 用的"
   );
 
-  // 官方插件矩阵
-  await check('document.querySelectorAll("[data-plugin-toggle]").length === 6', "六个官方插件都渲染出开关");
+  // 官方插件矩阵。数量跟着清单走：写死数字会在加模块时变成「冒烟红、功能对」的假警报，
+  // 真正有意义的是下面逐个模块的默认值与权限断言。
+  const pluginIds = [
+    "official-inbox-sniff",
+    "official-doc-extractor",
+    "official-review-fsrs",
+    "official-cognitive-brief",
+    "official-speech-asr",
+    "official-mcp-server",
+    "official-image-ocr",
+  ];
+  // 表达式字符串必须是纯 ASCII 的普通拼接：这个冒烟把代码塞进 eval，
+  // 嵌套模板字面量会在传输里被吃掉一层。
+  await check(
+    'document.querySelectorAll("[data-plugin-toggle]").length === ' + pluginIds.length +
+      ' && ' + JSON.stringify(pluginIds) + '.every(id => document.querySelector("[data-plugin-toggle=" + JSON.stringify(id) + "]"))',
+    pluginIds.length + " 个官方插件都渲染出开关（逐个 id 校验，不只数个数）"
+  );
+  // 识别模块默认开：规格要的是「装上就能用」，不该逼用户先去找开关。
+  await check(
+    'document.querySelector(\'[data-plugin-toggle="official-image-ocr"]\').checked === true',
+    "本地图片文字识别默认开启"
+  );
   await check(
     'document.querySelector(\'[data-plugin-toggle="official-review-fsrs"]\').checked === false',
     "温故复习插件默认关闭"
@@ -107,6 +128,7 @@ try {
 
   // 切换插件并保存后持久化
   await browser("check", '[data-plugin-toggle="official-review-fsrs"]');
+  await browser("uncheck", '[data-plugin-toggle="official-image-ocr"]');
   await browser("click", ".ws-settings-foot button[type=submit]");
   await check('document.body.innerText.includes("设置已成功保存")', "保存插件开关成功");
   await browser("open", url);
@@ -116,6 +138,11 @@ try {
   await check(
     'document.querySelector(\'[data-plugin-toggle="official-review-fsrs"]\').checked === true',
     "插件开关在重载后保持"
+  );
+  await check(
+    'document.querySelector(\'[data-plugin-toggle="official-image-ocr"]\').checked === false && ' +
+    'JSON.parse(JSON.parse(localStorage.getItem("knowflick.workspace.v1")).settings).plugins["official-image-ocr"].enabled === false',
+    "关闭 OCR 后保存设置，重载仍为关闭"
   );
   // 写盘形状：plugins 键落在 settings 里，且与温故入口一致
   // 注意：浏览器模式的 workspace 存储里 settings 是「字符串」，不是对象。

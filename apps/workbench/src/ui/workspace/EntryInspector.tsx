@@ -17,6 +17,8 @@ import { useDeleteConfirm } from "./useDeleteConfirm";
 
 interface Props {
   entry: Entry;
+  /** 识别模块开关：关闭时不入队、不识别（开关必须改变执行，不是只藏按钮）。 */
+  ocrEnabled?: boolean;
   /** 搜索命中的附件位置（P1-3）：显示「第 n 页 / 第 n 张幻灯片」，没有就不显示。 */
   attachmentHits?: Array<{ positionKind: string; positionIndex: number; label: string; snippet: string }>;
   /** 当前库目录：附件按这个目录读写，避免自定义库时写到别处。 */
@@ -39,6 +41,7 @@ interface Props {
 
 export function EntryInspector({
   entry,
+  ocrEnabled = false,
   attachmentHits,
   dir,
   readerRef,
@@ -280,6 +283,7 @@ export function EntryInspector({
               <OCRPanel
                 ownerKind="material"
                 ownerID={material.id}
+                enabled={ocrEnabled}
                 attachments={attachmentKindOf(material.mediaPath ?? "") === "image" ? [material.mediaPath as string] : []}
               />
             ) : null}

@@ -295,8 +295,15 @@ try {
   );
   // Narrow window collapses the nav instead of squeezing three panes
   await setViewport(900, 760);
-  // 回到「导航收起」的基线，交给下面原有的窄窗断言（它假设导航是收起的）。
-  await browser("click", '[aria-label="收起导航栏"]');
+  // `check` 会轮询等待，`evaluate` 只读一次——这里要读**已渲染**的状态，
+  // 所以先用 check 等到「导航已落定为收起或浮层」，再按实际状态决定要不要点。
+  await check(
+    '["collapsed", "overlay"].includes(document.querySelector(".ws")?.dataset.nav)',
+    "narrow window settles the navigation state"
+  );
+  if (await evaluate('document.querySelector(".ws").dataset.nav === "overlay"')) {
+    await browser("click", '[aria-label="收起导航栏"]');
+  }
   await check('document.querySelector(".ws").dataset.nav === "collapsed"', "navigation returns to collapsed before the narrow-window check");
 
   await browser("screenshot");

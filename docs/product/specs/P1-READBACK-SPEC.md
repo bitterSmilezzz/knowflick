@@ -18,12 +18,15 @@
 
 ### 交互规格
 
-- **入口 1（自动）**：图片或 PDF 导入 / 粘贴 / 拖放时，入库成功后自动入队识别。导入回执**不等**识别，
+- **入口 1（自动，待实现）**：图片或 PDF 导入 / 粘贴 / 拖放时，入库成功后自动入队识别。导入回执**不等**识别，
   状态在素材详情的附件区显示：`排队中 → 识别中（页 n/总页）→ 已识别 / 失败`。
 - **入口 2（手动）**：附件区每张图片/每份 PDF 有「重新识别」；识别完成后有「查看识别文本」抽屉——
   左原图右文本，逐页对应，文本可直接编辑（P1-1.3）。
-- **入口 3（设置）**：设置 → AI 与识别：总开关（默认开）、提供方（默认「本机内置」，不出现云端选项）、
-  「对已有附件补识别」按钮（带进度与取消）。
+- **入口 3（设置）**：在设置的「功能模块与官方插件」中切换「本地图片文字识别」（`official-image-ocr`），默认开启。
+  识别固定使用本机引擎。「对已有附件补识别」入口待实现。
+- **关闭后的行为**：暂停识别队列，拒绝新增任务与执行请求，检索继续使用普通全文索引。
+  队列、识别结果和人工纠错均保留，重新开启后可继续处理与检索。
+  设置文件读取失败时，搜索仍可使用普通全文索引，识别执行会显示设置读取错误。
 - **失败态**：失败原因中文化（如「识别服务未就绪：先在设置里完成模型下载」——模式对齐 ASR 面板
   `AsrModelPanel.tsx` 的既有文案风格）。失败**不影响导入与编辑**，条目上显示「未识别」徽标 + 重试按钮。
 - **取消与重启**：用户可以取消排队/进行中的识别，状态转 `cancelled`；应用异常退出后，
@@ -64,7 +67,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
   `ocr_retry`（单条重试）、`ocr_recover_text`（保存人工纠错）、`ocr_backfill`（补识别，带 limit）。
 - **提供方**：内置本地引擎，以**外部进程**方式调用（模式对齐 `internal/asr` 对 `afconvert`/whisper 的用法），
   进程退出码与超时处理复用 `httpx` 的超时纪律。**不内置任何云端 OCR**。
-- **macOS 引擎已实测（2026-11-30）**：`tools/ocr_vision.swift` 走系统 Vision 框架，单图输出
+- **macOS 引擎已实测（2026-11-30）**：`apps/workbench-go/internal/ocr/ocr_vision.swift` 随宿主内嵌，使用本机 Swift 调用系统 Vision 框架。
+  macOS 需装有可用的 Swift 命令行工具，安装包运行时无需仓库路径。单图输出
   `page<TAB>confidence<TAB>text` 行协议；本机支持 33 种识别语言且含中文，无需第三方依赖。
   **实测同时也暴露了限制**：一张 64px 中文测试图把「季度预算 1,240 万」识别成「李度预算1,240万」
   （「季」→「李」），英文「KnowFlick OCR」完全正确，置信度 0.3／0.5 也说明它自己并不确定。
@@ -88,14 +92,16 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 
 1. **已落地** `TestOcrPipelineOnSeededLibrary`：入队 → 识别 → 可检索 → 纠错 → 检索用纠错值。真机用例（`KF_OCR_TEST_IMAGE`）实测 Vision 返回「李度预算1,240万」并全部通过。
 2. **已落地** `TestOcrFailureDoesNotBlockImport`：引擎不可用时状态为 `failed`、错误字段保留中文原因，素材仍可读。
-3. **待建** `TestOcrDisabledFallsBackToFullText`：识别总开关尚未实现（见下「本切片未做」）。
+3. **已落地** `TestOcrDisabledFallsBackToFullText`：关闭后检索回退全文（只剩附件文本命中，不报错），
+   `TestOCRSwitchFallsBackToFullTextSearch` 验证保存开关后立即生效，排队项及人工纠错保留，重新开启后命中恢复。
+   `TestOCRSwitchReadsPluginSettings` 覆盖旧设置与显式取值，`TestOCRSwitchBlocksEnqueueAndRun` 验证停用时拒绝入队和执行。
 4. **已落地** `TestOcrCorrectionRebuildsFts`：纠错后旧值不再命中、新值命中；清空纠错恢复原文。
 5. **已落地** `TestOcrChineseLikeFallback`：两字中文在 OCR 文本上能命中（LIKE 兜底）。
 6. **已落地** `TestOcrStaleRunningResetOnOpen`：崩溃留下的 `running` 行在重开库时重置为 `queued`。
 7. **已落地** `TestOcrCorrectionSurvivesBackupRestore` + 前端 `validateOCRCorrections`：纠错随 v13 包迁移（两条路径都覆盖：Go 的 `RestoreCoreBackup` 与共享工作台的 `backup_restore_ocr_corrections`）。
    冲突策略是**保留目标库已有的纠错、计入冲突并列出该页**——两个值都是用户亲手写的，包里没有能判断谁更新的权威信息，静默覆盖等于删掉用户当前的工作。同值恢复计为跳过但**仍重建 FTS**。
    清单声明 `ocrCorrections.count` 与实际不符、或声明了文件却缺失，都报中文错误；空库仍出 v11。
-8. **待建** 冒烟 `ocr_smoke.mjs`：需要真机跑一次真实图片识别，浏览器体验没有引擎也没有识别存储。
+8. **有限可用**：`TestOCRServiceRecognizesWithBundledVision` 在 macOS 实测桌面服务入口能使用随宿主分发的脚本完成识别。桌面界面的真机冒烟待建。
 9. **已落地** `TestOcrTablesAppearOnOldLibrary`：建表幂等，旧数据不变；只读旧库也能打开。
 10. **已落地** `TestOcrRunCapsAtOnePageAndClaimsOldest`：单次只原子认领最早的一页，其余保持 `queued`——这是接口语义，前端必须循环调用。
 11. **已落地** `TestOcrMaterialSoftDeleteRemovesSearchAndKeepsCorrection`：素材进回收站时 OCR 不再可检索，人工纠错保留。
@@ -103,8 +109,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 ### 本切片明确未做
 
 - **取消与进度**：`RunOCR` 每次最多认领 1 页，前端靠循环 + 「停止」按钮中止后续轮次；没有统一的后台任务模型（那是系统设计 §5 的事）。
-- **识别总开关**（设置 → AI 与识别）：尚未实现，所以第 3 条无法验收。
-- **笔记内图片**：面板只挂在素材详情，归属 `note` 的后端能力已有、界面未接。
+- **自动入队**：图片导入后可在素材详情手动入队。
+- **笔记内图片**：库层可记录笔记归属，识别执行、面板和检索仍只支持图片素材。
 - **PDF 按页**：依赖 P1-3 的文本层解析器，未做。
 - ~~纠错随备份迁移~~：已做（第 7 条）。
 - **向量检索融合**：只并入 `SearchAttachmentTexts`，未进向量通道。

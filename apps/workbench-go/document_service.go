@@ -124,11 +124,17 @@ func (s *PreviewService) ReplaceAttachmentSegments(ctx context.Context, generati
 // SearchAttachmentTexts 检索附件索引（P1-3）：命中带附件相对路径与页 / 幻灯片序号。
 //
 // 只读检索，与素材检索同一条融合口径；返回条数与片段长度由库层封顶。
+// 识别模块关闭时改走 SearchAttachmentTextsWithoutOCR：规格要求「关掉后检索回退全文，不报错」，
+// 所以这里判定开关而不是让前端各自决定要不要传参。
 func (s *PreviewService) SearchAttachmentTexts(ctx context.Context, generation int, query string, limit int) ([]library.AttachmentHit, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.current == nil || s.generation != generation {
 		return nil, errors.New("请重新打开资料库")
+	}
+	enabled, err := ocrEnabledIn(filepath.Dir(s.path))
+	if err != nil || !enabled {
+		return s.current.SearchAttachmentTextsWithoutOCR(ctx, query, limit)
 	}
 	return s.current.SearchAttachmentTexts(ctx, query, limit)
 }

@@ -14,6 +14,7 @@ import (
 // 附件文本索引（P1-3）的硬上限：结果条数与片段长度都在这里封顶，
 // 免得一次检索把整份 PDF 的正文全塞回界面。
 const (
+	ocrAttachmentParser    = "ocr"
 	AttachmentHitLimit     = 20
 	attachmentSnippetChars = 240
 	// attachmentSnippetLead 是命中词前面保留的上下文长度（按 UTF-16 码元算，
@@ -325,6 +326,15 @@ func (l *Library) ReplaceAttachmentSegments(ctx context.Context, materialID, seg
 // 只认 content_revision 与素材 version 一致的行：素材被改过（重新导入、转写）就不拿旧索引。
 // 回收站里的素材一律跳过。
 func (l *Library) SearchAttachmentTexts(ctx context.Context, query string, limit int) ([]AttachmentHit, error) {
+	return l.searchAttachmentTexts(ctx, query, limit, true)
+}
+
+// SearchAttachmentTextsWithoutOCR 仅检索文档解析生成的附件索引。
+func (l *Library) SearchAttachmentTextsWithoutOCR(ctx context.Context, query string, limit int) ([]AttachmentHit, error) {
+	return l.searchAttachmentTexts(ctx, query, limit, false)
+}
+
+func (l *Library) searchAttachmentTexts(ctx context.Context, query string, limit int, withOCR bool) ([]AttachmentHit, error) {
 	clean := strings.TrimSpace(query)
 	if clean == "" {
 		// 空查询不返回任何命中：附件检索没有「列出全部」的语义（那是素材列表的事）。
@@ -359,7 +369,7 @@ func (l *Library) SearchAttachmentTexts(ctx context.Context, query string, limit
 				" ORDER BY m.created_at DESC, a.material_id, a.relative_path, a.position_index LIMIT ?",
 			"%"+clean+"%", limit)
 	}
-	if err != nil || !l.hasOCR || len(hits) >= limit {
+	if err != nil || !withOCR || !l.hasOCR || len(hits) >= limit {
 		return hits, err
 	}
 	ocrHits, err := l.searchOCRAttachments(ctx, words, strings.Join(terms, " AND "), clean, limit-len(hits))
@@ -371,7 +381,7 @@ func (l *Library) SearchAttachmentTexts(ctx context.Context, query string, limit
 
 // OCR 复用附件命中协议，索引的 text 已经是该页的生效文本。
 func (l *Library) searchOCRAttachments(ctx context.Context, words []string, match, clean string, limit int) ([]AttachmentHit, error) {
-	const base = "SELECT f.owner_id, m.title, f.relative_path, 'page', f.page, '第 ' || f.page || ' 页', 'ocr', f.text" +
+	const base = "SELECT f.owner_id, m.title, f.relative_path, 'page', f.page, '第 ' || f.page || ' 页', '" + ocrAttachmentParser + "', f.text" +
 		" FROM fts_ocr_texts f JOIN materials m ON m.id = f.owner_id" +
 		" WHERE f.owner_kind = 'material' AND m.is_deleted = 0"
 	const order = "m.created_at DESC, f.owner_id, f.relative_path, f.page LIMIT ?"

@@ -46,6 +46,7 @@ import {
   pickAudioFile,
   pickExportPath,
   searchAttachmentTexts,
+  OCR_ATTACHMENT_PARSER,
   type AttachmentHit,
   writeFileBytes,
   type Artifact,
@@ -185,6 +186,7 @@ export function Workspace() {
   const [materials, setMaterials] = useState<RawMaterial[]>([]);
   const [cards, setCards] = useState<KnowledgeCard[]>([]);
   const [file, setFile] = useState<SettingsFile>(() => parseSettings(null));
+  const ocrEnabled = pluginEnabledIn(file.raw, "official-image-ocr");
   const [apiKey, setApiKey] = useState("");
   // 备份口令：上传前加密与恢复解密共用。只在本次会话里有效，不落盘。
   const [backupPassphrase, setBackupPassphrase] = useState("");
@@ -251,7 +253,15 @@ export function Workspace() {
   const [visibleCount, setVisibleCount] = useState(60);
   const [indexedMaterialIds, setIndexedMaterialIds] = useState<ReadonlySet<string>>(new Set());
   // 附件正文命中（P1-3）：素材列表按 materialId 归并，详情里用它定位到具体页码。
-  const [attachmentHits, setAttachmentHits] = useState<AttachmentHit[]>([]);
+  const [indexedAttachmentHits, setAttachmentHits] = useState<AttachmentHit[]>([]);
+  const attachmentHits = useMemo(
+    () => ocrEnabled ? indexedAttachmentHits : indexedAttachmentHits.filter((hit) => hit.parser !== OCR_ATTACHMENT_PARSER),
+    [ocrEnabled, indexedAttachmentHits]
+  );
+  const matchedMaterialIds = useMemo(
+    () => new Set([...indexedMaterialIds, ...attachmentHits.map((hit) => hit.materialId)]),
+    [indexedMaterialIds, attachmentHits]
+  );
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   // The mail summary lives here so jumping to an original mail (which leaves the
   // mailbox page) does not throw away an unsaved result.
@@ -679,16 +689,7 @@ export function Workspace() {
       // 附件里命中的文字同样算这条素材命中（P1-3）：只搜标题/正文会漏掉「在 PDF 第几页」这种问题。
       void searchAttachmentTexts(trimmed, 20)
         .then((hits) => {
-          if (cancelled) return;
-          setAttachmentHits(hits);
-          // 附件命中也要让素材出现在结果里：素材正文可能只有一个占位串。
-          if (hits.length) {
-            setIndexedMaterialIds((old) => {
-              const next = new Set(old);
-              for (const hit of hits) next.add(hit.materialId);
-              return next;
-            });
-          }
+          if (!cancelled) setAttachmentHits(hits);
         })
         .catch(() => {
           if (!cancelled) setAttachmentHits([]);
@@ -698,7 +699,7 @@ export function Workspace() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, dir]);
+  }, [query, dir, ocrEnabled]);
 
   const insights = useMemo(
     () => (personalizationOn ? sourceInsights({ materials, cards }).ranked : []),
@@ -756,11 +757,11 @@ export function Workspace() {
   const filtered = useMemo(
     () =>
       filterByKnowledgeBase(
-        filterEntries(entries, query, tag, source, indexedMaterialIds),
+        filterEntries(entries, query, tag, source, matchedMaterialIds),
         kbScope || null,
         noteKbIndex
       ),
-    [entries, query, tag, source, indexedMaterialIds, kbScope, noteKbIndex]
+    [entries, query, tag, source, matchedMaterialIds, kbScope, noteKbIndex]
   );
 
   useEffect(() => setVisibleCount(60), [page, query, tag, source]);
@@ -2707,6 +2708,7 @@ export function Workspace() {
               key={`${selected.kind}:${selected.id}`}
               dir={dir}
               entry={selected}
+              ocrEnabled={ocrEnabled}
               attachmentHits={attachmentHits.filter((hit) => hit.materialId === selected.id)}
               readerRef={readerRef}
               busy={busy}

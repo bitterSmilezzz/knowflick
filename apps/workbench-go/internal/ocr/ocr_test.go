@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -41,14 +40,10 @@ func TestParseLinesRejectsMalformedRows(t *testing.T) {
 	}
 }
 
-func TestEnginePathReportsMissingEngine(t *testing.T) {
-	// 引擎目录不存在时，要么报「引擎不可用」，要么给出路径——不能返回空字符串。
-	path, err := EnginePath(filepath.Join(t.TempDir(), "没有这个仓库"))
-	if err == nil && path == "" {
-		t.Fatal("empty engine path with no error")
-	}
-	if err != nil && !errors.Is(err, ErrEngineMissing) {
-		t.Fatalf("unexpected error: %v", err)
+func TestRecognizeReportsMissingEngine(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if _, err := Recognize(t.Context(), "unused.png"); !errors.Is(err, ErrEngineMissing) {
+		t.Fatalf("缺少 Swift 时应返回引擎不可用：%v", err)
 	}
 }
 
@@ -56,8 +51,8 @@ func TestEnginePathReportsMissingEngine(t *testing.T) {
 // 只在 macOS 上跑；其他平台按「引擎不可用」验证，不能假装成功。
 func TestRecognizeWithRealEngine(t *testing.T) {
 	if runtime.GOOS != "darwin" {
-		if _, err := EnginePath(t.TempDir()); err == nil {
-			t.Fatal("non-darwin should report engine missing")
+		if _, err := Recognize(t.Context(), "unused.png"); !errors.Is(err, ErrEngineMissing) {
+			t.Fatalf("无法在该系统使用 Vision：%v", err)
 		}
 		return
 	}
@@ -65,12 +60,7 @@ func TestRecognizeWithRealEngine(t *testing.T) {
 	if image == "" {
 		t.Skip("设置 KF_OCR_TEST_IMAGE 指向一张带文字的图片后运行真机识别")
 	}
-	// 测试的工作目录是 internal/ocr，仓库根要向上四层（apps/workbench-go 之外）。
-	root, err := filepath.Abs("../../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := Recognize(context.Background(), root, image)
+	result, err := Recognize(context.Background(), image)
 	if err != nil {
 		t.Fatal(err)
 	}

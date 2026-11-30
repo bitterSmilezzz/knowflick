@@ -15,6 +15,8 @@ interface Props {
   ownerID: string;
   /** 这一条内容下可识别的附件路径（图片/PDF 的库内相对路径）。 */
   attachments: string[];
+  /** 模块开关（official-image-ocr）。关闭时不入队、不识别，并说明去哪里开。 */
+  enabled: boolean;
 }
 
 const STATUS_LABEL: Record<OCRStatusRow["status"], string> = {
@@ -25,7 +27,7 @@ const STATUS_LABEL: Record<OCRStatusRow["status"], string> = {
   cancelled: "已取消",
 };
 
-export function OCRPanel({ ownerKind, ownerID, attachments }: Props) {
+export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
   const [rows, setRows] = useState<OCRStatusRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -54,7 +56,7 @@ export function OCRPanel({ ownerKind, ownerID, attachments }: Props) {
     try {
       for (let guard = 0; guard < 500; guard++) {
         if (cancelled.current) break;
-        const counts = await runOCR("");
+        const counts = await runOCR();
         done += counts.done;
         failed += counts.failed;
         if (counts.done + counts.failed === 0) break;
@@ -91,8 +93,16 @@ export function OCRPanel({ ownerKind, ownerID, attachments }: Props) {
     }
   };
 
-  if (!desktop) return null;
-  if (attachments.length === 0) return null;
+  if (!desktop || attachments.length === 0) return null;
+  // 开关关闭时不假装能用：说明在哪儿开，而不是给一个点了没反应的按钮。
+  if (!enabled) {
+    return (
+      <div className="mail-section" data-section="ocr" style={{ marginTop: 12 }}>
+        <div className="mail-section-heading"><h3>附件文字识别</h3></div>
+        <p className="ws-hint" style={{ margin: 0 }}>识别模块已关闭。可在设置的「功能模块与官方插件」中开启「本地图片文字识别」。</p>
+      </div>
+    );
+  }
 
   return (
     <div className="mail-section" data-section="ocr" style={{ marginTop: 12 }}>

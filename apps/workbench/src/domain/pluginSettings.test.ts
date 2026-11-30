@@ -18,6 +18,14 @@ describe("插件状态在 settings.json 中的持久化", () => {
     expect(pluginEnabledIn({}, "official-review-fsrs")).toBe(false);
   });
 
+  it("识别模块默认开启，显式关过后保持关闭（与清单默认值一致）", () => {
+    // 规格要的默认是「导入图片就能识别」，所以未写过插件表时必须算开；
+    // 用户关过之后必须尊重用户，不能每次读设置都回落到默认值。
+    expect(pluginEnabledIn({}, "official-image-ocr")).toBe(true);
+    const raw = { plugins: { "official-image-ocr": { enabled: false } } };
+    expect(pluginEnabledIn(raw, "official-image-ocr")).toBe(false);
+  });
+
   it("插件表一旦显式写过，就以插件表为准而非旧键", () => {
     const raw = { plugins: { "official-review-fsrs": { enabled: false } } };
     // 旧键说开，但用户在插件页显式关过

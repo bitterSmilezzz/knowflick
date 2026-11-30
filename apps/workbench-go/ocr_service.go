@@ -5,14 +5,38 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
-	"strings"
 	"time"
 
+	"knowflick.local/workbench-go/internal/errtext"
+	"knowflick.local/workbench-go/internal/libfiles"
 	"knowflick.local/workbench-go/internal/library"
 )
 
 // OCR 服务层：只做守卫与路径换算；识别在 internal/ocr（外部进程），
 // 状态与纠错在 internal/library（库层）。
+
+// ocrPluginID 对应前端官方插件清单中的图片识别项。
+const ocrPluginID = "official-image-ocr"
+
+var errOCRDisabled = errors.New("识别模块已关闭（设置 →「功能模块与官方插件」→「本地图片文字识别」），开启后才能识别")
+
+// ocrEnabledIn 按前端 pluginEnabledIn 的口径读取当前库的设置。
+func ocrEnabledIn(dir string) (bool, error) {
+	text, err := libfiles.ReadOptional(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		return false, errtext.Wrap("无法读取识别模块开关", err)
+	}
+	var root map[string]any
+	if text == nil || json.Unmarshal([]byte(*text), &root) != nil {
+		return true, nil
+	}
+	entry, ok := settingsObject(root["plugins"])[ocrPluginID].(map[string]any)
+	if !ok || entry == nil {
+		return true, nil
+	}
+	enabled, _ := entry["enabled"].(bool)
+	return enabled, nil
+}
 
 // EnqueueOCR 让一页附件进入识别队列。
 func (s *PreviewService) EnqueueOCR(ctx context.Context, generation int, ownerKind, ownerID, relativePath string, page int) (bool, error) {
@@ -24,19 +48,34 @@ func (s *PreviewService) EnqueueOCR(ctx context.Context, generation int, ownerKi
 	if !s.writable {
 		return false, errors.New("当前是只读模式，请先点「启用编辑」")
 	}
+	// 关闭时拒绝入队：开关必须改变执行，不能只在界面上把按钮藏起来。
+	enabled, err := ocrEnabledIn(filepath.Dir(s.path))
+	if err != nil {
+		return false, err
+	}
+	if !enabled {
+		return false, errOCRDisabled
+	}
 	return s.current.EnqueueOCR(ctx, ownerKind, ownerID, relativePath, page, time.Now().UnixMilli())
 }
 
 // RunOCR 跑一批排队中的识别；引擎不可用时如实记为失败，不假装成功。
-func (s *PreviewService) RunOCR(ctx context.Context, generation int, repoRoot string) (library.OCRRunCounts, error) {
+func (s *PreviewService) RunOCR(ctx context.Context, generation int) (library.OCRRunCounts, error) {
 	var counts library.OCRRunCounts
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.current == nil || s.generation != generation {
 		return counts, errors.New("请重新打开资料库")
 	}
-	// repoRoot 为空时识别会因缺引擎而如实失败（failed + 中文原因），不会静默跳过。
-	return s.current.RunOCR(ctx, filepath.Dir(s.path), strings.TrimSpace(repoRoot), time.Now().UnixMilli())
+	// 关闭时同样直接返回：队列里残留的行不清空，重新开启后接着跑。
+	enabled, err := ocrEnabledIn(filepath.Dir(s.path))
+	if err != nil {
+		return counts, err
+	}
+	if !enabled {
+		return counts, errOCRDisabled
+	}
+	return s.current.RunOCR(ctx, filepath.Dir(s.path), time.Now().UnixMilli())
 }
 
 // OCRStatus 查一条内容下各附件页的识别状态。

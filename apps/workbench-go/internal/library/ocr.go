@@ -130,7 +130,7 @@ func (l *Library) EnqueueOCR(ctx context.Context, ownerKind, ownerID, relativePa
 }
 
 // RunOCR 同步处理最早入队的一页。单次最多启动一次识别，引擎有 90 秒时限。
-func (l *Library) RunOCR(ctx context.Context, dir, repoRoot string, now int64) (OCRRunCounts, error) {
+func (l *Library) RunOCR(ctx context.Context, dir string, now int64) (OCRRunCounts, error) {
 	if !l.writable {
 		return OCRRunCounts{}, ErrReadOnly
 	}
@@ -162,25 +162,16 @@ func (l *Library) RunOCR(ctx context.Context, dir, repoRoot string, now int64) (
 		return OCRRunCounts{}, errtext.Wrap("无法领取待识别附件", err)
 	}
 
-	text, confidence, reason := recognizeOCRPage(ctx, dir, repoRoot, item)
+	text, confidence, reason := recognizeOCRPage(ctx, dir, item)
 	// 上层请求退出时仍须收尾，免得留下只能通过重开库恢复的 running 行。
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return l.finishOCR(writeCtx, item, now, text, confidence, reason)
 }
 
-func recognizeOCRPage(ctx context.Context, dir, repoRoot string, item ocrPage) (string, float64, error) {
+func recognizeOCRPage(ctx context.Context, dir string, item ocrPage) (string, float64, error) {
 	if runtime.GOOS != "darwin" {
 		return "", 0, ocr.ErrEngineMissing
-	}
-	engine, err := ocr.EnginePath(repoRoot)
-	if err != nil {
-		return "", 0, err
-	}
-	if _, err := os.Stat(engine); errors.Is(err, os.ErrNotExist) {
-		return "", 0, ocr.ErrEngineMissing
-	} else if err != nil {
-		return "", 0, errtext.Wrap("无法检查文字识别引擎", err)
 	}
 	if item.ownerKind != "material" {
 		return "", 0, errors.New("暂未接入笔记附件识别，请将图片导入为素材后重试")
@@ -207,7 +198,7 @@ func recognizeOCRPage(ctx context.Context, dir, repoRoot string, item ocrPage) (
 	if err := errors.Join(writeErr, image.Close()); err != nil {
 		return "", 0, errtext.Wrap("无法写入文字识别文件", err)
 	}
-	result, err := ocr.Recognize(ctx, repoRoot, image.Name())
+	result, err := ocr.Recognize(ctx, image.Name())
 	if errors.Is(err, ocr.ErrEngineMissing) {
 		return "", 0, ocr.ErrEngineMissing
 	}

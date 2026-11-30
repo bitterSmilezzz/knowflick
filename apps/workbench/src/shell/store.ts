@@ -945,6 +945,8 @@ export async function importDocument(
 }
 
 /** 附件索引命中（P1-3）：materialId + 附件相对路径 + 页 / 幻灯片序号。 */
+export const OCR_ATTACHMENT_PARSER = "ocr";
+
 export interface AttachmentHit {
   materialId: string;
   materialTitle: string;
@@ -1057,8 +1059,8 @@ export function enqueueOCR(ownerKind: "material" | "note", ownerID: string, rela
 }
 
 /** 跑一批排队中的识别；引擎缺失时如实记为失败，返回计数。 */
-export function runOCR(repoRoot = ""): Promise<{ done: number; failed: number }> {
-  return invoke("ocr_run", { repoRoot });
+export function runOCR(): Promise<{ done: number; failed: number }> {
+  return invoke("ocr_run", {});
 }
 
 export function ocrStatus(ownerKind: "material" | "note", ownerID: string): Promise<OCRStatusRow[]> {

@@ -10,6 +10,7 @@ export type PluginPermission =
   | "fs:read_temp"
   | "storage:materials:read"
   | "storage:materials:write"
+  | "storage:ocr:write"
   | "storage:cards:read"
   | "storage:cards:write"
   | "storage:artifacts:write"
@@ -145,6 +146,18 @@ export const OFFICIAL_PLUGINS: readonly PluginManifest[] = [
     ],
   },
   {
+    id: "official-image-ocr",
+    name: "本地图片文字识别",
+    version: "0.1.0",
+    description: "识别图片文字并加入检索。macOS 使用系统 Vision，需要 Swift 命令行工具",
+    author: "KnowFlick Official",
+    icon: "note",
+    type: "official",
+    defaultEnabled: true,
+    availability: "ready",
+    permissions: ["storage:materials:read", "storage:ocr:write"],
+  },
+  {
     id: "official-mcp-server",
     name: "MCP 外部代理协议服务",
     version: "1.0.0",
@@ -165,6 +178,7 @@ export const PERMISSION_DESCRIPTIONS: Record<PluginPermission, string> = {
   "fs:read_temp": "读取导入文件",
   "storage:materials:read": "读取原始素材",
   "storage:materials:write": "写入收件箱素材",
+  "storage:ocr:write": "保存文字识别结果和人工纠错",
   "storage:cards:read": "检索与读取知识卡",
   "storage:cards:write": "修改卡片与复习状态",
   "storage:artifacts:write": "持久化认知产物",

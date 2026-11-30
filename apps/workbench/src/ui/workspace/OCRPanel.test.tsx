@@ -1,12 +1,35 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { inShell } from "../../shell/store";
 import { OCRPanel } from "./OCRPanel";
 
-// 这里只验浏览器体验这一支：没有桌面壳就没有引擎，也不该给出可点的识别按钮。
-// 桌面端的识别与纠错只能在真机验证（node 环境没有宿主进程）。
+vi.mock("../../shell/store", () => ({ inShell: vi.fn() }));
+
+function renderPanel(desktop: boolean, enabled: boolean, attachments = ["media/image/a.png"]) {
+  vi.mocked(inShell).mockReturnValue(desktop);
+  return renderToStaticMarkup(
+    <OCRPanel ownerKind="material" ownerID="m1" attachments={attachments} enabled={enabled} />
+  );
+}
+
 describe("附件文字识别面板", () => {
-  it("浏览器体验下不渲染可点的识别入口", () => {
-    const html = renderToStaticMarkup(<OCRPanel ownerKind="material" ownerID="m1" attachments={["media/image/a.png"]} />);
-    expect(html).toBe("");
+  it.each([true, false])("浏览器体验隐藏 OCR 面板（enabled=%s）", (enabled) => {
+    expect(renderPanel(false, enabled)).toBe("");
+  });
+
+  it("桌面有图片且模块开启时显示识别入口", () => {
+    expect(renderPanel(true, true)).toContain('data-action="ocr-run"');
+  });
+
+  it("桌面无图片时隐藏面板", () => {
+    expect(renderPanel(true, true, [])).toBe("");
+  });
+
+  it("关闭模块时提示开启位置并隐藏识别操作", () => {
+    const html = renderPanel(true, false);
+    expect(html).toContain("识别模块已关闭");
+    expect(html).toContain("功能模块与官方插件");
+    expect(html).not.toContain('data-action="ocr-enqueue"');
+    expect(html).not.toContain('data-action="ocr-run"');
   });
 });

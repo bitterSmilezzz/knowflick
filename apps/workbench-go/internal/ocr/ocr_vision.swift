@@ -2,9 +2,9 @@
 //
 // 为什么是外部进程：与 internal/asr 对 whisper 的做法一致——Go 不去链接 Vision，
 // 只在需要时起一个子进程，失败与超时都由调用方处理。这样 Windows / Linux 上
-// 这个文件不参与构建，也不会让主程序多一份平台依赖。
+// 不会执行此脚本，也不会让主程序多一份平台依赖。
 //
-// 用法：ocr_vision <图片路径>
+// 用法：swift - <图片路径> < ocr_vision.swift
 // 输出：每行一条 `page<TAB>confidence<TAB>text`（单图固定 page=1），UTF-8。
 // 失败：退出码非 0，stderr 写中文原因——调用方据此给用户可读的失败文案。
 import Foundation
