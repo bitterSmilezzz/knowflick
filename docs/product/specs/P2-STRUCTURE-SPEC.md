@@ -418,9 +418,18 @@ CREATE TABLE IF NOT EXISTS note_type_members (
 
 ### 验收清单
 
-1. **待实现** `TestGraphNeighborsOnlyOneHop`：只返回一跳；邻居的邻居不出现。
-2. **待实现** `TestGraphTruncatesWithExplicitCount`：超上限时返回 `truncated` 与剩余计数。
-3. **待实现** 前端用例：大库场景下不触发全库查询（用假件断言查询参数带 `noteId` 与上限）。
+1. **已落地** `TestGraphNeighborsOnlyOneHop`：链 center→mid→far，只查到 note-mid，二跳的 far 不出现。
+   `TestGraphNeighborsIncludesBacklink`（谁引用了本篇）、`TestGraphNeighborsIncludesSameTag`
+   （同标签）、`TestGraphSkipsDeletedTargets`（已删目标不连边——悬空边点开是空的）也覆盖。
+2. **已落地** `TestGraphTruncatesWithExplicitCount`：上限 5、12 个候选时返回 5 个节点、
+   truncated 为真、remaining > 0（**不悄悄截断**）。
+3. **口径修正**：原验收写「前端用例断言查询参数带 noteId 与上限」，实际改了做法——
+   renderToStaticMarkup 不执行 useEffect，靠「调用记录」断言会得到零次调用；
+   用 toString() 判断签名是伪证据（撑不起「不全库查询」这个不变量）。所以这条不变量
+   由 **Go 侧用例守**（GraphNeighbors 只接受单个 noteId + limit，没有「全库」开关），
+   前端只保留能真跑的 5 项（浏览器/桌面分支、摘要文案、超限提示）。
+   **实况修正**：引用边的解析在 Go 侧必须自己扫正文（knowflick://note/<id>），
+   因为 **Go 侧没有引用索引表**——规格原文写「复用 readNoteReference」，那套解析其实在前端。
 
 ## 7. P2-7 验证与过期（P2-7.1 ~ P2-7.3）→ I09 / C05
 

@@ -71,6 +71,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "snapshot_list": {"service": "PreviewService","method": "ListSnapshots","args": ["generation"]},
   "snapshot_media_paths": {"service": "PreviewService","method": "SnapshotMediaPaths","args": ["generation"]},
   "backup_restore_properties": {"service": "PreviewService","method": "RestorePropertyBackup","args": ["generation","snapshot"]},
+  "graph_neighbors": {"service": "PreviewService","method": "GraphNeighbors","args": ["generation","noteID","limit"]},
   "type_list": {"service": "PreviewService","method": "ListNoteTypes","args": ["generation"]},
   "type_create": {"service": "PreviewService","method": "CreateNoteType","args": ["generation","item"]},
   "type_delete": {"service": "PreviewService","method": "DeleteNoteType","args": ["generation","id"]},

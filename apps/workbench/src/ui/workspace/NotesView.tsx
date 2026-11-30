@@ -49,6 +49,7 @@ import { registerNotesDraftFlusher } from "./backupCollect";
 import { OCRPanel } from "./OCRPanel";
 import { NoteAliasesPanel } from "./NoteAliasesPanel";
 import { VerificationPanel } from "./VerificationPanel";
+import { LocalGraphPanel } from "./LocalGraphPanel";
 import { enqueueOCR, type RawMaterial } from "../../shell/store";
 import { userError } from "./userError";
 import {
@@ -2308,6 +2309,8 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
             {noteSession ? <NoteAliasesPanel key={noteSession.noteId} noteId={noteSession.noteId} /> : null}
             {/* 核实状态与别名无关，同样只守「有笔记会话」这一个条件。 */}
             {noteSession ? <VerificationPanel key={"verify-" + noteSession.noteId} targetKind="note" targetId={noteSession.noteId} /> : null}
+            {/* 关联与核实无关，同样只守「有笔记会话」这一个条件。 */}
+            {noteSession ? <LocalGraphPanel key={"graph-" + noteSession.noteId} noteId={noteSession.noteId} /> : null}
             <details className="nv-preview" aria-label="正文预览">
               <summary>预览</summary>
               <MarkdownRenderer

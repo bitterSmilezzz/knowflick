@@ -1050,6 +1050,30 @@ export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): 
 }
 
 
+/** 局部图谱（P2-6）。只查一跳邻居，节点有上限——不遍历全库。 */
+export interface GraphNode {
+  id: string;
+  title: string;
+  kind: "reference" | "backlink" | "tag" | "relation";
+}
+export interface GraphEdge {
+  from: string;
+  to: string;
+  kind: string;
+}
+export interface GraphNeighbors {
+  center: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  /** 超上限时为真，remaining 是「还有多少个未显示」。 */
+  truncated: boolean;
+  remaining: number;
+}
+/** 只为主笔记的一跳邻居；limit 默认 50，最多 200。 */
+export function graphNeighbors(noteID: string, limit = 50): Promise<GraphNeighbors> {
+  return invoke("graph_neighbors", { noteID, limit });
+}
+
 /** 对象类型（P2-5）。**类型不拥有字段**：propertyIds 只是引用，删类型不删字段与取值。 */
 export interface NoteType {
   id: string;
