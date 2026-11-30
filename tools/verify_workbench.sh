@@ -144,6 +144,7 @@ fi
   python3 -m unittest discover -s tools -p test_desktop_ci_triggers.py
   python3 -m unittest discover -s tools -p test_check_frontend_error_text.py
   python3 -m unittest discover -s tools -p test_check_user_facing_content.py
+  python3 -m unittest discover -s tools -p test_check_source_pollution.py
   python3 -m unittest discover -s tools -p test_check_destructive_confirm.py
   python3 -m unittest discover -s tools -p test_check_test_assertions.py
   python3 -m unittest discover -s tools -p test_check_responsibility.py
@@ -172,6 +173,9 @@ fi
   python3 tools/check_go_error_messages.py
   # 不可撤销的删除都要有二次确认——「一点即删」用户救不回来。
   python3 tools/check_destructive_confirm.py
+  # 源码里不许留「生成时被吃掉」的残留（人名占位符、坏转义）——
+  # 两者都静默：能编译、能跑，只有 grep 看得见。退化验证在 test_check_source_pollution.py。
+  python3 tools/check_source_pollution.py
   # 这个守卫真的抓得住缺确认的写法吗？把实现改坏，确认守卫会报红。
   python3 tools/destructive_confirm_reverse_test.py
   # 测试里的 expect(...) 都得带 matcher——空断言什么都不检查，测试却照样绿。
