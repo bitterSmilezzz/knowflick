@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"knowflick.local/workbench-go/internal/cli"
 	"knowflick.local/workbench-go/internal/dataroot"
 	"knowflick.local/workbench-go/internal/library"
 )
@@ -20,7 +22,21 @@ import (
 var assets embed.FS
 
 func main() {
+	// CLI 只读入口（P3-6）必须在 GUI 之前拦截：它不启窗口、不写库，
+	// 而且很多自动化验证需要一条「打开真实库→出 JSON→退出」的通道。
+	// 用法：knowflick notes -library <db>
+	if len(os.Args) > 1 && cli.IsCommand(os.Args[1]) {
+		if err := cli.Run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	path := flag.String("library", "", "open a KnowFlick SQLite library in read-only mode")
+	flag.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), "KnowFlick 学习工作台\n\n启动界面：\n  knowflick [-library <db>]\n\n%s\n", cli.Help())
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 	// 首次启动与 Rust 时代同语义：默认库在 <data_root>/store/knowflick.db，
 	// 不存在就先建库再只读打开。Rust 移除后 Go 是唯一建库方（ADR-0042）。
