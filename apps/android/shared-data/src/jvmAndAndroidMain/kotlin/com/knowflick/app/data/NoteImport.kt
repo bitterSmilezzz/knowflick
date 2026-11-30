@@ -10,6 +10,12 @@ object NoteImport {
     fun parse(content: String, fileName: String? = null): List<KnowledgeCard> {
         val text = content.trim()
         if (text.isEmpty()) return emptyList()
+        // 笔记文件不走卡片解析（P3-5.1 接线）：它进这里只会被当卡片存起来，
+        // 用户看到的就不是自己写的那篇文档。调用方要先用 ImportRouter 判断类型，
+        // 笔记应交给 ImportRouter.decodeNoteFile。
+        if (ImportRouter.detect(content, fileName) == ImportRouter.Content.NOTES) {
+            return emptyList()
+        }
         val json = fileName?.lowercase()?.endsWith(".json") == true ||
             text.startsWith("{") ||
             text.startsWith("[")
