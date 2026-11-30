@@ -198,5 +198,5 @@
 
 每个 **WP** 追溯到至少一个能力编号（编号真实性由 `check_capability_ids.py` 核对；**功能点级**的编号覆盖尚无守卫——已知缺口，登记在审查台账 R1 发现清单 L3）；
 每个 WP 的深规格随批触发（见开头规则）：P1 的规格在 [P1 读回来规格](specs/P1-READBACK-SPEC.md)，
-P2 的规格在 [P2 结构化规格](specs/P2-STRUCTURE-SPEC.md)。**规格存在不等于已实现**——
+P2 的规格在 [P2 结构化规格](specs/P2-STRUCTURE-SPEC.md)，P3 的规格在 [P3 打通多端规格](specs/P3-MULTIDEVICE-SPEC.md)。**规格存在不等于已实现**——
 P2 目前只有规格，代码里的 P2 能力尚未落地，见那份规格开头的「已有基础」表。

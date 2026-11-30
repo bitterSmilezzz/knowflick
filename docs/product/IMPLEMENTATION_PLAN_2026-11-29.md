@@ -126,6 +126,11 @@ CREATE TABLE IF NOT EXISTS sync_devices (
 **迁移**：同样走 `schema.go` 建表（幂等）。同步状态**惰性建**——读到时补一行，避免一次性全库扫描。
 **老库测试**：`TestSyncStateBackfillIsLazy`——老库打开后 `sync_state` 为空，读取一条笔记后只出现该行。
 
+**实现时补了第三张表（2026-12-01）**：本节原本只有两张。写 P3 规格时发现 P3-1.3
+「冲突副本可见 + 人工合并」必须落库——放内存会在重启后丢，用户隔天回来发现冲突没了、
+数据被静默选了一边。第三张是 `sync_conflicts`（本地/远端两份 JSON + 解析状态），
+完整 DDL 与理由见 [P3 规格 §1.0](specs/P3-MULTIDEVICE-SPEC.md)。
+
 ### 2.3 发布站点（支撑 J01/J02/J06/J08）
 
 ```sql

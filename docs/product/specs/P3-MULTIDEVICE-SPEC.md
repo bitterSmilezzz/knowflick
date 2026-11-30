@@ -1,0 +1,282 @@
+# P3「打通多端」功能规格（2026-12-01）
+
+本规格覆盖 [功能点层](../FEATURE_POINTS.md) P3 批次的 **6 个 WP / 20 个功能点**。
+按规格分层标准，这份规格是 P3 各 WP 合并的前置条件；文中每个 WP 都给出入口、主流程、
+全部状态、数据契约（真实表与命令）、明确不做的边界、可执行的验收清单。
+
+> **状态**：本文件是**规格**，不是实现记录。P3 **一行代码都还没写**。
+> 每个验收条目都标了证据等级，不要因为条号存在就当成已实现。
+
+## 已有基础（写规格前核对过的现状，2026-12-01）
+
+| 现有 | 位置 | 对本批的意义 |
+| --- | --- | --- |
+| 备份包分片与恢复编排 | `internal/archive/system_backup.go`、`internal/library/restore_core.go` | **P3-1 的序列化与冲突处置大量可复用**：分片集合、条数核对、冲突保本库值、主事务全成或全退 |
+| WebDAV 单向上传 | `internal/webdavbackup/webdavbackup.go`（只有一个 `Upload`） | P3-2.1 要补**下载与列举**；现在只有 PUT，没有 GET |
+| 口令加密 | `internal/e2ee`（AES-256-GCM + 自研 KDF） | P3-3 复用；但**KDF 有前提问题**，见 §6 |
+| 笔记修订号 | `notes.current_revision`、`note_revisions` | P3-1.1 的「revision 递增」在笔记层已成立；同步层要另建跨实体的统一版本 |
+| 回收站墓碑 | `notes.is_deleted`/`deleted_at`，备份里 `deleted_records.json` | P3-1.4 的墓碑语义已有先例，同步层要比它更强（见 §1.4） |
+| 实体分片序列化 | `backupMaterial`/`backupNote`/`backupArtifact` 等 | 同步**不新造一套序列化**，直接复用这些结构 |
+| Android 共享模块 | `apps/android/{domain,shared-data,shared-ui}` | P3-5 的接线口；Android 是独立一套（ADR-0002），不共享桌面 UI |
+
+**结论**：P3 不需要新存储引擎、不需要新壳。需要的是**在既有表上建同步状态**，
+并把「全量快照」升级成「增量 + 冲突 + 墓碑」。
+
+## 通用约束（六个 WP 共用，各节不重复）
+
+- **revision 不用时间戳**。本仓踩过 mtime 的坑（Linux 粗时钟约 4ms 粒度，两次不同写入
+  可能拿到同一个 mtime）。同步版本一律用**本地递增整数**，时钟只用于展示。
+- **墓碑先行**。删除必须留墓碑；否则另一端会把「没有」当成「新增」再传回来，
+  删除永远不生效。
+- **冲突必须可见**。同一实体两端各自推进时生成冲突副本，**不静默选一边**。
+  这是 E03 的硬要求，也是同步与备份最大的差别（备份的冲突策略是「保本库值」，
+  同步不能照抄——同步两边都是活的用户数据）。
+- **同步单元 = 备份单元**。实体分片结构直接复用备份的 `backupXxx`，
+  不新造一套序列化；两边字段漂移会让同一个库导出和同步走两份代码。
+- **明文先于密文**。P3-3 排在 P3-1 之后：先让明文同步跑通，再加加密。
+  两层同时上，出问题时无法定位是同步错还是解密错。
+- **错误全中文 + 下一步**：走 `internal/errtext` 的 `Wrap`，守卫 `check_go_error_messages.py` 会拦。
+- **守卫宁可漏报也不误报**：新加的静态检查必须先在退化实现上验证它会报红。
+
+## 1. P3-1 同步引擎（P3-1.1 ~ P3-1.5）→ K01 / E03
+
+### 1.0 数据契约
+
+```sql
+-- 每个实体的同步版本。惰性建：读取某实体时才补一行，避免打开老库就全表扫描。
+CREATE TABLE IF NOT EXISTS sync_state (
+  entity_kind TEXT NOT NULL,      -- material|card|artifact|note|knowledge_base|note_property|note_view|tag|...
+  entity_id   TEXT NOT NULL,
+  revision    INTEGER NOT NULL,   -- 本地递增，不是时间戳
+  deleted_at  INTEGER,            -- 墓碑：只标记不物理删
+  origin_device TEXT NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (entity_kind, entity_id)
+);
+
+CREATE TABLE IF NOT EXISTS sync_devices (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  last_seen_at  INTEGER NOT NULL,
+  last_cursor   TEXT,             -- 上次同步到的远端游标（后端自定义，引擎不解释）
+  revoked_at    INTEGER
+);
+
+-- 冲突副本：两端同一实体各自推进时落在这里，等人工合并。
+CREATE TABLE IF NOT EXISTS sync_conflicts (
+  id           TEXT PRIMARY KEY,
+  entity_kind  TEXT NOT NULL,
+  entity_id    TEXT NOT NULL,
+  local_json   TEXT NOT NULL,     -- 本端版本（序列化后）
+  remote_json  TEXT NOT NULL,     -- 远端版本
+  local_rev    INTEGER NOT NULL,
+  remote_rev   INTEGER NOT NULL,
+  detected_at  INTEGER NOT NULL,
+  resolved_at  INTEGER,           -- 空表示还没合并
+  resolution   TEXT               -- keep_local|keep_remote|merged
+);
+```
+
+**为什么需要第三张表**：计划 §2.2 原本只有两张。实现 P3-1.3 时「冲突副本可见 + 人工合并」
+必须落库——放内存会在重启后丢，用户隔天回来发现冲突没了、数据被静默选了一边。
+
+### 1.1 实体修订跟踪
+
+- **主流程**：任何写操作（`Upsert`/`Delete`/`SetNoteTags`/`CreateNoteProperty`…）在同一事务里
+  把该实体的 `sync_state.revision` 加一，并写 `origin_device`。
+- **惰性建**：没读过的实体不预先建行；第一次写或第一次同步时才建。
+- **全状态**：新建（rev=1）／更新（rev+1）／删除（deleted_at 非空、rev+1）／
+  从未同步（无行）／已撤销设备（行在但不再推）。
+- **不做**：不用时间戳做版本；不把 revision 写进笔记内容（它是同步元数据，不是用户数据）。
+- **验收**：`TestSyncStateBackfillIsLazy`——老库打开后 `sync_state` 为空，
+  读取一条笔记后只出现该行；`TestSyncRevisionIncrementsOnWrite`——同实体连写两次 rev 1→2。
+
+### 1.2 增量上传 / 下载
+
+- **主流程**：导出「自上次游标以来 `revision` 变化的实体分片」→ 上传；
+  下载同理。分片序列化复用 `backupMaterial` 等结构。
+- **游标**：不透明字符串，由**后端适配器**解释（见 P3-2.4）。引擎只存
+  `sync_devices.last_cursor`。
+- **不做**：不做全库重传（那是备份不是同步）；不做「把 SQLite 文件放网盘」。
+- **验收**：`TestSyncUploadsOnlyChangedEntities`——改一条笔记，上传分片数 == 1。
+
+### 1.3 冲突副本可见 + 人工合并
+
+- **判定**：下载到的远端分片 `revision` 与本端不同**且**两端内容都非空即冲突。
+  不是「谁时间晚就赢」——时钟既不可信也不是用户的意图。
+- **全状态**：无冲突／已检测待合并／已合并（keep_local / keep_remote / merged）／
+  本端无该实体（直接采用远端）。
+- **入口**：界面「同步冲突」列表，逐条显示两端差异摘要与三个按钮。
+- **不做**：不做自动三方合并（字段级合并属 P4 协同范畴）；不做「静默选一边」。
+- **验收**：`TestSyncConflictProducesCopyNotSilentPick`——两端各改同一实体，
+  下载后 `sync_conflicts` 有 1 行且本端数据**未被覆盖**。
+
+### 1.4 墓碑
+
+- **为什么比回收站更强**：回收站是「本库内的软删除」，墓碑是「跨设备声明该实体已不存在」。
+  两者同源但不同生命周期：回收站恢复后，墓碑必须同时撤销（rev+1），否则另一端会再删一次。
+- **不做**：不物理删除（物理删了就无法区分「删了」与「从没有」）。
+- **验收**：`TestSyncTombstoneSuppressesReinsert`——删除后从另一端拉取同实体，
+  本端不复活；`TestSyncTombstoneRestoreClearsOnUndelete`——回收站恢复后墓碑清空。
+
+### 1.5 合并前自动快照
+
+- **主流程**：每次应用远端变更前，先写一份与 `.kfbackup` 同格式的快照到库目录
+  `sync-snapshots/`，命名带 merge 前缀与时间。
+- **为什么**：同步是唯一会「改坏已有数据」的功能。用户发现问题时要能回到合并前。
+- **不做**：不做无限历史（按份数上限轮转，默认 5 份）；不自动删除最近一份。
+- **验收**：`TestSyncSnapshotBeforeMerge`——一次合并后目录里有一份可被
+  `ReadSystemBackup` 读回的快照。
+
+## 2. P3-2 同步后端适配器（P3-2.1 ~ P3-2.4）→ K02 / E02
+
+### 2.1 适配器契约（先定这个，其余三个才有意义）
+
+```go
+type Adapter interface {
+    // 列出远端对象（按游标增量），返回分片名与游标。
+    List(ctx context.Context, cursor string) ([]ObjectRef, string, error)
+    // 下载一个分片。
+    Download(ctx context.Context, ref ObjectRef) ([]byte, error)
+    // 上传一个分片（同名覆盖）。
+    Upload(ctx context.Context, ref ObjectRef, data []byte) error
+    // 删除一个分片（墓碑同步用）。
+    Delete(ctx context.Context, ref ObjectRef) error
+}
+```
+
+- **硬约束**：新增后端只写适配器，**不动引擎**。
+- **names 由引擎定**：分片名规则在引擎里（`kind/entityId/revision`），适配器不解释语义，
+  只当字节搬运工。
+
+### 2.2 WebDAV 双向
+
+- **现状**：只有 `Upload`（PUT 一个整包），**没有 GET 与 PROPFIND**。
+- **要补**：`List`（PROPFIND + 解析 XML 取条目）、`Download`（GET）、`Delete`（DELETE）。
+- **验收**：`TestWebDAVAdapterRoundTrip`——上传、列举、下载、删除四步在一个 httptest 服务上闭环。
+
+### 2.3 S3 兼容（含 MinIO）／ 2.4 Nextcloud
+
+- **S3**：签名 v4，走标准 API；不引入云厂商 SDK（本仓 Go 侧至今零第三方云依赖）。
+  **风险**：SigV4 手写易错。对策：先用 MinIO 容器跑真实对拍，再写单测；
+  **若三步内跑不通就降级为「只支持预签名 URL 模式」并如实写进限制**，不硬撑。
+- **Nextcloud**：本质是 WebDAV（`/remote.php/dav/files/<user>/`），
+  预计复用 P3-2.2 的适配器，只换路径与认证。**在没有真实实例前不标记已支持**。
+- **不做**：不做 Dropbox/OneDrive/GDrive（各自是独立 OAuth 工程，逐个验收，见能力目录 K02）。
+
+## 3. P3-3 E2EE 同步（P3-3.1 ~ P3-3.3）→ K04 / L03
+
+> **前置（硬性）**：计划 §2.6 明确要求「P3 上 E2EE 之前必须先做一次密码学评审
+> （或直接换成 Argon2id），并把结论写进 ADR」。**该评审尚未进行，本节因此处于阻塞态。**
+> 在评审出结论前，P3-3 不开工——这不是排期问题，是「现在写就是明知有缺陷还写」的问题。
+
+### 3.1 阻塞原因（必须如实写进任何对外说明）
+
+现状 `internal/e2ee` 的口令派生是**自研迭代 SHA-256 链**
+（`key = SHA256(salt)`，之后 `key = SHA256(key || pass || i_le_u32)`，21 万轮）：
+
+1. **它不是 PBKDF2 / Argon2 / scrypt**，没有内存硬度，GPU/ASIC 并行成本显著低于 Argon2id；
+2. 代码注释「OWASP 2023 对 SHA-256 的建议值」是**误引**——OWASP 的 210,000 轮
+   对应 PBKDF2-HMAC-SHA512，不是这种自定义构造；
+3. **换 KDF 会让所有既有加密备份无法解密**（容器版本固定为 1，`deriveKey` 是唯一实现）。
+   所以只能「新版本用新 KDF + 旧版本仍按旧 KDF 解」，不能直接替换。
+
+### 3.2 三条可选路线（需所有者拍板，出 ADR 后才开工）
+
+| 路线 | 做法 | 代价 | 风险 |
+| --- | --- | --- | --- |
+| A | 保持现状，只做评审并如实记录局限 | 最低 | 已知弱 KDF 长期存在；对外不能说「零知识」 |
+| B | 新增容器版本 2 用 Argon2id，旧版本仍可解 | 中 | 需要引入 `golang.org/x/crypto/argon2`（本仓首个加密第三方依赖） |
+| C | 版本 2 用 PBKDF2-HMAC-SHA512（标准库即可） | 中 | 无内存硬度，但至少是标准原语，不再自研 |
+
+**推荐 B**：Argon2id 是密码学社区当前默认；旧版本保留解密路径即可做到向后兼容。
+**但这是产品 + 密码学决策，不是实现细节**，必须所有者确认后写 ADR。
+
+### 3.3 三个功能点（评审通过后按此实现）
+
+- **P3-3.1 密文上行**：分片在上传前经 `e2ee.Encrypt`；服务端只见密文。
+- **P3-3.2 换设备解密**：口令派生跨设备一致（同口令 + 同盐 → 同密钥）；
+  盐随密文头走，不另存。
+- **P3-3.3 口令不落盘**：界面明确写「口令不保存，忘了就无法恢复」——
+  这在备份路径已有先例（`UploadBackupToWebDAV` 的口令不落盘），同步路径照同一口径。
+
+## 4. P3-4 设备管理（P3-4.1 ~ P3-4.2）→ K10
+
+- **P3-4.1**：设备列表 + 最后同步时间。数据来自 `sync_devices`。
+- **P3-4.2 撤销设备**：撤销后该设备**不能再推拉**。
+  **必须如实写清它的边界**：撤销只能撤同步通道，**撤不掉已经下载过的密文**——
+  这在 E2EE 场景尤其重要，界面不能暗示「撤销 = 数据已收回」。
+- **验收**：`TestRevokedDeviceRejected`——撤销后的设备推拉都返回中文错误。
+- **不做**：不做远程擦除（本产品不是 MDM）。
+
+## 5. P3-5 Android 接新笔记契约（P3-5.1 ~ P3-5.4）→ F02 / F03
+
+- **平台边界（ADR-0002）**：Android 是独立一套，**不共享桌面 UI**；
+  共享的是 `cards.json`/`settings.json` 与数据契约，不是界面。
+- **P3-5.1 只读**：列表 / 正文 / 块引用跳转。
+- **P3-5.2 可编辑**：与桌面**同一修订语义**（`current_revision` 递增 + `note_revisions`）。
+- **P3-5.3 离线队列**：断网改动排队，恢复后合并；合并规则与 P3-1.3 同一套（不另写）。
+- **P3-5.4 平板双栏**：沿用已有能力，不重做。
+- **验收**：Android 侧 `:domain` 与 `:shared-data` 的 JVM 测试（只需 JDK 17）。
+  **真机验收另计**：Android 装配层需要 SDK，本机是否具备需先确认。
+
+## 6. P3-6 CLI（P3-6.1 ~ P3-6.2）→ F05 / M06
+
+- **P3-6.1 只读查询**：笔记 / 卡片 / 统计，JSON 输出。
+- **P3-6.2 显式授权写入**：默认拒绝，授权后记审计（复用 `mcp_grants`/`mcp_audit` 的模型）。
+- **验收**：`TestCLIReadOnlyAgainstFixtureLibrary`（真实库文件，非 mock）；
+  `TestCLIWriteDeniedWithoutGrant`。
+- **不做**：不做交互式 shell；不做写入的批量脚本。
+
+## 7. 明确不做（汇总，避免各处重复）
+
+- 不做协作（DM7）——属 P4，需服务端形态；
+- 不做托管发布站点（DM8）——先做本地导出与单页分享；
+- 不做「把 SQLite 文件放网盘」作为多端方案（能力目录 K01 明令排除）；
+- 不做 Dropbox/OneDrive/GDrive（各自独立 OAuth 工程）；
+- 不做自动三方合并与字段级合并（属 P4 协同）；
+- 不做远程擦除设备；
+- **不做「在密码学评审出结论前先写 E2EE 同步」**。
+
+## 8. 依赖与交付顺序
+
+```
+P3-2.1 适配器契约 ─┬─→ P3-2.2 WebDAV 双向 ─→ P3-1 引擎（明文） ─→ P3-4 设备管理
+                   └─→ P3-2.3 S3 / P3-2.4 Nextcloud（可并行）
+
+P3-1 明文跑通 ─→ 【密码学评审 + ADR】 ─→ P3-3 E2EE 同步
+P3-5 Android 与 P3-6 CLI 不依赖 P3-1，可并行
+```
+
+**先做 P3-2.1 契约的理由**：契约不定，引擎写完就要为三个后端各改一遍。
+**先明文后加密的理由**：两层同时上，出问题无法定位。
+
+## 9. 每批的「完成」定义（不写「支持」二字）
+
+| 项 | 可执行的完成定义 |
+| --- | --- |
+| P3 整批 | 两台设备（macOS + Windows 或 Android）离线各改同一篇的**不同段落**，恢复网络后两边都保留改动，冲突项可见并能人工合并 |
+| P3-1 | 上述闭环在**明文**下跑通（两台真实机器或一个 httptest 后端 + 两个库实例） |
+| P3-2 | 同一套引擎接 WebDAV 与 MinIO 两个后端，只换适配器 |
+| P3-3 | 评审 ADR 落地 + 密文上行、换设备能解、口令不落盘三项各有真实用例 |
+| P3-4 | 撤销一台设备后它推拉都被拒（有中文错误） |
+| P3-5 | Android 能读笔记与块引用；可编辑后与桌面修订语义一致 |
+| P3-6 | CLI 查询跑得起来；写入无授权被拒 |
+
+## 10. 真机验收清单（P3 落地后照此执行）
+
+写作体例与 P1 §6A、P2 §10 一致：证据只认界面可见文本、库内可查的行（`sqlite3`）、
+文件系统字节；**截图只作辅助**，不得据截图下「成功」结论。
+
+**共同前置**：两台机器各装一份构建，各用**独立库**；第一台建同步目录并写入设备名。
+
+1. **两台离线各改一条**：两台都断网，各改同一篇笔记的**不同段落**；
+2. 恢复网络后各同步一次；
+3. 期望：两边都保留改动；若同一段落被两边都改，出现冲突条目而不是静默选边；
+4. `sqlite3` 查 `sync_state` 该笔记 rev 递增、`sync_conflicts` 有对应行；
+5. **墓碑**：一台删除某笔记并同步，另一台同步后该笔记不复活；
+6. 到一台的回收站恢复它，同步后另一端墓碑清空、笔记回来；
+7. **合并前快照**：同步目录里存在一份能被读回的 `.kfbackup` 快照；
+8. **撤销设备**：撤销另一台后，它再同步被拒且给中文原因。
+
+**跑完请把结果写进本节**（哪条通过、哪条失败、失败现象），不要只勾一个「已验收」。
