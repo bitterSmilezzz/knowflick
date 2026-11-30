@@ -6,6 +6,7 @@ import { attachmentKindOf } from "../../domain/attachmentKind";
 import { AttachmentView } from "./AttachmentView";
 import { SnapshotPanel } from "./SnapshotPanel";
 import { OCRPanel } from "./OCRPanel";
+import { PropertyValuesPanel } from "./PropertyValuesPanel";
 import { openExternalUrl, readMedia, type RawMaterial } from "../../shell/store";
 import type { KnowledgeCard } from "../../domain/card";
 import { estimateTokenCount } from "../../domain/ingest";
@@ -287,6 +288,8 @@ export function EntryInspector({
                 attachments={attachmentKindOf(material.mediaPath ?? "") === "image" ? [material.mediaPath as string] : []}
               />
             ) : null}
+            {/* 属性挂在笔记上：没有素材上下文时不显示，避免给空输入框。 */}
+            {material ? <PropertyValuesPanel noteId={material.id} /> : null}
             {entry.url ? (
               <button
                 className="ws-source-link"
