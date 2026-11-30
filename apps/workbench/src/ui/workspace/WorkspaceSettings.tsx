@@ -747,18 +747,23 @@ export function WorkspaceSettings({
                 ) : null}
                 {/* 同步（P3-1/P3-4）：与上面的单向备份分开写清楚，两者的失败后果不同——
                     备份传错只是多一份文件，同步出错会改动本机数据。 */}
-                <section aria-label="多端同步" style={{ display: "grid", gap: 8, marginTop: 16 }}>
+                <section data-section="sync" aria-label="多端同步" style={{ display: "grid", gap: 8, marginTop: 16 }}>
                   <h4 style={{ margin: 0 }}>多端同步</h4>
                   <p className="ws-hint" style={{ margin: 0 }}>
                     与上面的「上传备份」不是一回事：同步是双向的，会把远端的改动合到本机。
                     开始编辑后才有同步身份；每次同步前会在库目录的 sync-snapshots 里留一份可回退的 .kfbackup。
                     目前是<b>明文同步</b>——分片不以密文上行。
                   </p>
+                  {/* 撤销设备的边界写在这里、不在设备列表里：没有设备列表时用户同样需要知道
+                      「撤销 = 停通道，不是收回数据」。藏进列表等于只在特定状态下才说真话。 */}
+                  <p className="ws-hint" style={{ margin: 0 }}>
+                    撤销设备只能停掉同步通道，撤不掉已经下载到那台机器上的内容。
+                  </p>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <button type="button" disabled={!inShell() || !webdavReady || webdavBusy} onClick={() => void runSyncNow()}>
+                    <button type="button" data-action="sync-run" disabled={!inShell() || !webdavReady || webdavBusy} onClick={() => void runSyncNow()}>
                       立即同步
                     </button>
-                    <button type="button" disabled={!inShell() || !webdavReady} onClick={() => void refreshSyncState()}>
+                    <button type="button" data-action="sync-refresh" disabled={!inShell() || !webdavReady} onClick={() => void refreshSyncState()}>
                       刷新同步状态
                     </button>
                     {syncMessage ? <span className="ws-hint" role="status">{syncMessage}</span> : null}
@@ -789,9 +794,6 @@ export function WorkspaceSettings({
                           )}
                         </div>
                       ))}
-                      <p className="ws-hint" style={{ margin: 0 }}>
-                        撤销只能停掉同步通道，撤不掉已经下载到那台机器上的内容。
-                      </p>
                     </div>
                   ) : null}
                   {syncSnapshots.length > 0 ? (

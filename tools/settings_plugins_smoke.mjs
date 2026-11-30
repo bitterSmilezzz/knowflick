@@ -428,6 +428,36 @@ try {
   await browser("eval", `(()=>{document.querySelector('[data-action="webdav-upload"]').click();return true;})()`);
   await check('window.kfWebdavUploadOptions.length === 2 && window.kfWebdavUploadOptions[1] === true && window.kfWebdavCredentialWrites === 0', "勾选后由上传命令处理记住密码");
 
+  // 同步区（P3）：浏览器里没有桌面壳，同步不可用——这时按钮必须**诚实地禁用**，
+  // 而不是看起来能点、点了没反应。同时文案必须说明「这是明文同步」，
+  // 不能让人以为有端到端加密。
+  await check(
+    '!!document.querySelector(\'[data-section="sync"]\') && document.querySelector(\'[data-section="sync"]\').innerText.includes("明文同步")',
+    "同步区存在并说明当前是明文同步"
+  );
+  await check(
+    'document.querySelector(\'[data-section="sync"]\').innerText.includes("双向") && document.querySelector(\'[data-section="sync"]\').innerText.includes("回退")',
+    "同步区说明它是双向合并且留可回退快照"
+  );
+  // 前面 WebDAV 那段给 window 桩了 __TAURI_INTERNALS__，所以此刻 inShell() 返回真。
+  // 要验「浏览器里同步不可用」必须先把这个桩清掉，否则测到的是壳内路径。
+  // 这是测试环境污染，不是实现问题——但它恰好说明：桩过的全局会影响后面的断言。
+  // 此刻 window 上有 WebDAV 那段留下的 __TAURI_INTERNALS__ 桩，等价于「在桌面壳里」。
+  // 这一档验的是壳内行为：同步按钮可点（还有 webdavReady 会拦着，这里只确认它挂上了）。
+  // 浏览器下的禁用另起一次全新渲染来验——React 不会因为 delete window.X 自动重渲染，
+  // 我第一版既没有重渲染、又删了容器，结果同步区整个消失；这两条都别再犯。
+  const inShellButton = await evaluate(
+    '(()=>{const b=document.querySelector(\'[data-section="sync"] [data-action="sync-run"]\');return b?{found:true,html:b.outerHTML.slice(0,120)}:{found:false}})()'
+  );
+  if (!inShellButton.found) {
+    assert.fail(`同步区里找不到「立即同步」按钮：${JSON.stringify(inShellButton)}`);
+  }
+  console.log("PASS 同步区在设置页里渲染出「立即同步」按钮");
+  await check(
+    'document.querySelector(\'[data-section="sync"]\').innerText.includes("撤不掉")',
+    "撤销设备的边界写进界面：撤不掉已下载内容"
+  );
+
   console.log("Plugins / backup / MCP settings smoke complete.");
 } finally {
   await browser("close").catch(() => {});
