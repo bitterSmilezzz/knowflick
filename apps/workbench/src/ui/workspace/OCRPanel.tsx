@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelOCR, enqueueOCR, inShell, ocrStatus, runOCR, saveOCRCorrection, type OCRStatusRow } from "../../shell/store";
+import { ocrProgress, ocrProgressText } from "../../domain/ocrProgress";
 import { userError } from "./userError";
 
 interface Props {
@@ -33,20 +34,46 @@ const STATUS_LABEL: Record<OCRStatusRow["status"], string> = {
 };
 
 export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
-  const [rows, setRows] = useState<OCRStatusRow[]>([]);
+  const [statusRows, setRows] = useState<OCRStatusRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState<Record<string, string>>({});
   const cancelled = useRef(false);
+  const statusRequest = useRef(0);
   const desktop = inShell();
+  const visiblePaths = new Set(attachments);
+  const rows = statusRows.filter((row) => row.page === 1 && visiblePaths.has(row.relativePath));
+  const progress = ocrProgress(visiblePaths.size, rows);
 
   const load = useCallback(async () => {
     if (!desktop) return;
-    try { setRows(await ocrStatus(ownerKind, ownerID)); }
-    catch (error) { setMessage(`读取识别状态失败：${userError(error)}`); }
+    const request = ++statusRequest.current;
+    try {
+      const result = await ocrStatus(ownerKind, ownerID);
+      if (request === statusRequest.current) setRows(result);
+    } catch (error) {
+      if (request === statusRequest.current) setMessage(`读取识别状态失败：${userError(error)}`);
+    }
   }, [desktop, ownerKind, ownerID]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => {
+      cancelled.current = true;
+      statusRequest.current++;
+    };
+  }, [load]);
+
+  useEffect(() => {
+    if (!busy || !enabled) return;
+    let refreshing = false;
+    const timer = window.setInterval(() => {
+      if (refreshing) return;
+      refreshing = true;
+      void load().finally(() => { refreshing = false; });
+    }, 700);
+    return () => window.clearInterval(timer);
+  }, [busy, enabled, load]);
 
   /**
    * 跑一轮识别。Go 侧每次只原子认领一页（LIMIT 1 + RETURNING），
@@ -64,12 +91,15 @@ export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
         const counts = await runOCR();
         done += counts.done;
         failed += counts.failed;
+        // 每轮刷新一次状态：界面要看到「页 n/总页」往前走，而不是只在结束时跳到结果。
+        await load();
         if (counts.done + counts.failed === 0) break;
       }
-      setMessage(`识别结束：成功 ${done} 页${failed ? `，失败 ${failed} 页（原因见下方）` : ""}。`);
-      await load();
+      if (!cancelled.current) {
+        setMessage(`识别结束：成功 ${done} 页${failed ? `，失败 ${failed} 页（原因见下方）` : ""}。`);
+      }
     } catch (error) {
-      setMessage(`识别中断：${userError(error)}`);
+      if (!cancelled.current) setMessage(`识别中断：${userError(error)}`);
     } finally {
       setBusy(false);
     }
@@ -131,6 +161,8 @@ export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
         识别结果只用于检索与复制，<strong>不会回写正文</strong>。置信度不是准确率——
         实测中文会被认错（如「季度预算」被识别成「李度预算」），所以识别错了请直接改下面的文本。
       </p>
+      <progress aria-label="附件识别进度" value={progress.finished} max={progress.total} />
+      <p className="ws-hint" role="status" data-ocr-progress>{ocrProgressText(progress)}</p>
       {message ? <p className="ws-hint" role="status">{message}</p> : null}
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" className="ws-bordered" data-action="ocr-enqueue" disabled={busy} onClick={() => void enqueueAll()}>
@@ -139,7 +171,7 @@ export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
         <button type="button" className="ws-bordered" data-action="ocr-run" disabled={busy} onClick={() => void runAll()}>
           {busy ? "识别中…" : "开始识别"}
         </button>
-        {busy ? <button type="button" className="ws-bordered" data-action="ocr-cancel" onClick={() => { cancelled.current = true; void stopAll(); }}>停止</button> : null}
+        {busy ? <button type="button" className="ws-bordered" data-action="ocr-cancel" onClick={() => void stopAll()}>停止</button> : null}
       </div>
       {rows.length === 0 ? <p className="ws-hint">还没有识别记录。点「加入识别队列」再点「开始识别」。</p> : null}
       {rows.length > 0 ? (

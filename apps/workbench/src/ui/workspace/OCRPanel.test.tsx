@@ -32,6 +32,13 @@ describe("附件文字识别面板", () => {
     expect(cancelFailureText("库只读")).toContain("库只读");
   });
 
+  it("未入队的图片也计入页级进度", () => {
+    const html = renderPanel(true, true, ["media/image/a.png", "media/image/b.png"]);
+    expect(html).toContain('aria-label="附件识别进度"');
+    expect(html).toContain("已处理 0/2 页");
+    expect(html).toContain("未入队 2");
+  });
+
   it("关闭模块时提示开启位置并隐藏识别操作", () => {
     const html = renderPanel(true, false);
     expect(html).toContain("识别模块已关闭");

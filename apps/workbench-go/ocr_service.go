@@ -59,11 +59,12 @@ func (s *PreviewService) EnqueueOCR(ctx context.Context, generation int, ownerKi
 	return s.current.EnqueueOCR(ctx, ownerKind, ownerID, relativePath, page, time.Now().UnixMilli())
 }
 
-// RunOCR 跑一批排队中的识别；引擎不可用时如实记为失败，不假装成功。
+// RunOCR 处理库里最早入队的一页。
 func (s *PreviewService) RunOCR(ctx context.Context, generation int) (library.OCRRunCounts, error) {
 	var counts library.OCRRunCounts
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	// 保持库连接有效，同时允许读取进度与取消。
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.current == nil || s.generation != generation {
 		return counts, errors.New("请重新打开资料库")
 	}
@@ -83,8 +84,8 @@ func (s *PreviewService) RunOCR(ctx context.Context, generation int) (library.OC
 // 关闭模块时也允许取消：取消是「停下来」，与开不开识别无关；
 // 用户关掉模块后更需要把队列停掉。
 func (s *PreviewService) CancelOCR(ctx context.Context, generation int, ownerKind, ownerID string) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if s.current == nil || s.generation != generation {
 		return 0, errors.New("请重新打开资料库")
 	}

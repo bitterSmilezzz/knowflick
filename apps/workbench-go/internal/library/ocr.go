@@ -23,8 +23,13 @@ const visionOCRProvider = "vision"
 // 同进程用多个连接打开同一库时，打开动作不能把正在识别的页误认作崩溃残留。
 var activeOCR = struct {
 	sync.Mutex
-	databases map[string]bool
-}{databases: make(map[string]bool)}
+	databases map[string]activeOCRPage
+}{databases: make(map[string]activeOCRPage)}
+
+type activeOCRPage struct {
+	ocrPage
+	cancel context.CancelFunc
+}
 
 // OCRRunCounts 统计本次写入库的完成和失败页数。
 type OCRRunCounts struct {
@@ -134,39 +139,47 @@ func (l *Library) RunOCR(ctx context.Context, dir string, now int64) (OCRRunCoun
 	if !l.writable {
 		return OCRRunCounts{}, ErrReadOnly
 	}
-	activeOCR.Lock()
-	if activeOCR.databases[l.dbPath] {
-		activeOCR.Unlock()
-		return OCRRunCounts{}, nil
-	}
-	activeOCR.databases[l.dbPath] = true
-	activeOCR.Unlock()
-	defer func() {
-		activeOCR.Lock()
-		delete(activeOCR.databases, l.dbPath)
-		activeOCR.Unlock()
-	}()
-
-	var item ocrPage
-	err := l.db.QueryRowContext(ctx, `
-        UPDATE ocr_texts SET status = 'running', updated_at = ?
-        WHERE rowid = (
-            SELECT rowid FROM ocr_texts WHERE status = 'queued' AND `+liveOCROwner+`
-            ORDER BY created_at, owner_kind, owner_id, relative_path, page LIMIT 1
-        ) RETURNING owner_kind, owner_id, relative_path, page`, now).
-		Scan(&item.ownerKind, &item.ownerID, &item.relativePath, &item.page)
+	item, runCtx, err := l.claimOCRPage(ctx, now)
 	if errors.Is(err, sql.ErrNoRows) {
 		return OCRRunCounts{}, nil
 	}
 	if err != nil {
 		return OCRRunCounts{}, errtext.Wrap("无法领取待识别附件", err)
 	}
+	defer func() {
+		activeOCR.Lock()
+		activeOCR.databases[l.dbPath].cancel()
+		delete(activeOCR.databases, l.dbPath)
+		activeOCR.Unlock()
+	}()
 
-	text, confidence, reason := recognizeOCRPage(ctx, dir, item)
+	text, confidence, reason := recognizeOCRPage(runCtx, dir, item)
 	// 上层请求退出时仍须收尾，免得留下只能通过重开库恢复的 running 行。
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return l.finishOCR(writeCtx, item, now, text, confidence, reason)
+}
+
+func (l *Library) claimOCRPage(ctx context.Context, now int64) (ocrPage, context.Context, error) {
+	activeOCR.Lock()
+	defer activeOCR.Unlock()
+	if _, running := activeOCR.databases[l.dbPath]; running {
+		return ocrPage{}, nil, sql.ErrNoRows
+	}
+
+	var item ocrPage
+	err := l.db.QueryRowContext(ctx, `UPDATE ocr_texts SET status = 'running', updated_at = ?
+        WHERE rowid = (
+            SELECT rowid FROM ocr_texts WHERE status = 'queued' AND `+liveOCROwner+`
+            ORDER BY created_at, owner_kind, owner_id, relative_path, page LIMIT 1
+        ) RETURNING owner_kind, owner_id, relative_path, page`, now).
+		Scan(&item.ownerKind, &item.ownerID, &item.relativePath, &item.page)
+	if err != nil {
+		return ocrPage{}, nil, err
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	activeOCR.databases[l.dbPath] = activeOCRPage{ocrPage: item, cancel: cancel}
+	return item, runCtx, nil
 }
 
 func recognizeOCRPage(ctx context.Context, dir string, item ocrPage) (string, float64, error) {
@@ -175,7 +188,6 @@ func recognizeOCRPage(ctx context.Context, dir string, item ocrPage) (string, fl
 	}
 	// 笔记内粘贴的图片存在 media/image/ 下，与素材附件同一套字节写入；
 	// 归属只决定「这条识别结果算谁的」，不决定能不能识别。
-	_ = item.ownerKind
 	ext := filepath.Ext(item.relativePath)
 	if item.page != 1 || imageMIME(ext) == "" {
 		return "", 0, errors.New("当前只支持单张图片的第 1 页，请将要识别的页面导入为图片后重试")
@@ -280,12 +292,7 @@ func (l *Library) OCRStatus(ctx context.Context, ownerKind, ownerID string) ([]O
 	return items, errtext.Wrap("读取文字识别状态失败", rows.Err())
 }
 
-// CancelOCR 把指定归属下排队中或识别中的页转为 cancelled。
-//
-// 为什么必须有这一步：前端的「停止」只停住它自己的循环，排队行仍是 queued，
-// 重开界面会继续跑——用户以为停了、实际没停。取消要落到表里才算数。
-// 已被引擎拿走的那一页可能仍在跑，结束后由 finishOCR 覆盖回 done/failed；
-// 这里不动 done 行，避免把已识别的结果标成「取消」。
+// CancelOCR 持久化取消状态，并通知该归属正在执行的识别进程退出。
 func (l *Library) CancelOCR(ctx context.Context, ownerKind, ownerID string, now int64) (int, error) {
 	if !l.writable {
 		return 0, ErrReadOnly
@@ -293,13 +300,21 @@ func (l *Library) CancelOCR(ctx context.Context, ownerKind, ownerID string, now 
 	if _, err := ocrOwnerTable(ownerKind, ownerID); err != nil {
 		return 0, err
 	}
+	// 与认领共用这把锁，确保取消能看到刚进入 running 状态的进程。
+	activeOCR.Lock()
+	defer activeOCR.Unlock()
 	res, err := l.db.ExecContext(ctx, `UPDATE ocr_texts SET status = 'cancelled', updated_at = ?
         WHERE owner_kind = ? AND owner_id = ? AND status IN ('queued', 'running') AND `+liveOCROwner,
 		now, ownerKind, ownerID)
 	if err != nil {
-		return 0, errtext.Wrap("取消失败文字识别失败", err)
+		return 0, errtext.Wrap("取消文字识别失败", err)
 	}
 	count, err := res.RowsAffected()
+	if count > 0 {
+		if task, ok := activeOCR.databases[l.dbPath]; ok && task.ownerKind == ownerKind && task.ownerID == ownerID {
+			task.cancel()
+		}
+	}
 	return int(count), errtext.Wrap("无法确认取消的文字识别页数", err)
 }
 
@@ -361,7 +376,7 @@ func (l *Library) ResetStaleOCR(ctx context.Context, now int64) (int, error) {
 	}
 	activeOCR.Lock()
 	defer activeOCR.Unlock()
-	if activeOCR.databases[l.dbPath] {
+	if _, running := activeOCR.databases[l.dbPath]; running {
 		return 0, nil
 	}
 	res, err := l.db.ExecContext(ctx, "UPDATE ocr_texts SET status = 'queued', updated_at = ? WHERE status = 'running'", now)

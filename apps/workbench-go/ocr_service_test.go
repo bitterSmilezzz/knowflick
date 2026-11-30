@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"image"
 	"image/png"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"knowflick.local/workbench-go/internal/libfiles"
 	"knowflick.local/workbench-go/internal/library"
@@ -200,5 +202,85 @@ func TestOCRServiceRecognizesWithBundledVision(t *testing.T) {
 	rows, statusErr := service.OCRStatus(ctx, gen, "material", id)
 	if runErr != nil || counts.Done != 1 || counts.Failed != 0 || statusErr != nil || len(rows) != 1 || rows[0].Status != "done" || rows[0].Text == "" {
 		t.Fatalf("桌面服务识别：%+v, %v；状态：%+v, %v", counts, runErr, rows, statusErr)
+	}
+}
+
+func TestOCRServiceCancelsRunningProcess(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Vision 进程只在 macOS 启动")
+	}
+	service, _ := openFixtureLibrary(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	writable, err := service.EnableEditing(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := writable.Generation
+	fixtureDir := t.TempDir()
+	started := filepath.Join(fixtureDir, "started")
+	t.Setenv("PATH", fixtureDir)
+	t.Setenv("KF_OCR_TEST_STARTED", started)
+	const engine = "#!/bin/sh\n: > \"$KF_OCR_TEST_STARTED\"\nexec /bin/sleep 60\n"
+	if err := os.WriteFile(filepath.Join(fixtureDir, "swift"), []byte(engine), 0700); err != nil {
+		t.Fatal(err)
+	}
+	image := filepath.Join(fixtureDir, "cancel.png")
+	if err := os.WriteFile(image, []byte("测试图片字节"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := service.importImages(ctx, gen, []string{image})
+	if err != nil || len(imported.ImportedIDs) != 1 {
+		t.Fatalf("导入图片：%+v, %v", imported, err)
+	}
+	id := imported.ImportedIDs[0]
+	material, err := service.current.GetMaterial(ctx, id)
+	if err != nil || material == nil || material.MediaPath == nil {
+		t.Fatalf("读取图片：%+v, %v", material, err)
+	}
+	if queued, err := service.EnqueueOCR(ctx, gen, "material", id, *material.MediaPath, 1); err != nil || !queued {
+		t.Fatalf("入队：%v, %v", queued, err)
+	}
+	type outcome struct {
+		counts library.OCRRunCounts
+		err    error
+	}
+	result := make(chan outcome, 1)
+	go func() {
+		counts, err := service.RunOCR(ctx, gen)
+		result <- outcome{counts, err}
+	}()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("测试识别进程未启动")
+		case early := <-result:
+			t.Fatalf("测试识别进程意外退出：%+v", early)
+		case <-ticker.C:
+		}
+	}
+	rows, err := service.OCRStatus(ctx, gen, "material", id)
+	if err != nil || len(rows) != 1 || rows[0].Status != "running" {
+		t.Fatalf("运行中应能读取状态：%+v, %v", rows, err)
+	}
+	if count, err := service.CancelOCR(ctx, gen, "material", id); err != nil || count != 1 {
+		t.Fatalf("取消正在执行的页：%d, %v", count, err)
+	}
+	select {
+	case got := <-result:
+		if got.err != nil || got.counts != (library.OCRRunCounts{}) {
+			t.Fatalf("取消后不应写入完成或失败结果：%+v", got)
+		}
+	case <-ctx.Done():
+		t.Fatal("取消未能终止识别进程")
+	}
+	rows, err = service.OCRStatus(ctx, gen, "material", id)
+	if err != nil || len(rows) != 1 || rows[0].Status != "cancelled" || rows[0].Text != "" {
+		t.Fatalf("进程退出后保留取消状态：%+v, %v", rows, err)
 	}
 }

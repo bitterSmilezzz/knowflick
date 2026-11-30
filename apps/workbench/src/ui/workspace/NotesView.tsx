@@ -2279,7 +2279,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
             {/* 笔记内图片的识别（P1-1）：归属当前笔记，图片取正文里的 media/image 引用。
                 关掉模块时面板只说「去哪开」，不给点了没反应的按钮。 */}
             {noteSession && noteImages.length > 0 ? (
-              <OCRPanel ownerKind="note" ownerID={noteSession.noteId} attachments={noteImages} enabled={ocrEnabled} />
+              <OCRPanel key={noteSession.noteId} ownerKind="note" ownerID={noteSession.noteId} attachments={noteImages} enabled={ocrEnabled} />
             ) : null}
             <details className="nv-preview" aria-label="正文预览">
               <summary>预览</summary>
