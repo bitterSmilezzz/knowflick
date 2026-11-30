@@ -35,6 +35,8 @@ type Library struct {
 	hasAliases bool
 	// hasViews 同上：旧库没有 note_views 表时，视图列表返回空而不是报错。
 	hasViews bool
+	// hasVerification 同上：旧库没有 content_verifications 表时返回默认值而不是报错。
+	hasVerification bool
 }
 
 // Note 是笔记的完整 DTO，字段与顺序对齐 Rust 的 NoteDto / NOTE_COLUMNS。
@@ -112,7 +114,7 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 		rows.Close()
 	}
 	// 可写库已完成迁移。只读旧库没有 OCR 表时仍然允许打开和搜索。
-	lib := &Library{db: db, dir: filepath.Dir(path), dbPath: path, writable: migrate, hasOCR: migrate, hasProperties: migrate, hasTags: migrate, hasAliases: migrate, hasViews: migrate}
+	lib := &Library{db: db, dir: filepath.Dir(path), dbPath: path, writable: migrate, hasOCR: migrate, hasProperties: migrate, hasTags: migrate, hasAliases: migrate, hasViews: migrate, hasVerification: migrate}
 	if migrate {
 		if resolved, err := filepath.EvalSymlinks(path); err == nil {
 			lib.dbPath = resolved
@@ -151,6 +153,11 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'note_views')").Scan(&lib.hasViews); err != nil {
 			db.Close()
 			return nil, errtext.Wrap("无法检查资料库视图结构", err)
+		}
+		if err := db.QueryRowContext(ctx,
+			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'content_verifications')").Scan(&lib.hasVerification); err != nil {
+			db.Close()
+			return nil, errtext.Wrap("无法检查资料库核实结构", err)
 		}
 	}
 	return lib, nil

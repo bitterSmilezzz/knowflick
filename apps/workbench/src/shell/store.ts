@@ -1050,6 +1050,44 @@ export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): 
 }
 
 
+/** 内容验证（P2-7）。过期不改状态、不删内容——那是系统替用户下判断。 */
+export type VerificationState = "unverified" | "pending" | "verified";
+export interface Verification {
+  targetKind: "note" | "material";
+  targetId: string;
+  state: VerificationState;
+  owner: string;
+  note: string;
+  dueAt: number | null;
+  updatedAt: number;
+  /** 派生标记：到期了但状态没变。界面据此显示「该复核了」。 */
+  dueForReview: boolean;
+}
+export interface VerificationLogRow {
+  id: string;
+  targetKind: string;
+  targetId: string;
+  fromState: string;
+  toState: string;
+  owner: string;
+  note: string;
+  changedAt: number;
+}
+export function getVerification(kind: "note" | "material", id: string): Promise<Verification> {
+  return invoke("verification_get", { kind, id });
+}
+/** 设置核实状态；返回「是否真的发生了状态变化」（同状态重复设置不计）。 */
+export function setVerification(verification: Verification): Promise<boolean> {
+  return invoke("verification_set", { verification });
+}
+export function verificationLog(kind: "note" | "material", id: string, limit = 50): Promise<VerificationLogRow[]> {
+  return invoke("verification_log", { kind, id, limit });
+}
+/** 到期但状态未变的内容（供提醒用；不改任何状态）。 */
+export function dueVerifications(limit = 50): Promise<Verification[]> {
+  return invoke("verification_due", { limit });
+}
+
 /** 保存的视图（P2-2）。**视图只存配置，不存数据副本**。 */
 export type ViewKind = "table" | "kanban" | "calendar" | "gallery";
 export interface NoteView {

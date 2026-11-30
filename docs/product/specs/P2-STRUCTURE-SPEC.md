@@ -421,8 +421,11 @@ CREATE TABLE IF NOT EXISTS note_type_members (
 
 - **核实状态（P2-7.1）**：笔记（以及素材）可标 `未核实 / 待核实 / 已核实`，带**责任人**与**时间**。
   「责任人」是自由文本（本地单用户产品里没有账号体系，不要假装有审批流）。
-- **过期提醒（P2-7.2）**：到复核日期时提醒，**复用既有提醒机制**（R4 的 `reminders`），
-  尊重安静时段设置。提醒不阻塞、不自动改状态。
+- **过期提醒（P2-7.2）**：到复核日期时提醒，**复用既有提醒策略**——实现上不是一张 Go 表，
+  而是前端纯函数 `domain/reviewReminder.ts`（R4/D09 的主动回顾）：到期复核只借它的
+  **安静时段判定 `inQuietHours`** 与「退订 / 暂停」两个开关，**不借频率**（回顾是每周一次，
+  到期复核是「到日子就该看见」，节奏不同）。落地在 `domain/verificationReminder.ts`。
+  提醒不阻塞、不自动改状态；被安静时段挡着时要说清是「被挡着」而不是「没有到期项」。
 - **复核记录（P2-7.3）**：每次确认都留一条记录（谁、何时、从什么状态到什么状态）。
   过期**不自动删**内容、也不自动把状态改成「已过期」——那是系统替用户下判断。
 
@@ -456,10 +459,20 @@ CREATE TABLE IF NOT EXISTS verification_log (
 
 ### 验收清单
 
-1. **待实现** `TestVerificationSetWritesLog`：设置状态写一条日志；重复设置同状态不重复写。
-2. **待实现** `TestDueVerificationDoesNotAutoChangeState`：到 `due_at` 后状态不变、
-   内容不删，只产生一条提醒。
-3. **待实现** `TestReminderRespectsQuietHours`：安静时段内不弹提醒（复用既有提醒规则）。
+1. **已落地** `TestVerificationSetWritesLog`：设置状态写一条日志（from 为上一个状态）；
+   **同状态重复设置计 0 条新日志**（那不是一次确认，写进去会让审计显得比实际更勤）。
+2. **已落地** `TestDueVerificationDoesNotAutoChangeState`：过了 `due_at` 后
+   `state` 仍是 `verified`，只多一个**派生**标记 `dueForReview`；笔记仍在（未被删）；
+   到期列表能查到它；时间未到时不标。
+   `TestDueVerificationSkipsDeletedContent`：回收站里的内容不进到期列表。
+   `TestVerificationRejectsBadInput`：非法状态与未知类型被拒
+   （「已过期」不是状态值——它由提醒表达，不由状态表达）。
+3. **已落地** `TestReminderRespectsQuietHours` 等价覆盖：前端 `domain/verificationReminder`
+   6 项（含参数化的安静时段 / 退订 / 暂停三条），断言这三种情况都**不弹提醒**且
+   **仍如实说明原因**——安静时段说的是「被挡着」而不是「没有到期项」。
+   前面三条是 Go 库层，这一条是前端纯函数（提醒策略本来就不该在库层）。
+4. **已落地（界面）** `VerificationPanel` 9 项：三个状态按钮、写明「到期不改状态、不删内容」、
+   「复核记录只增不改」；日期与毫秒互转往返一致，非法输入返回 null 而不是悄悄当成今天。
 
 ## 8. 交付顺序与依赖（批内）
 

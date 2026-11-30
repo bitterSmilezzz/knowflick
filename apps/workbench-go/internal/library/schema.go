@@ -353,6 +353,33 @@ const SchemaSQL = `
         );
         CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(property_id);
 
+        -- 内容验证与过期（P2-7）。核实状态是**用户的判断**，不是系统判定：
+        -- 过期不自动改状态、不自动删内容——那是系统替用户下判断。
+        CREATE TABLE IF NOT EXISTS content_verifications (
+            target_kind  TEXT NOT NULL CHECK (target_kind IN ('note','material')),
+            target_id    TEXT NOT NULL,
+            state        TEXT NOT NULL CHECK (state IN ('unverified','pending','verified')),
+            owner        TEXT NOT NULL DEFAULT '',
+            note         TEXT NOT NULL DEFAULT '',
+            due_at       INTEGER,
+            updated_at   INTEGER NOT NULL,
+            PRIMARY KEY (target_kind, target_id)
+        );
+
+        -- 复核记录：**只增不改**。删了就无法回答「谁在何时确认过什么」。
+        CREATE TABLE IF NOT EXISTS verification_log (
+            id           TEXT PRIMARY KEY,
+            target_kind  TEXT NOT NULL,
+            target_id    TEXT NOT NULL,
+            from_state   TEXT NOT NULL,
+            to_state     TEXT NOT NULL,
+            owner        TEXT NOT NULL DEFAULT '',
+            note         TEXT NOT NULL DEFAULT '',
+            changed_at   INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_verification_log_target
+            ON verification_log(target_kind, target_id, changed_at);
+
         -- 保存的视图（P2-2）。**视图是投影，不是副本**：这一行只存「怎么显示」
         -- （类型、筛选、排序、分组字段、列配置），绝不存正文或取值快照。
         -- 存副本看起来更快，但一复制就永久分叉——改一处、处处更新才是这一批的要求。
