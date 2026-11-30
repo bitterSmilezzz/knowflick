@@ -4,6 +4,7 @@ import { cardFromJson } from "../../domain/card";
 import { normalizePaperTheme, parseSettings, personalizationEnabled, type SettingsFile } from "../../domain/settings";
 import { askModel } from "../../domain/aiChat";
 import { requiresKey } from "../../domain/ingest";
+import { autoEnqueueFailure, shouldAutoEnqueueOCR } from "../../domain/ocrQueue";
 import { digest } from "../../domain/clipEngine";
 import {
   dbBackfillMaterialFts,
@@ -46,6 +47,7 @@ import {
   pickAudioFile,
   pickExportPath,
   searchAttachmentTexts,
+  enqueueOCR,
   OCR_ATTACHMENT_PARSER,
   type AttachmentHit,
   writeFileBytes,
@@ -1286,6 +1288,13 @@ export function Workspace() {
       seen.add(imageKey);
       await updateMaterial(m);
       ok.push(f.name);
+      // 入口 1（自动）：入库成功即入队，回执**不等**识别结果。
+      // 关上开关时什么也不做——开关要改变执行，不是只把界面按钮藏起来。
+      if (shouldAutoEnqueueOCR({ inShell: inShell(), mediaPath, ocrEnabled })) {
+        void enqueueOCR("material", m.id, mediaPath as string, 1).catch((err) => {
+          console.warn(autoEnqueueFailure(f.name, String(err)));
+        });
+      }
       return;
     }
     if (/\.eml$/i.test(f.name)) {
