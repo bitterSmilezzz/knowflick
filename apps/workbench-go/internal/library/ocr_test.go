@@ -306,6 +306,45 @@ func TestOcrNoteOwnedImageIsSearchableUnderNoteTitle(t *testing.T) {
 	}
 }
 
+// 取消要落到表里：前端「停止」只停住自己的循环，排队行仍是 queued，
+// 重开界面会继续跑——用户以为停了、实际没停。
+func TestOcrCancelMarksQueuedAndRunningButKeepsDone(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	seedOCRText(t, lib, "已识别的预算口径")
+	if _, err := lib.db.ExecContext(ctx, "UPDATE ocr_texts SET status = 'done'"); err != nil {
+		t.Fatal(err)
+	}
+	enqueueTestOCR(t, lib, "media/image/queued.png", 2)
+	enqueueTestOCR(t, lib, "media/image/running.png", 3)
+	if _, err := lib.db.ExecContext(ctx, "UPDATE ocr_texts SET status = 'running' WHERE relative_path = 'media/image/running.png'"); err != nil {
+		t.Fatal(err)
+	}
+	count, err := lib.CancelOCR(ctx, "material", ocrMaterial, 4)
+	if err != nil || count != 2 {
+		t.Fatalf("取消页数 = %d, %v；期望 2（排队与识别中各一页）", count, err)
+	}
+	items, err := lib.OCRStatus(ctx, "material", ocrMaterial)
+	if err != nil || len(items) != 3 {
+		t.Fatalf("取消后状态：%+v, %v", items, err)
+	}
+	byStatus := map[string]string{}
+	for _, item := range items {
+		byStatus[item.RelativePath] = item.Status
+	}
+	if byStatus[ocrImage] != "done" || byStatus["media/image/queued.png"] != "cancelled" || byStatus["media/image/running.png"] != "cancelled" {
+		t.Fatalf("取消应只动排队与识别中：%+v", byStatus)
+	}
+	// 重复取消没有可取消的页：计数为 0，不报错。
+	if again, err := lib.CancelOCR(ctx, "material", ocrMaterial, 5); err != nil || again != 0 {
+		t.Fatalf("再次取消：%d, %v", again, err)
+	}
+	// 已取消的页可以重试（EnqueueOCR 允许 failed/cancelled 回到 queued）。
+	if queued, err := lib.EnqueueOCR(ctx, "material", ocrMaterial, "media/image/queued.png", 1, 6); err != nil || !queued {
+		t.Fatalf("取消后重试：%v, %v", queued, err)
+	}
+}
+
 func TestOcrStaleRunningResetOnOpen(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)
 	enqueueTestOCR(t, lib, ocrImage, 1)

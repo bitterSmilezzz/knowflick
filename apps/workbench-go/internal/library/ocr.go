@@ -280,6 +280,29 @@ func (l *Library) OCRStatus(ctx context.Context, ownerKind, ownerID string) ([]O
 	return items, errtext.Wrap("读取文字识别状态失败", rows.Err())
 }
 
+// CancelOCR 把指定归属下排队中或识别中的页转为 cancelled。
+//
+// 为什么必须有这一步：前端的「停止」只停住它自己的循环，排队行仍是 queued，
+// 重开界面会继续跑——用户以为停了、实际没停。取消要落到表里才算数。
+// 已被引擎拿走的那一页可能仍在跑，结束后由 finishOCR 覆盖回 done/failed；
+// 这里不动 done 行，避免把已识别的结果标成「取消」。
+func (l *Library) CancelOCR(ctx context.Context, ownerKind, ownerID string, now int64) (int, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	if _, err := ocrOwnerTable(ownerKind, ownerID); err != nil {
+		return 0, err
+	}
+	res, err := l.db.ExecContext(ctx, `UPDATE ocr_texts SET status = 'cancelled', updated_at = ?
+        WHERE owner_kind = ? AND owner_id = ? AND status IN ('queued', 'running') AND `+liveOCROwner,
+		now, ownerKind, ownerID)
+	if err != nil {
+		return 0, errtext.Wrap("取消失败文字识别失败", err)
+	}
+	count, err := res.RowsAffected()
+	return int(count), errtext.Wrap("无法确认取消的文字识别页数", err)
+}
+
 // SaveOCRCorrection 保存人工纠错并在同一事务内重建该页索引。空字符串清除纠错。
 func (l *Library) SaveOCRCorrection(ctx context.Context, ownerKind, ownerID, relativePath string, page int, corrected string, now int64) (bool, error) {
 	if !l.writable {

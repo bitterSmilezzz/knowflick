@@ -1063,6 +1063,11 @@ export function runOCR(): Promise<{ done: number; failed: number }> {
   return invoke("ocr_run", {});
 }
 
+/** 取消一条内容下排队中与识别中的页（真正落库，不只是停住循环）。 */
+export function cancelOCR(ownerKind: "material" | "note", ownerID: string): Promise<number> {
+  return invoke("ocr_cancel", { ownerKind, ownerID });
+}
+
 export function ocrStatus(ownerKind: "material" | "note", ownerID: string): Promise<OCRStatusRow[]> {
   return invoke("ocr_status", { ownerKind, ownerID });
 }

@@ -7,7 +7,7 @@
  * - 识别文本不回写正文（原件与派生分离），纠错只改索引用的那一份。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { enqueueOCR, inShell, ocrStatus, runOCR, saveOCRCorrection, type OCRStatusRow } from "../../shell/store";
+import { cancelOCR, enqueueOCR, inShell, ocrStatus, runOCR, saveOCRCorrection, type OCRStatusRow } from "../../shell/store";
 import { userError } from "./userError";
 
 interface Props {
@@ -17,6 +17,11 @@ interface Props {
   attachments: string[];
   /** 模块开关（official-image-ocr）。关闭时不入队、不识别，并说明去哪里开。 */
   enabled: boolean;
+}
+
+/** 取消失败的文案（导出是为了让测试断言同一份文本）。 */
+export function cancelFailureText(reason: string): string {
+  return `取消失败：${reason}`;
 }
 
 const STATUS_LABEL: Record<OCRStatusRow["status"], string> = {
@@ -70,6 +75,21 @@ export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
     }
   };
 
+  /**
+   * 停止：只把前端循环停住不算「取消」——排队行仍是 queued，重开界面会继续跑。
+   * 所以同时把这一条归属下排队中/识别中的页落成 cancelled。
+   */
+  const stopAll = async () => {
+    cancelled.current = true;
+    try {
+      const count = await cancelOCR(ownerKind, ownerID);
+      setMessage(count > 0 ? `已取消 ${count} 页（已识别的结果保留）。` : "没有可取消的页：当前没有排队或识别中的任务。");
+      await load();
+    } catch (error) {
+      setMessage(cancelFailureText(userError(error)));
+    }
+  };
+
   const enqueueAll = async () => {
     setMessage("");
     try {
@@ -119,7 +139,7 @@ export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
         <button type="button" className="ws-bordered" data-action="ocr-run" disabled={busy} onClick={() => void runAll()}>
           {busy ? "识别中…" : "开始识别"}
         </button>
-        {busy ? <button type="button" className="ws-bordered" onClick={() => { cancelled.current = true; }}>停止</button> : null}
+        {busy ? <button type="button" className="ws-bordered" data-action="ocr-cancel" onClick={() => { cancelled.current = true; void stopAll(); }}>停止</button> : null}
       </div>
       {rows.length === 0 ? <p className="ws-hint">还没有识别记录。点「加入识别队列」再点「开始识别」。</p> : null}
       {rows.length > 0 ? (

@@ -78,6 +78,22 @@ func (s *PreviewService) RunOCR(ctx context.Context, generation int) (library.OC
 	return s.current.RunOCR(ctx, filepath.Dir(s.path), time.Now().UnixMilli())
 }
 
+// CancelOCR 取消一条内容下排队中与识别中的页，状态落成 cancelled。
+//
+// 关闭模块时也允许取消：取消是「停下来」，与开不开识别无关；
+// 用户关掉模块后更需要把队列停掉。
+func (s *PreviewService) CancelOCR(ctx context.Context, generation int, ownerKind, ownerID string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return 0, errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return 0, errors.New("当前是只读模式，请先点「启用编辑」")
+	}
+	return s.current.CancelOCR(ctx, ownerKind, ownerID, time.Now().UnixMilli())
+}
+
 // OCRStatus 查一条内容下各附件页的识别状态。
 func (s *PreviewService) OCRStatus(ctx context.Context, generation int, ownerKind, ownerID string) ([]library.OCRStatusRow, error) {
 	s.mu.RLock()

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { inShell } from "../../shell/store";
-import { OCRPanel } from "./OCRPanel";
+import { OCRPanel, cancelFailureText } from "./OCRPanel";
 
 vi.mock("../../shell/store", () => ({ inShell: vi.fn() }));
 
@@ -23,6 +23,13 @@ describe("附件文字识别面板", () => {
 
   it("桌面无图片时隐藏面板", () => {
     expect(renderPanel(true, true, [])).toBe("");
+  });
+
+  it("取消失败也不清空已识别的结果（停止是「停下来」，不是「删掉」）", () => {
+    // 取消只把排队中/识别中的页落成 cancelled；已完成的页与人工纠错都留着。
+    // 库层由 TestOcrCancelMarksQueuedAndRunningButKeepsDone 守着，这里守界面文案口径。
+    expect(cancelFailureText("库只读")).toContain("取消失败");
+    expect(cancelFailureText("库只读")).toContain("库只读");
   });
 
   it("关闭模块时提示开启位置并隐藏识别操作", () => {
