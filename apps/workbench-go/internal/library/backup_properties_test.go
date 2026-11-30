@@ -137,8 +137,10 @@ func TestPropertyBackupEndToEndThroughKfBackup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读备份包：%v", err)
 	}
-	if backup.SchemaVersion != 14 || len(backup.NoteProperties) == 0 {
-		t.Fatalf("属性应随 v14 包写入，得到 v%d", backup.SchemaVersion)
+	// 版本号只要 >= 14 就说明属性进了包；后续加入的结构数据会把版本继续抬到 15，
+	// 用「恰好等于」会在每次加新版本时失效（这正是本仓踩过的坑）。
+	if backup.SchemaVersion < 14 || len(backup.NoteProperties) == 0 {
+		t.Fatalf("属性应随 v14+ 包写入，得到 v%d", backup.SchemaVersion)
 	}
 	targetDir := t.TempDir()
 	target, err := Create(ctx, filepath.Join(targetDir, "knowflick.db"))

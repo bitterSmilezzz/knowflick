@@ -39,6 +39,7 @@ type SystemBackup struct {
 	// 时校验直接失败，不把它当成「这个库没有纠错」。
 	OCRCorrections json.RawMessage
 	NoteProperties json.RawMessage
+	NoteMeta       json.RawMessage
 	Media          map[string][]byte
 }
 
@@ -96,9 +97,9 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	// （内容等同于 v4），桌面 12 从来没有存在过——放行它只会掩盖 profile 字段损坏。
 	isBrowserV12 := manifest.SchemaVersion == 12 && isBrowser
 	desktopVersion := !isBrowser && (manifest.SchemaVersion >= 1 && manifest.SchemaVersion <= 11 ||
-		manifest.SchemaVersion == 13 || manifest.SchemaVersion == 14)
+		manifest.SchemaVersion == 13 || manifest.SchemaVersion == 14 || manifest.SchemaVersion == 15)
 	if !desktopVersion && !isBrowserV12 {
-		return backup, fmt.Errorf("不支持的备份包版本 %d（本应用支持 v1 到 v11、v13、v14 和浏览器 v12）", manifest.SchemaVersion)
+		return backup, fmt.Errorf("不支持的备份包版本 %d（本应用支持 v1 到 v11、v13、v14、v15 和浏览器 v12）", manifest.SchemaVersion)
 	}
 	contentVersion := manifest.SchemaVersion
 	if isBrowserV12 {
@@ -114,11 +115,11 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	// 任一为空表时导出端都不写条目（空库仍是 v11），所以不能因为版本是 13 就
 	// 要求两者都在——那会把「只有纠错、没有快照」的合法新包整包判坏。
 	// 声明了（条数或校验和任一）却缺文件，仍由下面两道检查报错。
-	v13Optional := map[string]string{"snapshots.json": "snapshots", "ocr_corrections.json": "ocrCorrections"}
+	v13Optional := map[string]string{"snapshots.json": "snapshots", "ocr_corrections.json": "ocrCorrections", "note_meta.json": "noteMeta", "note_properties.json": "noteProperties"}
 	for _, threshold := range []struct {
 		version int
 		name    string
-	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}, {13, "ocr_corrections.json"}, {14, "note_properties.json"}} {
+	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}, {13, "ocr_corrections.json"}, {14, "note_properties.json"}, {15, "note_meta.json"}} {
 		if contentVersion < threshold.version || (threshold.version == 10 && legacyMissingSearch) {
 			continue
 		}
@@ -220,6 +221,8 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 			backup.OCRCorrections = body
 		case "note_properties.json":
 			backup.NoteProperties = body
+		case "note_meta.json":
+			backup.NoteMeta = body
 		default:
 			if systemMediaName.MatchString(name) {
 				backup.Media[name] = body
@@ -336,6 +339,27 @@ func checkSystemStats(backup *SystemBackup, stats map[string]any) error {
 		rows := len(props.Properties) + len(props.Values)
 		if rows == 0 || stats["noteProperties"] != float64(rows) {
 			problems = append(problems, "笔记属性数量与包内实际不一致")
+		}
+	}
+	// v15：标签/别名/视图/类型/核实记录。清单声明了就必须带、条数要一致。
+	if declared, present := stats["noteMeta"]; present {
+		var payload struct {
+			Tags            []json.RawMessage `json:"tags"`
+			NoteTags        []json.RawMessage `json:"noteTags"`
+			Aliases         []json.RawMessage `json:"aliases"`
+			Views           []json.RawMessage `json:"views"`
+			Types           []json.RawMessage `json:"types"`
+			TypeMembers     []json.RawMessage `json:"typeMembers"`
+			Verifications   []json.RawMessage `json:"verifications"`
+			VerificationLog []json.RawMessage `json:"verificationLog"`
+		}
+		if json.Unmarshal(backup.NoteMeta, &payload) != nil {
+			return errors.New("note_meta.json 无效，无法恢复")
+		}
+		actual := len(payload.Tags) + len(payload.NoteTags) + len(payload.Aliases) + len(payload.Views) +
+			len(payload.Types) + len(payload.TypeMembers) + len(payload.Verifications) + len(payload.VerificationLog)
+		if value, ok := declared.(float64); !ok || int(value) != actual {
+			problems = append(problems, "笔记结构数据数量与包内实际不一致")
 		}
 	}
 	if len(problems) > 0 {

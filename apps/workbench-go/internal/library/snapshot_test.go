@@ -337,8 +337,9 @@ func TestSnapshotSurvivesBackupRestore(t *testing.T) {
 	if err := json.Unmarshal(backup.Manifest, &manifest); err != nil {
 		t.Fatalf("解析清单: %v", err)
 	}
-	if manifest.SchemaVersion != 13 {
-		t.Fatalf("含快照的包应是 v13，得到 %d", manifest.SchemaVersion)
+	// 版本下界比较：后续版本（15）仍含快照，不该被判失败。
+	if manifest.SchemaVersion < 13 {
+		t.Fatalf("含快照的包应是 v13+，得到 %d", manifest.SchemaVersion)
 	}
 	if declared, ok := manifest.Stats["snapshots"].(float64); !ok || int(declared) != 1 {
 		t.Fatalf("清单必须声明快照条数 1，得到 %v", manifest.Stats["snapshots"])

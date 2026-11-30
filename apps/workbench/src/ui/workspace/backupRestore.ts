@@ -25,7 +25,7 @@ import { noteMediaPaths } from "../../domain/mediaMime";
 
 /** 单条失败：kind + 标识 + 原因。 */
 export interface RestoreFailure {
-  kind: "material" | "card" | "artifact" | "deletedRecords" | "note" | "knowledgeBase" | "membership" | "media" | "settings" | "r4" | "subscription" | "mail" | "reviewHistory" | "searchHistory" | "snapshots" | "ocrCorrections" | "noteProperties";
+  kind: "material" | "card" | "artifact" | "deletedRecords" | "note" | "knowledgeBase" | "membership" | "media" | "settings" | "r4" | "subscription" | "mail" | "reviewHistory" | "searchHistory" | "snapshots" | "ocrCorrections" | "noteProperties" | "noteMeta";
   id: string;
   error: string;
 }
@@ -63,6 +63,8 @@ export interface RestoreReport {
   /** 纠错恢复回执（并入 skipped/conflicts）；未声明纠错的旧包为 undefined。 */
   ocrCorrectionsWritten?: unknown;
   propertiesWritten?: unknown;
+  /** 结构数据恢复回执（新增/跳过/冲突）；未声明 note_meta 的旧包为 undefined。 */
+  noteMetaWritten?: unknown;
 }
 
 /** 取消令牌：执行期间检查，中途可停。 */
@@ -131,6 +133,8 @@ export interface RestoreSink {
   restoreOcrCorrections?: (snapshot: unknown[]) => Promise<unknown>;
   /** 恢复笔记属性定义与取值（v14）。 */
   restoreProperties?: (snapshot: unknown) => Promise<unknown>;
+  /** 恢复标签/别名/视图/类型/核实记录（v15）。 */
+  restoreNoteMeta?: (snapshot: unknown) => Promise<unknown>;
   restoreNote?: typeof import("./repository").restoreNoteFromBackup;
 }
 
@@ -171,7 +175,7 @@ export async function executeRestore(
 
   const totalSteps = report.plan.media + materials.length + cards.length + artifacts.length +
     (restored.notes.length > 0 || restored.knowledgeBases.length > 0 ? 1 : 0) +
-    (restored.settings ? 1 : 0) + (restored.snapshots === undefined ? 0 : 1) + (restored.ocrCorrections === undefined ? 0 : 1) + (restored.r4 === undefined ? 0 : 1) + (restored.mail === undefined ? 0 : 1) + (restored.subscriptions === undefined ? 0 : 1) + (restored.reviewHistory === undefined ? 0 : 1) + (restored.searchHistory === undefined ? 0 : 1) + (restored.deletedRecords === undefined ? 0 : 1);
+    (restored.settings ? 1 : 0) + (restored.snapshots === undefined ? 0 : 1) + (restored.ocrCorrections === undefined ? 0 : 1) + (restored.noteProperties === undefined ? 0 : 1) + (restored.noteMeta === undefined ? 0 : 1) + (restored.r4 === undefined ? 0 : 1) + (restored.mail === undefined ? 0 : 1) + (restored.subscriptions === undefined ? 0 : 1) + (restored.reviewHistory === undefined ? 0 : 1) + (restored.searchHistory === undefined ? 0 : 1) + (restored.deletedRecords === undefined ? 0 : 1);
   let done = 0;
   const tick = () => {
     done++;
@@ -435,6 +439,19 @@ export async function executeRestore(
     tick();
   }
 
+  // ---------- 笔记结构数据（v15）：标签/别名/视图/类型/核实记录 ----------
+  // 没接 sink 时必须**报失败**而不是跳过：静默跳过会在回执里变成「恢复完成」，
+  // 用户以为标签视图都回来了，实际一条都没写。
+  if (!cancel.cancelled && restored.noteMeta !== undefined) {
+    try {
+      if (!sink.restoreNoteMeta) throw new Error("当前环境不支持恢复笔记结构数据");
+      report.noteMetaWritten = await sink.restoreNoteMeta(restored.noteMeta);
+    } catch (err) {
+      report.failures.push({ kind: "noteMeta", id: "note_meta.json", error: err instanceof Error ? err.message : String(err) });
+    }
+    tick();
+  }
+
   // ---------- 设置 ----------
   if (!cancel.cancelled && restored.settings) {
     try {
@@ -525,6 +542,13 @@ export function summarizeRestore(report: RestoreReport): string {
     const counts = report.propertiesWritten as { inserted?: number; skipped?: number; conflicts?: number } | null;
     if (counts && typeof counts.inserted === "number") {
       parts.push(`笔记属性新增 ${counts.inserted} 条${counts.skipped ? `、跳过 ${counts.skipped} 条` : ""}${counts.conflicts ? `、冲突保留本库 ${counts.conflicts} 条` : ""}`);
+    }
+  }
+  // 结构数据同口径：标签/别名/视图/类型/核实记录进来了多少、冲突多少都要说清。
+  if (report.noteMetaWritten !== undefined) {
+    const counts = report.noteMetaWritten as { inserted?: number; skipped?: number; conflicts?: number } | null;
+    if (counts && typeof counts.inserted === "number") {
+      parts.push(`笔记结构数据新增 ${counts.inserted} 条${counts.skipped ? `、跳过 ${counts.skipped} 条` : ""}${counts.conflicts ? `、冲突保留本库 ${counts.conflicts} 条` : ""}`);
     }
   }
   return parts.join("、");

@@ -465,6 +465,77 @@ describe("备份包 v2：笔记与知识库随包无损往返", () => {
     expect(() => restoreKfBackup(createZipArchive([...files].map(([path, data]) => ({ path, data }))))).toThrow(/笔记属性快照数量不匹配/);
   });
 
+  it("标签/别名/视图/类型/核实记录随 v15 包往返：版本、文件、条数声明都要带齐", () => {
+    const settings: SettingsFile = { settings: { ...defaultSettings }, raw: {} };
+    // 八类都给一条：条数核对是八类之和，缺一类就对不上（与 Go 侧 stats 口径一致）。
+    const noteMeta = {
+      tags: [{ id: "t1", path: "项目/甲", parentId: null, createdAt: 1, updatedAt: 1 }],
+      noteTags: [{ noteId: "n1", tagId: "t1" }],
+      aliases: [{ noteId: "n1", alias: "别名甲", createdAt: 2 }],
+      views: [{
+        id: "v1", name: "本周", kind: "table", filterJson: "{}", sortJson: "[]",
+        groupProperty: null, dateProperty: null, imageProperty: null, columnsJson: "[]", createdAt: 3, updatedAt: 3,
+      }],
+      types: [{ id: "ty1", name: "书", propertyIds: "[]", defaultView: null, createdAt: 4, updatedAt: 4 }],
+      typeMembers: [{ noteId: "n1", typeId: "ty1" }],
+      verifications: [{ targetKind: "note", targetId: "n1", state: "verified", owner: "", note: "", dueAt: null, updatedAt: 5 }],
+      verificationLog: [{ id: "l1", targetKind: "note", targetId: "n1", fromState: "draft", toState: "verified", owner: "", note: "", changedAt: 6 }],
+    };
+    const archive = createKfBackupArchive([], [], settings, [], new Map(), [], [], {},
+      null, [],
+      { version: 1, items: [], excludedCount: 0 },
+      { version: 1, accounts: [], syncStates: [], imports: [], rejected: [], materialBindings: {} },
+      { version: 1, coverageStartedAt: 1234, events: [] },
+      ["保留搜索历史"], { version: 1, materials: [], cards: [], artifacts: [] },
+      null, null, null, null, noteMeta,
+    );
+    const restored = restoreKfBackup(archive);
+    expect(restored.manifest.schemaVersion).toBe(15);
+    expect(restored.noteMeta).toEqual(noteMeta);
+    expect(restored.manifest.stats.noteMeta).toBe(8);
+    // 条数声明被改坏时必须报出来——否则「导出有标签、恢复全没了」会静默发生。
+    const files = unpackZipStoreBinary(archive);
+    const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")!));
+    manifest.stats.noteMeta = 7;
+    files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+    expect(() => restoreKfBackup(createZipArchive([...files].map(([path, data]) => ({ path, data }))))).toThrow(/笔记结构数据快照数量不匹配/);
+  });
+
+  it("v15 在 v14 之上：属性与结构数据同时存在时版本取 15，两者都要还原", () => {
+    const settings: SettingsFile = { settings: { ...defaultSettings }, raw: {} };
+    const props = {
+      properties: [{ id: "p1", name: "书名", kind: "text", optionsJson: "[]", sortOrder: 0, createdAt: 1, updatedAt: 1 }],
+      values: [{ noteId: "n1", propertyId: "p1", valueJson: JSON.stringify("深入理解计算机系统"), updatedAt: 2 }],
+    };
+    const noteMeta = {
+      tags: [], noteTags: [], aliases: [{ noteId: "n1", alias: "别名甲", createdAt: 2 }],
+      views: [], types: [], typeMembers: [], verifications: [], verificationLog: [],
+    };
+    const archive = createKfBackupArchive([], [], settings, [], new Map(), [], [], {},
+      null, [],
+      { version: 1, items: [], excludedCount: 0 },
+      { version: 1, accounts: [], syncStates: [], imports: [], rejected: [], materialBindings: {} },
+      { version: 1, coverageStartedAt: 1234, events: [] },
+      ["保留搜索历史"], { version: 1, materials: [], cards: [], artifacts: [] },
+      null, null, null, props, noteMeta,
+    );
+    const restored = restoreKfBackup(archive);
+    expect(restored.manifest.schemaVersion).toBe(15);
+    expect(restored.noteProperties).toEqual(props);
+    expect(restored.noteMeta).toEqual(noteMeta);
+    // v14 包（没有 note_meta.json）仍然读得动——不能因为升到 v15 就把老包挡在门外。
+    const files = unpackZipStoreBinary(archive);
+    files.delete("note_meta.json");
+    const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")!));
+    manifest.schemaVersion = 14;
+    delete manifest.stats.noteMeta;
+    delete manifest.checksums["note_meta.json"];
+    files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+    const legacy = restoreKfBackup(createZipArchive([...files].map(([path, data]) => ({ path, data }))));
+    expect(legacy.manifest.schemaVersion).toBe(14);
+    expect(legacy.noteMeta).toBeUndefined();
+  });
+
   it("v4 检查附件原始字节与必需校验和；旧 v3 未校验附件被标记", () => {
     const name = "media/image/sample.png";
     const files = unpackZipStoreBinary(createKfBackupArchive([], [], sampleSettings, [], new Map([[name, new Uint8Array([0, 255, 129, 128])]])));

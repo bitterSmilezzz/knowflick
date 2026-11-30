@@ -36,8 +36,10 @@ func TestRestoreCoreBackupRebuildsNoteIndexes(t *testing.T) {
 		t.Fatal(err)
 	}
 	backup, err := archive.ReadSystemBackup(output.Bytes())
-	if err != nil || backup.SchemaVersion != 11 || string(backup.SearchHistory) != "[]" {
-		t.Fatalf("library with no searches must export a readable v11 archive: %s, %v", backup.SearchHistory, err)
+	// 版本下界比较：这个用例盯的是「没有搜索历史时不写 search_history.json」，
+	// 不是「版本恰好是 11」——用例自己的笔记带标签，夹具会把它抬到 v15。
+	if err != nil || backup.SchemaVersion < 11 || string(backup.SearchHistory) != "[]" {
+		t.Fatalf("library with no searches must export a readable v11+ archive: %s, %v", backup.SearchHistory, err)
 	}
 
 	targetDir := t.TempDir()

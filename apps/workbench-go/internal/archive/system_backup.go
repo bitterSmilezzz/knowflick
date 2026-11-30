@@ -41,7 +41,10 @@ type SystemSnapshotV4 struct {
 	OCRCorrections json.RawMessage
 	// NoteProperties 是笔记属性定义与取值（P2-1）：用户亲手建的，走 note_properties.json。
 	NoteProperties json.RawMessage
-	Media          map[string][]byte
+	// NoteMeta 是标签/别名/视图/类型/核实记录（P2-3~P2-7）：都是用户亲手建的，
+	// 打包成一个 note_meta.json——分成五个文件要五套版本门槛，收益不成比例。
+	NoteMeta json.RawMessage
+	Media    map[string][]byte
 }
 
 type systemManifest struct {
@@ -321,6 +324,31 @@ func WriteSystemBackupV4(dst io.Writer, snapshot SystemSnapshotV4, exportedAt ti
 			manifest.SchemaVersion = 14
 			manifest.Stats["noteProperties"] = rows
 			entries = append(entries, systemEntry{"note_properties.json", snapshot.NoteProperties})
+		}
+	}
+	// v15：标签 / 别名 / 视图 / 类型 / 核实记录。同为「有才是 v15」，空库仍是 v11。
+	if len(snapshot.NoteMeta) > 0 {
+		var payload struct {
+			Tags            []json.RawMessage `json:"tags"`
+			NoteTags        []json.RawMessage `json:"noteTags"`
+			Aliases         []json.RawMessage `json:"aliases"`
+			Views           []json.RawMessage `json:"views"`
+			Types           []json.RawMessage `json:"types"`
+			TypeMembers     []json.RawMessage `json:"typeMembers"`
+			Verifications   []json.RawMessage `json:"verifications"`
+			VerificationLog []json.RawMessage `json:"verificationLog"`
+		}
+		if json.Unmarshal(snapshot.NoteMeta, &payload) != nil {
+			return fmt.Errorf("note_meta.json 的结构无效")
+		}
+		rows := len(payload.Tags) + len(payload.NoteTags) + len(payload.Aliases) + len(payload.Views) +
+			len(payload.Types) + len(payload.TypeMembers) + len(payload.Verifications) + len(payload.VerificationLog)
+		if rows > 0 {
+			// 不要求属性先存在：一个库可能只用了标签/别名而没建任何字段。
+			// 把它们绑在属性上会造出「有数据却备份不了」的人为限制。
+			manifest.SchemaVersion = 15
+			manifest.Stats["noteMeta"] = rows
+			entries = append(entries, systemEntry{"note_meta.json", snapshot.NoteMeta})
 		}
 	}
 	paths := make([]string, 0, len(snapshot.Media))

@@ -154,6 +154,20 @@ func (s *PreviewService) RestoreSnapshotsSnapshot(ctx context.Context, generatio
 	return s.current.RestoreSnapshotsSnapshot(ctx, snapshot)
 }
 
+// RestoreNoteMeta 恢复标签/别名/视图/类型/核实记录（backup_restore_note_meta）。
+//
+// 五类都是用户亲手建的东西，冲突一律保留目标库已有值——包里没有权威时间戳
+// 能判断谁更新，静默覆盖等于删掉用户当前的工作。与属性取值同一策略。
+func (s *PreviewService) RestoreNoteMeta(ctx context.Context, generation int, snapshot json.RawMessage) (library.NoteMetaRestoreCounts, error) {
+	var counts library.NoteMetaRestoreCounts
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return counts, errors.New("请重新打开资料库")
+	}
+	return s.current.RestoreNoteMeta(ctx, snapshot)
+}
+
 // RestoreDeletedRecordsSnapshot 恢复回收站墓碑。
 func (s *PreviewService) RestoreDeletedRecordsSnapshot(ctx context.Context, generation int, snapshot json.RawMessage) (library.DeletedRestoreCounts, error) {
 	s.mu.Lock()

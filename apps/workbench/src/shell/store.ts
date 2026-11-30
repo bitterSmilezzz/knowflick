@@ -262,6 +262,9 @@ export interface DatabaseBackupSnapshot {
   /** OCR 人工纠错行（P1-1.3）：用户亲手改的文字，重新识别不可能再生。 */
   ocrCorrections: unknown[] | null;
   ocrCorrectionsError: string | null;
+  /** 标签/别名/视图/类型/核实记录（P2-3~P2-7）：用户亲手建的结构数据。 */
+  noteMeta: unknown | null;
+  noteMetaError: string | null;
   r4: unknown | null;
   r4Error: string | null;
 }
@@ -1043,6 +1046,11 @@ export function backupRestoreSnapshots(snapshot: unknown, dir?: string): Promise
 /** 恢复 OCR 人工纠错；Go 侧会在同一事务里重建该页 FTS。 */
 export function backupRestoreProperties(snapshot: unknown, dir?: string): Promise<unknown> {
   return invoke("backup_restore_properties", { snapshot, dir: dir ?? null });
+}
+
+/** 恢复标签/别名/视图/类型/核实记录（v15）。 */
+export function backupRestoreNoteMeta(snapshot: unknown, dir?: string): Promise<unknown> {
+  return invoke("backup_restore_note_meta", { snapshot, dir: dir ?? null });
 }
 
 export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): Promise<unknown> {

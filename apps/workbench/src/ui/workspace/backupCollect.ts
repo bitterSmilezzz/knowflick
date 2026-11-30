@@ -11,7 +11,7 @@ import { readArtifacts, readNotes, readWorkspace } from "./repository";
 import { parseSettings, type SettingsFile } from "../../domain/settings";
 import type { KnowledgeCard } from "../../domain/card";
 import { noteFromJson, type KnowledgeBase, type Note, type NoteRevision } from "../../domain/note";
-import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_FORMAT_GAP, BACKUP_V5_FORMAT_GAP, BACKUP_V6_FORMAT_GAP, BACKUP_V6_NO_R4_GAP, BACKUP_V7_FORMAT_GAP, BACKUP_V7_NO_R4_GAP, BACKUP_V8_FORMAT_GAP, BACKUP_V8_NO_R4_GAP, BACKUP_V9_FORMAT_GAP, BACKUP_V9_NO_R4_GAP, BACKUP_V10_FORMAT_GAP, BACKUP_V10_NO_R4_GAP, BACKUP_V11_FORMAT_GAP, BACKUP_V11_NO_R4_GAP, countBackupProperties, mailSourcesWithoutOriginal, type DeletedRecordsSnapshot, type MailSnapshot, type SubscriptionSnapshot } from "../../domain/systemBackup";
+import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_FORMAT_GAP, BACKUP_V5_FORMAT_GAP, BACKUP_V6_FORMAT_GAP, BACKUP_V6_NO_R4_GAP, BACKUP_V7_FORMAT_GAP, BACKUP_V7_NO_R4_GAP, BACKUP_V8_FORMAT_GAP, BACKUP_V8_NO_R4_GAP, BACKUP_V9_FORMAT_GAP, BACKUP_V9_NO_R4_GAP, BACKUP_V10_FORMAT_GAP, BACKUP_V10_NO_R4_GAP, BACKUP_V11_FORMAT_GAP, BACKUP_V11_NO_R4_GAP, countBackupNoteMeta, countBackupProperties, mailSourcesWithoutOriginal, type DeletedRecordsSnapshot, type MailSnapshot, type SubscriptionSnapshot } from "../../domain/systemBackup";
 import type { ReviewHistorySnapshot } from "../../domain/reviewHistory";
 import { noteMediaPaths } from "../../domain/mediaMime";
 import { validateSearchHistorySnapshot } from "../../domain/searchHistory";
@@ -93,6 +93,9 @@ export interface BackupSnapshot {
   /** 笔记属性定义与取值（P2-1）。用户亲手建的，必须随包迁移。 */
   noteProperties: unknown | null;
   notePropertiesError: string | null;
+  /** 标签/别名/视图/类型/核实记录（P2-3~P2-7）。同样是用户亲手建的。 */
+  noteMeta: unknown | null;
+  noteMetaError: string | null;
   /** 可安全随 v5/v6 包携带的项目、目标与画像快照。 */
   r4: unknown | null;
   r4Error: string | null;
@@ -131,6 +134,17 @@ export function backupVersion(snapshot: BackupSnapshot): number {
   const hasDesktopBase = snapshot.noteRevisions !== null && snapshot.subscriptions !== null
     && snapshot.mail !== null && snapshot.reviewHistory !== null && snapshot.searchHistory !== null
     && snapshot.deletedRecords !== null;
+  // v15：标签/别名/视图/类型/核实记录。空集不抬版本，空库仍出 v11。
+  const hasNoteMeta = snapshot.noteMeta !== null
+    && typeof snapshot.noteMeta === "object"
+    && (() => {
+      try {
+        return countBackupNoteMeta(snapshot.noteMeta) > 0;
+      } catch {
+        return false;
+      }
+    })();
+  if (hasNoteMeta && hasDesktopBase) return 15;
   if (hasProperties && hasDesktopBase) return 14;
   // 有快照才是 v13：空库仍出 v11，避免为「可能以后有」抬高版本让旧客户端读不了。
   if ((snapshot.snapshots !== null && snapshot.snapshots.length > 0 || snapshot.ocrCorrections !== null && snapshot.ocrCorrections.length > 0) && hasDesktopBase) return 13;
@@ -146,6 +160,11 @@ export function backupArchiveArgs(snapshot: BackupSnapshot, settings: SettingsFi
   if (desktop && snapshot.noteProperties && countBackupProperties(snapshot.noteProperties) > 0 && version < 14) {
     throw new Error("笔记属性需要完整的桌面备份基础，请修复备份读取错误后重试");
   }
+  // 结构数据同理：读失败就中止导出，不能生成一个「看着完整」却丢了标签视图的包。
+  if (desktop && snapshot.noteMetaError) throw new Error(snapshot.noteMetaError);
+  if (desktop && snapshot.noteMeta && countBackupNoteMeta(snapshot.noteMeta) > 0 && version < 15) {
+    throw new Error("笔记结构数据需要完整的桌面备份基础，请修复备份读取错误后重试");
+  }
   return [
     snapshot.materials, snapshot.cards, settings, snapshot.artifacts, snapshot.media,
     snapshot.notes, snapshot.knowledgeBases, snapshot.membership, snapshot.r4,
@@ -157,6 +176,7 @@ export function backupArchiveArgs(snapshot: BackupSnapshot, settings: SettingsFi
     version >= 13 && snapshot.snapshots?.length ? snapshot.snapshots : null,
     version >= 13 && snapshot.ocrCorrections?.length ? snapshot.ocrCorrections : null,
     version >= 14 ? snapshot.noteProperties : null,
+    version >= 15 ? snapshot.noteMeta : null,
   ];
 }
 
@@ -170,6 +190,7 @@ export function backupCompleteness(snapshot: BackupSnapshot): string[] {
   if (snapshot.snapshotsError) gaps.push(`网页快照未纳入备份（${snapshot.snapshotsError}）`);
   if (snapshot.ocrCorrectionsError) gaps.push(`文字识别纠错未纳入备份（${snapshot.ocrCorrectionsError}）`);
   if (snapshot.notePropertiesError) gaps.push(`笔记属性未纳入备份（${snapshot.notePropertiesError}）`);
+  if (snapshot.noteMetaError) gaps.push(`标签、别名、视图、类型与核实记录未纳入备份（${snapshot.noteMetaError}）`);
   if (snapshot.r4Error) gaps.push(`项目、目标和画像未纳入备份（${snapshot.r4Error}）`);
   if (snapshot.subscriptionsError) gaps.push(`订阅未纳入备份（${snapshot.subscriptionsError}）`);
   if (snapshot.subscriptions?.excludedCount) gaps.push(`${snapshot.subscriptions.excludedCount} 条订阅因地址含参数或格式不支持而未纳入`);
@@ -285,6 +306,8 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
       ocrCorrectionsError: "浏览器体验不支持桌面端文字识别纠错备份",
       noteProperties: null,
       notePropertiesError: null,
+      noteMeta: null,
+      noteMetaError: "浏览器体验不支持桌面端笔记结构数据备份",
       artifactsError,
       r4: null,
       r4Error: null,
@@ -322,6 +345,9 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
   // 属性同理：读失败记缺口，不静默当成「本来就没有」。
   const noteProperties = db.noteProperties ?? null;
   const notePropertiesError = noteProperties === null ? (db.notePropertiesError ?? "笔记属性未能读取") : null;
+  // 结构数据（标签/别名/视图/类型/核实记录）同口径：读失败记缺口，不静默当成「本来就没有」。
+  const noteMeta = db.noteMeta ?? null;
+  const noteMetaError = noteMeta === null ? (db.noteMetaError ?? "笔记结构数据未能读取") : null;
   const deletedRecords = db.deletedRecords ?? null;
   const deletedRecordsError = db.deletedRecordsError ?? null;
   const canIncludeDeletedRecords = noteRevisions !== null && subscriptions !== null && mail !== null && db.reviewHistory != null && searchHistory !== null && deletedRecords !== null;
@@ -366,6 +392,8 @@ export async function collectBackupSnapshot(dir: string): Promise<BackupSnapshot
     ocrCorrectionsError,
     noteProperties,
     notePropertiesError,
+    noteMeta,
+    noteMetaError,
     artifacts,
     media,
     mediaFailures,

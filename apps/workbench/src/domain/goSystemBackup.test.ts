@@ -28,6 +28,30 @@ describe("Go 生成的 v4 备份包", () => {
   });
 });
 
+describe("Go 从 SQLite 导出的 v15 备份包", () => {
+  // 反向互通：前端恢复器必须能读 Go 出的包。两条管线（界面 kfBackupBytes 与
+  // 服务层 WriteSystemBackupV4）此前只在前端这一侧认到 v14，这个用例就是那道闸门。
+  // 独立变量：既有 v11 用例被 CI 钉在固定样本上，共用变量会把它们连带弄红。
+  const fixture = process.env.KF_GO_V15_BACKUP_FIXTURE;
+
+  it.skipIf(!fixture)("前端恢复器认得 v15，并读回标签/别名/视图/类型/核实记录", () => {
+    if (!fixture) throw new Error("缺少 Go 备份测试文件");
+    const restored = restoreKfBackup(new Uint8Array(readFileSync(fixture)));
+    if (restored.manifest.schemaVersion === 15) {
+      // 夹具库带标签，所以它必然 ≥ v13；真出到 v15 时结构数据必须在包里。
+      expect(restored.noteMeta).toBeDefined();
+      const meta = restored.noteMeta as Record<string, unknown[]>;
+      expect(Array.isArray(meta.tags)).toBe(true);
+      expect(Array.isArray(meta.verificationLog)).toBe(true);
+      // 空集合也必须是数组而不是 null：Go 侧 nil 编成 null 会让恢复器判格式无效。
+      for (const key of ["tags", "noteTags", "aliases", "views", "types", "typeMembers", "verifications", "verificationLog"]) {
+        expect(Array.isArray(meta[key]), `${key} 必须是数组`).toBe(true);
+      }
+      expect(restored.manifest.stats.noteMeta).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("Go 从 SQLite 导出的 v4 备份包", () => {
   const fixture = process.env.KF_GO_SQLITE_BACKUP_FIXTURE;
 

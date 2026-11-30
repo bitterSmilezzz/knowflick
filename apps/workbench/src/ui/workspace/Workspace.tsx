@@ -17,6 +17,7 @@ import {
   backupRestoreSnapshots,
   backupRestoreOcrCorrections,
   backupRestoreProperties,
+  backupRestoreNoteMeta,
   backupRestoreNote,
   backupRestoreNoteHistory,
   backupValidateSubscriptions,
@@ -1687,7 +1688,9 @@ export function Workspace() {
         }
         const isZip = /\.kfbackup$/i.test(chosen.name) || (buffer[0] === 0x50 && buffer[1] === 0x4b);
         const restored = restoreKfBackup(isZip ? buffer : new TextDecoder().decode(buffer));
-        const desktopOnlyData = restored.r4 !== undefined || restored.noteRevisions !== undefined || restored.mail !== undefined || restored.reviewHistory !== undefined || restored.deletedRecords !== undefined || restored.searchHistory !== undefined && restored.manifest.profile !== "browser";
+        // noteMeta 只由桌面端产生（浏览器体验没有标签层级/视图/类型/核实记录），
+        // 所以和 R4、历史一样属于「只能在桌面壳里恢复」的那一档。
+        const desktopOnlyData = restored.r4 !== undefined || restored.noteRevisions !== undefined || restored.mail !== undefined || restored.reviewHistory !== undefined || restored.deletedRecords !== undefined || restored.noteMeta !== undefined || restored.searchHistory !== undefined && restored.manifest.profile !== "browser";
         if (desktopOnlyData && !inShell()) throw new Error("此备份包含桌面数据，请使用桌面工作台恢复");
         if (restored.r4 !== undefined) {
           await backupValidateR4(restored.r4, dir);
@@ -1759,6 +1762,7 @@ export function Workspace() {
           // 纠错不需要附件字节（Go 侧按生效文本重建 FTS），所以不依赖 stager。
           restoreOcrCorrections: restored.ocrCorrections !== undefined ? (snapshot) => backupRestoreOcrCorrections(snapshot, dir) : undefined,
           restoreProperties: restored.noteProperties !== undefined ? (snapshot) => backupRestoreProperties(snapshot, dir) : undefined,
+          restoreNoteMeta: restored.noteMeta !== undefined ? (snapshot) => backupRestoreNoteMeta(snapshot, dir) : undefined,
           restoreNote: restored.noteRevisions !== undefined
             ? (note) => backupRestoreNoteHistory(restored.r4 === undefined ? { protected: false, fingerprint: null } : r4SourceBinding(restored.r4, "note", note.id), note, historyByNote.get(note.id) ?? [], dir)
             : restored.r4 !== undefined ? (note) => backupRestoreNote(r4SourceBinding(restored.r4, "note", note.id), note, dir) : undefined,

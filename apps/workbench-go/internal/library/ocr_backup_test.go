@@ -188,7 +188,8 @@ func TestOcrCorrectionSurvivesBackupRestore(t *testing.T) {
 	}
 	data := exportFixtureBackup(t, source, sourceDir, 1700000900000)
 	version, stats := backupManifestStats(t, data)
-	if version != 13 {
+	// 版本下界比较：后续版本（15）仍含纠错，不该被判失败。
+	if version < 13 {
 		t.Fatalf("含纠错的包应是 v13，得到 %d", version)
 	}
 	if declared, ok := stats["ocrCorrections"].(float64); !ok || int(declared) != 1 {
@@ -426,13 +427,26 @@ func TestOcrCorrectionsOnLibraryWithoutTable(t *testing.T) {
 }
 
 // 没有纠错的库仍是 v11：空表不升版本，老包继续能恢复。
+// 这里用「新建的空库」而不是夹具库——夹具自带标签（note_tags），会把它抬到 v15，
+// 那是别的数据抬的；本用例要盯的是「OCR 空表别单独抬版本」，得先把别的东西清空。
 func TestLibraryWithoutOcrCorrectionsExportsV11AndRestores(t *testing.T) {
 	ctx := t.Context()
-	source, sourceDir := newDocumentLibrary(t)
-	data := exportFixtureBackup(t, source, sourceDir, 1700001200000)
+	sourceDir := t.TempDir()
+	source, err := Create(ctx, filepath.Join(sourceDir, "knowflick.db"))
+	if err != nil {
+		t.Fatalf("建源空库: %v", err)
+	}
+	t.Cleanup(func() { _ = source.Close() })
+	var output bytes.Buffer
+	if err := source.WriteSystemBackupV4(ctx, &output, sourceDir, time.UnixMilli(1700001200000)); err != nil {
+		t.Fatalf("导出备份: %v", err)
+	}
+	data := output.Bytes()
+	// 空库的版本号就是 11：任何「空表也升版本」的错误都会把它顶上去。
+	// 未来若有新数据在空库里就有内容，这条会红——那是该被看见的信号，不是噪声。
 	version, stats := backupManifestStats(t, data)
 	if version != 11 {
-		t.Fatalf("无纠错的包应保持 v11，得到 %d", version)
+		t.Fatalf("无纠错的空库应保持 v11，得到 %d", version)
 	}
 	if _, present := stats["ocrCorrections"]; present {
 		t.Fatalf("无纠错时清单不该声明 ocrCorrections，得到 %v", stats["ocrCorrections"])

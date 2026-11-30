@@ -43,6 +43,7 @@ type CoreRestoreCounts struct {
 	OCRCorrectionsConflicts int                   `json:"ocrCorrectionsConflicts"`
 	Skipped                 int                   `json:"skipped"`
 	NoteProperties          PropertyRestoreCounts `json:"noteProperties"`
+	NoteMeta                NoteMetaRestoreCounts `json:"noteMeta"`
 }
 
 // RestoreCoreBackup 把校验过的备份写入目标库：素材、卡片、产物、附件与设置。
@@ -243,6 +244,15 @@ func (l *Library) RestoreCoreBackup(ctx context.Context, backup archive.SystemBa
 	counts.OCRCorrectionsSkipped = corrections.Skipped
 	counts.OCRCorrectionsConflicts = corrections.Conflicts
 	counts.Skipped += corrections.Skipped
+	// 五类结构数据（标签/别名/视图/类型/核实记录）同一事务恢复：漏掉不会报错，
+	// 只会让用户换机后「标签、别名、视图全没了」。
+	if len(backup.NoteMeta) > 0 {
+		meta, err := restoreNoteMetaInTx(ctx, tx, backup.NoteMeta)
+		if err != nil {
+			return counts, err
+		}
+		counts.NoteMeta = meta
+	}
 	if len(backup.NoteProperties) > 0 {
 		properties, err := parseBackupProperties(backup.NoteProperties)
 		if err != nil {

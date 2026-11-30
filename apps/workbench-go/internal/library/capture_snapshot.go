@@ -32,6 +32,10 @@ type DatabaseBackupSnapshot struct {
 	OCRCorrectionsError *string               `json:"ocrCorrectionsError"`
 	NoteProperties      json.RawMessage       `json:"noteProperties"`
 	NotePropertiesError *string               `json:"notePropertiesError"`
+	// NoteMeta 是标签/别名/视图/类型/核实记录（P2-3~P2-7）：都是用户亲手建的，
+	// 与属性一样属于「读不出来就不能假装没有」的数据，所以另带一条错误字段。
+	NoteMeta      json.RawMessage `json:"noteMeta"`
+	NoteMetaError *string         `json:"noteMetaError"`
 	DeletedRecords      json.RawMessage       `json:"deletedRecords"`
 	DeletedRecordsError *string               `json:"deletedRecordsError"`
 	R4                  json.RawMessage       `json:"r4"`
@@ -113,6 +117,15 @@ func (l *Library) CaptureDatabaseSnapshot(ctx context.Context) (DatabaseBackupSn
 	if ocrCorrectionsErr != nil {
 		message := errtext.Wrap("文字识别纠错读取失败", ocrCorrectionsErr).Error()
 		snapshot.OCRCorrectionsError = &message
+	}
+	// 笔记结构数据（标签/别名/视图/类型/核实记录）同口径：读失败要单独报缺口。
+	noteMetaErr := database.noteMetaErr
+	if noteMetaErr == nil && database.noteMeta != nil {
+		snapshot.NoteMeta, noteMetaErr = json.Marshal(database.noteMeta)
+	}
+	if noteMetaErr != nil {
+		message := errtext.Wrap("笔记结构数据读取失败", noteMetaErr).Error()
+		snapshot.NoteMetaError = &message
 	}
 	return snapshot, nil
 }

@@ -31,6 +31,16 @@
   采集读失败会记缺口中止导出（不生成「看着完整」的包），恢复端按条数核对、
   同 id 冲突保留本库值、同名不同 id 也计冲突不插入、悬空取值跳过。端到端用例覆盖
   「属性 → 写包 → 读包 → 恢复到新库 → 值回来」整条链路。
+  **标签 / 别名 / 视图 / 类型 / 核实记录已进备份（2026-12-01）**：合并成
+  `note_meta.json`（八类数组），包版本升到 **v15**。合并而不是拆五个文件：
+  这五类都得配一套版本门槛与条数核对，拆开成本不成比例。
+  同样的读失败即中止导出、条数核对、冲突保留本库值。
+  **v15 不要求先有属性**：只用标签没建字段的库也必须能备份——把结构数据绑在属性上
+  会造出「有数据却备份不了」的人为限制（已由 `TestLibraryWithoutOcrCorrections…`
+  改空库后发现并修正）。
+  **两条管线都要改**：服务层 `WriteSystemBackupV4`/`RestoreCoreBackup` 与界面
+  `kfBackupBytes`/`restoreKfBackup` 是互不相通的两条路径，只改一条等于「代码写了、
+  用户点导出却拿不到」。前端恢复器的版本上限此前 cap 在 v14，会把 v15 包整包拒绝。
 - **删目标不级联删值**（P2-1.4）：关系字段指向的笔记被删时，值保留并标为「目标已删除」。
   级联删除看起来干净，实际是用户没要求过的数据丢失。
 - **错误全中文 + 下一步**：走 `internal/errtext` 的 `Wrap`，守卫 `check_go_error_messages.py` 会拦。
@@ -145,6 +155,17 @@ CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(prop
    - `TestPropertyBackupSkipsDanglingValues`：目标笔记不存在的取值跳过（正常写入路径造不出来，
      用直接构造的备份内容验证被篡改的包也能挡住）。
    清单声明条数不符要报错（沿用快照那套可判定性口径）；前端 `systemBackup.test.ts` 有对应用例。
+6. **已落地** 标签/别名/视图/类型/核实记录随 `.kfbackup` 往返（包版本 v15，`note_meta.json`）：
+   - Go：`TestNoteMetaSurvivesKfBackup`——真实写 `.kfbackup` → 读包（断言 `SchemaVersion >= 15`
+     且 `NoteMeta` 非空）→ 走完整恢复事务导入空库 → 逐类验证标签、标签关联、别名、视图、
+     类型与核实状态都回来；
+   - 前端：`systemBackup.test.ts` 两条——八类齐全时版本取 15 且条数声明为 8（改坏条数要报
+     「笔记结构数据快照数量不匹配」）；属性与结构数据同时存在时仍是 15、两者都还原，
+     且**删掉 `note_meta.json` 降回 v14 的老包照样读得动**（升版本不能把老包挡在门外）；
+   - 反向互通：`goSystemBackup.test.ts` 用 `KF_GO_V15_BACKUP_FIXTURE` 指向 Go 真实出的 v15 包，
+     前端恢复器必须读得回（这是两条管线之间的那道闸门，任一端口径漂移都会红）；
+   - 恢复端 `restoreNoteMetaInTx` 在**主恢复事务里**执行，整包要么全成要么全退；
+     冲突一律保留目标库已有值（与属性取值、OCR 纠错同一策略）。
    **未做**：属性字段的公式求值、跨库属性合并策略（后者本批不需要——单库产品）。
 
 ## 2. P2-2 保存的视图（P2-2.1 ~ P2-2.6）→ B08 / B28 / C13
