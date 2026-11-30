@@ -39,6 +39,9 @@ type Library struct {
 	hasVerification bool
 	// hasTypes 同上：旧库没有 note_types 表时，类型列表返回空而不是报错。
 	hasTypes bool
+	// localDevice 是本机同步设备 id 的进程内缓存（P3-1）。首次取用时从 meta 读，
+	// 没有就生成并登记；缓存只为少一次查询，写库成功后才赋值，失败不会缓存脏值。
+	localDevice string
 }
 
 // Note 是笔记的完整 DTO，字段与顺序对齐 Rust 的 NoteDto / NOTE_COLUMNS。

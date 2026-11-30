@@ -1,0 +1,427 @@
+package library
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"sort"
+
+	"knowflick.local/workbench-go/internal/errtext"
+)
+
+// 同步状态（P3-1.1）。这一层只回答三件事：
+// 「这个实体的版本是几」「谁是本机」「哪些实体自某版本以来变过」。
+// 冲突判定与合并放在 sync_engine.go——那是策略，这里是状态。
+
+// SyncState 是一个实体的同步版本。
+type SyncState struct {
+	EntityKind   string `json:"entityKind"`
+	EntityID     string `json:"entityId"`
+	Revision     int64  `json:"revision"`
+	DeletedAt    *int64 `json:"deletedAt"`
+	OriginDevice string `json:"originDevice"`
+	UpdatedAt    int64  `json:"updatedAt"`
+}
+
+// SyncDevice 是一台参与同步的设备。
+type SyncDevice struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	LastSeenAt int64   `json:"lastSeenAt"`
+	LastCursor *string `json:"lastCursor"`
+	RevokedAt  *int64  `json:"revokedAt"`
+}
+
+// ErrDeviceRevoked 表示该设备已被撤销。
+// 单独一个错误值：调用方要能区分「撤销了」与「根本没注册过」，两者的用户提示不同。
+var ErrDeviceRevoked = errors.New("这台设备已被撤销，不能再同步；如需恢复请在新设备上重新登记")
+
+// ensureSyncState 在调用方事务里给一个实体补行并按 delta 推进版本。
+//
+// 惰性建：实体第一次被同步关注时才建行，不预先铺满全库。
+// delta 传 1 是常规写；墓碑（删除）也走这里，只是额外置 deleted_at。
+func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, now int64, deletedAt *int64) (int64, error) {
+	var revision int64
+	err := tx.QueryRowContext(ctx,
+		"SELECT revision FROM sync_state WHERE entity_kind = ? AND entity_id = ?", kind, id).Scan(&revision)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		revision = 1
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sync_state (entity_kind, entity_id, revision, deleted_at, origin_device, updated_at)
+			VALUES (?,?,?,?,?,?)`, kind, id, revision, deletedAt, device, now); err != nil {
+			return 0, errtext.Wrap("写入同步状态失败", err)
+		}
+		return revision, nil
+	case err != nil:
+		return 0, errtext.Wrap("读取同步状态失败", err)
+	}
+	revision++
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE sync_state SET revision = ?, deleted_at = ?, origin_device = ?, updated_at = ?
+		WHERE entity_kind = ? AND entity_id = ?`,
+		revision, deletedAt, device, now, kind, id); err != nil {
+		return 0, errtext.Wrap("更新同步状态失败", err)
+	}
+	return revision, nil
+}
+
+// TouchSyncState 把一个实体的同步版本推进一格（公开入口，供各写路径调用）。
+//
+// 为什么需要它：note 的写入已有 current_revision，但材料/卡片/产物/标签/属性
+// 都没有统一版本。同步必须知道「哪些实体改过」，所以这里提供一条统一的推进口，
+// 各写入路径在同一事务里调它——不这么做就只能靠全库对比，那不是增量。
+func (l *Library) TouchSyncState(ctx context.Context, kind, id string, now int64) (int64, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	device, err := l.CurrentDeviceID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, errtext.Wrap("无法开始推进同步状态", err)
+	}
+	defer tx.Rollback()
+	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, nil)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, errtext.Wrap("推进同步状态失败", err)
+	}
+	return revision, nil
+}
+
+// MarkSyncDeleted 把一个实体标记成墓碑（不物理删）。
+// 墓碑必须留：否则另一端会把「没有」当成「新增」再传回来，删除永远不生效。
+func (l *Library) MarkSyncDeleted(ctx context.Context, kind, id string, now int64) (int64, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	device, err := l.CurrentDeviceID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, errtext.Wrap("无法开始写墓碑", err)
+	}
+	defer tx.Rollback()
+	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, &now)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, errtext.Wrap("写墓碑失败", err)
+	}
+	return revision, nil
+}
+
+// ClearSyncDeleted 撤销墓碑（回收站恢复时调）。版本仍要推进：
+// 否则另一端看到的是「同一个版本但墓碑没了」，无法判断该不该跟着恢复。
+func (l *Library) ClearSyncDeleted(ctx context.Context, kind, id string, now int64) (int64, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	device, err := l.CurrentDeviceID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, errtext.Wrap("无法开始撤销墓碑", err)
+	}
+	defer tx.Rollback()
+	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, nil)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, errtext.Wrap("撤销墓碑失败", err)
+	}
+	return revision, nil
+}
+
+// ChangesSince 返回版本大于 sinceRevision 的实体状态。引擎用它算增量。
+//
+// 为什么按 revision 而不是时间窗：本机 revision 是单调递增的整数，
+// 时间窗会漏掉同一毫秒内的多次改动（而且时钟本身不可信）。
+func (l *Library) ChangesSince(ctx context.Context, sinceRevision int64) ([]SyncState, error) {
+	rows, err := l.db.QueryContext(ctx, `
+		SELECT entity_kind, entity_id, revision, deleted_at, origin_device, updated_at
+		FROM sync_state WHERE revision > ? ORDER BY revision`, sinceRevision)
+	if err != nil {
+		return nil, errtext.Wrap("读取同步变更失败", err)
+	}
+	defer rows.Close()
+	items := make([]SyncState, 0)
+	for rows.Next() {
+		var item SyncState
+		var deleted sql.NullInt64
+		if err := rows.Scan(&item.EntityKind, &item.EntityID, &item.Revision, &deleted, &item.OriginDevice, &item.UpdatedAt); err != nil {
+			return nil, errtext.Wrap("读取同步变更失败", err)
+		}
+		if deleted.Valid {
+			value := deleted.Int64
+			item.DeletedAt = &value
+		}
+		items = append(items, item)
+	}
+	return items, errtext.Wrap("读取同步变更失败", rows.Err())
+}
+
+// LocalDeviceID 是本机设备 id 的持久化键。
+const localDeviceKey = "sync.localDevice"
+
+// CurrentDeviceID 返回本机设备 id；首次调用时生成并登记。
+//
+// 为什么放在 meta 表：它必须跟库一起走——把同一个库拷到另一台机器，
+// 它仍然是「同一个库、同一个设备身份」，否则每次拷库都会变成一台新设备，
+// 同步状态会认不出自己的历史。
+func (l *Library) CurrentDeviceID(ctx context.Context) (string, error) {
+	if l.localDevice != "" {
+		return l.localDevice, nil
+	}
+	value, err := l.readMetaValue(ctx, localDeviceKey)
+	if err != nil {
+		return "", err
+	}
+	if value != nil && *value != "" {
+		l.localDevice = *value
+		return l.localDevice, nil
+	}
+	if !l.writable {
+		// 只读库没有设备身份：不生成（生成就得写库），报清原因。
+		return "", errors.New("这是只读资料库，没有同步设备身份；启用编辑后才能同步")
+	}
+	id, err := newSyncDeviceID()
+	if err != nil {
+		return "", err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", errtext.Wrap("无法登记本机设备", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO meta (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, localDeviceKey, id); err != nil {
+		return "", errtext.Wrap("登记本机设备失败", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO sync_devices (id, name, last_seen_at) VALUES (?, ?, 0)
+		ON CONFLICT(id) DO NOTHING`, id, "本机"); err != nil {
+		return "", errtext.Wrap("登记本机设备失败", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return "", errtext.Wrap("登记本机设备失败", err)
+	}
+	l.localDevice = id
+	return id, nil
+}
+
+// ListSyncDevices 返回全部设备，最近活跃的在前。
+func (l *Library) ListSyncDevices(ctx context.Context) ([]SyncDevice, error) {
+	rows, err := l.db.QueryContext(ctx, `
+		SELECT id, name, last_seen_at, last_cursor, revoked_at FROM sync_devices
+		ORDER BY last_seen_at DESC, id`)
+	if err != nil {
+		return nil, errtext.Wrap("读取设备列表失败", err)
+	}
+	defer rows.Close()
+	items := make([]SyncDevice, 0)
+	for rows.Next() {
+		var item SyncDevice
+		var cursor, revoked sql.NullString
+		var revokedAt sql.NullInt64
+		if err := rows.Scan(&item.ID, &item.Name, &item.LastSeenAt, &cursor, &revokedAt); err != nil {
+			return nil, errtext.Wrap("读取设备列表失败", err)
+		}
+		_ = revoked
+		if cursor.Valid {
+			value := cursor.String
+			item.LastCursor = &value
+		}
+		if revokedAt.Valid {
+			value := revokedAt.Int64
+			item.RevokedAt = &value
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errtext.Wrap("读取设备列表失败", err)
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].LastSeenAt > items[j].LastSeenAt })
+	return items, nil
+}
+
+// RevokeSyncDevice 撤销一台设备：此后它的推拉都会被拒。
+//
+// 必须如实说清的边界：撤销只能撤同步通道，**撤不掉已经下载过的密文**。
+// 在 E2EE 场景尤其重要——界面不能暗示「撤销 = 数据已收回」。
+func (l *Library) RevokeSyncDevice(ctx context.Context, id string, now int64) error {
+	if !l.writable {
+		return ErrReadOnly
+	}
+	self, err := l.CurrentDeviceID(ctx)
+	if err != nil {
+		return err
+	}
+	if id == self {
+		return errors.New("不能撤销本机设备——那会让本机再也同步不了；请在另一台设备上操作")
+	}
+	result, err := l.db.ExecContext(ctx,
+		"UPDATE sync_devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", now, id)
+	if err != nil {
+		return errtext.Wrap("撤销设备失败", err)
+	}
+	if rows, err := result.RowsAffected(); err == nil && rows == 0 {
+		// 没改到行有两种可能：id 不存在，或早已撤销。都不算成功，要说清。
+		var exists int
+		if err := l.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_devices WHERE id = ?", id).Scan(&exists); err != nil {
+			return errtext.Wrap("读取设备失败", err)
+		}
+		if exists == 0 {
+			return errors.New("找不到这台设备，请刷新设备列表后重试")
+		}
+		return nil // 已经撤销过：幂等成功
+	}
+	return nil
+}
+
+// AssertSyncDeviceAllowed 在推拉入口拦截已撤销的设备。
+func (l *Library) AssertSyncDeviceAllowed(ctx context.Context, id string) error {
+	var revoked sql.NullInt64
+	err := l.db.QueryRowContext(ctx, "SELECT revoked_at FROM sync_devices WHERE id = ?", id).Scan(&revoked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("这台设备没有在资料库里登记过，请先在新设备上完成同步设置")
+	}
+	if err != nil {
+		return errtext.Wrap("读取设备状态失败", err)
+	}
+	if revoked.Valid {
+		return ErrDeviceRevoked
+	}
+	return nil
+}
+
+// SyncConflict 是一条待人工合并的冲突。
+type SyncConflict struct {
+	ID         string `json:"id"`
+	EntityKind string `json:"entityKind"`
+	EntityID   string `json:"entityId"`
+	LocalJSON  string `json:"localJson"`
+	RemoteJSON string `json:"remoteJson"`
+	LocalRev   int64  `json:"localRev"`
+	RemoteRev  int64  `json:"remoteRev"`
+	DetectedAt int64  `json:"detectedAt"`
+	ResolvedAt *int64 `json:"resolvedAt"`
+	Resolution *string `json:"resolution"`
+}
+
+// ListSyncConflicts 返回未解决的冲突。
+func (l *Library) ListSyncConflicts(ctx context.Context) ([]SyncConflict, error) {
+	rows, err := l.db.QueryContext(ctx, `
+		SELECT id, entity_kind, entity_id, local_json, remote_json, local_rev, remote_rev, detected_at, resolved_at, resolution
+		FROM sync_conflicts WHERE resolved_at IS NULL ORDER BY detected_at DESC, id`)
+	if err != nil {
+		return nil, errtext.Wrap("读取同步冲突失败", err)
+	}
+	defer rows.Close()
+	items := make([]SyncConflict, 0)
+	for rows.Next() {
+		var item SyncConflict
+		var resolvedAt sql.NullInt64
+		var resolution sql.NullString
+		if err := rows.Scan(&item.ID, &item.EntityKind, &item.EntityID, &item.LocalJSON, &item.RemoteJSON,
+			&item.LocalRev, &item.RemoteRev, &item.DetectedAt, &resolvedAt, &resolution); err != nil {
+			return nil, errtext.Wrap("读取同步冲突失败", err)
+		}
+		if resolvedAt.Valid {
+			value := resolvedAt.Int64
+			item.ResolvedAt = &value
+		}
+		if resolution.Valid {
+			value := resolution.String
+			item.Resolution = &value
+		}
+		items = append(items, item)
+	}
+	return items, errtext.Wrap("读取同步冲突失败", rows.Err())
+}
+
+// RecordSyncConflict 落一条冲突副本。**本端数据不被覆盖**——这是与备份冲突策略的关键差别：
+// 备份是「保本库值」，同步是「两边都是活的用户数据，必须让人看见再决定」。
+func (l *Library) RecordSyncConflict(ctx context.Context, item SyncConflict) error {
+	if !l.writable {
+		return ErrReadOnly
+	}
+	_, err := l.db.ExecContext(ctx, `
+		INSERT INTO sync_conflicts (id, entity_kind, entity_id, local_json, remote_json, local_rev, remote_rev, detected_at)
+		VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,
+		item.ID, item.EntityKind, item.EntityID, item.LocalJSON, item.RemoteJSON,
+		item.LocalRev, item.RemoteRev, item.DetectedAt)
+	if err != nil {
+		return errtext.Wrap("记录同步冲突失败", err)
+	}
+	return nil
+}
+
+// ResolveSyncConflict 标记一条冲突已处理。resolution 只接受三个值：
+// keep_local / keep_remote / merged——写别的值说明调用方没想清楚要干什么。
+func (l *Library) ResolveSyncConflict(ctx context.Context, id, resolution string, now int64) error {
+	if !l.writable {
+		return ErrReadOnly
+	}
+	switch resolution {
+	case "keep_local", "keep_remote", "merged":
+	default:
+		return errors.New("冲突处理方式无效：只接受保留本端、采用远端或已人工合并")
+	}
+	result, err := l.db.ExecContext(ctx, `
+		UPDATE sync_conflicts SET resolved_at = ?, resolution = ?
+		WHERE id = ? AND resolved_at IS NULL`, now, resolution, id)
+	if err != nil {
+		return errtext.Wrap("处理同步冲突失败", err)
+	}
+	if rows, err := result.RowsAffected(); err == nil && rows == 0 {
+		return errors.New("这条冲突已处理过，或不存在；请刷新后重试")
+	}
+	return nil
+}
+
+// syncConflictPayload 是冲突里两份内容的形状：引擎只比较、不解释字段语义。
+type syncConflictPayload struct {
+	Kind string          `json:"kind"`
+	ID   string          `json:"id"`
+	Body json.RawMessage `json:"body"`
+}
+
+// readMetaValue 读一条 meta 键；不存在返回 nil 而不是错误
+// ——「没配过」是常态，不是故障。
+func (l *Library) readMetaValue(ctx context.Context, key string) (*string, error) {
+	var value string
+	err := l.db.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = ?", key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errtext.Wrap("读取资料库设置失败", err)
+    }
+	return &value, nil
+}
+
+// newSyncDeviceID 生成设备 id：前缀加 16 位十六进制随机数。
+// 不用时间戳做 id——两台机器同一秒初始化会撞。
+func newSyncDeviceID() (string, error) {
+	raw := make([]byte, 8)
+	if _, err := rand.Read(raw); err != nil {
+		return "", errtext.Wrap("生成设备标识失败", err)
+	}
+	return "device-" + hex.EncodeToString(raw), nil
+}

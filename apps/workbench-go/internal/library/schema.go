@@ -539,6 +539,47 @@ const SchemaSQL = `
             PRIMARY KEY (goal_id, evidence_id)
         );
         CREATE INDEX IF NOT EXISTS idx_goal_evidence_linked_at ON goal_evidence(linked_at);
+
+        -- 同步状态（P3-1）。三张表与其余表一样用 IF NOT EXISTS 幂等建，
+        -- 老库打开即补齐；同步状态本身**惰性填**（读到某实体才补一行），
+        -- 避免「打开老库就全表扫一遍」。
+        --
+        -- 用 revision 递增而不是时间戳：本仓踩过 mtime 的坑（Linux 粗时钟约 4ms 粒度，
+        -- 两次不同写入可能拿到同一个 mtime），时间不能当版本。
+        CREATE TABLE IF NOT EXISTS sync_state (
+            entity_kind   TEXT NOT NULL,          -- material|card|artifact|note|tag|...
+            entity_id     TEXT NOT NULL,
+            revision      INTEGER NOT NULL,       -- 本地递增，不是时间戳
+            deleted_at    INTEGER,                -- 墓碑：只标记不物理删
+            origin_device TEXT NOT NULL,
+            updated_at    INTEGER NOT NULL,
+            PRIMARY KEY (entity_kind, entity_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sync_state_revision ON sync_state(revision);
+
+        CREATE TABLE IF NOT EXISTS sync_devices (
+            id           TEXT PRIMARY KEY,
+            name         TEXT NOT NULL,
+            last_seen_at INTEGER NOT NULL,
+            last_cursor  TEXT,                    -- 不透明；由后端适配器解释，引擎不解析
+            revoked_at   INTEGER                  -- 有值 = 已撤销，推拉都被拒
+        );
+
+        -- 冲突副本（P3-1.3）。放内存会在重启后丢，用户隔天回来发现冲突没了、
+        -- 数据被静默选了一边——所以必须落库。
+        CREATE TABLE IF NOT EXISTS sync_conflicts (
+            id           TEXT PRIMARY KEY,
+            entity_kind  TEXT NOT NULL,
+            entity_id    TEXT NOT NULL,
+            local_json   TEXT NOT NULL,
+            remote_json  TEXT NOT NULL,
+            local_rev    INTEGER NOT NULL,
+            remote_rev   INTEGER NOT NULL,
+            detected_at  INTEGER NOT NULL,
+            resolved_at  INTEGER,                 -- 空 = 还没合并
+            resolution   TEXT                     -- keep_local|keep_remote|merged
+        );
+        CREATE INDEX IF NOT EXISTS idx_sync_conflicts_open ON sync_conflicts(resolved_at);
 `
 
 // writePragma 是写连接（含新建）用的 URI 参数，与 Rust open_db 的三条 PRAGMA 对齐：
