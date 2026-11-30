@@ -67,10 +67,17 @@ func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, n
 		return 0, errtext.Wrap("读取同步状态失败", err)
 	}
 	revision++
+	// 更新时**必须让 local_seq 前进**：它是 AUTOINCREMENT 主键，UPDATE 不会重新分配它，
+	// 停着不动就等于「这次改动没有新的序号」——ChangesSince(旧游标) 收不到它，
+	// 那次修改永远不会被推出去（测试里表现为「改了笔记却上传 0 条」）。
+	// 做法是删旧行 + 插新行，让 SQLite 正常分配一个新序号。
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE sync_state SET revision = ?, deleted_at = ?, origin_device = ?, updated_at = ?
-		WHERE entity_kind = ? AND entity_id = ?`,
-		revision, deletedAt, device, now, kind, id); err != nil {
+		DELETE FROM sync_state WHERE entity_kind = ? AND entity_id = ?`, kind, id); err != nil {
+		return 0, errtext.Wrap("更新同步状态失败", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO sync_state (entity_kind, entity_id, revision, deleted_at, origin_device, updated_at)
+		VALUES (?,?,?,?,?,?)`, kind, id, revision, deletedAt, device, now); err != nil {
 		return 0, errtext.Wrap("更新同步状态失败", err)
 	}
 	return revision, nil
