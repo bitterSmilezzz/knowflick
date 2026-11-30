@@ -1053,6 +1053,60 @@ export function backupRestoreNoteMeta(snapshot: unknown, dir?: string): Promise<
   return invoke("backup_restore_note_meta", { snapshot, dir: dir ?? null });
 }
 
+/** 同步设备（P3-4.1）。 */
+export interface SyncDeviceInfo {
+  id: string;
+  name: string;
+  lastSeenAt: number;
+  lastCursor: string | null;
+  revokedAt: number | null;
+}
+
+/** 同步冲突（P3-1.3）：两端副本都要给用户看，不能只给摘要。 */
+export interface SyncConflictInfo {
+  id: string;
+  entityKind: string;
+  entityId: string;
+  localJson: string;
+  remoteJson: string;
+  localRev: number;
+  remoteRev: number;
+  detectedAt: number;
+}
+
+/** 一次同步的回执。 */
+export interface SyncRunReceipt {
+  pulled: { applied: number; skipped: number; conflicts: number; shards: string[] };
+  pushed: { uploaded: number; skipped: number; cursor: number; shards: string[] };
+  backfilled: number;
+}
+
+/** 跑一次同步：补状态 → 拉取 → 推送（顺序在服务层固定）。 */
+export function syncRun(baseURL: string, username: string, secret: string, dir?: string): Promise<SyncRunReceipt> {
+  return invoke("sync_run", { baseURL, username, secret, dir: dir ?? null });
+}
+
+export function syncListDevices(dir?: string): Promise<SyncDeviceInfo[]> {
+  return invoke("sync_list_devices", { dir: dir ?? null });
+}
+
+export function syncRevokeDevice(id: string, dir?: string): Promise<void> {
+  return invoke("sync_revoke_device", { id, dir: dir ?? null });
+}
+
+export function syncListConflicts(dir?: string): Promise<SyncConflictInfo[]> {
+  return invoke("sync_list_conflicts", { dir: dir ?? null });
+}
+
+export function syncResolveConflict(id: string, resolution: "keep_local" | "keep_remote" | "merged", dir?: string): Promise<void> {
+  return invoke("sync_resolve_conflict", { id, resolution, dir: dir ?? null });
+}
+
+/** 可回退的合并前快照（最新在前）。 */
+export function syncListSnapshots(dir?: string): Promise<string[]> {
+  return invoke("sync_list_snapshots", { dir: dir ?? null });
+}
+
 export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): Promise<unknown> {
   return invoke("backup_restore_ocr_corrections", { dir: dir ?? null, snapshot });
 }

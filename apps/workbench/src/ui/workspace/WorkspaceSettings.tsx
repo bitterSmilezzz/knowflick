@@ -22,6 +22,7 @@ import { SourceInsightPanel } from "./SourceInsightPanel";
 import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
+import { syncListConflicts, syncListDevices, syncListSnapshots, syncResolveConflict, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
 import { userError } from "./userError";
 import { webdavBackupReceipt } from "./backupCollect";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_V11_FORMAT_GAP } from "../../domain/systemBackup";
@@ -87,6 +88,71 @@ export function WorkspaceSettings({
   const [webdavPass, setWebdavPass] = useState("");
   const [webdavBusy, setWebdavBusy] = useState(false);
   const [webdavMessage, setWebdavMessage] = useState("");
+  // 同步（P3）：与 WebDAV 共用地址与账号配置，但语义是双向合并，状态单独持有。
+  const [syncMessage, setSyncMessage] = useState("");
+  const [syncConflicts, setSyncConflicts] = useState<SyncConflictInfo[]>([]);
+  const [syncDevices, setSyncDevices] = useState<SyncDeviceInfo[]>([]);
+  const [syncSnapshots, setSyncSnapshots] = useState<string[]>([]);
+
+  /** 刷新同步状态：冲突、设备、可回退快照三样一起取。 */
+  const refreshSyncState = async () => {
+    if (!inShell()) return;
+    try {
+      const [conflicts, devices, snapshots] = await Promise.all([
+        syncListConflicts(dir),
+        syncListDevices(dir),
+        syncListSnapshots(dir),
+      ]);
+      setSyncConflicts(conflicts);
+      setSyncDevices(devices);
+      setSyncSnapshots(snapshots);
+    } catch (err) {
+      setSyncMessage(userError(err));
+    }
+  };
+
+  /** 跑一次同步。回执要能看出「拉到了什么、推出去了什么」，不能只说成功。 */
+  const runSyncNow = async () => {
+    if (!inShell()) {
+      setSyncMessage("同步只在桌面工作台可用");
+      return;
+    }
+    setWebdavBusy(true);
+    setSyncMessage("正在同步…");
+    try {
+      const receipt = await syncRun(webdavUrl, webdavUser, webdavPass, dir);
+      setSyncMessage(
+        `同步完成：应用远端 ${receipt.pulled.applied} 条、跳过 ${receipt.pulled.skipped} 条、冲突 ${receipt.pulled.conflicts} 条；` +
+        `推送 ${receipt.pushed.uploaded} 条、跳过 ${receipt.pushed.skipped} 条` +
+        `${receipt.backfilled ? `；本次纳入 ${receipt.backfilled} 条既有内容` : ""}`
+      );
+      await refreshSyncState();
+    } catch (err) {
+      setSyncMessage(userError(err));
+    } finally {
+      setWebdavBusy(false);
+    }
+  };
+
+  const resolveSyncConflict = async (id: string, resolution: "keep_local" | "merged") => {
+    try {
+      await syncResolveConflict(id, resolution, dir);
+      await refreshSyncState();
+    } catch (err) {
+      setSyncMessage(userError(err));
+    }
+  };
+
+  const revokeSyncDevice = async (id: string) => {
+    try {
+      await syncRevokeDevice(id, dir);
+      await refreshSyncState();
+      // 撤销只能停通道，撤不掉已下载的内容——回执里必须说清楚。
+      setSyncMessage("已撤销该设备的同步通道；它上面已经下载过的内容仍在。");
+    } catch (err) {
+      setSyncMessage(userError(err));
+    }
+  };
   const [webdavReady, setWebdavReady] = useState(false);
   const [webdavRemember, setWebdavRemember] = useState(false);
   // 上传前是否用口令加密：勾上后备份字节先加密再上行，对象名带 .enc。
@@ -679,6 +745,61 @@ export function WorkspaceSettings({
                     </div>
                   </div>
                 ) : null}
+                {/* 同步（P3-1/P3-4）：与上面的单向备份分开写清楚，两者的失败后果不同——
+                    备份传错只是多一份文件，同步出错会改动本机数据。 */}
+                <section aria-label="多端同步" style={{ display: "grid", gap: 8, marginTop: 16 }}>
+                  <h4 style={{ margin: 0 }}>多端同步</h4>
+                  <p className="ws-hint" style={{ margin: 0 }}>
+                    与上面的「上传备份」不是一回事：同步是双向的，会把远端的改动合到本机。
+                    开始编辑后才有同步身份；每次同步前会在库目录的 sync-snapshots 里留一份可回退的 .kfbackup。
+                    目前是<b>明文同步</b>——分片不以密文上行。
+                  </p>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <button type="button" disabled={!inShell() || !webdavReady || webdavBusy} onClick={() => void runSyncNow()}>
+                      立即同步
+                    </button>
+                    <button type="button" disabled={!inShell() || !webdavReady} onClick={() => void refreshSyncState()}>
+                      刷新同步状态
+                    </button>
+                    {syncMessage ? <span className="ws-hint" role="status">{syncMessage}</span> : null}
+                  </div>
+                  {syncConflicts.length > 0 ? (
+                    <div style={{ display: "grid", gap: 6 }}>
+                      <p className="ws-hint" style={{ margin: 0 }}>
+                        {syncConflicts.length} 条冲突待处理——两端都改过同一条内容，本机数据没有被覆盖。
+                      </p>
+                      {syncConflicts.map((item) => (
+                        <div key={item.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                          <code>{item.entityKind}/{item.entityId}</code>
+                          <span className="ws-hint">本机 r{item.localRev} / 远端 r{item.remoteRev}</span>
+                          <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "keep_local")}>保留本机</button>
+                          <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "merged")}>已人工合并</button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {syncDevices.length > 0 ? (
+                    <div style={{ display: "grid", gap: 4 }}>
+                      {syncDevices.map((device) => (
+                        <div key={device.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                          <code>{device.id}</code>
+                          <span className="ws-hint">{device.revokedAt ? "已撤销" : "可同步"}</span>
+                          {device.revokedAt ? null : (
+                            <button type="button" disabled={!inShell()} onClick={() => void revokeSyncDevice(device.id)}>撤销</button>
+                          )}
+                        </div>
+                      ))}
+                      <p className="ws-hint" style={{ margin: 0 }}>
+                        撤销只能停掉同步通道，撤不掉已经下载到那台机器上的内容。
+                      </p>
+                    </div>
+                  ) : null}
+                  {syncSnapshots.length > 0 ? (
+                    <p className="ws-hint" style={{ margin: 0 }}>
+                      可回退的合并前快照 {syncSnapshots.length} 份（最新在前）：{syncSnapshots[0]}
+                    </p>
+                  ) : null}
+                </section>
                 <p className="ws-hint" style={{ margin: 0 }}>
                   Markdown 归档带 YAML Frontmatter，按分类与收件箱分目录，可直接在 Obsidian 打开；
                   `.kfbackup` 包含素材、卡片、设置、认知产物、笔记当前版本与知识库关系。桌面 v10 前置快照齐全时包含搜索历史，v11 还包含回收站；浏览器 v12 分支包含最近搜索历史，不含桌面项目、目标、画像、逐次复习、订阅、邮箱和回收站数据。搜索词、订阅名称及邮箱地址、用户名、服务器、文件夹和邮件标识可能含私人信息；带查询参数、片段或账号密码的订阅地址不会入包。邮箱密码和可能含服务器内容的错误文本不会迁移，恢复后需重新输入密码；已启用的订阅和邮箱自动同步可能联网。被排除的记录和素材缺口会写入回执。恢复会替换当前设置；同标识的不同素材、卡片及桌面产物会保留本地内容并报告冲突。{inShell() ? BACKUP_V11_FORMAT_GAP : BACKUP_BROWSER_FORMAT_GAP}，不能作为完整备份。新包最高采用桌面 v11 或浏览器 v12 格式，旧版工作台无法恢复。「备份到指定目录」生成带日期序号的文件与 SHA-256 校验文件（这是备份，不是双向同步）；

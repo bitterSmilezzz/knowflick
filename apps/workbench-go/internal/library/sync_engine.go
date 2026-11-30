@@ -524,6 +524,23 @@ func (l *Library) applyShardPayload(ctx context.Context, body syncShardBody) err
 	}
 }
 
+// DeviceCursor 返回该设备上次推到的全局序号。
+//
+// 游标存在 sync_devices.last_cursor（不透明字符串），这里只解析成本地序号；
+// 解析失败按 0 处理：从头推是安全的——远端同名分片会被跳过，最多多列一次。
+func (l *Library) DeviceCursor(ctx context.Context, device string) int64 {
+	var cursor sql.NullString
+	err := l.db.QueryRowContext(ctx, "SELECT last_cursor FROM sync_devices WHERE id = ?", device).Scan(&cursor)
+	if err != nil || !cursor.Valid || cursor.String == "" {
+		return 0
+	}
+	value, err := parseInt64(cursor.String)
+	if err != nil {
+		return 0
+	}
+	return value
+}
+
 // setDeviceCursor 记下本机推到的序号。
 func (l *Library) setDeviceCursor(ctx context.Context, device, cursor string, now int64) error {
 	_, err := l.db.ExecContext(ctx,
