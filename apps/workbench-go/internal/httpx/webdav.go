@@ -62,8 +62,11 @@ func WebDAVGet(ctx context.Context, raw, username, password string) (int, []byte
 // WebDAVPropfind 列举目录下的条目，Depth 固定为 1（只列直接子项）。
 // 返回原始 XML：解析放在 webdav 适配器里，httpx 只管搬运。
 func WebDAVPropfind(ctx context.Context, raw, username, password string) (int, []byte, error) {
+	// 这个 body 曾被写成 `<getcontentlength</getcontentlength>`（少一个 '>'），
+	// 是无效 XML——假服务端不解析请求体所以没暴露，真实 x/net/webdav 直接回 400。
+	// 教训：凡是「我们自己生成的协议报文」，假对端不校验就等于没测。
 	const body = `<?xml version="1.0" encoding="utf-8"?>
-<propfind xmlns="DAV:"><prop><getcontentlength</getcontentlength><getetag></getetag></prop></propfind>`
+<propfind xmlns="DAV:"><prop><getcontentlength/><getetag/><resourcetype/></prop></propfind>`
 	status, payload, _, err := webdavDo(ctx, "PROPFIND", raw, username, password, "application/xml; charset=utf-8", []byte(body), "1")
 	return status, payload, err
 }

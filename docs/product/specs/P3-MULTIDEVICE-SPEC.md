@@ -153,7 +153,12 @@ type Adapter interface {
 
 - **现状**：只有 `Upload`（PUT 一个整包），**没有 GET 与 PROPFIND**。
 - **要补**：`List`（PROPFIND + 解析 XML 取条目）、`Download`（GET）、`Delete`（DELETE）。
-- **验收**：`TestWebDAVAdapterRoundTrip`——上传、列举、下载、删除四步在一个 httptest 服务上闭环。
+- **验收**：`TestWebDAVAdapterRoundTrip`——上传、列举、下载、删除四步在一个 httptest 服务上闭环；
+  另有**真实服务端**档：`TestSyncThroughRealWebDAV` 等三条用 `golang.org/x/net/webdav`
+  起真 WebDAV 服务端跑「A 推 → B 拉 → 冲突落库 → 墓碑不复活」。
+  **为什么要两档**：自写的假服务端不校验请求报文，PROPFIND 的 body 曾写成
+  `<getcontentlength</getcontentlength>`（少一个 `>`）这种无效 XML 都照样通过，
+  而真实服务端直接回 400。**凡是我们自己生成的协议报文，假对端不校验就等于没测。**
 
 ### 2.3 S3 兼容（含 MinIO）／ 2.4 Nextcloud
 
