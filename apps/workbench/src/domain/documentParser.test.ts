@@ -192,6 +192,30 @@ endobj
     expect(doc.markdown).not.toContain("endstream");
   });
 
+  it("中文 PDF 的文本层抽不出中文（已知限制，不是待修 bug）", async () => {
+    // 这条钉的是**边界**，不是缺陷回归：CJK 字体把文字存成 CID，要查 ToUnicode 表
+    // 才能还原，现有解析器按字节直读，只能抽到零星标点。
+    // 之所以要写：不写的话，下一个人看到「中文 PDF 导入后正文只有几个符号」
+    // 会以为是解析器坏了、去修一条本来就知道修不了的路径；
+    // 而真正的答案是走 OCR 通道（ocr_texts 按 PDFKit 真实页码存，已并入检索）。
+    //
+    // 若将来换了文本层解析器，这条会失败——那不是回归，是提醒把规格 §3 的口径
+    // 和 OCR 的「中文靠 OCR 补」那句一起改掉。
+    const pdf = [
+      "%PDF-1.4",
+      "1 0 obj << /Length 60 >>",
+      "stream",
+      "BT /F1 12 Tf (季度预算 1,240 万元) Tj ET",
+      "endstream",
+      "endobj",
+      "%%EOF",
+    ].join("\n");
+    const doc = await parsePdfBuffer("中文样例", new TextEncoder().encode(pdf).buffer);
+    expect(doc.markdown).not.toContain("季度预算");
+    // 反而会把标点当成正文抽出来——这正是「宁可少一条定位、也不报错页」的由来。
+    expect(doc.markdown.length).toBeGreaterThan(0);
+  });
+
   it("rejects unsupported file extensions with clean message", async () => {
     const buffer = new ArrayBuffer(8);
     await expect(parseDocumentFile("test.exe", buffer)).rejects.toThrow("不支持的文件格式: .exe");

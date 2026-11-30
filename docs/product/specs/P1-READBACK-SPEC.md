@@ -244,6 +244,11 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 > 索引候选位置按格式区分：PPTX 按**放映关系表**的幻灯片序号（重排、空白页与缺关系表都有用例），Word 按标题章节或段落；
 > **PDF 暂不发布页码**——现有解析器按 latin1 解压内容流，中文 PDF 只能抽到英文片段，靠自写逻辑猜页号会给出错误出处。
 > 要落地「PDF 文本层按页」得先换解析器（P1-3 的后续工作），在此之前宁可少一条定位，也不报错页。
+> **实测（2026-11-30）**：用本机的两页中文 PDF 直接喂 `parsePdfBuffer`，抽出来只有标点残片
+> （`! " # $% & '` 之类），正文一个字都没有。原因是 CJK 字体把字存成 CID，要查 ToUnicode 表
+> 才能还原，现有解析器按字节直读。该边界已由 `documentParser.test.ts` 的
+> 「中文 PDF 的文本层抽不出中文」一条钉住——写这条是为了防止有人把它当缺陷去修一条本来就修不了的路径。
+>
 > **中文 PDF 现在就能按页搜到——走的是 OCR 通道，不是文本层**：`ocr_texts` 按 PDFKit 给出的真实页码存，
 > 且 `SearchAttachmentTexts` 已把 OCR 命中并入同一次检索（`attachment_index.go` 的 `searchOCRAttachments`，
 > 返回带 `page` 的来源）。两者的差别只在**路径与代价**：文本层是导入即得、零计算；
