@@ -81,6 +81,49 @@ func TestSnapshotRoundTripOnSeededLibrary(t *testing.T) {
 	}
 }
 
+// 原页改版后仍返回当时那份：这是 P1-2 用户故事的核心，也是快照存在的理由。
+//
+// 为什么必须单独钉：素材行是"现在"的真相，快照是"当时"的真相。两者混用的话，
+// 改版后就变成"用现在的正文冒充当时"——用户点开以为看到历史，其实看到的是新内容。
+func TestSnapshotKeepsOriginalWhenMaterialBodyChanges(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	ctx := t.Context()
+	const first = "<p>当时的正文：复购率 38%</p>"
+	const revised = "改版后的正文：复购率 51%"
+	if _, err := lib.SaveSnapshot(ctx, dir, "material-active", 1700000100000, first, "当时的正文"); err != nil {
+		t.Fatalf("保存首份快照: %v", err)
+	}
+	// 模拟原页改版后重新剪藏：素材正文被换成新内容。
+	if _, err := lib.db.ExecContext(ctx,
+		"UPDATE materials SET raw_text = ?, cleaned_markdown = ?, updated_at = 1700000300000 WHERE id = 'material-active'",
+		revised, revised); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := lib.ReadSnapshot(ctx, dir, "material-active", 0)
+	if err != nil {
+		t.Fatalf("读回快照: %v", err)
+	}
+	if snap.HTML != first {
+		t.Fatalf("原页改版后快照必须仍是当时那份，实际: %q", snap.HTML)
+	}
+	// 再抓一次：读最新取到新的，按时间点仍能取到旧的——两个时刻都在。
+	const second = "<p>第二次抓取：复购率 51%</p>"
+	if _, err := lib.SaveSnapshot(ctx, dir, "material-active", 1700000400000, second, "第二次抓取"); err != nil {
+		t.Fatalf("保存第二份快照: %v", err)
+	}
+	latest, err := lib.ReadSnapshot(ctx, dir, "material-active", 0)
+	if err != nil || latest.HTML != second || latest.CapturedAt != 1700000400000 {
+		t.Fatalf("不传时间应取最新一条: %+v, %v", latest, err)
+	}
+	old, err := lib.ReadSnapshot(ctx, dir, "material-active", 1700000100000)
+	if err != nil || old.HTML != first {
+		t.Fatalf("按时间点应取到当时那份: %+v, %v", old, err)
+	}
+	if usage, err := lib.ListSnapshots(ctx, dir); err != nil || usage.TotalCount != 2 {
+		t.Fatalf("两次抓取都应留着: %+v, %v", usage, err)
+	}
+}
+
 // 删快照：释放字节、文件消失、素材与笔记正文都还在。
 func TestSnapshotDeleteFreesBytesAndKeepsMaterial(t *testing.T) {
 	lib, dir := newDocumentLibrary(t)

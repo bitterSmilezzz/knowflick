@@ -222,6 +222,10 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 2. **已落地** 前端 `systemBackup.test.ts`：恢复器认得桌面 v13（原先 cap 在 v11，含快照的包会被整包拒绝）、`media/snapshot/` 属于合法备份条目、快照条数核对函数（`snapshotCountMismatch`）单独可测。
 3. **已落地** 界面：素材详情在「抓取正文」成功后显示快照（时间、大小、正文，并写明只保留文字）；设置 → 存储 新增「网页快照占用」，按来源列出并**逐条**删除，删除前读确认、删除后报实释放字节。
 4. **待建** 冒烟 `snapshot_smoke.mjs`：剪藏真实页面 → 断网 → 查看快照内容仍在。**本机未做**——它需要桌面壳真跑一次真实抓取，浏览器体验没有 `fetch_clip` 也没有快照存储。
+   **已用库层用例补上它的核心不变量**：`TestSnapshotKeepsOriginalWhenMaterialBodyChanges`——
+   素材正文被改版内容覆盖后，`ReadSnapshot` 仍返回**当时**那份；再抓一次后，不传时间取最新、
+   按时间点仍取到旧的，两次抓取都留着。这条钉的是用户故事本身（「看到的必须是当时那份」），
+   但它不替代端到端冒烟：抓取链路（`fetch_clip` → `saveSnapshot`）与详情页显示仍是真机待验。
 5. **已落地** 快照「删除前显示将释放多少」：按钮两段文案由 `domain/snapshot.ts` 的
    `snapshotDeleteLabel` 给出——未确认态就写着单条大小（如「删除 2026/11/1 的快照（4.0 KB）」），
    确认态写「再点一次删除（不可撤销；将释放 4.0 KB，不影响笔记正文）」。
