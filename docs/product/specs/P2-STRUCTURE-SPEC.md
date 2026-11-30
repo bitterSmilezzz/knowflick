@@ -1,0 +1,440 @@
+# P2「结构化」功能规格（2026-11-30）
+
+本规格覆盖 [功能点层](../FEATURE_POINTS.md) P2 批次的 7 个 WP / 24 个功能点。
+**按规格分层标准，这份规格是 P2-2 合并的前置条件**；文中每个 WP 都给出入口、主流程、
+全部状态、数据契约（真实表与命令）、明确不做的边界、可执行的验收清单。
+
+> **状态**：本文件是**规格**，不是实现记录。P2 目前只有 [功能点清单](../FEATURE_POINTS.md)，
+> 代码里除下面「已有基础」列出的部分外**都还没有做**。每个验收条目都标了证据等级，
+> 不要因为条号存在就当成已实现。
+
+## 已有基础（写规格前核对过的现状，2026-11-30）
+
+| 现有 | 位置 | 对本批的意义 |
+| --- | --- | --- |
+| 笔记表 `notes`（含 `tags_json`、`notebook`、`current_revision`） | `internal/library/schema.go` | 属性值要挂在笔记上，主键即 `notes.id`；不需要新内容表 |
+| 知识库 `knowledge_bases` + 成员表 `kb_membership(kb_id, note_id)` | 同上，`SetKnowledgeBaseMembership` | **P2-3.2「同一笔记在多库出现而不复制」数据层已成立**——成员是引用不是副本 |
+| 标签目前是 `notes.tags_json` 里的**扁平字符串数组** | 同上 | P2-4 要升级成层级；迁移必须无损（见 §4） |
+| 笔记检索走 `fts_notes` + 中文 LIKE 兜底 | `library.go` | P2-3.3 别名参与检索要并进**同一条**通道，不另起一套 |
+| 卡片向量 / 块引用 / 提醒（`reminders`） | `note_chunk_vectors.go`、`blockReference.ts`、R4 | P2-6 图谱与 P2-7 过期提醒要复用，不各写一套 |
+| 能力编号 B08 / C18 / B28 / C13 / C20 / C12 / C15 / B09 / I09 / C05 | [能力目录](../CAPABILITIES.md) | 各 WP 的目标能力 |
+
+## 通用约束（七个 WP 共用，各节不重复）
+
+- **视图是投影，不是副本**。任何视图、类型、别名、标签层级都只存「怎么显示 / 怎么归类」，
+  **绝不复制笔记正文**。同一份数据在多视图里改一处，处处更新（P2-2.6 就是这条的验收）。
+  这一条是 B08 / B28 / C18 三个能力定义里反复出现的要求，也是本批最容易做错的地方：
+  复制数据看起来更快，但一复制就永久分叉。
+- **用户数据 vs 可重建**：属性**定义**、属性**取值**、别名、标签层级、视图配置都是用户数据
+  ——随备份迁移、删前须确认；派生出来的排序索引、视图缓存可重建。
+- **删目标不级联删值**（P2-1.4）：关系字段指向的笔记被删时，值保留并标为「目标已删除」。
+  级联删除看起来干净，实际是用户没要求过的数据丢失。
+- **错误全中文 + 下一步**：走 `internal/errtext` 的 `Wrap`，守卫 `check_go_error_messages.py` 会拦。
+- **筛选语义只有一份**（P2-1.3）：列表、表格、看板、日历、画廊共用一个筛选求值函数，
+  不允许每个视图各写一套比较规则——那是「同一数据在不同视图里显示不同结果」的来源。
+- **守卫宁可漏报也不误报**：新加的静态检查必须先在退化实现上验证它会报红。
+
+## 1. P2-1 属性系统（P2-1.1 ~ P2-1.4）→ B08 / C18
+
+**用户故事**：我的笔记里有「书」「会议」「决定」几种东西。我想给一本书记作者、状态、读完日期，
+之后按状态筛出「在读」的书；我不想为了这个把它们搬进另一个数据库。
+
+### 交互规格
+
+- **字段类型（P2-1.1）**：文本 / 数字 / 日期 / 单选 / 多选 / 关系 / 公式，共 7 种。
+  类型在**建字段时选定**，之后允许改名、改选项、改显示顺序，**不允许改类型**——
+  改类型会让已填的值含义漂移（把日期改成文本，"2026-11-30" 变成字符串，排序立刻失真）。
+  要换类型只能新建字段、迁移值、删旧字段，这是用户的显式动作。
+- **取值编辑（P2-1.2）**：在笔记检查器里逐字段编辑。**空值不占行**：值为空时该行不显示，
+  而不是显示「（空）」。判据是「字符串 trim 后为空 / 数字为 null / 多选为空数组 / 关系无目标」。
+- **筛选与排序（P2-1.3）**：列表与各视图共用同一语义。支持的操作符按类型分：
+  文本（包含 / 等于 / 为空）、数字与日期（= ≠ < > 区间）、单选（是其中之一 / 不是）、
+  多选（包含全部 / 包含任一 / 为空）、关系（指向某条 / 无目标）、公式（只读，不参与筛选）。
+  **排序空值一律排在后**，不随升降序翻转——空值不是「最小的值」。
+- **关系字段（P2-1.4）**：指向笔记 / 卡片 / 素材，可以多目标。目标被删时**值保留**并标
+  「目标已删除」，可一键清空该值；目标从回收站恢复后标注自动消失。**不级联删值。**
+
+### 数据与契约
+
+```sql
+-- 字段定义：用户数据，随备份迁移
+CREATE TABLE IF NOT EXISTS note_properties (
+  id           TEXT PRIMARY KEY,          -- 稳定 id：改名不改 id，筛选与视图引用 id
+  name         TEXT NOT NULL,
+  kind         TEXT NOT NULL
+               CHECK (kind IN ('text','number','date','select','multiselect','relation','formula')),
+  options_json TEXT NOT NULL DEFAULT '[]',-- 单选/多选的可选值（id + name + color）
+  formula_json TEXT,                      -- 公式字段的表达式（只读求值，不写库）
+  sort_order   INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+
+-- 属性取值：一条笔记一个字段最多一行；空值不写行（这也是「空值不占行」的落地方式）
+CREATE TABLE IF NOT EXISTS note_property_values (
+  note_id     TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  property_id TEXT NOT NULL REFERENCES note_properties(id) ON DELETE CASCADE,
+  value_json  TEXT NOT NULL,   -- 按 kind 解释：text→字符串，number→数值，date→毫秒或 'YYYY-MM-DD'，
+                               -- select→选项 id，multiselect→选项 id 数组，relation→{kind,id} 数组
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (note_id, property_id)
+);
+CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(property_id);
+```
+
+- **为什么值走 `value_json` 而不是每类型一列**：字段类型建好就不改（见上），
+  但七种类型的取值形状差别很大；一列 JSON + Go 侧按 kind 解释/校验，比七列空着六列简单。
+  代价是数据库层不能直接对值排序——排序在 Go 侧按 kind 解码后做，并在
+  `TestPropertySortMatchesFilterSemantics` 里钉住「同一语义筛选与排序一致」。
+- **判空口径唯一**：`isEmptyPropertyValue(kind, value_json)` 一处实现，
+  「空值不占行」与「筛选 为空」都调它，避免两处口径漂移。
+- **命令**（进 `commandTable.ts`，触发 `check_command_parity.py`）：
+  `property_list` / `property_create` / `property_update`（改名、选项、顺序）/
+  `property_delete` / `property_set_value` / `property_clear_value` / `property_schema_version`。
+  **不提供 `property_change_kind`**：改类型不是可支持的操作（见交互规格）。
+- **关系目标删除后的标注**：读取时 LEFT JOIN `notes`/`materials`/`cards`，目标缺失即
+  `missing: true`。不在目标删除时改写值——那样「目标恢复」就没法自动复原。
+
+### 边界（明确不做）
+
+- 不做公式的完整求值引擎：`formula` 只支持引用同笔记数值字段的四则与求和，
+  不支持跨笔记聚合、不支持条件分支。超范围如实报「这个公式超出当前支持范围」。
+- 不做字段级权限、不做协同编辑冲突合并（那属 P3）。
+- 不改笔记正文格式：属性独立于 Markdown 正文，不进 `body_md`。
+
+### 验收清单
+
+1. **待实现** `TestPropertyValueRoundTrip`：建字段 → 设值 → 读回 → 清空；
+   空值不写行（`COUNT(*)` 不变），`isEmptyPropertyValue` 与「不占行」一致。
+2. **待实现** `TestPropertyKindIsImmutable`：试图改字段类型被拒绝，错误是中文明说怎么做
+   （新建成新字段并迁移值）。
+3. **待实现** `TestRelationValueSurvivesTargetDelete`：删目标笔记后值仍在、标 `missing`；
+   目标从回收站恢复后标注消失；**不出现**值被级联删除。
+4. **待实现** `TestPropertyFilterSortSharedSemantics`：同一组筛选条件在列表与表格视图返回
+   同一集合；空值在升序与降序都排在后。
+5. **待实现** `TestPropertyBackupRoundTrip`：字段定义 + 取值随 `.kfbackup` 往返；
+   清单声明条数不符要报错（沿用快照那套可判定性口径）。
+
+## 2. P2-2 保存的视图（P2-2.1 ~ P2-2.6）→ B08 / B28 / C13
+
+**用户故事**：同一批书，我想在表格里看全字段、在看板里按状态拖动、在日历里看读完日期。
+我改了一本书的状态，三个地方都得跟着变——不能各自留着旧副本。
+
+### 交互规格
+
+- **四种视图（P2-2.1 ~ P2-2.4）**：
+  - **表格（P2-2.1）**：每个启用的属性一列，行是笔记；列宽与顺序属视图配置。
+  - **看板（P2-2.2）**：按**单选属性**分组，每列是一个选项；拖到某列即把该字段改成该选项。
+    没有单选属性可用时**明确提示**「看板需要先把一个单选字段设为分组依据」，不给空看板。
+  - **日历（P2-2.3）**：按**日期属性**排布，未填日期的不显示但**单独列出条数**（「另有 12 条没有日期」），
+    否则用户会以为数据丢了。
+  - **画廊（P2-2.4）**：按**图片属性**（笔记内首张 `media/image/` 引用或附件图片）展示缩略图；
+    没有图片的笔记列出条数，理由同上。
+- **视图保存 / 重命名 / 删除（P2-2.5）**：视图配置（类型、筛选、排序、分组字段、列配置）
+  存一份配置行，**不存数据快照**。删除视图只删配置，笔记与取值一条不动；
+  删除前确认文案要写「只删除这个视图的显示方式，笔记本身不受影响」。
+- **多视图一致性（P2-2.6）**：改一处，处处更新。落地方式是**不缓存求值结果**：
+  每次渲染都从 `note_properties` + `note_property_values` 现算；
+  需要性能时只缓存**可失效的派生索引**，并在写入时按 `property_id` 或 `note_id` 精确失效，
+  不做全表刷新。
+
+### 数据与契约
+
+```sql
+CREATE TABLE IF NOT EXISTS note_views (
+  id             TEXT PRIMARY KEY,
+  name           TEXT NOT NULL,
+  kind           TEXT NOT NULL CHECK (kind IN ('table','kanban','calendar','gallery')),
+  filter_json    TEXT NOT NULL DEFAULT '{"conditions":[]}',  -- 与 §1 筛选语义同一套结构
+  sort_json      TEXT NOT NULL DEFAULT '[]',
+  group_property TEXT,        -- 看板的分组字段（必须是 select 类）
+  date_property  TEXT,        -- 日历的日期字段
+  image_property TEXT,        -- 画廊的图片字段
+  columns_json   TEXT NOT NULL DEFAULT '[]',
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL
+);
+```
+
+- **视图与数据分表是这一批的关键决定**。视图行里出现任何正文或取值副本都算设计错误，
+  `TestViewHoldsOnlyConfiguration` 会按「视图表里不出现 `body_md` / `value_json`」检查。
+- **筛选结构只一份**：`filter_json` 与 P2-1.3 的筛选条件同构，求值走同一个 Go 函数。
+  视图自己不做另一套解释。
+- **命令**：`view_list` / `view_create` / `view_update` / `view_rename` / `view_delete` /
+  `view_query`（按视图求值返回行，含 `hasMore` 与 `total`）。
+
+### 边界（明确不做）
+
+- 不做内联数据库块（在正文里嵌入一个可编辑表格）——B28 里那部分是 R5，本批只做**独立视图页**。
+- 不做跨库实时双向同步（B28 明确排除）。
+- 不支持视图形状的公式列（公式字段以只读列出现，不参与排序）。
+
+### 验收清单
+
+1. **待实现** `TestViewQueryUsesSharedFilterSemantics`：表格与看板对同一 `filter_json`
+   返回同一集合（只差分组）。
+2. **待实现** `TestKanbanDragUpdatesPropertyOnly`：把卡片拖到另一列只改该单选字段的取值，
+   笔记正文与 `updated_at` 的其它字段不变。
+3. **待实现** `TestViewDeleteKeepsNotesAndValues`：删视图后笔记、取值、其它视图都不受影响。
+4. **待实现** `TestViewHoldsOnlyConfiguration`：视图表任何列都不含正文或取值副本。
+5. **待实现** `TestCalendarListsUndatedCount`：未填日期的条数被单独报出，不被静默丢弃。
+6. **待实现** 前端 `viewStore` 用例：切视图不改数据、改一处后其它视图读到新值（用假件验证
+   「不缓存求值结果」这条）。
+
+
+## 3. P2-3 别名与多路径（P2-3.1 ~ P2-3.3）→ C20
+
+**用户故事**：同一篇会议记录，我习惯既叫「周会」也叫「2026-11 复盘」。我按其中一个名字都能搜到它；
+它还同时属于「工作」和「项目 A」两个知识库，但只存在一份。
+
+### 交互规格
+
+- **别名（P2-3.1）**：一条笔记可以有多个别名。别名与标题同权：搜索命中等价，
+  但**标题仍唯一**（标题改重名要提示，别名允许与他人别名重名——重名时搜索结果显示多条，
+  不许静默取第一条）。
+- **多路径归属（P2-3.2）**：一条笔记可同时属于多个知识库/项目，**成员是引用关系**。
+  数据层已成立（`kb_membership(kb_id, note_id)`，见「已有基础」）；本 WP 要补的是
+  **界面与检索**：从任一知识库进入都打开同一条笔记，编辑后其它库里的显示同步。
+- **别名参与检索（P2-3.3）**：别名并进 `fts_notes` 的**同一次查询**，不另起一张 FTS 表。
+  命中别名时，结果条要说明「按别名『周会』命中」，否则用户不知道为何搜"周会"出来了标题不同的笔记。
+
+### 数据与契约
+
+```sql
+CREATE TABLE IF NOT EXISTS note_aliases (
+  note_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  alias      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (note_id, alias)
+);
+CREATE INDEX IF NOT EXISTS idx_note_aliases_alias ON note_aliases(alias);
+```
+
+- **别名为什么单独建表而不是塞进 `tags_json`**：别名参与检索、要能反查「这个词命中哪些笔记」，
+  塞进 JSON 数组后每次检索都要全表扫。标签是分类，别名是名字，语义也不同。
+- **FTS 同步**：别名写入时把该笔记的 FTS 行的 `title` 与别名一起进索引（或新增一列
+  `aliases`），删除别名时同步删除。**别名参与检索必须有 LIKE 兜底**——与既有笔记检索同口径，
+  中文两字别名（「周会」）只走 FTS5 会落空。
+- **命令**：`note_alias_list` / `note_alias_add` / `note_alias_remove`。
+
+### 边界（明确不做）
+
+- 不做「别名指向不存在的笔记」（悬空别名）——别名必须挂在真实笔记上。
+- 不做别名自动生成（从标题或 AI 推测），只接受用户显式添加。
+
+### 验收清单
+
+1. **待实现** `TestAliasParticipatesInSearch`：按别名命中；结果带「按别名命中」标注；
+   删别名后不再命中。
+2. **待实现** `TestAliasChineseTwoCharLikeFallback`：两字中文别名能命中（LIKE 兜底）。
+3. **待实现** `TestNoteInMultipleKnowledgeBasesIsSingleRow`：加入两个库后笔记行数仍为 1，
+  `kb_membership` 两行；从任一库编辑后另一库读到新内容。
+4. **待实现** `TestAliasDuplicateAcrossNotesListsBoth`：两篇笔记用同一别名时搜索返回两条，
+  不静默取第一条。
+
+## 4. P2-4 嵌套标签（P2-4.1 ~ P2-4.3）→ C12
+
+**用户故事**：我的标签现在是一个平铺的字符串数组。资料一多，「工作/项目A/会议」这种层级
+只能靠写长名字凑；我想真的建层级，还能一次把「工作」下面的标签全改名。
+
+### 交互规格
+
+- **层级（P2-4.1）**：标签用路径表达（`工作/项目A/会议`），以 `/` 分段。
+  浏览时按层级折叠展开；**同名不同父是不同标签**（`工作/会议` 与 `生活/会议` 是两个）。
+  层级深度上限 8 级——超过就拒绝并说明，避免用户造出无法浏览的深链。
+- **批量改名（P2-4.2）**：改名一个父标签，其下所有子标签**一并改**，关联笔记一条不丢。
+  改名是**重写路径前缀**，不是删旧建新（后者会丢关联、产生重复标签）。
+- **标签与属性互通（P2-4.3）**：标签可作为筛选条件（「标签是 工作/项目A」）。
+  落地方式是筛选求值把标签作为**一个虚拟属性**（`kind: tags`），走同一套筛选函数，
+  不另写标签专用筛选器。
+
+### 数据与契约
+
+```sql
+-- 标签成为独立实体（旧 tags_json 迁移过来，见下）
+CREATE TABLE IF NOT EXISTS tags (
+  id         TEXT PRIMARY KEY,
+  path       TEXT NOT NULL,        -- '工作/项目A/会议'；同名不同父靠完整路径区分
+  parent_id  TEXT REFERENCES tags(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(path)
+);
+CREATE TABLE IF NOT EXISTS note_tags (
+  note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  tag_id  TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (note_id, tag_id)
+);
+```
+
+- **迁移必须无损**：旧 `notes.tags_json` 里的每个扁平标签，迁移时按 `/` 拆段建层级，
+  并保留全部 `note_tags` 关联。`tags_json` **暂不删除**（读时以 `note_tags` 为准，
+  写时双写一段时间），迁移完成后一次性切读——因为老版本客户端只认 `tags_json`，
+  备份回退到老版本时不能丢标签。这是已知的兼容窗口，写进规格而不是藏着。
+- **改名实现**：一个事务内 `UPDATE tags SET path = replace_prefix(path, ...)` 并重建受影响行的
+  `parent_id`；**不改 `note_tags`**（关联是按 id 的，改路径不影响关系）——这正是「批量改名不丢关联」的落地方式。
+- **命令**：`tag_list` / `tag_create` / `tag_rename`（带子树） / `tag_delete` / `note_tag_set`。
+
+### 边界（明确不做）
+
+- 不做标签的颜色/图标（那是显示细节，不影响语义，后续再说）。
+- 不做「删除父标签自动删子标签」：删除父标签时子标签**升为顶级**，用户的标签不该被连坐。
+
+### 验收清单
+
+1. **待实现** `TestTagHierarchyDistinguishesSameLeafName`：`工作/会议` 与 `生活/会议`
+   是两个标签；按「工作」筛选只命中前者。
+2. **待实现** `TestTagRenameCascadesWithoutLosingNotes`：改名父标签后子标签路径一并更新，
+   `note_tags` 行数与关联笔记数不变。
+3. **待实现** `TestTagDeletePromotesChildren`：删父标签后子标签升为顶级，关联笔记仍带标签。
+4. **待实现** `TestLegacyTagsJsonMigratesWithoutLoss`：旧库迁移后 `note_tags` 覆盖原
+   `tags_json` 全部标签；`tags_json` 仍在（兼容窗口）；两次打开幂等。
+5. **待实现** `TestTagAsFilterUsesSharedSemantics`：标签筛选与属性筛选走同一函数。
+
+
+## 5. P2-5 对象类型（可砍）（P2-5.1 ~ P2-5.2）→ C18
+
+> **可砍标注**：功能点层把本 WP 标为「可砍」。规格仍写清，但**优先级低于 P2-1 ~ P2-4**；
+> 若时间不够，先交付前四个 WP，本 WP 顺延——这不算缩范围，功能点层本来就这么排的。
+
+**用户故事**：我有一批书。每本书都要作者、状态、读完日期三个字段，我不想每加一本都手填一遍字段定义。
+
+### 交互规格
+
+- **类型 = 属性模板 + 默认视图（P2-5.1）**：一个类型记住「要哪几个字段 + 默认用哪个视图」。
+  给笔记应用类型时，按模板补齐字段（缺就建、有就复用，**不重复建同名字段**），
+  并记住该类型的默认视图。
+- **应用 / 移除类型（P2-5.2）**：移除类型**不删已填的值**——用户填的内容不是类型的附属品。
+  移除后字段仍在（变成普通字段），只是不再被类型管理。
+
+### 数据与契约
+
+```sql
+CREATE TABLE IF NOT EXISTS note_types (
+  id             TEXT PRIMARY KEY,
+  name           TEXT NOT NULL,
+  property_ids   TEXT NOT NULL DEFAULT '[]',  -- 模板字段（引用 note_properties.id）
+  default_view   TEXT REFERENCES note_views(id) ON DELETE SET NULL,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS note_type_members (
+  note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  type_id TEXT NOT NULL REFERENCES note_types(id) ON DELETE CASCADE,
+  PRIMARY KEY (note_id, type_id)
+);
+```
+
+- **类型不拥有字段**：`property_ids` 只是引用。删类型不删字段（`ON DELETE SET NULL` 对视图、
+  字段保留），以免「删一个类型顺手删掉用户所有取值」。
+- **命令**：`type_list` / `type_create` / `type_update` / `type_delete` / `note_type_set`。
+
+### 验收清单
+
+1. **待实现** `TestApplyTypeReusesExistingField`：应用类型时不重复建同名字段。
+2. **待实现** `TestRemoveTypeKeepsValues`：移除类型后取值一条不少，字段仍在。
+
+## 6. P2-6 局部图谱（可砍）（P2-6.1 ~ P2-6.3）→ C15 / B09
+
+> **可砍标注**：同 P2-5，优先级低。另有一条硬约束来自 B09：「局部加载，不能用全库图渲染阻塞主编辑器」。
+
+**用户故事**：写这篇笔记时我想看看它跟哪些内容有关，但我不想等整库的图渲染出来。
+
+### 交互规格
+
+- **一跳邻居（P2-6.1）**：当前笔记的邻居按三条边：引用 / 被引（复用现有块引用与
+  `readNoteReference` 的解析）/ 同标签。**只渲染一跳**，点邻居才再加载它的一跳。
+- **过滤（P2-6.2）**：按标签 / 属性 / 时间过滤邻居；过滤只影响**显示**，不改变图数据。
+- **按需加载（P2-6.3）**：每次只为**当前笔记 + 一跳邻居**查询，节点数超上限（默认 50）
+  时返回 `truncated: true` 与「还有 N 个未显示」，界面必须显示这句而不是悄悄截断。
+
+### 数据与契约
+
+- **不需要新表**：邻居从 `note_tags`（P2-4）、块引用索引、`note_property_values`（关系字段）现算。
+- **不做全库图**：这是明确的范围边界——全库图属 R5 的 B09 全局部分，不在本批。
+- **命令**：`graph_neighbors`（`noteId` + 过滤条件 + 上限），返回节点与边。
+
+### 边界（明确不做）
+
+- 不做力导向布局的持久化（布局每次现算，不写库）。
+- 不做跨笔记全文相似度连边（那是向量通道的事，本批只做引用 / 标签 / 关系三种确定边）。
+
+### 验收清单
+
+1. **待实现** `TestGraphNeighborsOnlyOneHop`：只返回一跳；邻居的邻居不出现。
+2. **待实现** `TestGraphTruncatesWithExplicitCount`：超上限时返回 `truncated` 与剩余计数。
+3. **待实现** 前端用例：大库场景下不触发全库查询（用假件断言查询参数带 `noteId` 与上限）。
+
+## 7. P2-7 验证与过期（P2-7.1 ~ P2-7.3）→ I09 / C05
+
+**用户故事**：这份预算口径是三个月前核过的。我想让它标着「已核实 / 待核实 + 谁核的 + 什么时候」，
+到期提醒我复核，而不是悄悄变旧。
+
+### 交互规格
+
+- **核实状态（P2-7.1）**：笔记（以及素材）可标 `未核实 / 待核实 / 已核实`，带**责任人**与**时间**。
+  「责任人」是自由文本（本地单用户产品里没有账号体系，不要假装有审批流）。
+- **过期提醒（P2-7.2）**：到复核日期时提醒，**复用既有提醒机制**（R4 的 `reminders`），
+  尊重安静时段设置。提醒不阻塞、不自动改状态。
+- **复核记录（P2-7.3）**：每次确认都留一条记录（谁、何时、从什么状态到什么状态）。
+  过期**不自动删**内容、也不自动把状态改成「已过期」——那是系统替用户下判断。
+
+### 数据与契约
+
+```sql
+CREATE TABLE IF NOT EXISTS content_verifications (
+  target_kind  TEXT NOT NULL CHECK (target_kind IN ('note','material')),
+  target_id    TEXT NOT NULL,
+  state        TEXT NOT NULL CHECK (state IN ('unverified','pending','verified')),
+  owner        TEXT NOT NULL DEFAULT '',   -- 责任人，自由文本
+  note         TEXT NOT NULL DEFAULT '',   -- 复核说明
+  due_at       INTEGER,                    -- 下次复核时间（空表示不提醒）
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (target_kind, target_id)
+);
+CREATE TABLE IF NOT EXISTS verification_log (
+  id           TEXT PRIMARY KEY,
+  target_kind  TEXT NOT NULL,
+  target_id    TEXT NOT NULL,
+  from_state   TEXT NOT NULL,
+  to_state     TEXT NOT NULL,
+  owner        TEXT NOT NULL DEFAULT '',
+  note         TEXT NOT NULL DEFAULT '',
+  changed_at   INTEGER NOT NULL
+);
+```
+
+- **`verification_log` 只增不改**：复核记录是审计，删了就无法回答「谁在何时确认过什么」。
+- **命令**：`verification_get` / `verification_set` / `verification_log_list`。
+
+### 验收清单
+
+1. **待实现** `TestVerificationSetWritesLog`：设置状态写一条日志；重复设置同状态不重复写。
+2. **待实现** `TestDueVerificationDoesNotAutoChangeState`：到 `due_at` 后状态不变、
+   内容不删，只产生一条提醒。
+3. **待实现** `TestReminderRespectsQuietHours`：安静时段内不弹提醒（复用既有提醒规则）。
+
+## 8. 交付顺序与依赖（批内）
+
+| 顺序 | WP | 依赖 | 理由 |
+| --- | --- | --- | --- |
+| 1 | P2-1 属性系统 | 无 | 其余 WP 的字段基础；筛选语义在这里定型 |
+| 2 | P2-4 嵌套标签 | 无（与 P2-1 可并行） | 标签升级要迁移旧数据，越早越好；P2-1.3 的筛选要用它 |
+| 3 | P2-3 别名与多路径 | P2-4 的标签表 | 别名与标签都要进同一条检索通道 |
+| 4 | P2-2 视图 | P2-1 + P2-4 | 视图要吃属性和标签筛选 |
+| 5 | P2-7 验证与过期 | 提醒机制（已有） | 独立，可与上面并行 |
+| 6 | P2-5 对象类型（可砍） | P2-1 + P2-2 | 类型要引用字段与视图 |
+| 7 | P2-6 局部图谱（可砍） | P2-4（同标签边）+ 块引用 | 邻居来源依赖标签与引用 |
+
+**合并门槛**：本规格是 P2-2 合并的前置条件（与 P1 规格同一套分层标准）。
+换句话说，**P2-1 落地时本规格必须已经在仓库里且与实现一致**，不能先写代码后补规格。
+
+## 9. 本批明确不做（汇总，避免各处重复）
+
+- 不做内联数据库块、不做跨库实时同步（B28 排除）；
+- 不做字段级权限与协同冲突合并（P3）；
+- 不做全库知识图（B09 的全局部分属 R5）；
+- 不做公式的跨笔记聚合与条件分支；
+- 不做标签颜色图标、不做别名自动生成；
+- 不做「删除父标签连坐子标签」「关系目标删除级联删值」——这两条都属用户没要求过的数据丢失。
+
