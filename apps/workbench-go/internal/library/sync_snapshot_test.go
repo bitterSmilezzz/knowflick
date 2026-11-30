@@ -1,0 +1,155 @@
+package library
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"knowflick.local/workbench-go/internal/archive"
+)
+
+// itoaTest 是测试用的小整数转字符串（避免为一个用例引入依赖）。
+func itoaTest(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	out := ""
+	for n > 0 {
+		out = string(rune('0'+n%10)) + out
+		n /= 10
+	}
+	return out
+}
+
+// 合并前快照必须是**真正能被恢复器读回**的包，不是随便一个文件。
+func TestMergeSnapshotIsReadableBackup(t *testing.T) {
+	t.Parallel()
+	lib, dir := newDocumentLibrary(t)
+	// 夹具库引用了附件，导出会因缺字节而中止——与 exportFixtureBackup 同一个前置。
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	path, err := lib.WriteMergeSnapshot(context.Background(), dir, 1000)
+	if err != nil {
+		t.Fatalf("写合并前快照: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("读快照文件: %v", err)
+	}
+	backup, err := archive.ReadSystemBackup(data)
+	if err != nil {
+		t.Fatalf("快照必须能被备份读取器读回: %v", err)
+	}
+	if backup.SchemaVersion == 0 || len(backup.Notes) == 0 {
+		t.Fatalf("快照内容不完整: v%d, %d 条笔记", backup.SchemaVersion, len(backup.Notes))
+	}
+	if !strings.HasPrefix(filepath.Base(path), "merge-") || !strings.HasSuffix(path, ".kfbackup") {
+		t.Fatalf("快照命名应带 merge- 前缀与 .kfbackup 后缀，得到 %s", filepath.Base(path))
+	}
+}
+
+// 轮转：只留最新的，且**最新那份不能删**。
+func TestMergeSnapshotRetentionKeepsNewest(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	snapDir := syncSnapshotDir(dir)
+	if err := os.MkdirAll(snapDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 8; i++ {
+		name := filepath.Join(snapDir, "merge-20260101-00000"+itoaTest(i)+".kfbackup")
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := pruneMergeSnapshots(snapDir, 3); err != nil {
+		t.Fatalf("轮转: %v", err)
+	}
+	names, err := (&Library{}).ListMergeSnapshots(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != 3 {
+		t.Fatalf("应只留 3 份，得到 %d（%v）", len(names), names)
+	}
+	if !strings.Contains(names[0], "000008") {
+		t.Fatalf("最新的快照必须保留，得到 %v", names)
+	}
+	for _, name := range names {
+		if strings.Contains(name, "000001") {
+			t.Fatalf("最旧的快照应被轮转掉，得到 %v", names)
+		}
+	}
+}
+
+// 空拉取不该产生快照：同步空闲时反复轮转会把有用的那份挤掉。
+func TestPullWithoutRemoteObjectsMakesNoSnapshot(t *testing.T) {
+	t.Parallel()
+	lib, dir := newDocumentLibrary(t)
+	if _, err := lib.Pull(context.Background(), newMemAdapter(), 500); err != nil {
+		t.Fatalf("空拉取: %v", err)
+	}
+	names, err := lib.ListMergeSnapshots(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != 0 {
+		t.Fatalf("空拉取不该写快照，得到 %v", names)
+	}
+}
+
+// 有远端对象时必须先写快照再应用。
+func TestPullWritesSnapshotBeforeApplying(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	source, _ := newDocumentLibrary(t)
+	if _, err := source.BackfillSyncState(ctx, 50); err != nil {
+		t.Fatal(err)
+	}
+	adapter := newMemAdapter()
+	if _, err := source.Push(ctx, adapter, 0, 100); err != nil {
+		t.Fatal(err)
+	}
+	target, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	if _, err := target.Pull(ctx, adapter, 200); err != nil {
+		t.Fatalf("拉取: %v", err)
+	}
+	names, err := target.ListMergeSnapshots(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) == 0 {
+		t.Fatal("有远端对象时必须写合并前快照")
+	}
+}
+
+// 快照写不出来时，合并必须中止。
+func TestPullAbortsWhenSnapshotFails(t *testing.T) {
+	t.Parallel()
+	lib, dir := newDocumentLibrary(t)
+	ctx := context.Background()
+	adapter := newMemAdapter()
+	adapter.objects["note-somebody-r9"] = []byte(`{"kind":"note","id":"somebody","revision":9,"payload":{"id":"somebody","title":"远端"}}`)
+	blocker := syncSnapshotDir(dir)
+	if err := os.WriteFile(blocker, []byte("挡住"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := lib.Pull(ctx, adapter, 300)
+	if err == nil {
+		t.Fatal("快照写不出来时拉取必须中止，不能静默继续")
+	}
+	if !strings.Contains(err.Error(), "快照") {
+		t.Fatalf("错误应说明是快照问题，得到 %v", err)
+	}
+	var count int
+	if err := lib.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM notes WHERE id = ?", "somebody").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("快照失败时不该应用任何远端变更，但 note 已被写入")
+	}
+}

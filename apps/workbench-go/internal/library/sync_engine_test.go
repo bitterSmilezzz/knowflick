@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -138,7 +139,11 @@ func TestSyncPushUploadsOnlyChangedEntities(t *testing.T) {
 func TestSyncPullRecordsConflictWithoutOverwritingLocal(t *testing.T) {
 	t.Parallel()
 	source, _ := newDocumentLibrary(t)
-	target, _ := newDocumentLibrary(t)
+	target, targetDir := newDocumentLibrary(t)
+	// Pull 会先写合并前快照（P3-1.5），而快照是完整的 .kfbackup——它要读附件字节。
+	// 夹具库引用了附件但没落盘，这里补上（与 exportFixtureBackup 同一前置）。
+	writeFixtureFile(t, filepath.Join(targetDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(targetDir, "media/ink/note.json"), []byte("{}"))
 	ctx := context.Background()
 
 	// 两端都先有一条同 id 笔记，但内容不同——模拟两台机器各自改过。
@@ -241,8 +246,10 @@ func TestSyncPullAppliesIntoEmptyLibrary(t *testing.T) {
 // 分片内容与文件名不一致时必须拒绝，不能把错的内容写进库。
 func TestSyncPullRejectsMismatchedShard(t *testing.T) {
 	t.Parallel()
-	lib, _ := newDocumentLibrary(t)
+	lib, dir := newDocumentLibrary(t)
 	ctx := context.Background()
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
 	adapter := newMemAdapter()
 	// 名字说是 note-xyz-r1，内容却是 note-active。
 	body := syncShardBody{Kind: "note", ID: "another-note", Revision: 1,

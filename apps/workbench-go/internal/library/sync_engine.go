@@ -245,6 +245,9 @@ type SyncPullResult struct {
 // 冲突判定用**每实体 revision**（不是全局序号）：远端该实体版本与本端不同、且两边都非空，
 // 就是冲突，落 sync_conflicts 等人工合并——**不静默选一边**。
 // 这是同步与备份策略的关键差别：备份冲突保本库值，同步两边都是活数据。
+//
+// 会先写一份合并前快照（P3-1.5）：快照写不出来就**中止合并**，
+// 不让人在「没有回退点」的情况下继续。见 WriteMergeSnapshot。
 func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64) (SyncPullResult, error) {
 	var result SyncPullResult
 	if !l.writable {
@@ -260,6 +263,14 @@ func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64)
 	page, err := adapter.List(ctx, "")
 	if err != nil {
 		return result, errtext.Wrap("列举远端分片失败", err)
+	}
+	// 只在**真的会应用**东西时写快照：空拉取（远端没有新分片）不该产生快照，
+	// 否则同步空闲时也会一天轮转掉好几份，用户真想回退时发现有用的那份已经被挤掉了。
+	if len(page.Objects) > 0 {
+		if _, err := l.WriteMergeSnapshot(ctx, l.dir, now); err != nil {
+			// 写不出快照就中止合并：宁可这次不同步，也不让人在没有回退点的情况下继续。
+			return result, err
+		}
 	}
 	for _, ref := range page.Objects {
 		kind, id, revision, ok := ParseShardName(ref.Name)
