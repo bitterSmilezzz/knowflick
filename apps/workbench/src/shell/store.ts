@@ -1075,6 +1075,8 @@ export interface OCRBackfillCounts {
   skipped: number;
   /** 读不出页数的附件数（PDF 损坏之类，与识别失败原因不同）。 */
   unreadable: number;
+  /** 本机没有识别引擎而跳过的附件数（不是「文件坏」）。 */
+  engineMissing: number;
   /** 入队本身失败的页数。 */
   enqueueFailed: number;
   /** 游标之后是否还有没扫过的页。 */

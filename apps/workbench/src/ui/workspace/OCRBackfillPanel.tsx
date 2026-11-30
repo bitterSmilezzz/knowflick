@@ -78,6 +78,7 @@ export function OCRBackfillPanel({ enabled }: Props) {
             给库里已有的素材附件（图片与 PDF）逐页补做文字识别。已识别的页不会重做，
             已有人工纠错的结果也不会被覆盖。PDF 按页处理，每批入队少量页，随时可以停。
             <strong>笔记里粘贴的图片不在这里补</strong>：在笔记编辑器里打开附件识别即可。
+            「停止」会取消<strong>全库</strong>排队中的识别（包括从单条内容里加入的任务），已完成的保留。
           </p>
         </div>
       </div>

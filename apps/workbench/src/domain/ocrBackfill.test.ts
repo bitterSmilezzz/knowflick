@@ -8,7 +8,7 @@ import { backfillText, runOCRBackfill, stopOCRBackfill } from "./ocrBackfill";
  * 写死 done:1 会让内层循环一直跑到上限——测出来的数字是假件的产物，不是编排的行为。
  */
 function io(
-  batches: Array<{ queued: number; skipped?: number; unreadable?: number; enqueueFailed?: number; hasMore: boolean }>,
+  batches: Array<{ queued: number; skipped?: number; unreadable?: number; engineMissing?: number; enqueueFailed?: number; hasMore: boolean }>,
   options: { cancelled?: () => boolean } = {},
 ) {
   let pending = 0;
@@ -25,6 +25,7 @@ function io(
       queued: limit < next.queued ? limit : next.queued,
       skipped: next.skipped ?? 0,
       unreadable: next.unreadable ?? 0,
+      engineMissing: next.engineMissing ?? 0,
       enqueueFailed: next.enqueueFailed ?? 0,
       hasMore: next.hasMore,
       cursor: next.hasMore ? `batch-${step}` : "",
@@ -116,8 +117,21 @@ describe("批量补识别编排", () => {
     expect(await stopOCRBackfill({ cancelAll: async () => 0 })).toContain("没有可取消的页");
   });
 
+  it("到达批数上限时标记 truncated，不静默截断", async () => {
+    const fake = io([{ queued: 1, hasMore: true }]);
+    const result = await runOCRBackfill(fake, { batchPages: 1, maxBatches: 2 });
+    expect(result.truncated).toBe(true);
+    expect(backfillText(result)).toContain("请再点一次继续");
+  });
+
+  it("本机没有引擎的跳过与文件读不出分开说", () => {
+    const text = backfillText({ queued: 0, engineMissing: 3, skipped: 0, done: 0, failed: 0, unreadable: 1, cancelled: false, truncated: false });
+    expect(text).toContain("3 份因本机没有识别引擎而跳过");
+    expect(text).toContain("1 份读不出页数");
+  });
+
   it("进度文案把入队、完成、跳过、读不出页数分开说", () => {
-    const text = backfillText({ queued: 5, skipped: 2, done: 4, failed: 1, unreadable: 2, cancelled: true });
+    const text = backfillText({ queued: 5, skipped: 2, done: 4, failed: 1, unreadable: 2, engineMissing: 0, cancelled: true, truncated: false });
     expect(text).toContain("已入队 5 页");
     expect(text).toContain("已识别 4 页");
     expect(text).toContain("跳过 2 页");

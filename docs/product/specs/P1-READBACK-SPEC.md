@@ -126,8 +126,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
     `TestOcrBackfillCursorDoesNotRescanPrefix`（续扫不回头，否则「跳过」越滚越大）、
     `TestOcrBackfillRequeuesFailedPageOnlyOnce`（失败页只重排一次，不无限重试）、
     `TestOcrBackfillHonoursPageLimit`（`limit` 按**页**截断，如实测：`limit=1` 时名额被图片占掉、PDF 一页都排不上）、
-    `TestOCRServiceCancelAllStopsQueue`（库级取消真正落库；关闭模块后仍可取消）。
-    前端：`domain/ocrBackfill` 9 项 + `OCRBackfillPanel` 3 项。
+    `TestOCRServiceCancelAllStopsQueue`（库级取消真正落库；关闭模块后仍可取消）、
+    `TestOcrBackfillSeparatesEngineMissingFromUnreadable`（引擎缺失与文件坏分开计；
+    测的是 `isEngineMissing` 分类本身，所以 macOS 上也会真的跑，不会 Skip 成空过）。
+    前端：`domain/ocrBackfill` 11 项 + `OCRBackfillPanel` 3 项。
+    面板写明「停止」是**全库**语义（连单条内容里加入的任务一起取消），已完成的结果保留。
     **有限可用** 是因为：只扫**素材附件**（笔记内图片要靠笔记编辑器），且真机 UI 冒烟未建
     （`TestOcrBackfillHonoursPageLimit` 还依赖 `KF_OCR_TEST_PDF` 指向的多页 PDF，未设时跳过）。
 
@@ -145,7 +148,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 - ~~笔记内图片~~：已做——识别不再拒绝 `note` 归属，检索补了笔记支路（命中带笔记标题），
   笔记编辑器按正文里的 `media/image/` 引用挂识别面板；笔记进回收站后同样不再可检索。
   录音与手写仍不识别（本切片只做单张图片第 1 页）。
-- ~~补识别入口~~：已做——设置页 `OCRBackfillPanel` 一次点「开始补识别」按批推进整库。
+- ~~补识别入口~~：已做——设置页 `OCRBackfillPanel` 一次点「开始补识别」按批推进整库
+  （每批 8 页、单次运行最多 200 批；到上限时回执带 `truncated`，文案说「请再点一次继续」，
+  **不静默截断**——静默停下会让用户以为补完了，而下一次点又从库头开始，回到游标要修的老毛病）。
   两个必须成立的点：① `limit` 是**页数**，一份 200 页 PDF 不该一次灌满队列；
   ② 续扫用游标，每批从上一批停下的地方往后扫（理由见上）。
   停止按钮走 `ocr_cancel_all`（全库落成 `cancelled`），不是只停前端循环。
@@ -154,8 +159,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
   逐页入队由 `EnqueueOCRBackfill` 承担：limit 是**页数**上限，回执带 `hasMore` + `cursor`
   （`createdAt:id:page`），下一批从游标往后扫而不是回到库头。**这一条不是可选优化**：
   每次都从库头开始时，已完成页每批都被重复计数、失败页每批都被重新排队，一份永远失败的 PDF
-  会让补识别原地打转，界面一直停在「补识别中」。读不出页数（PDF 损坏）与入队失败分开计数，
-  前者计入 `unreadable`、后者计入 `enqueueFailed`。
+  会让补识别原地打转，界面一直停在「补识别中」。
+  失败按**原因**分开计数：`unreadable`（PDF 损坏、读不出页数）、`engineMissing`（本机没有识别引擎，
+  Windows/Linux 目前就是这一档）、`enqueueFailed`（入队事务失败）。混成一个「失败 N 页」
+  用户不知道该修文件、换机器还是重开库。
 - ~~纠错随备份迁移~~：已做（第 7 条）。
 - **向量检索融合**：只并入 `SearchAttachmentTexts`，未进向量通道。
 

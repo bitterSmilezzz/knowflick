@@ -137,8 +137,9 @@ func (l *Library) EnqueueOCR(ctx context.Context, ownerKind, ownerID, relativePa
 
 // OCRBackfillCounts 是一次补识别入队的回执。
 //
-// 两种失败分开计数：读不出页数（PDFKit 报错、文件损坏）与入队事务失败原因不同，
-// 混成一个数字后用户看到「失败 3 页」也不知道该修文件还是重开库。
+// 失败按原因分开计数：读不出页数（PDF 损坏）、本机没有识别引擎、入队事务失败
+// 是三种不同的处境，混成一个数字后用户看到「失败 3 页」不知道该修文件、
+// 换机器还是重开库。
 type OCRBackfillCounts struct {
 	// Queued 是本次真正新增或重排进队列的页数。
 	Queued int `json:"queued"`
@@ -146,6 +147,8 @@ type OCRBackfillCounts struct {
 	Skipped int `json:"skipped"`
 	// Unreadable 是读不出页数的附件数（不会因此中断其余附件）。
 	Unreadable int `json:"unreadable"`
+	// EngineMissing 是本机没有识别引擎而跳过的附件数（与「文件坏」原因不同）。
+	EngineMissing int `json:"engineMissing"`
 	// EnqueueFailed 是入队本身失败的页数。
 	EnqueueFailed int `json:"enqueueFailed"`
 	// HasMore 表示游标之后还有没扫过的页——调用方据此决定要不要再来一批。
@@ -271,8 +274,14 @@ func (l *Library) EnqueueOCRBackfill(ctx context.Context, dir string, limit int,
 		if strings.HasSuffix(strings.ToLower(item.path), ".pdf") {
 			count, err := l.pdfPageCount(ctx, dir, item.path)
 			if err != nil {
-				// 一份读不出页数不影响其余：计入失败，游标跳过它继续下一份。
-				counts.Unreadable++
+				// 引擎不在 ≠ 文件读不出页数：前者是「这台机器不能识别」，
+				// 该让用户去看引擎说明，而不是以为 PDF 坏了。
+				if isEngineMissing(err) {
+					counts.EngineMissing++
+				} else {
+					// 一份读不出页数不影响其余：计入失败，游标跳过它继续下一份。
+					counts.Unreadable++
+				}
 				counts.Cursor = formatOCRBackfillCursor(ocrBackfillCursor{item.createdAt, item.id, 1})
 				continue
 			}
@@ -306,6 +315,14 @@ func (l *Library) EnqueueOCRBackfill(ctx context.Context, dir string, limit int,
 	counts.HasMore = false
 	counts.Cursor = ""
 	return counts, nil
+}
+
+// isEngineMissing 判断一次读页数失败是不是因为「本机没有识别引擎」。
+//
+// 单独抽成函数是为了能在 macOS 上也测到这条分类：这台机器 Vision 可用，
+// 构造不出引擎缺失的现场；直接测分类本身，Windows/Linux 上的口径才有回归。
+func isEngineMissing(err error) bool {
+	return errors.Is(err, ocr.ErrEngineMissing)
 }
 
 // pdfPageCount 把库内 PDF 读到临时文件再问页数：PDFKit 要文件路径，库内原件不动。

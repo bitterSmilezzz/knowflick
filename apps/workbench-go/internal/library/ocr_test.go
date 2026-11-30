@@ -1,6 +1,8 @@
 package library
 
 import (
+	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -418,6 +420,26 @@ func TestOcrBackfillCursorDoesNotRescanPrefix(t *testing.T) {
 	// 关键断言：第二批不该再把第一条素材算进来（那会让「跳过」越滚越大）。
 	if second.Skipped != 0 || second.Queued != 1 {
 		t.Fatalf("续扫不该把已扫过的素材再数一遍：%+v", second)
+	}
+}
+
+// 引擎不在 ≠ 文件坏：Windows/Linux 没有 Vision，那时报「读不出页数」
+// 会让用户去修一个其实没坏的 PDF。
+//
+// 为什么测分类而不是测整个补识别：本机（macOS）Vision 可用，构造不出引擎缺失的现场；
+// 把分类抽成 isEngineMissing 后，这条口径在任意平台都有回归。
+func TestOcrBackfillSeparatesEngineMissingFromUnreadable(t *testing.T) {
+	if !isEngineMissing(ocr.ErrEngineMissing) {
+		t.Fatal("引擎缺失错误应被判为 engineMissing")
+	}
+	if !isEngineMissing(fmt.Errorf("读取 PDF 页数：%w", ocr.ErrEngineMissing)) {
+		t.Fatal("包装过的引擎缺失错误也应被判为 engineMissing")
+	}
+	if isEngineMissing(errors.New("PDF 页数无效，可能是空白文件或已损坏")) {
+		t.Fatal("文件损坏不该被当成引擎缺失")
+	}
+	if isEngineMissing(nil) {
+		t.Fatal("没有错误当然不是引擎缺失")
 	}
 }
 
