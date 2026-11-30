@@ -453,6 +453,36 @@ try {
     assert.fail(`同步区里找不到「立即同步」按钮：${JSON.stringify(inShellButton)}`);
   }
   console.log("PASS 同步区在设置页里渲染出「立即同步」按钮");
+
+  // 浏览器下的禁用态：必须**全新渲染一次**才测得准。
+  // 不能沿用上面那个实例——它是在 window 有 __TAURI_INTERNALS__ 桩时渲染的，
+  // 而 React 不会因为外部删掉全局属性而重渲染（disabled 会保持旧值）。
+  // 用与 MCP 面板同一套做法：整块 body 换掉，挂一个干净实例。
+  await browser("eval", `(async()=>{
+    delete window.__TAURI_INTERNALS__;
+    document.body.innerHTML='<div id="sync-browser-test"></div>';
+    const React=(await import('/node_modules/.vite/deps/react.js')).default;
+    const dom=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+    const {parseSettings}=await import('/src/domain/settings.ts');
+    const {WorkspaceSettings}=await import('/src/ui/workspace/WorkspaceSettings.tsx');
+    dom.createRoot(document.getElementById('sync-browser-test')).render(React.createElement(WorkspaceSettings,{
+      dir:'/test/library',file:parseSettings('{}'),apiKey:'',reviewEnabled:false,materials:[],cards:[],
+      onSave:async()=>{},onBack:()=>{},onWebdavUpload:async()=>({fileName:'x',sha256:'y',bytes:1,gaps:[]})
+    }));
+    await new Promise(r=>setTimeout(r,300));
+    return true;
+  })()`);
+  const browserSync = await evaluate(
+    '(()=>{const sec=document.querySelector(\'[data-section="sync"]\');const b=sec&&sec.querySelector(\'[data-action="sync-run"]\');return {section:!!sec,found:!!b,disabled:b?b.disabled:null}})()'
+  );
+  if (!browserSync.section) {
+    assert.fail(`浏览器下重新渲染后找不到同步区：${JSON.stringify(browserSync)}`);
+  }
+  if (!browserSync.found) {
+    assert.fail(`浏览器下重新渲染后找不到「立即同步」按钮：${JSON.stringify(browserSync)}`);
+  }
+  assert.equal(browserSync.disabled, true, "浏览器内「立即同步」必须禁用——不能让用户以为点了就能同步");
+  console.log("PASS 浏览器内「立即同步」禁用（不假装可用）");
   await check(
     'document.querySelector(\'[data-section="sync"]\').innerText.includes("撤不掉")',
     "撤销设备的边界写进界面：撤不掉已下载内容"
