@@ -136,7 +136,12 @@ func afterContentChange(ctx context.Context, tx *sql.Tx, note Note, revision, no
 	if err := rebuildNoteChunks(ctx, tx, note.ID, note.Body, revision); err != nil {
 		return err
 	}
-	return syncNoteFTS(ctx, tx, note.ID, note.Title, note.Body, note.Deleted)
+	if err := syncNoteFTS(ctx, tx, note.ID, note.Title, note.Body, note.Deleted); err != nil {
+		return err
+	}
+	// 同步版本必须在**同一事务**里推进（P3-1.1）：分两个事务写，中间崩掉就会出现
+	// 「内容改了但同步状态没动」，这一改动永远不会被推出去，而且是静默的。
+	return touchSyncStateTx(ctx, tx, "note", note.ID, now)
 }
 
 // rebuildNoteChunks 重建一篇笔记的分块与分块 FTS（与 Rust 同：先清后插）。

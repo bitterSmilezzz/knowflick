@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"knowflick.local/workbench-go/internal/cards"
@@ -41,7 +42,12 @@ type Library struct {
 	hasTypes bool
 	// localDevice 是本机同步设备 id 的进程内缓存（P3-1）。首次取用时从 meta 读，
 	// 没有就生成并登记；缓存只为少一次查询，写库成功后才赋值，失败不会缓存脏值。
+	//
+	// deviceOnce 保证「生成 + 登记」只发生一次：没有它时多个 goroutine 同时首调
+	// 会各自生成 id（实测被 -race 抓到），同一个库就会出现两个本机身份。
+	deviceOnce  sync.Once
 	localDevice string
+	deviceErr   error
 }
 
 // Note 是笔记的完整 DTO，字段与顺序对齐 Rust 的 NoteDto / NOTE_COLUMNS。

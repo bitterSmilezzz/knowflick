@@ -268,10 +268,14 @@ jobs:
         working-directory: .
         run: |
           mkdir -p .scratch/ci
+          # 必须 cd 进 apps/workbench-go：仓库根没有 go.mod，
+          # 从根目录 go test 会直接报 "cannot find main module"（已实测）。
           # 用 v15 用例自己的变量：KF_GO_SQLITE_BACKUP_FIXTURE 归 v11 用例所有，
           # 复用它会拿到 v11 包，前端那条断言就白写了。
-          KF_GO_V15_BACKUP_FIXTURE="$PWD/.scratch/ci/go-v15.kfbackup" \
-            go test -count=1 -run TestNoteMetaSurvivesKfBackup ./apps/workbench-go/internal/library/
+          cd apps/workbench-go
+          KF_GO_V15_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-v15.kfbackup" \
+            go test -count=1 -run TestNoteMetaSurvivesKfBackup ./internal/library/
+          cd ../..
           cd apps/workbench
           KF_GO_V15_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-v15.kfbackup" \
             npx vitest run --maxWorkers=4 src/domain/goSystemBackup.test.ts

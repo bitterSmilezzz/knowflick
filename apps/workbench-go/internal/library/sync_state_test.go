@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -92,24 +93,34 @@ func TestChangesSinceReturnsOnlyNewer(t *testing.T) {
 	t.Parallel()
 	lib, _ := newDocumentLibrary(t)
 	ctx := context.Background()
-	// revision 是**每个实体各自**的版本（不是全局序列号）——这一点必须钉住：
-	// 若当成全局自增，任何一个实体的改动都会把别的实体版本也顶上去，
-	// 增量同步就会把没改过的实体重复推。所以三个新实体都从 rev 1 开始。
+	// 两个数字分工不同，这条用例同时钉住两件事：
+	//   revision 是**每实体各自**的版本（判断冲突用）；
+	//   local_seq 是**全局单调序号**（判断「自上次以来变了什么」用）。
 	for i, id := range []string{"a", "b", "c"} {
 		if _, err := lib.TouchSyncState(ctx, "note", id, int64(100+i)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// 把 b 推高到 rev 2，它才是「比 1 新」的那一个。
-	if _, err := lib.TouchSyncState(ctx, "note", "b", 300); err != nil {
-		t.Fatal(err)
+	// 三个新实体的 revision 都是 1（各自计数），但 local_seq 分别是 1、2、3。
+	all, err := lib.ChangesSince(ctx, 0)
+	if err != nil {
+		t.Fatalf("读取全部变更: %v", err)
 	}
-	items, err := lib.ChangesSince(ctx, 1)
+	if len(all) != 3 {
+		t.Fatalf("应返回三个实体，得到 %+v", all)
+	}
+	for _, item := range all {
+		if item.Revision != 1 {
+			t.Fatalf("新实体的 revision 应各自是 1（不是全局自增），得到 %s=%d", item.EntityID, item.Revision)
+		}
+	}
+	// 从序号 2 之后取增量：只应剩 c（seq 3）。
+	items, err := lib.ChangesSince(ctx, 2)
 	if err != nil {
 		t.Fatalf("读取变更: %v", err)
 	}
-	if len(items) != 1 || items[0].EntityID != "b" || items[0].Revision != 2 {
-		t.Fatalf("三个新实体都是 rev 1，只有 b 被推到 2；应只返回 b，得到 %+v", items)
+	if len(items) != 1 || items[0].EntityID != "c" {
+		t.Fatalf("游标 2 之后应只有 c，得到 %+v", items)
 	}
 }
 
@@ -217,6 +228,110 @@ func TestSyncConflictKeepsLocalData(t *testing.T) {
 	// 非法处理方式必须被拒：写别的值说明调用方没想清楚。
 	if err := lib.ResolveSyncConflict(ctx, "c1", "whatever", 300); err == nil || !strings.Contains(err.Error(), "无效") {
 		t.Fatalf("非法处理方式应被拒，得到 %v", err)
+	}
+}
+
+// 版本推进必须**经过真实写入路径**，不能只测 helper。
+//
+// 这条是刻意的：只测 TouchSyncState 等于测了个没人调用的函数，
+// 真实路径（Upsert）没接线时它照样绿——本仓把这种形态叫伪证据。
+func TestNoteUpsertAdvancesSyncRevision(t *testing.T) {
+	t.Parallel()
+	lib, _ := newDocumentLibrary(t)
+	ctx := context.Background()
+	// 夹具里已有 note-active；先读它的真实修订号再写，避免撞 CAS。
+	existing, err := lib.get(ctx, "note-active")
+	if err != nil || existing == nil {
+		t.Fatalf("读夹具笔记: %v", err)
+	}
+	outcome, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "改过的标题", Body: "正文"}, existing.Revision, 1000)
+	if err != nil {
+		t.Fatalf("写笔记: %v", err)
+	}
+	if outcome.Revision != existing.Revision+1 {
+		t.Fatalf("内容改动应让笔记修订 +1，得到 %d（原 %d）", outcome.Revision, existing.Revision)
+	}
+	var revision int64
+	if err := lib.db.QueryRowContext(ctx,
+		"SELECT revision FROM sync_state WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&revision); err != nil {
+		t.Fatalf("Upsert 必须在同一事务里建同步状态，查不到说明没接线: %v", err)
+	}
+	if revision != 1 {
+		t.Fatalf("首次接线应是 rev 1，得到 %d", revision)
+	}
+	// 再写一次：同步版本推进到 2。
+	if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "再改", Body: "正文"}, outcome.Revision, 2000); err != nil {
+		t.Fatalf("再写笔记: %v", err)
+	}
+	if err := lib.db.QueryRowContext(ctx,
+		"SELECT revision FROM sync_state WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	if revision != 2 {
+		t.Fatalf("第二次写入后同步版本应是 2，得到 %d", revision)
+	}
+}
+
+// 没有同步表的老库：内容写入照常成功，不因为同步表缺失而失败。
+// 同步是附加能力，不能变成写入的前置条件——这是全量测试里
+// TestRestoreNoteCreatesUpdatesSkips 真实红过之后补的用例。
+func TestNoteWriteWorksWithoutSyncTables(t *testing.T) {
+	t.Parallel()
+	lib, _ := newDocumentLibrary(t)
+	ctx := context.Background()
+	for _, stmt := range []string{
+		"DROP TABLE sync_state",
+		"DROP TABLE sync_conflicts",
+	} {
+		if _, err := lib.db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("准备无同步表的库: %v", err)
+		}
+	}
+	existing, err := lib.get(ctx, "note-active")
+	if err != nil || existing == nil {
+		t.Fatalf("读夹具笔记: %v", err)
+	}
+	if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "无同步表时也要能写", Body: "正文"}, existing.Revision, 1000); err != nil {
+		t.Fatalf("没有同步表时写入不该失败: %v", err)
+	}
+	var title string
+	if err := lib.db.QueryRowContext(ctx, "SELECT title FROM notes WHERE id = 'note-active'").Scan(&title); err != nil {
+		t.Fatal(err)
+	}
+	if title != "无同步表时也要能写" {
+		t.Fatalf("内容应已写入，得到 %q", title)
+	}
+}
+
+// 并发首调必须拿到同一个设备 id。
+// 两个 goroutine 同时首次调用时，各自会生成一个 id；如果直接「谁写谁赢」，
+// 先返回的调用方拿到的是自己那份、库里存的却是后写的，同一个库就有了两个本机身份，
+// 同步状态会认不出自己的历史。
+func TestSyncDeviceIDIsStableUnderConcurrency(t *testing.T) {
+	t.Parallel()
+	lib, _ := newDocumentLibrary(t)
+	const n = 8
+	ids := make([]string, n)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			ids[idx], errs[idx] = lib.CurrentDeviceID(context.Background())
+		}(i)
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("第 %d 次取设备身份失败: %v", i, err)
+		}
+	}
+	first := ids[0]
+	for i, id := range ids {
+		if id != first {
+			t.Fatalf("并发首调必须拿到同一个设备 id，第 %d 次得到 %q，第一次是 %q", i, id, first)
+		}
 	}
 }
 

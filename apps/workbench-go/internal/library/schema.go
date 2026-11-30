@@ -546,16 +546,23 @@ const SchemaSQL = `
         --
         -- 用 revision 递增而不是时间戳：本仓踩过 mtime 的坑（Linux 粗时钟约 4ms 粒度，
         -- 两次不同写入可能拿到同一个 mtime），时间不能当版本。
+        -- revision 是**每个实体各自**的版本（判断「同不同步」用）；
+        -- local_seq 是**全局单调计数器**（判断「自上次以来变了什么」用）。
+        -- 两者缺一不可：只有各自版本时，单个游标无法表达增量集合；
+        -- 只有全局序号时，又判断不出某实体是否是冲突。
+        -- local_seq 由 AUTOINCREMENT 保证单调且不复用——SQLite 的 rowid 在删除后会复用，
+        -- 复用会让「已同步过的序号」再出现，导致漏推。
         CREATE TABLE IF NOT EXISTS sync_state (
+            local_seq     INTEGER PRIMARY KEY AUTOINCREMENT,
             entity_kind   TEXT NOT NULL,          -- material|card|artifact|note|tag|...
             entity_id     TEXT NOT NULL,
-            revision      INTEGER NOT NULL,       -- 本地递增，不是时间戳
+            revision      INTEGER NOT NULL,       -- 每实体递增，不是时间戳
             deleted_at    INTEGER,                -- 墓碑：只标记不物理删
             origin_device TEXT NOT NULL,
             updated_at    INTEGER NOT NULL,
-            PRIMARY KEY (entity_kind, entity_id)
+            UNIQUE(entity_kind, entity_id)
         );
-        CREATE INDEX IF NOT EXISTS idx_sync_state_revision ON sync_state(revision);
+        CREATE INDEX IF NOT EXISTS idx_sync_state_seq ON sync_state(local_seq);
 
         CREATE TABLE IF NOT EXISTS sync_devices (
             id           TEXT PRIMARY KEY,

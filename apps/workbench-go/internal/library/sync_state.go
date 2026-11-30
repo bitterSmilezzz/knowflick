@@ -17,10 +17,17 @@ import (
 // 冲突判定与合并放在 sync_engine.go——那是策略，这里是状态。
 
 // SyncState 是一个实体的同步版本。
+//
+// 两个数字分工不同，别混用：
+//   - Revision：该实体自己的版本，用来判断「两边是不是同一个版本」（冲突判定）；
+//   - LocalSeq：全局单调序号，用来判断「自上次游标以来变了什么」（增量集合）。
+//
+// 只有前者时单个游标表达不出增量集合；只有后者时判断不出冲突。
 type SyncState struct {
 	EntityKind   string `json:"entityKind"`
 	EntityID     string `json:"entityId"`
 	Revision     int64  `json:"revision"`
+	LocalSeq     int64  `json:"localSeq"`
 	DeletedAt    *int64 `json:"deletedAt"`
 	OriginDevice string `json:"originDevice"`
 	UpdatedAt    int64  `json:"updatedAt"`
@@ -67,6 +74,43 @@ func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, n
 		return 0, errtext.Wrap("更新同步状态失败", err)
 	}
 	return revision, nil
+}
+
+// tableExistsTx 检查一张表在不在（调用方已持有事务）。
+func tableExistsTx(ctx context.Context, tx *sql.Tx, name string) (bool, error) {
+	var exists bool
+	err := tx.QueryRowContext(ctx,
+		"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?)", name).Scan(&exists)
+	return exists, err
+}
+
+// touchSyncStateTx 在调用方事务里推进同步版本。
+//
+// 为什么单独一个函数：各写入路径（Upsert / Delete / SetNoteTags / 建属性…）
+// 已经开着自己的事务，必须在**同一个事务**里推进版本——分两个事务写，
+// 中间崩掉就会出现「内容改了但同步状态没动」，这一改动永远不会被推出去。
+// 设备 id 在事务内直接读 meta，不调 CurrentDeviceID（那个可能再开事务）。
+func touchSyncStateTx(ctx context.Context, tx *sql.Tx, kind, id string, now int64) error {
+	// 同步表不存在时**跳过而不是报错**：老库（或只做内容写入的窄库）没有这些表，
+	// 内容写入不该因为它失败——同步是附加能力，不是写入的前置条件。
+	// 这与 hasOCR / hasTags 的既有口径一致。
+	if exists, err := tableExistsTx(ctx, tx, "sync_state"); err != nil {
+		return errtext.Wrap("检查同步表失败", err)
+	} else if !exists {
+		return nil
+	}
+	var device string
+	err := tx.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = ?", localDeviceKey).Scan(&device)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return errtext.Wrap("读取本机设备标识失败", err)
+	}
+	if device == "" {
+		// 还没登记设备身份：用空串占位，origin_device 在同步时会被本机身份补上。
+		// 这不是「没同步过」，只是「本机身份还没初始化」——同步入口会先确保它存在。
+		device = ""
+	}
+	_, err = ensureSyncState(ctx, tx, kind, id, device, now, nil)
+	return err
 }
 
 // TouchSyncState 把一个实体的同步版本推进一格（公开入口，供各写路径调用）。
@@ -147,14 +191,16 @@ func (l *Library) ClearSyncDeleted(ctx context.Context, kind, id string, now int
 	return revision, nil
 }
 
-// ChangesSince 返回版本大于 sinceRevision 的实体状态。引擎用它算增量。
+// ChangesSince 返回 local_seq 大于 sinceSeq 的实体状态。引擎用它算增量。
 //
-// 为什么按 revision 而不是时间窗：本机 revision 是单调递增的整数，
-// 时间窗会漏掉同一毫秒内的多次改动（而且时钟本身不可信）。
-func (l *Library) ChangesSince(ctx context.Context, sinceRevision int64) ([]SyncState, error) {
+// 为什么用 local_seq 而不是 revision：revision 是**每实体各自**的计数，
+// 拿它做游标时「a 是 rev 3、b 是 rev 1」无法判断 b 是否比上次更新——
+// 那需要全局单调序号。也为什么不用时间窗：时间窗会漏掉同一毫秒内的多次改动
+// （本仓踩过 Linux 粗时钟约 4ms 粒度的坑），时钟本身不可信。
+func (l *Library) ChangesSince(ctx context.Context, sinceSeq int64) ([]SyncState, error) {
 	rows, err := l.db.QueryContext(ctx, `
-		SELECT entity_kind, entity_id, revision, deleted_at, origin_device, updated_at
-		FROM sync_state WHERE revision > ? ORDER BY revision`, sinceRevision)
+		SELECT entity_kind, entity_id, revision, local_seq, deleted_at, origin_device, updated_at
+		FROM sync_state WHERE local_seq > ? ORDER BY local_seq`, sinceSeq)
 	if err != nil {
 		return nil, errtext.Wrap("读取同步变更失败", err)
 	}
@@ -163,7 +209,7 @@ func (l *Library) ChangesSince(ctx context.Context, sinceRevision int64) ([]Sync
 	for rows.Next() {
 		var item SyncState
 		var deleted sql.NullInt64
-		if err := rows.Scan(&item.EntityKind, &item.EntityID, &item.Revision, &deleted, &item.OriginDevice, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.EntityKind, &item.EntityID, &item.Revision, &item.LocalSeq, &deleted, &item.OriginDevice, &item.UpdatedAt); err != nil {
 			return nil, errtext.Wrap("读取同步变更失败", err)
 		}
 		if deleted.Valid {
@@ -184,6 +230,16 @@ const localDeviceKey = "sync.localDevice"
 // 它仍然是「同一个库、同一个设备身份」，否则每次拷库都会变成一台新设备，
 // 同步状态会认不出自己的历史。
 func (l *Library) CurrentDeviceID(ctx context.Context) (string, error) {
+	// sync.Once 保证并发的首次调用只走一次「读 → 生成 → 登记 → 回读」，
+	// 所有调用方拿到同一个结果。-race 实测：不加它会真的数据竞争。
+	l.deviceOnce.Do(func() {
+		l.localDevice, l.deviceErr = l.resolveDeviceID(ctx)
+	})
+	return l.localDevice, l.deviceErr
+}
+
+// resolveDeviceID 是 CurrentDeviceID 的实际工作体（README：只在 deviceOnce 里调用一次）。
+func (l *Library) resolveDeviceID(ctx context.Context) (string, error) {
 	if l.localDevice != "" {
 		return l.localDevice, nil
 	}
@@ -208,11 +264,20 @@ func (l *Library) CurrentDeviceID(ctx context.Context) (string, error) {
 		return "", errtext.Wrap("无法登记本机设备", err)
 	}
 	defer tx.Rollback()
+	// DO NOTHING 而不是 DO UPDATE：并发首调时两个 goroutine 各自生成了 id，
+	// DO UPDATE 会让后写的赢，前一个调用方却已经把**自己的** id 返回出去了，
+	// 于是同一个库里出现两个「本机身份」。这里改成先插，再回读实际落下的那个值，
+	// 保证所有调用方拿到同一个 id。
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO meta (key, value) VALUES (?, ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, localDeviceKey, id); err != nil {
+		ON CONFLICT(key) DO NOTHING`, localDeviceKey, id); err != nil {
 		return "", errtext.Wrap("登记本机设备失败", err)
 	}
+	var stored string
+	if err := tx.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = ?", localDeviceKey).Scan(&stored); err != nil {
+		return "", errtext.Wrap("读取本机设备失败", err)
+	}
+	id = stored
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO sync_devices (id, name, last_seen_at) VALUES (?, ?, 0)
 		ON CONFLICT(id) DO NOTHING`, id, "本机"); err != nil {
@@ -237,12 +302,11 @@ func (l *Library) ListSyncDevices(ctx context.Context) ([]SyncDevice, error) {
 	items := make([]SyncDevice, 0)
 	for rows.Next() {
 		var item SyncDevice
-		var cursor, revoked sql.NullString
+		var cursor sql.NullString
 		var revokedAt sql.NullInt64
 		if err := rows.Scan(&item.ID, &item.Name, &item.LastSeenAt, &cursor, &revokedAt); err != nil {
 			return nil, errtext.Wrap("读取设备列表失败", err)
 		}
-		_ = revoked
 		if cursor.Valid {
 			value := cursor.String
 			item.LastCursor = &value
