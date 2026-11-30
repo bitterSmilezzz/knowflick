@@ -69,23 +69,22 @@ func TestCLIStatsAndCardsAgainstFixtureLibrary(t *testing.T) {
 	}
 }
 
-// 写入必须被拒：本包只读打开库，没有任何写路径。
+// 未登记的写入子命令一律拒绝。
 //
-// 规格要求「TestCLIWriteDeniedWithoutGrant」。当前 CLI 根本没有写入命令，
-// 所以这条测的是「未知命令不被当成查询执行」，以及「不存在的写子命令一律拒绝」。
-// P3-6.2 真正落地时要补一条：给写命令 + 无授权 → 拒。
-func TestCLIWriteDeniedWithoutGrant(t *testing.T) {
+// 真正的「有写命令但无授权 → 拒」在 cli_write_test.go 的
+// TestCLIWriteDeniedWithoutGrant 里（P3-6.2 落地后补的）。
+func TestCLIUnknownWriteCommandsRejected(t *testing.T) {
 	t.Parallel()
 	path := newFixtureLibrary(t)
 	for _, command := range []string{"write", "delete", "edit", "upsert"} {
 		if IsCommand(command) {
-			t.Fatalf("%q 不该被登记成可执行命令——写入需要显式授权与审计，尚未落地", command)
+			t.Fatalf("%q 不该被登记成可执行命令——未登记的动作不该有入口", command)
 		}
 		var stdout, stderr bytes.Buffer
 		err := Run(context.Background(), []string{command, "-library", path}, &stdout, &stderr)
 		if err == nil {
 			t.Fatalf("%q 应被拒绝，却返回成功", command)
-		}
+			}
 		if stdout.Len() != 0 {
 			t.Fatalf("%q 被拒时不该有输出，得到 %s", command, stdout.String())
 		}
