@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { deleteSnapshot, inShell, listSnapshots, readSnapshot, type SnapshotUsage } from "../../shell/store";
 import { useDeleteConfirm } from "./useDeleteConfirm";
+import { snapshotDeleteLabel } from "../../domain/snapshot";
 import { userError } from "./userError";
 
 export function SnapshotUsagePanel() {
@@ -79,7 +80,7 @@ export function SnapshotUsagePanel() {
                     aria-pressed={confirm.isArmed(`${entry.materialId}:${snapshot.capturedAt}`)}
                     disabled={busy === `${entry.materialId}:${snapshot.capturedAt}`}
                     onClick={() => confirm.request(`${entry.materialId}:${snapshot.capturedAt}`)}>
-                    {confirm.isArmed(`${entry.materialId}:${snapshot.capturedAt}`) ? "再点一次删除（不可撤销）" : `删除 ${new Date(snapshot.capturedAt).toLocaleDateString("zh-CN")} 的快照`}
+                    {snapshotDeleteLabel(snapshot, confirm.isArmed(`${entry.materialId}:${snapshot.capturedAt}`))}
                   </button>
                   {snapshot.missing ? "（正文文件已不在）" : ""}
                 </span>
