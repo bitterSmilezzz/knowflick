@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // ErrReadOnly 表示这个资料库是以只读方式打开的——写入必须先 OpenForWrite。
@@ -165,7 +166,19 @@ func syncNoteFTS(ctx context.Context, tx *sql.Tx, noteID, title, body string, de
 	if deleted {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO fts_notes (note_id, title, body) VALUES (?1,?2,?3)", noteID, title, body)
+	// 别名要在**这里**一并写进索引：所有保存路径都经过这个函数，
+	// 逐处补调用点会漏——漏一处的表现是「保存一次笔记，之前的别名就搜不到了」。
+	// 别名表不存在（旧库只读打开）时拿不到别名，按空处理即可。
+	aliases, err := noteAliasesIn(ctx, tx, noteID)
+	if err != nil {
+		// 表不存在不是错误：旧库没有别名表时按「没有别名」继续。
+		if !strings.Contains(err.Error(), "no such table") {
+			return err
+		}
+		aliases = nil
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO fts_notes (note_id, title, body) VALUES (?1,?2,?3)",
+		noteID, title, body+aliasIndexSuffix(aliases))
 	return err
 }
 

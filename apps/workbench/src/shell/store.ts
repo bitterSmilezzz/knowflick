@@ -1050,6 +1050,17 @@ export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): 
 }
 
 
+/** 笔记别名（P2-3）。别名与标题同权参与检索，但标题仍唯一；别名允许重名。 */
+export interface AliasHit {
+  noteId: string;
+  alias: string;
+}
+export function noteAliases(noteID: string): Promise<string[]> { return invoke("note_alias_list", { noteID }); }
+export function addNoteAlias(noteID: string, alias: string): Promise<void> { return invoke("note_alias_add", { noteID, alias }); }
+export function removeNoteAlias(noteID: string, alias: string): Promise<void> { return invoke("note_alias_remove", { noteID, alias }); }
+/** 按别名匹配，返回「按别名命中」的标注（结果条据此说明命中来源）。 */
+export function matchNoteAliases(query: string): Promise<AliasHit[]> { return invoke("note_alias_match", { query }); }
+
 /** 标签（P2-4）。身份是完整路径：同名不同父是两个不同标签。 */
 export interface TagRow {
   id: string;

@@ -353,6 +353,18 @@ const SchemaSQL = `
         );
         CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(property_id);
 
+        -- 笔记别名（P2-3）。别名与标题同权参与检索，但**标题仍唯一**，别名允许重名
+        -- （重名时搜索返回多条，不静默取第一条）。
+        -- 为什么单独建表而不是塞进 tags_json：别名要能反查「这个词命中哪些笔记」，
+        -- 塞进 JSON 数组后每次检索都要全表扫；而且标签是分类、别名是名字，语义不同。
+        CREATE TABLE IF NOT EXISTS note_aliases (
+            note_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+            alias      TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (note_id, alias)
+        );
+        CREATE INDEX IF NOT EXISTS idx_note_aliases_alias ON note_aliases(alias);
+
         -- 标签层级（P2-4）。标签成为独立实体：旧 notes.tags_json 里的扁平标签按 '/' 拆段
         -- 建层级，「工作/会议」与「生活/会议」是两个**不同**标签（靠完整路径区分，不是末段）。
         -- 改名是重写路径前缀，关联按 id 走，所以批量改名不丢笔记。

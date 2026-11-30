@@ -238,9 +238,13 @@ CREATE INDEX IF NOT EXISTS idx_note_aliases_alias ON note_aliases(alias);
 
 - **别名为什么单独建表而不是塞进 `tags_json`**：别名参与检索、要能反查「这个词命中哪些笔记」，
   塞进 JSON 数组后每次检索都要全表扫。标签是分类，别名是名字，语义也不同。
-- **FTS 同步**：别名写入时把该笔记的 FTS 行的 `title` 与别名一起进索引（或新增一列
-  `aliases`），删除别名时同步删除。**别名参与检索必须有 LIKE 兜底**——与既有笔记检索同口径，
-  中文两字别名（「周会」）只走 FTS5 会落空。
+- **FTS 同步（实现口径）**：别名拼进 `fts_notes` 的 **body 列**（`body + "\n" + 别名`），
+  不新增 fts5 列——建表语句是老库契约，加列要重建整个索引，拼 body 更省且语义一致
+  （「按别名搜到」与「正文里有这个词」对用户是同一件事）。
+  写入点收在 `syncNoteFTS` 内部：**所有保存路径都经过它**，逐处补调用点会漏——
+  漏一处的表现是「保存一次笔记，之前的别名就搜不到了」（有用例守）。
+  删除别名时在同一事务里重建索引。**别名参与检索必须有 LIKE 兜底**——中文两字别名
+  （「周会」）只走 FTS5 会落空；兜底实现是 `MatchNoteAliases` 的 LIKE 查询。
 - **命令**：`note_alias_list` / `note_alias_add` / `note_alias_remove`。
 
 ### 边界（明确不做）
@@ -250,13 +254,18 @@ CREATE INDEX IF NOT EXISTS idx_note_aliases_alias ON note_aliases(alias);
 
 ### 验收清单
 
-1. **待实现** `TestAliasParticipatesInSearch`：按别名命中；结果带「按别名命中」标注；
-   删别名后不再命中。
-2. **待实现** `TestAliasChineseTwoCharLikeFallback`：两字中文别名能命中（LIKE 兜底）。
-3. **待实现** `TestNoteInMultipleKnowledgeBasesIsSingleRow`：加入两个库后笔记行数仍为 1，
-  `kb_membership` 两行；从任一库编辑后另一库读到新内容。
-4. **待实现** `TestAliasDuplicateAcrossNotesListsBoth`：两篇笔记用同一别名时搜索返回两条，
-  不静默取第一条。
+1. **已落地** `TestAliasParticipatesInSearch`：加别名后直接查 `fts_notes` 能 MATCH 命中
+   （断言索引真的写进去了，不是只查应用层）；`MatchNoteAliases` 返回带别名的标注；
+   删别名后索引重建、FTS 与标注都不再命中——不重建就会「删了还能搜到」。
+2. **已落地** `TestAliasChineseTwoCharLikeFallback`：两字中文别名能命中，部分匹配（只记得一个字）也命中。
+3. **数据层已成立 + 界面待验收** `TestNoteInMultipleKnowledgeBasesIsSingleRow`：
+   `kb_membership(kb_id, note_id)` 是引用关系，加入两个库后 `notes` 仍是一行；
+   本 WP 补的是界面与检索，**跨库编辑后另一库显示同步**仍需真机验收。
+4. **已落地** `TestAliasDuplicateAcrossNotesListsBoth`：两篇笔记用同一别名时搜索返回两条，
+   不静默取第一条。
+5. **已落地（守索引不丢）** `TestSavingNoteKeepsAliasIndex`：保存笔记后别名仍在索引里。
+   这条守的是「所有保存路径都经过 `syncNoteFTS`」——若哪天有人在别处另写一份 FTS 插入语句，
+   别名就会在保存后被静默冲掉。
 
 ## 4. P2-4 嵌套标签（P2-4.1 ~ P2-4.3）→ C12
 

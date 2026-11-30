@@ -47,6 +47,7 @@ import {
 } from "./noteSession";
 import { registerNotesDraftFlusher } from "./backupCollect";
 import { OCRPanel } from "./OCRPanel";
+import { NoteAliasesPanel } from "./NoteAliasesPanel";
 import { enqueueOCR, type RawMaterial } from "../../shell/store";
 import { userError } from "./userError";
 import {
@@ -2302,6 +2303,8 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
             {noteSession && noteImages.length > 0 ? (
               <OCRPanel key={noteSession.noteId} ownerKind="note" ownerID={noteSession.noteId} attachments={noteImages} enabled={ocrEnabled} />
             ) : null}
+            {/* 别名与图片无关：只要有打开的笔记会话就该能加别名。 */}
+            {noteSession ? <NoteAliasesPanel key={noteSession.noteId} noteId={noteSession.noteId} /> : null}
             <details className="nv-preview" aria-label="正文预览">
               <summary>预览</summary>
               <MarkdownRenderer

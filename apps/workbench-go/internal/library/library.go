@@ -31,6 +31,8 @@ type Library struct {
 	hasProperties bool
 	// hasTags 同口径：旧库（只读打开）没有 tags 表时，标签入口返回空而不是报错。
 	hasTags bool
+	// hasAliases 同上：旧库没有 note_aliases 表时，别名入口返回空而不是报错。
+	hasAliases bool
 }
 
 // Note 是笔记的完整 DTO，字段与顺序对齐 Rust 的 NoteDto / NOTE_COLUMNS。
@@ -108,7 +110,7 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 		rows.Close()
 	}
 	// 可写库已完成迁移。只读旧库没有 OCR 表时仍然允许打开和搜索。
-	lib := &Library{db: db, dir: filepath.Dir(path), dbPath: path, writable: migrate, hasOCR: migrate, hasProperties: migrate, hasTags: migrate}
+	lib := &Library{db: db, dir: filepath.Dir(path), dbPath: path, writable: migrate, hasOCR: migrate, hasProperties: migrate, hasTags: migrate, hasAliases: migrate}
 	if migrate {
 		if resolved, err := filepath.EvalSymlinks(path); err == nil {
 			lib.dbPath = resolved
@@ -137,6 +139,11 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'tags')").Scan(&lib.hasTags); err != nil {
 			db.Close()
 			return nil, errtext.Wrap("无法检查资料库标签结构", err)
+		}
+		if err := db.QueryRowContext(ctx,
+			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'note_aliases')").Scan(&lib.hasAliases); err != nil {
+			db.Close()
+			return nil, errtext.Wrap("无法检查资料库别名结构", err)
 		}
 	}
 	return lib, nil
