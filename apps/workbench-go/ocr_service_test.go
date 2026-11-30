@@ -205,6 +205,39 @@ func TestOCRServiceRecognizesWithBundledVision(t *testing.T) {
 	}
 }
 
+// 补识别的「停止」要真正落库：只停前端循环的话，排队行仍是 queued，重开界面会接着跑。
+func TestOCRServiceCancelAllStopsQueue(t *testing.T) {
+	service, _ := openFixtureLibrary(t)
+	ctx := t.Context()
+	writable, err := service.EnableEditing(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := writable.Generation
+	if counts, err := service.EnqueueOCRBackfill(ctx, gen, 5, ""); err != nil {
+		t.Fatalf("补识别：%+v, %v", counts, err)
+	}
+	rows, err := service.OCRStatus(ctx, gen, "material", "material-active")
+	if err != nil || len(rows) != 1 || rows[0].Status != "queued" {
+		t.Fatalf("前置队列：%+v, %v", rows, err)
+	}
+	count, err := service.CancelOCRAll(ctx, gen)
+	if err != nil || count != 1 {
+		t.Fatalf("库级取消：%d, %v", count, err)
+	}
+	rows, err = service.OCRStatus(ctx, gen, "material", "material-active")
+	if err != nil || len(rows) != 1 || rows[0].Status != "cancelled" {
+		t.Fatalf("取消应落库：%+v, %v", rows, err)
+	}
+	// 关闭模块后仍允许取消（取消是「停下来」，与开不开识别无关）。
+	if err := service.SaveSettings(ctx, gen, `{"plugins":{"official-image-ocr":{"enabled":false}}}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CancelOCRAll(ctx, gen); err != nil {
+		t.Fatalf("关闭后仍应可取消：%v", err)
+	}
+}
+
 func TestOCRServiceCancelsRunningProcess(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("Vision 进程只在 macOS 启动")

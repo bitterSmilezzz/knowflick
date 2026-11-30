@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -134,6 +135,197 @@ func (l *Library) EnqueueOCR(ctx context.Context, ownerKind, ownerID, relativePa
 	return true, nil
 }
 
+// OCRBackfillCounts 是一次补识别入队的回执。
+//
+// 两种失败分开计数：读不出页数（PDFKit 报错、文件损坏）与入队事务失败原因不同，
+// 混成一个数字后用户看到「失败 3 页」也不知道该修文件还是重开库。
+type OCRBackfillCounts struct {
+	// Queued 是本次真正新增或重排进队列的页数。
+	Queued int `json:"queued"`
+	// Skipped 是已有识别结果（或已在队列）而跳过的页数。
+	Skipped int `json:"skipped"`
+	// Unreadable 是读不出页数的附件数（不会因此中断其余附件）。
+	Unreadable int `json:"unreadable"`
+	// EnqueueFailed 是入队本身失败的页数。
+	EnqueueFailed int `json:"enqueueFailed"`
+	// HasMore 表示游标之后还有没扫过的页——调用方据此决定要不要再来一批。
+	HasMore bool `json:"hasMore"`
+	// Cursor 是续扫位置，下一次调用原样传回。
+	Cursor string `json:"cursor"`
+}
+
+// ocrBackfillCursor 是续扫位置：扫到哪一份素材的第几页为止。
+type ocrBackfillCursor struct {
+	createdAt int64
+	id        string
+	page      int
+}
+
+// 游标序列化成 `createdAt:id:page`。id 从右边切，所以 id 里出现冒号也不会串位。
+func formatOCRBackfillCursor(c ocrBackfillCursor) string {
+	if c.id == "" {
+		return ""
+	}
+	return strconv.FormatInt(c.createdAt, 10) + ":" + c.id + ":" + strconv.Itoa(c.page)
+}
+
+func parseOCRBackfillCursor(text string) (ocrBackfillCursor, error) {
+	if strings.TrimSpace(text) == "" {
+		return ocrBackfillCursor{}, nil
+	}
+	last := strings.LastIndex(text, ":")
+	if last < 0 {
+		return ocrBackfillCursor{}, errors.New("补识别续扫位置无效，请重新开始补识别")
+	}
+	page, err := strconv.Atoi(text[last+1:])
+	if err != nil || page < 1 {
+		return ocrBackfillCursor{}, errors.New("补识别续扫位置无效，请重新开始补识别")
+	}
+	head := text[:last]
+	sep := strings.LastIndex(head, ":")
+	if sep < 0 {
+		return ocrBackfillCursor{}, errors.New("补识别续扫位置无效，请重新开始补识别")
+	}
+	createdAt, err := strconv.ParseInt(head[:sep], 10, 64)
+	if err != nil {
+		return ocrBackfillCursor{}, errors.New("补识别续扫位置无效，请重新开始补识别")
+	}
+	cur := ocrBackfillCursor{createdAt: createdAt, id: head[sep+1:], page: page}
+	if cur.id == "" {
+		return ocrBackfillCursor{}, errors.New("补识别续扫位置无效，请重新开始补识别")
+	}
+	return cur, nil
+}
+
+// EnqueueOCRBackfill 给库里已有的图片与 PDF 逐页补入识别队列。
+//
+// 为什么需要它：自动入队只覆盖「新导入」；老库、当初关着模块导入的、以及
+// 修复了引擎之后想重跑的那批，没有入口就永远补不上。
+//
+// limit 是**本次最多入队多少页**（不是份数）：一份 200 页的 PDF 不该一次把队列灌满。
+//
+// **游标而不是每次都从库头扫**：每次从库头开始时，前面那批已完成（或已失败）的页
+// 会被再数一遍——已完成页每批都算进「跳过」，永远失败的那一页每批都被重新排队，
+// 于是一份坏 PDF 会让整个补识别原地打转，界面上永远是「补识别中」。
+// 所以这里返回 HasMore + Cursor，调用方原样传回即可接着往下扫。
+//
+// **同一轮里失败页只重排一次**：EnqueueOCR 的 ON CONFLICT 会把 failed/cancelled
+// 重置为 queued（这是「重试」的正确语义），所以同一页在游标推进前不能被第二次扫到，
+// 否则失败一次就等于被无限重试。游标按页推进正好保证这一点。
+func (l *Library) EnqueueOCRBackfill(ctx context.Context, dir string, limit int, cursor string, now int64) (OCRBackfillCounts, error) {
+	var counts OCRBackfillCounts
+	if !l.writable {
+		return counts, ErrReadOnly
+	}
+	if limit < 1 {
+		return counts, errors.New("补识别需要指定本次最多入队多少页")
+	}
+	start, err := parseOCRBackfillCursor(cursor)
+	if err != nil {
+		return counts, err
+	}
+	counts.Cursor = cursor
+	// 从游标位置往后查：同一 createdAt 下按 id 排，再由 Go 侧按页跳过已扫过的页。
+	rows, err := l.db.QueryContext(ctx, `
+        SELECT id, media_path, created_at FROM materials
+        WHERE is_deleted = 0 AND media_path IS NOT NULL
+          AND (media_path LIKE 'media/image/%' OR media_path LIKE '%.pdf')
+          AND (created_at > ? OR (created_at = ? AND id >= ?))
+        ORDER BY created_at, id`, start.createdAt, start.createdAt, start.id)
+	if err != nil {
+		return counts, errtext.Wrap("读取待补识别的素材失败", err)
+	}
+	type target struct {
+		id        string
+		path      string
+		createdAt int64
+	}
+	targets := make([]target, 0)
+	for rows.Next() {
+		var item target
+		if err := rows.Scan(&item.id, &item.path, &item.createdAt); err != nil {
+			rows.Close()
+			return counts, errtext.Wrap("读取待补识别的素材失败", err)
+		}
+		targets = append(targets, item)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return counts, errtext.Wrap("读取待补识别的素材失败", err)
+	}
+
+	for _, item := range targets {
+		if counts.Queued >= limit {
+			// 这一份还没扫完，游标停在这一份的这一页，下次接着扫。
+			counts.HasMore = true
+			return counts, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return counts, err
+		}
+		firstPage := 1
+		if start.id == item.id {
+			firstPage = start.page
+		}
+		pages := 1
+		if strings.HasSuffix(strings.ToLower(item.path), ".pdf") {
+			count, err := l.pdfPageCount(ctx, dir, item.path)
+			if err != nil {
+				// 一份读不出页数不影响其余：计入失败，游标跳过它继续下一份。
+				counts.Unreadable++
+				counts.Cursor = formatOCRBackfillCursor(ocrBackfillCursor{item.createdAt, item.id, 1})
+				continue
+			}
+			pages = count
+		}
+		for page := firstPage; page <= pages; page++ {
+			if counts.Queued >= limit {
+				counts.HasMore = true
+				counts.Cursor = formatOCRBackfillCursor(ocrBackfillCursor{item.createdAt, item.id, page})
+				return counts, nil
+			}
+			queued, err := l.EnqueueOCR(ctx, "material", item.id, item.path, page, now)
+			if err != nil {
+				// 入队失败与「读不出页数」分开计：前者多半是库状态问题，后者是文件问题。
+				counts.EnqueueFailed++
+				counts.Cursor = formatOCRBackfillCursor(ocrBackfillCursor{item.createdAt, item.id, page})
+				continue
+			}
+			if queued {
+				counts.Queued++
+			} else {
+				counts.Skipped++
+			}
+			counts.Cursor = formatOCRBackfillCursor(ocrBackfillCursor{item.createdAt, item.id, page})
+		}
+		// 这一份扫完了：游标落到「这份之后的第一页」，下次跳过整份。
+		counts.Cursor = formatOCRBackfillCursor(ocrBackfillCursor{item.createdAt, item.id, pages + 1})
+		counts.HasMore = true
+	}
+	// 扫到库尾：游标清空，再点一次就是从头重新开始。
+	counts.HasMore = false
+	counts.Cursor = ""
+	return counts, nil
+}
+
+// pdfPageCount 把库内 PDF 读到临时文件再问页数：PDFKit 要文件路径，库内原件不动。
+func (l *Library) pdfPageCount(ctx context.Context, dir, relativePath string) (int, error) {
+	data, err := media.Read(dir, relativePath)
+	if err != nil {
+		return 0, err
+	}
+	pdf, err := os.CreateTemp("", "knowflick-pdf-*.pdf")
+	if err != nil {
+		return 0, err
+	}
+	defer os.Remove(pdf.Name())
+	_, writeErr := pdf.Write(data)
+	if err := errors.Join(writeErr, pdf.Close()); err != nil {
+		return 0, err
+	}
+	return ocr.PDFPageCount(ctx, pdf.Name())
+}
+
 // RunOCR 同步处理最早入队的一页。单次最多启动一次识别，引擎有 90 秒时限。
 func (l *Library) RunOCR(ctx context.Context, dir string, now int64) (OCRRunCounts, error) {
 	if !l.writable {
@@ -148,8 +340,12 @@ func (l *Library) RunOCR(ctx context.Context, dir string, now int64) (OCRRunCoun
 	}
 	defer func() {
 		activeOCR.Lock()
-		activeOCR.databases[l.dbPath].cancel()
-		delete(activeOCR.databases, l.dbPath)
+		// 只有还在表里才取消：另一条取消路径可能已经清掉这一项，
+		// 直接调 map 里取出的空函数会 panic。
+		if task, ok := activeOCR.databases[l.dbPath]; ok {
+			task.cancel()
+			delete(activeOCR.databases, l.dbPath)
+		}
 		activeOCR.Unlock()
 	}()
 
@@ -372,6 +568,32 @@ func (l *Library) CancelOCR(ctx context.Context, ownerKind, ownerID string, now 
 	count, err := res.RowsAffected()
 	if count > 0 {
 		if task, ok := activeOCR.databases[l.dbPath]; ok && task.ownerKind == ownerKind && task.ownerID == ownerID {
+			task.cancel()
+		}
+	}
+	return int(count), errtext.Wrap("无法确认取消的文字识别页数", err)
+}
+
+// CancelOCRAll 把全库排队中与识别中的页落成 cancelled，并通知正在跑的识别进程退出。
+//
+// 为什么需要库级取消：补识别是**跨所有素材**批量跑的，用户点「停止」时手边没有
+// 「某一条内容」这个单位可传；只停住前端循环的话，排队行仍是 queued，
+// 重开界面会接着跑——那正是之前修过一次的老毛病。
+func (l *Library) CancelOCRAll(ctx context.Context, now int64) (int, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	activeOCR.Lock()
+	defer activeOCR.Unlock()
+	res, err := l.db.ExecContext(ctx, `UPDATE ocr_texts SET status = 'cancelled', updated_at = ?
+        WHERE status IN ('queued', 'running') AND `+liveOCROwner, now)
+	if err != nil {
+		return 0, errtext.Wrap("取消文字识别失败", err)
+	}
+	count, err := res.RowsAffected()
+	if count > 0 {
+		// 补识别跨归属，这里不看 owner 是不是「当前这条」：只要在跑就停。
+		if task, ok := activeOCR.databases[l.dbPath]; ok {
 			task.cancel()
 		}
 	}

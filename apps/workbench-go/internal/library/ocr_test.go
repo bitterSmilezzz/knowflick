@@ -351,6 +351,146 @@ func TestOcrPdfPageUsesRealPageNumber(t *testing.T) {
 	}
 }
 
+// 批量补识别：给库里已有的图片补入队列，已识别的页不重排。
+func TestOcrBackfillEnqueuesOnlyMissingPages(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	ctx := t.Context()
+	// 素材 material-active 的附件是 media/image/material.png（夹具已建）。
+	// 先把它识别成 done，再补识别：done 的页不该被重排。
+	seedOCRText(t, lib, "已经识别过的预算口径")
+	before, err := lib.OCRStatus(ctx, "material", ocrMaterial)
+	if err != nil || len(before) != 1 || before[0].Status != "done" {
+		t.Fatalf("前置识别状态：%+v, %v", before, err)
+	}
+	counts, err := lib.EnqueueOCRBackfill(ctx, dir, 5, "", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts.Queued != 0 || counts.Skipped != 1 || counts.HasMore {
+		t.Fatalf("已识别的页应跳过且扫到库尾：%+v", counts)
+	}
+	after, err := lib.OCRStatus(ctx, "material", ocrMaterial)
+	if err != nil || len(after) != 1 || after[0].Status != "done" || after[0].Text != "已经识别过的预算口径" {
+		t.Fatalf("补识别不该改动已完成的结果：%+v, %v", after, err)
+	}
+}
+
+// 续扫：把游标原样传回时不该从头再扫——否则已完成页每批都被重复计数、
+// 失败页每批都被重新排队，一份坏 PDF 会让补识别原地打转。
+//
+// 夹具只有一条未删除素材（别的用例依赖这个数字），所以这里自己插第二条：
+// 只有一条时第一批就会扫到库尾、游标清空，验不出「不回头」。
+func TestOcrBackfillCursorDoesNotRescanPrefix(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	ctx := t.Context()
+	seedOCRText(t, lib, "已经识别过的预算口径")
+	// 只有两条素材时第一批就会扫到库尾、游标清空，验不出「不回头」；
+	// 插到三条，才有一条「扫到一半停下、下次接着扫」的现场。
+	for _, row := range []struct {
+		id    string
+		day   int
+		title string
+	}{
+		{"material-later", 1800000000000, "后导入的图片"},
+		{"material-last", 1900000000000, "最后导入的图片"},
+	} {
+		if _, err := lib.db.ExecContext(ctx, `INSERT INTO materials
+            (id,source_type,title,source_url,raw_text,cleaned_markdown,content_hash,metadata_json,
+             inbox_status,media_path,media_size_bytes,created_at,updated_at,version)
+            VALUES (?, 'image', ?, 'https://example.com/x', ?, ?, ?, '{}', 'inbox',
+                    'media/image/material.png', 4, ?, ?, 1)`, row.id, row.title, row.title, row.title,
+			"hash-"+row.id, row.day, row.day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 第一条素材的那一页已识别：limit=1 时它只能算「跳过」，名额留给下一条。
+	first, err := lib.EnqueueOCRBackfill(ctx, dir, 1, "", 2)
+	if err != nil {
+		t.Fatalf("第一批：%+v, %v", first, err)
+	}
+	if first.Skipped != 1 || first.Queued != 1 || !first.HasMore {
+		t.Fatalf("第一批应跳过已识别的那一页、排入下一条、并且后面还有素材：%+v", first)
+	}
+	second, err := lib.EnqueueOCRBackfill(ctx, dir, 1, first.Cursor, 3)
+	if err != nil {
+		t.Fatalf("第二批：%+v, %v", second, err)
+	}
+	// 关键断言：第二批不该再把第一条素材算进来（那会让「跳过」越滚越大）。
+	if second.Skipped != 0 || second.Queued != 1 {
+		t.Fatalf("续扫不该把已扫过的素材再数一遍：%+v", second)
+	}
+}
+
+// 失败页在同一轮里只重排一次：入队把 failed 重置为 queued 是「重试」的正确语义，
+// 但补识别不能靠这个语义反复重排同一页——那等于无限重试。
+func TestOcrBackfillRequeuesFailedPageOnlyOnce(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	ctx := t.Context()
+	seedOCRText(t, lib, "会被标成失败的页")
+	if _, err := lib.db.ExecContext(ctx, "UPDATE ocr_texts SET status = 'failed', error = '引擎缺失'"); err != nil {
+		t.Fatal(err)
+	}
+	first, err := lib.EnqueueOCRBackfill(ctx, dir, 5, "", 2)
+	if err != nil {
+		t.Fatalf("补识别：%+v, %v", first, err)
+	}
+	if first.Queued != 1 {
+		t.Fatalf("失败页应被重排一次：%+v", first)
+	}
+	// 再点一次（游标为空 = 从头开始）：这时那一页是 queued，不该再算成「重排」。
+	second, err := lib.EnqueueOCRBackfill(ctx, dir, 5, "", 3)
+	if err != nil {
+		t.Fatalf("再次补识别：%+v, %v", second, err)
+	}
+	if second.Queued != 0 || second.Skipped != 1 {
+		t.Fatalf("排队中的页不该被重复重排：%+v", second)
+	}
+}
+
+// limit 是**页数**上限：一份多页 PDF 不该一次把队列灌满。
+func TestOcrBackfillHonoursPageLimit(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("PDF 页数依赖 PDFKit")
+	}
+	pdf := os.Getenv("KF_OCR_TEST_PDF")
+	if pdf == "" {
+		t.Skip("设置 KF_OCR_TEST_PDF 指向一份多页 PDF")
+	}
+	lib, dir := newDocumentLibrary(t)
+	payload, err := os.ReadFile(pdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := lib.ImportDocument(t.Context(), dir, filepath.Base(pdf), "两页中文 PDF", "封面与结论", payload, 1700000050000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 夹具里还有一张图片素材（1 页），按 created_at 排在前面。
+	// 所以 limit 按**页**截断时，第一次 limit=1 只会排到那张图，PDF 一页都排不上；
+	// 这正说明 limit 不是「份数」。
+	first, err := lib.EnqueueOCRBackfill(t.Context(), dir, 1, "", 3)
+	if err != nil || first.Queued != 1 {
+		t.Fatalf("limit=1 应只入队 1 页：%+v, %v", first, err)
+	}
+	if rows, err := lib.OCRStatus(t.Context(), "material", item.ID); err != nil || len(rows) != 0 {
+		t.Fatalf("第一页名额被图片占掉，PDF 还不该有排队页：%+v, %v", rows, err)
+	}
+	// 再补 2 页：PDF 两页都该排上。
+	second, err := lib.EnqueueOCRBackfill(t.Context(), dir, 2, first.Cursor, 4)
+	if err != nil || second.Queued != 2 {
+		t.Fatalf("再补 2 页应正好排入 PDF 两页：%+v, %v", second, err)
+	}
+	rows, err := lib.OCRStatus(t.Context(), "material", item.ID)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("PDF 应有两页排队：%+v, %v", rows, err)
+	}
+	for _, row := range rows {
+		if row.Status != "queued" {
+			t.Fatalf("两页都应排队：%+v", rows)
+		}
+	}
+}
+
 func TestOcrCancelMarksQueuedAndRunningButKeepsDone(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)
 	ctx := t.Context()

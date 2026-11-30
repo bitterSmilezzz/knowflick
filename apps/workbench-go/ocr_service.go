@@ -95,6 +95,46 @@ func (s *PreviewService) CancelOCR(ctx context.Context, generation int, ownerKin
 	return s.current.CancelOCR(ctx, ownerKind, ownerID, time.Now().UnixMilli())
 }
 
+// EnqueueOCRBackfill 给库里已有的图片与 PDF 逐页补入识别队列。
+//
+// cursor 是上一批返回的续扫位置；空串等于从头开始。关闭模块时同样拒绝：
+// 补识别就是「执行识别」，与入队/执行同一口径。
+func (s *PreviewService) EnqueueOCRBackfill(ctx context.Context, generation int, limit int, cursor string) (library.OCRBackfillCounts, error) {
+	var counts library.OCRBackfillCounts
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return counts, errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return counts, errors.New("当前是只读模式，请先点「启用编辑」")
+	}
+	enabled, err := ocrEnabledIn(filepath.Dir(s.path))
+	if err != nil {
+		return counts, err
+	}
+	if !enabled {
+		return counts, errOCRDisabled
+	}
+	return s.current.EnqueueOCRBackfill(ctx, filepath.Dir(s.path), limit, cursor, time.Now().UnixMilli())
+}
+
+// CancelOCRAll 停掉全库排队中与识别中的页（补识别的「停止」用）。
+//
+// 与 CancelOCR 同一口径：关闭模块时也允许取消——取消是「停下来」，
+// 关掉模块后更需要把队列停住。
+func (s *PreviewService) CancelOCRAll(ctx context.Context, generation int) (int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return 0, errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return 0, errors.New("当前是只读模式，请先点「启用编辑」")
+	}
+	return s.current.CancelOCRAll(ctx, time.Now().UnixMilli())
+}
+
 // OCRStatus 查一条内容下各附件页的识别状态。
 func (s *PreviewService) OCRStatus(ctx context.Context, generation int, ownerKind, ownerID string) ([]library.OCRStatusRow, error) {
 	s.mu.RLock()

@@ -49,6 +49,9 @@ var visionScript string
 //go:embed pdf_page.swift
 var pageScript string
 
+//go:embed pdf_info.swift
+var infoScript string
+
 // ParseLines 解析引擎的行协议：`page<TAB>confidence<TAB>text`。
 //
 // 为什么单独抽出来：这是进程之间的契约，解析错了会让「识别成功但没有文字」
@@ -109,6 +112,40 @@ func RenderPDFPage(ctx context.Context, pdfPath string, page int, output string)
 		return errtext.Wrap("无法渲染 PDF 页面", err)
 	}
 	return nil
+}
+
+// PDFPageCount 读一份 PDF 的页数。批量补识别要靠它决定逐页入队到第几页。
+//
+// 不按「/Count 字段」猜：加密或线性化 PDF 的页树写法各异，PDFKit 是权威。
+func PDFPageCount(ctx context.Context, pdfPath string) (int, error) {
+	if runtime.GOOS != "darwin" {
+		return 0, ErrEngineMissing
+	}
+	swift, err := exec.LookPath("swift")
+	if err != nil {
+		return 0, ErrEngineMissing
+	}
+	timed, cancel := context.WithTimeout(ctx, DefaultTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(timed, swift, "-", pdfPath)
+	cmd.Stdin = strings.NewReader(infoScript)
+	var stdout, stderr strings.Builder
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if errors.Is(timed.Err(), context.DeadlineExceeded) {
+			return 0, fmt.Errorf("读取 PDF 页数超时（超过 %d 秒），可以重试", int(DefaultTimeout.Seconds()))
+		}
+		if reason := strings.TrimSpace(stderr.String()); reason != "" {
+			return 0, errors.New(reason)
+		}
+		return 0, errtext.Wrap("无法读取 PDF 页数", err)
+	}
+	pages, err := strconv.Atoi(strings.TrimSpace(stdout.String()))
+	if err != nil || pages < 1 {
+		return 0, errors.New("PDF 页数无效，可能是空白文件或已损坏")
+	}
+	return pages, nil
 }
 
 // Recognize 用随宿主分发的脚本识别一张图片。
