@@ -948,6 +948,7 @@ export async function importDocument(
 export const OCR_ATTACHMENT_PARSER = "ocr";
 
 export interface AttachmentHit {
+  ownerKind?: "material" | "note";
   materialId: string;
   materialTitle: string;
   relativePath: string;

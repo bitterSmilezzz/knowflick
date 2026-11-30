@@ -108,7 +108,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 10. **已落地** `TestOcrRunCapsAtOnePageAndClaimsOldest`：单次只原子认领最早的一页，其余保持 `queued`——这是接口语义，前端必须循环调用。
 11. **已落地** `TestOcrMaterialSoftDeleteRemovesSearchAndKeepsCorrection`：素材进回收站时 OCR 不再可检索，人工纠错保留。
 12. **有限可用** `TestOcrNoteOwnedImageIsSearchableUnderNoteTitle`：库层能按笔记归属返回图片 OCR 命中与标题，笔记进回收站后隐藏命中。
-    工作台结果导航与素材和笔记同屏命中仍待验收。
+    `TestOcrMixedOwnersBothSurface` 验证同词跨归属命中，`TestOcrNoteImageRemovedFromBodyIsNotSearchable` 验证正文引用变化。
+    全局搜索按归属显示结果，点击笔记行打开对应正文。桌面真机导航待验收。
 13. **已落地** `TestOcrCancelMarksQueuedAndRunningButKeepsDone`：取消只动排队中与识别中，
     已完成的页与纠错保留，重复取消计数为 0，取消后的页可重新入队。
     `TestOCRServiceCancelsRunningProcess` 用可控的外部进程验证运行中状态可读，取消能中断进程且保留 `cancelled`。

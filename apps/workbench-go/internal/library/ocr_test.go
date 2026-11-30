@@ -276,7 +276,7 @@ func TestOcrDisabledFallsBackToFullText(t *testing.T) {
 // 只放开识别、不改检索的话会出现「搜得到字、但不知道在哪篇笔记」——那等于搜不到。
 func TestOcrNoteOwnedImageIsSearchableUnderNoteTitle(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)
-	const notePath = "media/image/note-pasted.png"
+	const notePath = "media/image/material.png" // 夹具正文已引用这张图；检索要求正文里真有这条引用
 	if queued, err := lib.EnqueueOCR(t.Context(), "note", "note-active", notePath, 1, 1); err != nil || !queued {
 		t.Fatalf("笔记附件入队：%v, %v", queued, err)
 	}
@@ -456,5 +456,64 @@ func TestOcrRunCapsAtOnePageAndClaimsOldest(t *testing.T) {
 	}
 	if items[0].Status != "queued" || items[1].Status != "queued" || items[2].Status != "failed" {
 		t.Fatalf("一次只处理最早入队的 z.png：%+v", items)
+	}
+}
+
+// 同一个词既在素材图片里、也在笔记图片里：两条支路都要返回。
+// 命中素材就提前返回会让笔记结果永远不出现——而「图里的字搜得到、但不知道在哪篇笔记」
+// 正是笔记归属要解决的问题。
+func TestOcrMixedOwnersBothSurface(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	typed := marshalSegments(t, []AttachmentSegment{{Kind: "page", Index: 1, Text: "扫描件里的复购率口径"}})
+	if _, err := lib.ImportDocumentWithSegments(t.Context(), dir, "扫描件.pdf", "扫描件", "扫描件正文", typed, []byte("%PDF-1.7"), 1700000030000); err != nil {
+		t.Fatal(err)
+	}
+	// 素材图片与笔记图片各写一条同词识别结果。
+	seedOCRText(t, lib, "素材图片里的复购率口径")
+	if queued, err := lib.EnqueueOCR(t.Context(), "note", "note-active", ocrImage, 1, 2); err != nil || !queued {
+		t.Fatalf("笔记附件入队：%v, %v", queued, err)
+	}
+	if _, err := lib.db.ExecContext(t.Context(), "UPDATE ocr_texts SET status = 'running' WHERE owner_kind = 'note'"); err != nil {
+		t.Fatal(err)
+	}
+	if counts, err := lib.finishOCR(t.Context(), ocrPage{"note", "note-active", ocrImage, 1}, 3, "笔记图片里的复购率口径", 0.6, nil); err != nil || counts.Done != 1 {
+		t.Fatalf("写入笔记识别结果：%+v, %v", counts, err)
+	}
+	hits, err := lib.SearchAttachmentTexts(t.Context(), "复购率", AttachmentHitLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var owners []string
+	for _, hit := range hits {
+		owners = append(owners, hit.OwnerKind+":"+hit.MaterialID)
+	}
+	if len(owners) != 3 || owners[1] != "material:"+ocrMaterial || owners[2] != "note:note-active" {
+		t.Fatalf("素材与笔记命中都应返回：%+v", owners)
+	}
+}
+
+// 正文里删掉图片引用后，这条识别结果不该再被搜到：搜到了却打不开、看不到那张图，
+// 就是「来源不可复核」的假命中。
+func TestOcrNoteImageRemovedFromBodyIsNotSearchable(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	// 用一张正文**没有**引用的图：夹具正文引用的正是 media/image/material.png。
+	const notReferenced = "media/image/unreferenced.png"
+	if queued, err := lib.EnqueueOCR(t.Context(), "note", "note-active", notReferenced, 1, 1); err != nil || !queued {
+		t.Fatalf("笔记附件入队：%v, %v", queued, err)
+	}
+	if _, err := lib.db.ExecContext(t.Context(), "UPDATE ocr_texts SET status = 'running' WHERE owner_kind = 'note'"); err != nil {
+		t.Fatal(err)
+	}
+	if counts, err := lib.finishOCR(t.Context(), ocrPage{"note", "note-active", notReferenced, 1}, 2, "笔记图片里的预算口径", 0.7, nil); err != nil || counts.Done != 1 {
+		t.Fatalf("写入笔记识别结果：%+v, %v", counts, err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "预算", AttachmentHitLimit); err != nil || len(hits) != 0 {
+		t.Fatalf("正文未引用这张图时不该有笔记命中：%+v, %v", hits, err)
+	}
+	if _, err := lib.db.ExecContext(t.Context(), "UPDATE notes SET body_md = body_md || '\n\n![图](' || ? || ')' WHERE id = 'note-active'", notReferenced); err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "预算", AttachmentHitLimit); err != nil || len(hits) != 1 || hits[0].OwnerKind != "note" {
+		t.Fatalf("正文引用这张图后应恢复命中：%+v, %v", hits, err)
 	}
 }

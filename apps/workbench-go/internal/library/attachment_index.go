@@ -50,6 +50,9 @@ type AttachmentSegment struct {
 // AttachmentHit 是一处附件文本命中：带素材、附件相对路径与定位序号，
 // 界面据此把原文滚到对应页 / 幻灯片。
 type AttachmentHit struct {
+	// OwnerKind 说明这条命中属于素材还是笔记：owner_id 两处都放在同一个列里，
+	// 没有它就分不清「这条 id 是素材还是笔记」，界面也就无法决定点开哪一类。
+	OwnerKind     string `json:"ownerKind"`
 	MaterialID    string `json:"materialId"`
 	MaterialTitle string `json:"materialTitle"`
 	RelativePath  string `json:"relativePath"`
@@ -382,34 +385,39 @@ func (l *Library) searchAttachmentTexts(ctx context.Context, query string, limit
 
 // OCR 复用附件命中协议，索引的 text 已经是该页的生效文本。
 //
-// 素材与笔记各一条支路：笔记内粘贴的图片归属该笔记，命中要能带着笔记标题回去，
-// 否则「图片里的字搜得到、但不知道在哪篇笔记」——那等于搜不到。
+// 素材与笔记各一条支路。**两支路都要累计**：同一句话可能既在素材图片里、也在笔记图片里，
+// 命中素材就提前返回会让笔记结果永远不出现。每条支路内先 FTS 后 LIKE
+// （连续中文在 fts5 里切不出词），但没有命中时才回落，避免把同一条按两种方式重复计数。
 func (l *Library) searchOCRAttachments(ctx context.Context, words []string, match, clean string, limit int) ([]AttachmentHit, error) {
 	const cols = "SELECT f.owner_id, %s, f.relative_path, 'page', f.page, '第 ' || f.page || ' 页', '" + ocrAttachmentParser + "', f.text"
-	for _, branch := range []struct{ titleCol, from string }{
-		{"m.title", " FROM fts_ocr_texts f JOIN materials m ON m.id = f.owner_id WHERE f.owner_kind = 'material' AND m.is_deleted = 0"},
-		{"n.title", " FROM fts_ocr_texts f JOIN notes n ON n.id = f.owner_id WHERE f.owner_kind = 'note' AND n.is_deleted = 0"},
-	} {
-		base := fmt.Sprintf(cols, branch.titleCol) + branch.from
-		// 分支内先 FTS 后 LIKE（连续中文切不出词）；一个分支有命中就返回，
-		// 没命中才落到下一条支路——两条支路是「都算命中」而不是「二选一覆盖」。
-		const tail = " ORDER BY f.owner_id, f.relative_path, f.page LIMIT ?"
-		hits, err := l.queryAttachmentHits(ctx, words, base+" AND fts_ocr_texts MATCH ?"+tail, match, limit)
-		if err != nil {
-			return nil, err
-		}
-		if len(hits) > 0 {
-			return hits, nil
-		}
-		hits, err = l.queryAttachmentHits(ctx, words, base+" AND f.text LIKE ?"+tail, "%"+clean+"%", limit)
-		if err != nil {
-			return nil, err
-		}
-		if len(hits) > 0 {
-			return hits, nil
-		}
+	// 归档笔记与前端同口径排除：前端列表不显示归档笔记，留下命中会「排在最前却打不开」。
+	branches := []struct{ titleCol, from, kind string }{
+		{"m.title", " FROM fts_ocr_texts f JOIN materials m ON m.id = f.owner_id WHERE f.owner_kind = 'material' AND m.is_deleted = 0", "material"},
+		{"n.title", " FROM fts_ocr_texts f JOIN notes n ON n.id = f.owner_id WHERE f.owner_kind = 'note' AND n.is_deleted = 0 AND n.archived_at IS NULL AND instr(n.body_md, '](' || f.relative_path || ')') > 0", "note"},
 	}
-	return []AttachmentHit{}, nil
+	out := make([]AttachmentHit, 0, limit)
+	const tail = " ORDER BY f.owner_id, f.relative_path, f.page LIMIT ?"
+	for _, branch := range branches {
+		remaining := limit - len(out)
+		if remaining <= 0 {
+			break
+		}
+		base := fmt.Sprintf(cols, branch.titleCol) + branch.from
+		hits, err := l.queryAttachmentHits(ctx, words, base+" AND fts_ocr_texts MATCH ?"+tail, match, remaining)
+		if err != nil {
+			return nil, err
+		}
+		if len(hits) == 0 {
+			if hits, err = l.queryAttachmentHits(ctx, words, base+" AND f.text LIKE ?"+tail, "%"+clean+"%", remaining); err != nil {
+				return nil, err
+			}
+		}
+		for i := range hits {
+			hits[i].OwnerKind = branch.kind
+		}
+		out = append(out, hits...)
+	}
+	return out, nil
 }
 
 // queryAttachmentHits 执行一次命中查询。terms 只用于**取片段**的定位（必须是原文里
@@ -422,7 +430,7 @@ func (l *Library) queryAttachmentHits(ctx context.Context, terms []string, state
 	defer rows.Close()
 	hits := make([]AttachmentHit, 0)
 	for rows.Next() {
-		var hit AttachmentHit
+		hit := AttachmentHit{OwnerKind: "material"}
 		var text string
 		if err := rows.Scan(&hit.MaterialID, &hit.MaterialTitle, &hit.RelativePath, &hit.PositionKind, &hit.PositionIndex, &hit.Label, &hit.Parser, &text); err != nil {
 			return nil, errtext.Wrap("读取附件检索结果失败", err)

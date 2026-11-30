@@ -264,8 +264,12 @@ export function Workspace() {
     [ocrEnabled, indexedAttachmentHits]
   );
   const matchedMaterialIds = useMemo(
-    () => new Set([...indexedMaterialIds, ...attachmentHits.map((hit) => hit.materialId)]),
+    () => new Set([...indexedMaterialIds, ...attachmentHits.filter((hit) => hit.ownerKind !== "note").map((hit) => hit.materialId)]),
     [indexedMaterialIds, attachmentHits]
+  );
+  const matchedNoteIds = useMemo(
+    () => new Set(attachmentHits.filter((hit) => hit.ownerKind === "note").map((hit) => hit.materialId)),
+    [attachmentHits]
   );
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   // The mail summary lives here so jumping to an original mail (which leaves the
@@ -762,11 +766,11 @@ export function Workspace() {
   const filtered = useMemo(
     () =>
       filterByKnowledgeBase(
-        filterEntries(entries, query, tag, source, matchedMaterialIds),
+        filterEntries(entries, query, tag, source, matchedMaterialIds, matchedNoteIds),
         kbScope || null,
         noteKbIndex
       ),
-    [entries, query, tag, source, matchedMaterialIds, kbScope, noteKbIndex]
+    [entries, query, tag, source, matchedMaterialIds, matchedNoteIds, kbScope, noteKbIndex]
   );
 
   useEffect(() => setVisibleCount(60), [page, query, tag, source]);
@@ -2677,7 +2681,11 @@ export function Workspace() {
                           <Icon name={meta.icon} size={12} />
                           <span className="ws-entry-source">{meta.label}</span>
                           <span className="ws-entry-summary">
-                            {highlightText(extractSnippet(e.text, query, 80), query)}
+                            {highlightText(
+                              (e.kind === "note" && attachmentHits.find((hit) => hit.ownerKind === "note" && hit.materialId === e.id)?.snippet) ||
+                                extractSnippet(e.text, query, 80),
+                              query
+                            )}
                           </span>
                         </span>
                       </button>
@@ -2721,7 +2729,7 @@ export function Workspace() {
               dir={dir}
               entry={selected}
               ocrEnabled={ocrEnabled}
-              attachmentHits={attachmentHits.filter((hit) => hit.materialId === selected.id)}
+              attachmentHits={attachmentHits.filter((hit) => hit.ownerKind !== "note" && hit.materialId === selected.id)}
               readerRef={readerRef}
               busy={busy}
               aiReady={aiReady}
@@ -2923,7 +2931,7 @@ export function Workspace() {
                   dir={dir}
                   ocrEnabled={ocrEnabled}
                   listShown={layout.listShown}
-                  onAddAttachment={inShell() ? async (noteId: string) => {
+                  onAddAttachment={inShell() ? async () => {
                     const path = await pickImageFile();
                     if (!path) return null;
                     const file = await readDroppedFile(path);
@@ -2933,14 +2941,7 @@ export function Workspace() {
                     }
                     const mime = imageMimeOf(file.name, file.mime);
                     const bytes = base64ToBytes(file.dataB64);
-                    const saved = await saveMedia("image", mime, bytes, dir);
-                    // 归属当前笔记：笔记里粘贴的图，识别结果算这篇笔记的。
-                    if (ocrEnabled && noteId) {
-                      void enqueueOCR("note", noteId, saved, 1).catch((err) => {
-                        console.warn(autoEnqueueFailure(file.name, String(err)));
-                      });
-                    }
-                    return saved;
+                    return saveMedia("image", mime, bytes, dir);
                   } : undefined}
                   onOpenEditor={layout.showCompactReader}
                   attachableMedia={materials

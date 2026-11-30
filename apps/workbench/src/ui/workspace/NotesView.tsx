@@ -47,7 +47,8 @@ import {
 } from "./noteSession";
 import { registerNotesDraftFlusher } from "./backupCollect";
 import { OCRPanel } from "./OCRPanel";
-import type { RawMaterial } from "../../shell/store";
+import { enqueueOCR, type RawMaterial } from "../../shell/store";
+import { userError } from "./userError";
 import {
   applyNoteReference,
   excerptOf,
@@ -150,10 +151,8 @@ interface Props {
   /** 素材列表：引用可以指向素材（多来源引用），过期判定也要看素材正文。 */
   materials?: RawMaterial[];
   onOpenMaterial?: (id: string) => void;
-  /** 原生文件选择新增附件；返回 media/ 相对路径后插入引用。 */
-  /** 原生文件选择新增附件；返回 media/ 相对路径后插入引用。参数是**当前正在编辑的笔记 id**——
-   * 归属要与用户实际打开的这篇一致，不能用列表里选中的那篇（新笔记与外部打开都可能不同）。 */
-  onAddAttachment?: (noteId: string) => Promise<string | null>;
+  /** 选择并保存图片，返回库内相对路径。 */
+  onAddAttachment?: () => Promise<string | null>;
   listShown?: boolean;
   onOpenEditor?: () => void;
   /** 识别模块开关（official-image-ocr）：关闭时笔记图片的识别面板说明去哪里开。 */
@@ -506,8 +505,9 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   const onEdit = (nextTitle: string, nextBody: string, options?: { skipHistory?: boolean }) => {
     const s = currentSession();
     if (!s) return;
-    if (!options?.skipHistory && (nextTitle !== title || nextBody !== body)) {
-      const next = recordEdit(historyRef.current, { body, title });
+    const draft = s.snapshot().draft;
+    if (!options?.skipHistory && (nextTitle !== draft.title || nextBody !== draft.bodyMd)) {
+      const next = recordEdit(historyRef.current, { body: draft.bodyMd, title: draft.title });
       historyRef.current = next;
       setEditHistory(next);
     }
@@ -616,18 +616,22 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   /** 当前选区（textarea 没有就按光标在末尾）。 */
   const currentSelection = (): TextSelection => {
     const el = bodyRef.current;
-    const start = el?.selectionStart ?? body.length;
+    const text = currentSession()?.snapshot().draft.bodyMd ?? body;
+    const start = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? start;
-    return { text: body, start, end };
+    return { text, start, end };
   };
 
   /** 插入一段块内容（表格 / 链接）：改完照常自动保存，选区落在新内容上。 */
   const applyBlock = (next: TextSelection) => {
-    if (next.text === body) return;
-    onEdit(title, next.text);
+    const session = currentSession();
+    if (!session) return;
+    const draft = session.snapshot().draft;
+    if (next.text === draft.bodyMd) return;
+    onEdit(draft.title, next.text);
     window.requestAnimationFrame(() => {
       const target = bodyRef.current;
-      if (!target) return;
+      if (!target || currentSession() !== session) return;
       target.focus();
       target.setSelectionRange(next.start, next.end);
     });
@@ -1399,6 +1403,28 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     if (!currentSession()) return;
     const label = attachableMedia.find((m) => m.path === path)?.label ?? "附件";
     applyBlock(insertAttachmentRef(currentSelection(), path, label));
+  };
+
+  const addImageAttachment = async () => {
+    const session = currentSession();
+    if (!session || !onAddAttachment) return;
+    const libraryDir = dirRef.current;
+    try {
+      const path = await onAddAttachment();
+      if (!path || dirRef.current !== libraryDir) return;
+      if (currentSession() !== session) {
+        setViewNotice("已切换笔记，本次图片未插入正文。");
+        return;
+      }
+      insertAttachment(path);
+      if (!ocrEnabled) return;
+      const saved = await session.flush();
+      if (dirRef.current === libraryDir && saved.phase === "clean" && noteImagePaths(saved.note.bodyMd).includes(path)) {
+        await enqueueOCR("note", session.noteId, path, 1);
+      }
+    } catch (error) {
+      if (currentSession() === session) setViewError(`处理图片附件失败：${userError(error)}`);
+    }
   };
 
   /** 重新从仓储拉权威状态（外部更新 / 冲突处置后）。 */
@@ -2263,14 +2289,9 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
                   <button
                     type="button"
                     className="ws-bordered"
-                    onClick={() => void (async () => {
-                      const session = currentSession();
-                      if (!session) return;
-                      const added = await onAddAttachment(session.noteId);
-                      if (added) insertAttachment(added);
-                    })()}
+                    onClick={() => void addImageAttachment()}
                   >
-                    添加图片或录音
+                    添加图片
                   </button>
                 ) : null}
                 <span className="ws-hint">插入后以 `![附件](media/…)` 引用，保存即随笔记全文可搜。</span>

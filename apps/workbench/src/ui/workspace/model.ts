@@ -104,10 +104,11 @@ export function filterEntries(
   query: string,
   tag = "",
   source = "all",
-  indexedIds: ReadonlySet<string> = new Set()
+  indexedIds: ReadonlySet<string> = new Set(),
+  indexedNoteIds: ReadonlySet<string> = new Set()
 ): Entry[] {
   const tokens = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  const useIndex = tokens.length > 0 && indexedIds.size > 0;
+  const useIndex = tokens.length > 0;
   return entries.filter(e => {
     if (tag && !(e.category === tag || e.tags.includes(tag))) return false;
     if (source === "card" && e.kind !== "card") return false;
@@ -119,6 +120,7 @@ export function filterEntries(
       if (!subscriptionIdOf(e.original as RawMaterial)) return false;
     }
     if (useIndex && e.kind === "material" && indexedIds.has(e.id)) return true;
+    if (useIndex && e.kind === "note" && indexedNoteIds.has(e.id)) return true;
     return tokens.every(t => `${e.title}\n${e.searchText ?? e.text}\n${e.category}\n${e.tags.join(" ")}\n${e.url}`.toLocaleLowerCase().includes(t));
   });
 }

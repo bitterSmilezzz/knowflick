@@ -868,6 +868,53 @@ try {
   // 附件命中（P1-3）不在浏览器冒烟里断言：这条路径要桌面附件索引，浏览器体验没有这层；
   // 它在 Go 侧由 attachment_index_test.go 的索引与检索用例守着，界面上线时再补一次真机验证。
 
+  await check('document.querySelector("[data-save-status]")?.getAttribute("data-save-status") === "saved"', "隔离夹具前保存当前正文");
+  // 模拟两个迟到的选择回执，校验真实编辑器与持久化数据。
+  await b("eval", `(async () => {
+    const React = (await import('/node_modules/.vite/deps/react.js')).default;
+    const dom = (await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+    const { NotesView } = await import('/src/ui/workspace/NotesView.tsx');
+    const saved = JSON.parse(localStorage.getItem('knowflick.notes.v1'));
+    const seed = saved.notes.find(n => !n.isDeleted && n.archivedAt == null);
+    saved.notes = [
+      { ...seed, id: 'picker-a', title: '等图片的笔记', bodyMd: '笔记甲正文', isPinned: false, notebook: null },
+      { ...seed, id: 'picker-b', title: '切过去的笔记', bodyMd: '笔记乙正文', isPinned: false, notebook: null },
+    ];
+    localStorage.setItem('knowflick.notes.v1', JSON.stringify(saved));
+    document.body.innerHTML = '<div id="picker-fixture"></div>';
+    dom.createRoot(document.getElementById('picker-fixture')).render(React.createElement(NotesView, {
+      dir: '', attachableMedia: [], onAddAttachment: () => new Promise(resolve => { window.finishImagePicker = resolve; }),
+    }));
+    return true;
+  })()`);
+  await check('document.querySelectorAll(".nv-entry-title").length === 2', "插图回归的两篇独立笔记已加载");
+  const openPickerNote = (title) => b("eval", `(() => {
+    const entry = [...document.querySelectorAll('.nv-entry-title')].find(x => x.textContent === ${JSON.stringify(title)});
+    entry.closest('button').click();
+    return true;
+  })()`);
+  const launchPicker = () => b("eval", `(() => {
+    window.finishImagePicker = undefined;
+    [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '添加图片').click();
+    return true;
+  })()`);
+  await openPickerNote("等图片的笔记");
+  await check('document.querySelector(".nv-body")?.value === "笔记甲正文"', "打开等待选图的笔记");
+  await launchPicker();
+  await check('typeof window.finishImagePicker === "function"', "图片选择回执暂未返回");
+  await openPickerNote("切过去的笔记");
+  await check('document.querySelector(".nv-body")?.value === "笔记乙正文"', "选图未完成时打开另一篇笔记");
+  await b("eval", 'window.finishImagePicker("media/image/late.png"); true');
+  await check('document.body.innerText.includes("已切换笔记，本次图片未插入正文")', "迟到回执未写入另一篇笔记");
+  await check(`document.querySelector('.nv-title')?.value === '切过去的笔记' &&
+    document.querySelector('.nv-body')?.value === '笔记乙正文' &&
+    JSON.parse(localStorage.getItem('knowflick.notes.v1')).notes.every(n => !n.bodyMd.includes('late.png'))`, "两篇笔记保留原来的正文");
+  await launchPicker();
+  await setNative(".nv-body", "笔记乙正文，选图期间的新编辑");
+  await b("eval", 'window.finishImagePicker("media/image/current.png"); true');
+  await check(`JSON.parse(localStorage.getItem('knowflick.notes.v1')).notes.some(n => n.id === 'picker-b' &&
+    n.bodyMd.includes('选图期间的新编辑') && n.bodyMd.includes('media/image/current.png'))`, "插图保留选图期间的新编辑并保存当前引用");
+
   console.log('Notes editor smoke: ' + count + ' checks passed.');
 } finally {
   await b("close").catch(() => {});

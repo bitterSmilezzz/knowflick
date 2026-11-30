@@ -99,6 +99,14 @@ describe("笔记进入全局检索", () => {
     expect(filterEntries(entries, "关键词")).toHaveLength(1);
   });
 
+  it("图片索引命中按归属进入结果，素材和笔记的同名 id 互不冒用", () => {
+    const entries = entriesFor([material({ id: "n1" })], [], "library", [note({})]);
+    const query = "仅图片包含的词";
+    expect(filterEntries(entries, query, "", "all", new Set(), new Set(["n1"])).map((e) => e.kind)).toEqual(["note"]);
+    expect(filterEntries(entries, query, "", "all", new Set(["n1"])).map((e) => e.kind)).toEqual(["material"]);
+    expect(filterEntries(entries, query, "", "note", new Set(["n1"]), new Set(["n1"])).map((e) => e.kind)).toEqual(["note"]);
+  });
+
   it("回收站与已归档的笔记都不进全局检索", () => {
     const notes = [note({}), note({ id: "deleted", isDeleted: true, deletedAt: NOW }), note({ id: "archived", archivedAt: NOW })];
     const ids = entriesFor([], [], "library", notes).map((e) => e.id);
