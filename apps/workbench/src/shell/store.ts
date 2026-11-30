@@ -1122,6 +1122,16 @@ export async function pickAudioFile(): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
+/** 选择一张图片（笔记内插入附件用）。与 `pickAudioFile` 同一套对话框封装。 */
+export async function pickImageFile(): Promise<string | null> {
+  const { open } = await import("./bridge/dialog");
+  const selected = await open({
+    multiple: false,
+    filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "webp", "gif", "heic"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
 /** 本地语义向量（fastembed / multilingual-e5-small，384 维）。 */
 export interface LocalEmbedStatus {
   model: string;

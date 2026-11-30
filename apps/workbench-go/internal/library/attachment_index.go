@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf16"
 
@@ -380,16 +381,35 @@ func (l *Library) searchAttachmentTexts(ctx context.Context, query string, limit
 }
 
 // OCR 复用附件命中协议，索引的 text 已经是该页的生效文本。
+//
+// 素材与笔记各一条支路：笔记内粘贴的图片归属该笔记，命中要能带着笔记标题回去，
+// 否则「图片里的字搜得到、但不知道在哪篇笔记」——那等于搜不到。
 func (l *Library) searchOCRAttachments(ctx context.Context, words []string, match, clean string, limit int) ([]AttachmentHit, error) {
-	const base = "SELECT f.owner_id, m.title, f.relative_path, 'page', f.page, '第 ' || f.page || ' 页', '" + ocrAttachmentParser + "', f.text" +
-		" FROM fts_ocr_texts f JOIN materials m ON m.id = f.owner_id" +
-		" WHERE f.owner_kind = 'material' AND m.is_deleted = 0"
-	const order = "m.created_at DESC, f.owner_id, f.relative_path, f.page LIMIT ?"
-	hits, err := l.queryAttachmentHits(ctx, words, base+" AND fts_ocr_texts MATCH ? ORDER BY bm25(fts_ocr_texts), "+order, match, limit)
-	if err != nil || len(hits) > 0 {
-		return hits, err
+	const cols = "SELECT f.owner_id, %s, f.relative_path, 'page', f.page, '第 ' || f.page || ' 页', '" + ocrAttachmentParser + "', f.text"
+	for _, branch := range []struct{ titleCol, from string }{
+		{"m.title", " FROM fts_ocr_texts f JOIN materials m ON m.id = f.owner_id WHERE f.owner_kind = 'material' AND m.is_deleted = 0"},
+		{"n.title", " FROM fts_ocr_texts f JOIN notes n ON n.id = f.owner_id WHERE f.owner_kind = 'note' AND n.is_deleted = 0"},
+	} {
+		base := fmt.Sprintf(cols, branch.titleCol) + branch.from
+		// 分支内先 FTS 后 LIKE（连续中文切不出词）；一个分支有命中就返回，
+		// 没命中才落到下一条支路——两条支路是「都算命中」而不是「二选一覆盖」。
+		const tail = " ORDER BY f.owner_id, f.relative_path, f.page LIMIT ?"
+		hits, err := l.queryAttachmentHits(ctx, words, base+" AND fts_ocr_texts MATCH ?"+tail, match, limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(hits) > 0 {
+			return hits, nil
+		}
+		hits, err = l.queryAttachmentHits(ctx, words, base+" AND f.text LIKE ?"+tail, "%"+clean+"%", limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(hits) > 0 {
+			return hits, nil
+		}
 	}
-	return l.queryAttachmentHits(ctx, words, base+" AND f.text LIKE ? ORDER BY "+order, "%"+clean+"%", limit)
+	return []AttachmentHit{}, nil
 }
 
 // queryAttachmentHits 执行一次命中查询。terms 只用于**取片段**的定位（必须是原文里

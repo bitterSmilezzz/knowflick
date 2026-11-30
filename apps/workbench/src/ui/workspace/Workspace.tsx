@@ -44,6 +44,8 @@ import {
   saveSearchHistory,
   SEARCH_HISTORY_STORAGE_KEY,
   saveMedia,
+  pickImageFile,
+  readDroppedFile,
   pickAudioFile,
   pickExportPath,
   searchAttachmentTexts,
@@ -118,6 +120,7 @@ import { setSoundEffectsEnabled } from "../../shell/sounds";
 import { parseNotesFile } from "../../domain/notes";
 import { parseEml } from "./emlParser";
 import { imageMimeOf } from "../../domain/mediaMime";
+import { base64ToBytes } from "../../shell/base64";
 import { encodeSearchHistory, mergeSearchHistory, parseSearchHistory, pushSearchHistory, removeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
 import { InkPad, VoiceRecorder } from "./NotePads";
 import { formatDuration, inkTitle, type InkDocument } from "../../domain/ink";
@@ -2918,7 +2921,27 @@ export function Workspace() {
               {page === "notes" ? (
                 <NotesView
                   dir={dir}
+                  ocrEnabled={ocrEnabled}
                   listShown={layout.listShown}
+                  onAddAttachment={inShell() ? async (noteId: string) => {
+                    const path = await pickImageFile();
+                    if (!path) return null;
+                    const file = await readDroppedFile(path);
+                    if (!file.dataB64) {
+                      // 文本类或读不出字节：这里只接图片，别的格式走「导入」入口。
+                      throw new Error("这张图片读不出内容，请改用导入入口选择文件");
+                    }
+                    const mime = imageMimeOf(file.name, file.mime);
+                    const bytes = base64ToBytes(file.dataB64);
+                    const saved = await saveMedia("image", mime, bytes, dir);
+                    // 归属当前笔记：笔记里粘贴的图，识别结果算这篇笔记的。
+                    if (ocrEnabled && noteId) {
+                      void enqueueOCR("note", noteId, saved, 1).catch((err) => {
+                        console.warn(autoEnqueueFailure(file.name, String(err)));
+                      });
+                    }
+                    return saved;
+                  } : undefined}
                   onOpenEditor={layout.showCompactReader}
                   attachableMedia={materials
                     .filter((m) => m.mediaPath)

@@ -272,6 +272,40 @@ func TestOcrDisabledFallsBackToFullText(t *testing.T) {
 	}
 }
 
+// 笔记内粘贴的图片：归属是该笔记，识别与检索都要能用，并带着笔记标题回来。
+// 只放开识别、不改检索的话会出现「搜得到字、但不知道在哪篇笔记」——那等于搜不到。
+func TestOcrNoteOwnedImageIsSearchableUnderNoteTitle(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	const notePath = "media/image/note-pasted.png"
+	if queued, err := lib.EnqueueOCR(t.Context(), "note", "note-active", notePath, 1, 1); err != nil || !queued {
+		t.Fatalf("笔记附件入队：%v, %v", queued, err)
+	}
+	if _, err := lib.db.ExecContext(t.Context(), "UPDATE ocr_texts SET status = 'running' WHERE owner_kind = 'note'"); err != nil {
+		t.Fatal(err)
+	}
+	const noteText = "笔记图片里的季度预算口径"
+	if counts, err := lib.finishOCR(t.Context(), ocrPage{"note", "note-active", notePath, 1}, 2, noteText, 0.7, nil); err != nil || counts.Done != 1 {
+		t.Fatalf("写入笔记识别结果：%+v, %v", counts, err)
+	}
+	// 单字查询走 FTS，两字中文走 LIKE 兜底；两条路径都要能命中笔记归属。
+	for _, query := range []string{"季度预算", "预算"} {
+		hits, err := lib.SearchAttachmentTexts(t.Context(), query, AttachmentHitLimit)
+		if err != nil || len(hits) != 1 {
+			t.Fatalf("查询 %q 的命中：%+v, %v", query, hits, err)
+		}
+		if hit := hits[0]; hit.MaterialID != "note-active" || hit.MaterialTitle != "当前笔记" || hit.RelativePath != notePath || hit.Parser != ocrAttachmentParser {
+			t.Fatalf("笔记命中应带笔记 id 与标题：%+v", hit)
+		}
+	}
+	// 笔记进回收站后不再可检索，与素材同一口径。
+	if _, err := lib.db.ExecContext(t.Context(), "UPDATE notes SET is_deleted = 1 WHERE id = 'note-active'"); err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "预算", AttachmentHitLimit); err != nil || len(hits) != 0 {
+		t.Fatalf("回收站笔记不该被搜到：%+v, %v", hits, err)
+	}
+}
+
 func TestOcrStaleRunningResetOnOpen(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)
 	enqueueTestOCR(t, lib, ocrImage, 1)

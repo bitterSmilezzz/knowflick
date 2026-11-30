@@ -173,9 +173,9 @@ func recognizeOCRPage(ctx context.Context, dir string, item ocrPage) (string, fl
 	if runtime.GOOS != "darwin" {
 		return "", 0, ocr.ErrEngineMissing
 	}
-	if item.ownerKind != "material" {
-		return "", 0, errors.New("暂未接入笔记附件识别，请将图片导入为素材后重试")
-	}
+	// 笔记内粘贴的图片存在 media/image/ 下，与素材附件同一套字节写入；
+	// 归属只决定「这条识别结果算谁的」，不决定能不能识别。
+	_ = item.ownerKind
 	ext := filepath.Ext(item.relativePath)
 	if item.page != 1 || imageMIME(ext) == "" {
 		return "", 0, errors.New("当前只支持单张图片的第 1 页，请将要识别的页面导入为图片后重试")

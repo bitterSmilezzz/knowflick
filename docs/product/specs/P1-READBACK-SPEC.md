@@ -106,13 +106,17 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 8. **有限可用**：`TestOCRServiceRecognizesWithBundledVision` 在 macOS 实测桌面服务入口能使用随宿主分发的脚本完成识别。桌面界面的真机冒烟待建。
 9. **已落地** `TestOcrTablesAppearOnOldLibrary`：建表幂等，旧数据不变；只读旧库也能打开。
 10. **已落地** `TestOcrRunCapsAtOnePageAndClaimsOldest`：单次只原子认领最早的一页，其余保持 `queued`——这是接口语义，前端必须循环调用。
+11. **已落地** `TestOcrNoteOwnedImageIsSearchableUnderNoteTitle`：笔记内图片按笔记归属识别与检索，
+    命中带笔记 id 与标题；FTS 与 LIKE 兜底两条路径都覆盖；笔记进回收站后不再可检索。
 11. **已落地** `TestOcrMaterialSoftDeleteRemovesSearchAndKeepsCorrection`：素材进回收站时 OCR 不再可检索，人工纠错保留。
 
 ### 本切片明确未做
 
 - **取消与进度**：`RunOCR` 每次最多认领 1 页，前端靠循环 + 「停止」按钮中止后续轮次；没有统一的后台任务模型（那是系统设计 §5 的事）。
 - ~~自动入队~~：已做（入口 1，见上）。PDF 不自动入队——按页识别未实现。
-- **笔记内图片**：库层可记录笔记归属，识别执行、面板和检索仍只支持图片素材。
+- ~~笔记内图片~~：已做——识别不再拒绝 `note` 归属，检索补了笔记支路（命中带笔记标题），
+  笔记编辑器按正文里的 `media/image/` 引用挂识别面板；笔记进回收站后同样不再可检索。
+  录音与手写仍不识别（本切片只做单张图片第 1 页）。
 - **PDF 按页**：依赖 P1-3 的文本层解析器，未做。
 - ~~纠错随备份迁移~~：已做（第 7 条）。
 - **向量检索融合**：只并入 `SearchAttachmentTexts`，未进向量通道。

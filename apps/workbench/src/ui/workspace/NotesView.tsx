@@ -37,6 +37,7 @@ import {
   type NotesState,
 } from "../../domain/note";
 import { emptyNotesState } from "../../domain/note";
+import { noteImagePaths } from "../../domain/noteImages";
 import {
   NoteSession,
   clearDraftMirror,
@@ -45,6 +46,7 @@ import {
   type SessionIo,
 } from "./noteSession";
 import { registerNotesDraftFlusher } from "./backupCollect";
+import { OCRPanel } from "./OCRPanel";
 import type { RawMaterial } from "../../shell/store";
 import {
   applyNoteReference,
@@ -149,12 +151,16 @@ interface Props {
   materials?: RawMaterial[];
   onOpenMaterial?: (id: string) => void;
   /** 原生文件选择新增附件；返回 media/ 相对路径后插入引用。 */
-  onAddAttachment?: () => Promise<string | null>;
+  /** 原生文件选择新增附件；返回 media/ 相对路径后插入引用。参数是**当前正在编辑的笔记 id**——
+   * 归属要与用户实际打开的这篇一致，不能用列表里选中的那篇（新笔记与外部打开都可能不同）。 */
+  onAddAttachment?: (noteId: string) => Promise<string | null>;
   listShown?: boolean;
   onOpenEditor?: () => void;
+  /** 识别模块开关（official-image-ocr）：关闭时笔记图片的识别面板说明去哪里开。 */
+  ocrEnabled?: boolean;
 }
 
-export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, materials = [], onOpenMaterial, onAddAttachment, listShown = true, onOpenEditor }: Props) {
+export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, materials = [], onOpenMaterial, onAddAttachment, listShown = true, onOpenEditor, ocrEnabled = false }: Props) {
   const [state, setState] = useState<NotesState>(emptyNotesState);
   const [loaded, setLoaded] = useState(false);
   const [notesReadFor, setNotesReadFor] = useState<string | null>(null);
@@ -297,6 +303,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     () => (selectedIdRef.current ? sessionsRef.current.get(selectedIdRef.current) ?? null : null),
     []
   );
+
+  // 笔记内图片的识别面板用它：当前会话的 id 与正文里的图片引用。
+  const noteSession = currentSession();
+  const noteImages = useMemo(() => noteImagePaths(body), [body]);
 
   /** 会话相态 → 状态条。只对当前选中的会话生效（后台会话的状态留在会话里）。 */
   const syncFromSession = useCallback((s: NoteSession) => {
@@ -2254,7 +2264,9 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
                     type="button"
                     className="ws-bordered"
                     onClick={() => void (async () => {
-                      const added = await onAddAttachment();
+                      const session = currentSession();
+                      if (!session) return;
+                      const added = await onAddAttachment(session.noteId);
                       if (added) insertAttachment(added);
                     })()}
                   >
@@ -2263,6 +2275,11 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
                 ) : null}
                 <span className="ws-hint">插入后以 `![附件](media/…)` 引用，保存即随笔记全文可搜。</span>
               </div>
+            ) : null}
+            {/* 笔记内图片的识别（P1-1）：归属当前笔记，图片取正文里的 media/image 引用。
+                关掉模块时面板只说「去哪开」，不给点了没反应的按钮。 */}
+            {noteSession && noteImages.length > 0 ? (
+              <OCRPanel ownerKind="note" ownerID={noteSession.noteId} attachments={noteImages} enabled={ocrEnabled} />
             ) : null}
             <details className="nv-preview" aria-label="正文预览">
               <summary>预览</summary>

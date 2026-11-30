@@ -32,4 +32,16 @@ describe("附件文字识别面板", () => {
     expect(html).not.toContain('data-action="ocr-enqueue"');
     expect(html).not.toContain('data-action="ocr-run"');
   });
+  it("笔记归属的图片同样能进队列（ownerKind=note）", () => {
+    // 笔记内粘贴的图片按笔记归属：识别结果算这篇笔记的，不是某条素材的。
+    vi.mocked(inShell).mockReturnValue(true);
+    const html = renderToStaticMarkup(
+      <OCRPanel ownerKind="note" ownerID="note-active" attachments={["media/image/note-pasted.png"]} enabled={true} />
+    );
+    // 还没有识别记录时面板不列出附件文件名（列表只显示已入队的行），
+    // 所以断言「可用入口出现」与「明确说明识别的是哪条归属」：
+    expect(html).toContain('data-action="ocr-enqueue"');
+    expect(html).toContain("还没有识别记录");
+    expect(html).toContain("不会回写正文");
+  });
 });
