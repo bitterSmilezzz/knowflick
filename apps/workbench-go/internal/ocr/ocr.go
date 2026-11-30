@@ -46,6 +46,9 @@ var ErrEngineMissing = errors.New("本机没有可用的文字识别引擎：mac
 //go:embed ocr_vision.swift
 var visionScript string
 
+//go:embed pdf_page.swift
+var pageScript string
+
 // ParseLines 解析引擎的行协议：`page<TAB>confidence<TAB>text`。
 //
 // 为什么单独抽出来：这是进程之间的契约，解析错了会让「识别成功但没有文字」
@@ -76,6 +79,36 @@ func ParseLines(raw string) ([]Line, error) {
 		lines = append(lines, Line{Page: page, Confidence: confidence, Text: text})
 	}
 	return lines, nil
+}
+
+// RenderPDFPage 把 PDF 的第 page 页渲染成 PNG 写到 output。
+//
+// 为什么先渲染再识别：仓库的 PDF 解析器按 latin1 解压内容流，中文 PDF 只能抽到
+// 英文片段；按它猜页号会给出错误出处。渲染成图后页码由 PDFKit 直接给出，不用猜。
+func RenderPDFPage(ctx context.Context, pdfPath string, page int, output string) error {
+	if runtime.GOOS != "darwin" {
+		return ErrEngineMissing
+	}
+	swift, err := exec.LookPath("swift")
+	if err != nil {
+		return ErrEngineMissing
+	}
+	timed, cancel := context.WithTimeout(ctx, DefaultTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(timed, swift, "-", pdfPath, strconv.Itoa(page), output)
+	cmd.Stdin = strings.NewReader(pageScript)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if errors.Is(timed.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("渲染 PDF 页面超时（超过 %d 秒），可以重试或只识别单页", int(DefaultTimeout.Seconds()))
+		}
+		if reason := strings.TrimSpace(stderr.String()); reason != "" {
+			return errors.New(reason)
+		}
+		return errtext.Wrap("无法渲染 PDF 页面", err)
+	}
+	return nil
 }
 
 // Recognize 用随宿主分发的脚本识别一张图片。

@@ -21,7 +21,7 @@
 - **入口 1（自动）**：图片导入 / 粘贴 / 拖放时，入库成功后自动入队识别（`domain/ocrQueue.ts` 的
   `shouldAutoEnqueueOCR`：需在桌面壳、素材确实落了附件文件、且模块开着）。导入回执**不等**识别，
   入队失败只写日志，不阻塞导入。状态在素材详情的附件区显示：`排队中 → 识别中（页 n/总页）→ 已识别 / 失败`。
-  **PDF 不自动入队**：识别只支持单张图片第 1 页，PDF 按页识别尚未实现（见下「本切片明确未做」）。
+  **PDF 不自动入队**：按页识别已支持，但整份 PDF 需要逐页入队，批量补识别入口未做。
 - **入口 2（手动）**：附件区每张图片/每份 PDF 有「重新识别」；识别完成后有「查看识别文本」抽屉——
   左原图右文本，逐页对应，文本可直接编辑（P1-1.3）。
 - **入口 3（设置）**：在设置的「功能模块与官方插件」中切换「本地图片文字识别」（`official-image-ocr`），默认开启。
@@ -70,7 +70,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 - **提供方**：内置本地引擎，以**外部进程**方式调用（模式对齐 `internal/asr` 对 `afconvert`/whisper 的用法），
   进程退出码与超时处理复用 `httpx` 的超时纪律。**不内置任何云端 OCR**。
 - **macOS 引擎已实测（2026-11-30）**：`apps/workbench-go/internal/ocr/ocr_vision.swift` 随宿主内嵌，使用本机 Swift 调用系统 Vision 框架。
-  macOS 需装有可用的 Swift 命令行工具，安装包运行时无需仓库路径。单图输出
+  macOS 需装有可用的 Swift 命令行工具，安装包运行时无需仓库路径。图片与 PDF 页输出
   `page<TAB>confidence<TAB>text` 行协议；本机支持 33 种识别语言且含中文，无需第三方依赖。
   **实测同时也暴露了限制**：一张 64px 中文测试图把「季度预算 1,240 万」识别成「李度预算1,240万」
   （「季」→「李」），英文「KnowFlick OCR」完全正确，置信度 0.3／0.5 也说明它自己并不确定。
@@ -110,6 +110,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 12. **有限可用** `TestOcrNoteOwnedImageIsSearchableUnderNoteTitle`：库层能按笔记归属返回图片 OCR 命中与标题，笔记进回收站后隐藏命中。
     `TestOcrMixedOwnersBothSurface` 验证同词跨归属命中，`TestOcrNoteImageRemovedFromBodyIsNotSearchable` 验证正文引用变化。
     全局搜索按归属显示结果，点击笔记行打开对应正文。桌面真机导航待验收。
+14. **有限可用** `TestOcrPdfPageUsesRealPageNumber`：两页中文 PDF 的第 2 页渲染后识别出「第二页复购率结论」，
+    命中带第 2 页出处。真实扫描件与复杂排版 PDF 未验收（自制样例覆盖的是文字层 PDF 渲染）。
 13. **已落地** `TestOcrCancelMarksQueuedAndRunningButKeepsDone`：取消只动排队中与识别中，
     已完成的页与纠错保留，重复取消计数为 0，取消后的页可重新入队。
     `TestOCRServiceCancelsRunningProcess` 用可控的外部进程验证运行中状态可读，取消能中断进程且保留 `cancelled`。
@@ -128,7 +130,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 - ~~笔记内图片~~：已做——识别不再拒绝 `note` 归属，检索补了笔记支路（命中带笔记标题），
   笔记编辑器按正文里的 `media/image/` 引用挂识别面板；笔记进回收站后同样不再可检索。
   录音与手写仍不识别（本切片只做单张图片第 1 页）。
-- **PDF 按页**：依赖 P1-3 的文本层解析器，未做。
+- ~~PDF 按页~~：已做——`pdf_page.swift` 用 PDFKit 渲染指定页为 PNG（2 倍放大），再交给 Vision。
+  页码由 PDFKit 直接给出，不按「latin1 解压内容流」的解析器猜页号（那会给出错误出处）。
+  仍需逐页入队：`ocr_backfill` 式的「整份 PDF 批量补识别」未做。
 - ~~纠错随备份迁移~~：已做（第 7 条）。
 - **向量检索融合**：只并入 `SearchAttachmentTexts`，未进向量通道。
 

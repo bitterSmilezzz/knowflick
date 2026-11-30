@@ -189,8 +189,16 @@ func recognizeOCRPage(ctx context.Context, dir string, item ocrPage) (string, fl
 	// 笔记内粘贴的图片存在 media/image/ 下，与素材附件同一套字节写入；
 	// 归属只决定「这条识别结果算谁的」，不决定能不能识别。
 	ext := filepath.Ext(item.relativePath)
-	if item.page != 1 || imageMIME(ext) == "" {
-		return "", 0, errors.New("当前只支持单张图片的第 1 页，请将要识别的页面导入为图片后重试")
+	isPDF := strings.ToLower(ext) == ".pdf"
+	if imageMIME(ext) == "" && !isPDF {
+		return "", 0, errors.New("当前只能识别图片或 PDF 的文字，请检查附件类型后重试")
+	}
+	// 图片固定单页；PDF 的页码由 PDFKit 直接给出，不按解析器猜。
+	if !isPDF && item.page != 1 {
+		return "", 0, errors.New("单张图片只有第 1 页，请检查页码后重试")
+	}
+	if isPDF {
+		return recognizePDFPage(ctx, dir, item)
 	}
 	data, err := media.Read(dir, item.relativePath)
 	if err != nil {
@@ -223,6 +231,58 @@ func recognizeOCRPage(ctx context.Context, dir string, item ocrPage) (string, fl
 			return "", 0, errors.New("文字识别引擎返回了无效的页码或置信度，请重试")
 		}
 		confidence += line.Confidence
+	}
+	return result.Text, confidence / float64(len(result.Lines)), nil
+}
+
+// recognizePDFPage 渲染 PDF 的指定页再识别。原件在库里，渲染脚本要文件路径，
+// 所以先写到临时文件；临时文件用完即删，库内原件不动。
+func recognizePDFPage(ctx context.Context, dir string, item ocrPage) (string, float64, error) {
+	data, err := media.Read(dir, item.relativePath)
+	if err != nil {
+		return "", 0, errtext.Wrap("无法读取要识别的 PDF，请检查原件后重试", err)
+	}
+	if len(data) == 0 {
+		return "", 0, errors.New("PDF 原件是空文件，请重新导入后重试")
+	}
+	pdf, err := os.CreateTemp("", "knowflick-ocr-*.pdf")
+	if err != nil {
+		return "", 0, errtext.Wrap("无法准备 PDF 识别文件", err)
+	}
+	defer os.Remove(pdf.Name())
+	_, writeErr := pdf.Write(data)
+	if err := errors.Join(writeErr, pdf.Close()); err != nil {
+		return "", 0, errtext.Wrap("无法写入 PDF 识别文件", err)
+	}
+	output := pdf.Name() + ".png"
+	if keep := os.Getenv("KF_OCR_KEEP_PAGE"); keep != "" && keep != "1" {
+		output = keep
+	} else {
+		defer os.Remove(output)
+	}
+	if err := ocr.RenderPDFPage(ctx, pdf.Name(), item.page, output); err != nil {
+		if errors.Is(err, ocr.ErrEngineMissing) {
+			return "", 0, ocr.ErrEngineMissing
+		}
+		return "", 0, err
+	}
+	result, err := ocr.Recognize(ctx, output)
+	if errors.Is(err, ocr.ErrEngineMissing) {
+		return "", 0, ocr.ErrEngineMissing
+	}
+	if err != nil {
+		return "", 0, errtext.Wrap("PDF 页面识别失败，请检查该页后重试", err)
+	}
+	// PDFKit 给出的页码就是这份 PDF 的第几页，与 item.page 必须一致。
+	var confidence float64
+	for _, line := range result.Lines {
+		if math.IsNaN(line.Confidence) {
+			return "", 0, errors.New("文字识别引擎返回了无效的置信度，请重试")
+		}
+		confidence += line.Confidence
+	}
+	if len(result.Lines) == 0 {
+		return "", 0, errors.New("这一页没有识别到文字，可能是空白页或图形页")
 	}
 	return result.Text, confidence / float64(len(result.Lines)), nil
 }

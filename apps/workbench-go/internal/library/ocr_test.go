@@ -10,6 +10,7 @@ import (
 	"testing"
 	"unicode"
 
+	"knowflick.local/workbench-go/internal/media"
 	"knowflick.local/workbench-go/internal/ocr"
 )
 
@@ -308,6 +309,48 @@ func TestOcrNoteOwnedImageIsSearchableUnderNoteTitle(t *testing.T) {
 
 // 取消要落到表里：前端「停止」只停住自己的循环，排队行仍是 queued，
 // 重开界面会继续跑——用户以为停了、实际没停。
+// PDF 按页识别：页码由 PDFKit 给出，不按「已有解析器猜页号」——那会给出错误出处。
+// 用真机生成的两页中文 PDF 验证第 2 页能识别出这一页自己的文字（不是第 1 页的）。
+func TestOcrPdfPageUsesRealPageNumber(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("PDFKit 渲染只在 macOS")
+	}
+	pdf := os.Getenv("KF_OCR_TEST_PDF")
+	if pdf == "" {
+		t.Skip("设置 KF_OCR_TEST_PDF 指向一份带文字的 PDF 后运行真实分页识别")
+	}
+	lib, dir := newDocumentLibrary(t)
+	payload, err := os.ReadFile(pdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := lib.ImportDocument(t.Context(), dir, filepath.Base(pdf), "两页中文 PDF", "封面与结论", payload, 1700000040000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued, err := lib.EnqueueOCR(t.Context(), "material", item.ID, *item.MediaPath, 2, 1); err != nil || !queued {
+		t.Fatalf("PDF 第 2 页入队：%v, %v", queued, err)
+	}
+	counts, err := lib.RunOCR(t.Context(), dir, 2)
+	rows, statusErr := lib.OCRStatus(t.Context(), "material", item.ID)
+	if err != nil || counts != (OCRRunCounts{Done: 1}) || statusErr != nil || len(rows) != 1 || rows[0].Status != "done" {
+		t.Fatalf("PDF 第 2 页识别：%+v, %v；状态：%+v, %v", counts, err, rows, statusErr)
+	}
+	if rows[0].Page != 2 || rows[0].Provider != "vision" || !strings.Contains(rows[0].Text, "第二页") {
+		t.Fatalf("第 2 页应识别出这一页自己的文字：%+v", rows[0])
+	}
+	// 诊断：把渲染出的一页留在 KF_OCR_KEEP_PAGE 指定的位置，便于核对是真的空白还是识别问题。
+	if keep := os.Getenv("KF_OCR_KEEP_PAGE"); keep != "" {
+		t.Logf("库内 PDF：%s", *item.MediaPath)
+		if data, err := media.Read(dir, *item.MediaPath); err == nil {
+			t.Logf("库内 PDF 字节数：%d（原文件 %d）", len(data), len(payload))
+		}
+	}
+	if hits, err := lib.SearchAttachmentTexts(t.Context(), "复购率", AttachmentHitLimit); err != nil || len(hits) != 1 || hits[0].PositionIndex != 2 || hits[0].OwnerKind != "material" {
+		t.Fatalf("PDF 命中应带第 2 页出处：%+v, %v", hits, err)
+	}
+}
+
 func TestOcrCancelMarksQueuedAndRunningButKeepsDone(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)
 	ctx := t.Context()

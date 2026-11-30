@@ -9,6 +9,29 @@ import (
 	"testing"
 )
 
+// 内嵌脚本必须真的嵌进来。
+//
+// 这条守的是一个**静默**缺陷：加 pdf_page.swift 时写成
+// `//go:embed ocr_vision.swift` 紧跟 `var _ string`，嵌入内容给了空白标识符，
+// 实际执行的 visionScript 是空字符串——Go 一直在跑空脚本，于是「引擎可用但识别不到字」，
+// 而命令行用同一份脚本却能识别，排查了半天。空嵌入不会编译失败，只会静默失效。
+func TestEmbeddedScriptsAreNotEmpty(t *testing.T) {
+	for _, script := range []struct {
+		name string
+		body string
+	}{
+		{"ocr_vision.swift", visionScript},
+		{"pdf_page.swift", pageScript},
+	} {
+		if len(script.body) == 0 {
+			t.Fatalf("%s 的内嵌内容为空：//go:embed 绑到了空白标识符或被漏掉", script.name)
+		}
+		if !strings.Contains(script.body, "import Foundation") {
+			t.Fatalf("%s 的内嵌内容不像脚本开头：%q", script.name, script.body[:min(40, len(script.body))])
+		}
+	}
+}
+
 func TestParseLinesKeepsConfidenceAndText(t *testing.T) {
 	raw := "1\t0.500\tKnowFlick OCR\n1\t0.300\t预算 1,240 万\n"
 	lines, err := ParseLines(raw)
