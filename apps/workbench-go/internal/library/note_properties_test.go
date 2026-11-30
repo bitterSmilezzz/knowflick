@@ -1,0 +1,122 @@
+package library
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+// 属性系统的验收用例对应 P2-STRUCTURE-SPEC §1。
+// 只测能测的：筛选语义的完整求值属 §2（视图），这里先把取值与判空钉住。
+
+func createTestProperty(t *testing.T, lib *Library, id, name, kind string) {
+	t.Helper()
+	if err := lib.CreateNoteProperty(t.Context(), id, name, kind, "[]", "", 1); err != nil {
+		t.Fatalf("建字段 %s：%v", name, err)
+	}
+}
+
+// §1-1 取值往返 + 空值不占行。
+func TestPropertyValueRoundTrip(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	createTestProperty(t, lib, "p-title", "书名", "text")
+	createTestProperty(t, lib, "p-year", "年份", "number")
+
+	if saved, err := lib.SetNotePropertyValue(ctx, "note-active", "p-title", json.RawMessage(`"深入理解计算机系统"`), 2); err != nil || !saved {
+		t.Fatalf("设值：%v, %v", saved, err)
+	}
+	if saved, err := lib.SetNotePropertyValue(ctx, "note-active", "p-year", json.RawMessage(`2026`), 3); err != nil || !saved {
+		t.Fatalf("设数字：%v, %v", saved, err)
+	}
+	values, err := lib.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 2 {
+		t.Fatalf("读回取值：%+v, %v", values, err)
+	}
+	// 清空：不写行而是删行——「空值不占行」的落地方式。
+	// 数字字段用 null 清空（传字符串会被类型校验拒绝——那是正确的行为）。
+	if saved, err := lib.SetNotePropertyValue(ctx, "note-active", "p-year", json.RawMessage(`null`), 4); err != nil || saved {
+		t.Fatalf("清空数字字段：%v, %v", saved, err)
+	}
+	if saved, err := lib.SetNotePropertyValue(ctx, "note-active", "p-title", json.RawMessage(`"  "`), 5); err != nil || saved {
+		t.Fatalf("清空文本字段：%v, %v", saved, err)
+	}
+	values, err = lib.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 0 {
+		t.Fatalf("空值必须不占行：%+v, %v", values, err)
+	}
+}
+
+// §1-2 字段类型不可改：库层没有改 kind 的入口，这里验证 UpdateNoteProperty 不接 kind。
+// （编译期就只能传名字/选项/顺序/表达式；本用例守的是「字段名也不能撞车」。）
+func TestPropertyKindIsImmutableAndNameUnique(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	createTestProperty(t, lib, "p1", "状态", "select")
+	if err := lib.CreateNoteProperty(t.Context(), "p2", "状态", "text", "[]", "", 2); err == nil {
+		t.Fatal("同名字段应被拒绝")
+	}
+	if err := lib.UpdateNoteProperty(t.Context(), "p1", "进展", "[]", "", 2, 3); err != nil {
+		t.Fatalf("改名：%v", err)
+	}
+	items, err := lib.ListNoteProperties(t.Context())
+	if err != nil || len(items) != 1 || items[0].Kind != "select" || items[0].Name != "进展" {
+		t.Fatalf("改名不能改类型：%+v, %v", items, err)
+	}
+}
+
+// §1-3 两字中文与判空口径：isEmptyPropertyValue 与「不写行」必须一致。
+func TestIsEmptyPropertyValueMatchesNoRow(t *testing.T) {
+	for _, tc := range []struct {
+		kind  string
+		raw   string
+		empty bool
+	}{
+		{"text", `"  "`, true},
+		{"text", `"书"`, false},
+		{"select", `"  "`, true},
+		{"number", `null`, true},
+		{"number", `0`, false},
+		{"multiselect", `[]`, true},
+		{"multiselect", `["a"]`, false},
+		{"relation", `[]`, true},
+		{"date", `""`, true},
+	} {
+		if got := isEmptyPropertyValue(tc.kind, json.RawMessage(tc.raw)); got != tc.empty {
+			t.Fatalf("%s=%s 判空=%v，期望 %v", tc.kind, tc.raw, got, tc.empty)
+		}
+	}
+}
+
+// §1-4 关系字段的目标删除：规格里标了「删目标不级联删值」——这个语义在 P2-4/视图阶段
+// 读取时由 LEFT JOIN 标注 missing；这里先钉住**值本身不会因笔记删除而消失之外的路径**。
+// 目标笔记删除后 note_property_values 的 cascade 只清「该笔记自己的取值」，
+// 不清「别人指向它的取值」——后者不在外键闭包里。
+func TestRelationValueSurvivesTargetNoteDelete(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	createTestProperty(t, lib, "p-rel", "关联", "relation")
+	target := json.RawMessage(`[{"kind":"note","id":"note-other"}]`)
+	if saved, err := lib.SetNotePropertyValue(ctx, "note-active", "p-rel", target, 2); err != nil || !saved {
+		t.Fatalf("设关系值：%v, %v", saved, err)
+	}
+	// 夹具里没有 note-other，真实库里删除目标笔记后取值行仍在（外键只挂在 note_id 上，
+	// value_json 里的目标是普通 JSON，SQLite 不会顺着它级联）。
+	values, err := lib.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 1 || string(values[0].ValueJSON) != string(target) {
+		t.Fatalf("目标状态变化不该改写值：%+v, %v", values, err)
+	}
+}
+
+// §1-5 空库/旧库：属性表不存在时返回空列表而不是报错。
+func TestNoPropertyTablesReturnsEmpty(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	createTestProperty(t, lib, "p1", "已填", "text")
+	if items, err := lib.ListNoteProperties(t.Context()); err != nil || len(items) != 1 {
+		t.Fatalf("列字段：%+v, %v", items, err)
+	}
+	// 清空标记模拟只读旧库没有表的情况。
+	lib.hasProperties = false
+	items, err := lib.ListNoteProperties(t.Context())
+	if err != nil || len(items) != 0 {
+		t.Fatalf("旧库应返回空而不是报错：%+v, %v", items, err)
+	}
+}

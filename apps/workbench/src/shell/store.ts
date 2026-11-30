@@ -1042,6 +1042,38 @@ export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): 
   return invoke("backup_restore_ocr_corrections", { dir: dir ?? null, snapshot });
 }
 
+
+/** 笔记字段（P2-1）。kind 建好后不可改：换类型要新建字段再迁移值。 */
+export type PropertyKind = "text" | "number" | "date" | "select" | "multiselect" | "relation" | "formula";
+export interface NoteProperty {
+  id: string;
+  name: string;
+  kind: PropertyKind;
+  optionsJson: string;
+  formulaJson: string | null;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+export interface NotePropertyValue {
+  noteId: string;
+  propertyId: string;
+  valueJson: string;
+  updatedAt: number;
+}
+export function listNoteProperties(): Promise<NoteProperty[]> { return invoke("property_list", {}); }
+export function createNoteProperty(input: { id: string; name: string; kind: PropertyKind; optionsJson?: string; formulaJson?: string }): Promise<void> {
+  return invoke("property_create", { ...input, optionsJson: input.optionsJson ?? "[]", formulaJson: input.formulaJson ?? "" });
+}
+export function updateNoteProperty(input: { id: string; name: string; optionsJson?: string; formulaJson?: string; sortOrder: number }): Promise<void> {
+  return invoke("property_update", { ...input, optionsJson: input.optionsJson ?? "[]", formulaJson: input.formulaJson ?? "" });
+}
+export function deleteNoteProperty(id: string): Promise<void> { return invoke("property_delete", { id }); }
+export function setNotePropertyValue(noteId: string, propertyId: string, value: unknown): Promise<boolean> {
+  return invoke("property_set_value", { noteId, propertyId, value: JSON.stringify(value) });
+}
+export function listNotePropertyValues(noteId: string): Promise<NotePropertyValue[]> { return invoke("property_values", { noteId }); }
+
 /** 一页附件的识别状态（P1-1）。 */
 export interface OCRStatusRow {
   relativePath: string;

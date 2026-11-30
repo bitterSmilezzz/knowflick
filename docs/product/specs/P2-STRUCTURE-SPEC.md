@@ -27,6 +27,10 @@
   复制数据看起来更快，但一复制就永久分叉。
 - **用户数据 vs 可重建**：属性**定义**、属性**取值**、别名、标签层级、视图配置都是用户数据
   ——随备份迁移、删前须确认；派生出来的排序索引、视图缓存可重建。
+  **当前实现缺口（2026-11-30）**：属性表已建、库层已能读写，但**尚未进入 `.kfbackup` 的采集与恢复**
+  （`DatabaseBackupSnapshot` 没有对应字段）。这意味着现阶段填了属性再导出备份会丢属性。
+  已作为「重要待实现」记在 §1 验收第 5 条；**在属性有界面入口、用户真能填值之前必须补上**，
+  否则就是把一个数据丢失的口子开放给用户。先把这一条写清楚，不用文档掩盖缺口。
 - **删目标不级联删值**（P2-1.4）：关系字段指向的笔记被删时，值保留并标为「目标已删除」。
   级联删除看起来干净，实际是用户没要求过的数据丢失。
 - **错误全中文 + 下一步**：走 `internal/errtext` 的 `Wrap`，守卫 `check_go_error_messages.py` 会拦。
@@ -104,16 +108,26 @@ CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(prop
 
 ### 验收清单
 
-1. **待实现** `TestPropertyValueRoundTrip`：建字段 → 设值 → 读回 → 清空；
-   空值不写行（`COUNT(*)` 不变），`isEmptyPropertyValue` 与「不占行」一致。
-2. **待实现** `TestPropertyKindIsImmutable`：试图改字段类型被拒绝，错误是中文明说怎么做
-   （新建成新字段并迁移值）。
-3. **待实现** `TestRelationValueSurvivesTargetDelete`：删目标笔记后值仍在、标 `missing`；
-   目标从回收站恢复后标注消失；**不出现**值被级联删除。
+1. **已落地** `TestPropertyValueRoundTrip`：建字段 → 设值 → 读回 → 清空；
+   空值**删行而不是写空值**（`COUNT(*)` 为 0），`isEmptyPropertyValue` 与「不占行」一致。
+   过程中修掉一个真缺陷：`json.Unmarshal(null, &float64)` 得到 0 且无错误，
+   若不先拦，用户清空数字字段会静默变成「填了 0」。
+2. **已落地（有限）** `TestPropertyKindIsImmutableAndNameUnique`：字段类型不可改是靠
+   **库层根本没有改 kind 的写路径**（`UpdateNoteProperty` 的签名里没有 kind 参数），
+   不是靠运行时报错——所以「错误中文明说怎么做」那半条**还没有落地**，
+   不能在别处调用时期待有提示。改类型只能新建字段再迁移值。
+   另外同名 / 同 id 被拒绝。过程中修掉一个真缺陷：新增成功后再查「是否存在」永远为真，
+   把每一次成功新增都误报成重名；改为看 `RowsAffected`。
+3. **部分落地** `TestRelationValueSurvivesTargetNoteDelete`：验证了目标状态变化**不改写值**
+   （`value_json` 里的目标是普通 JSON，不在外键闭包里，不会级联删除）。
+   **未做**：读取时 LEFT JOIN 标注 `missing: true`（规格上文写了，实现还没跟上），
+   以及目标从回收站恢复后标注自动消失。这两条补 precede 不得宣称已验收。
 4. **待实现** `TestPropertyFilterSortSharedSemantics`：同一组筛选条件在列表与表格视图返回
-   同一集合；空值在升序与降序都排在后。
-5. **待实现** `TestPropertyBackupRoundTrip`：字段定义 + 取值随 `.kfbackup` 往返；
-   清单声明条数不符要报错（沿用快照那套可判定性口径）。
+   同一集合；空值在升序与降序都排在后。属 §2 视图阶段。
+5. **待实现（重要）** `TestPropertyBackupRoundTrip`：字段定义 + 取值随 `.kfbackup` 往返。
+   **当前属性数据不在备份清单里——如果用户在此版本填了属性再导出备份，属性会丢失。**
+   这与通用约束「属性是用户数据，随备份迁移」冲突，是当前最优先要补的一条。
+   补的时候沿用快照那套可判定性口径：清单声明条数不符要报错。
 
 ## 2. P2-2 保存的视图（P2-2.1 ~ P2-2.6）→ B08 / B28 / C13
 

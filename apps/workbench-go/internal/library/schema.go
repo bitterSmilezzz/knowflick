@@ -327,6 +327,32 @@ const SchemaSQL = `
             PRIMARY KEY (note_id, chunk_index)
         );
 
+        -- 笔记属性（P2-1）：字段定义与取值。字段是**用户数据**，随备份迁移。
+        -- kind 建好后不可改：改类型会让已填的值含义漂移（日期变文本，排序立刻失真），
+        -- 所以库里没有「改 kind」的写路径，只有新建字段再迁移值。
+        CREATE TABLE IF NOT EXISTS note_properties (
+            id           TEXT PRIMARY KEY,
+            name         TEXT NOT NULL,
+            kind         TEXT NOT NULL CHECK (kind IN
+                         ('text','number','date','select','multiselect','relation','formula')),
+            options_json TEXT NOT NULL DEFAULT '[]',
+            formula_json TEXT,
+            sort_order   INTEGER NOT NULL DEFAULT 0,
+            created_at   INTEGER NOT NULL,
+            updated_at   INTEGER NOT NULL
+        );
+
+        -- 取值：一条笔记一个字段最多一行；**空值不写行**——这也是「空值不占行」的落地方式，
+        -- 否则每个笔记都会拖着全字段的空行，筛选与导出都要额外过滤。
+        CREATE TABLE IF NOT EXISTS note_property_values (
+            note_id     TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+            property_id TEXT NOT NULL REFERENCES note_properties(id) ON DELETE CASCADE,
+            value_json  TEXT NOT NULL,
+            updated_at  INTEGER NOT NULL,
+            PRIMARY KEY (note_id, property_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(property_id);
+
         -- 项目记忆（R4/D06 最小闭环）：项目 = 背景/决策/约束/未决问题的
         -- 容器，成员引用现有笔记（不复制正文）；archived_at 有值 = 封存，
         -- 封存的项目不再污染其它项目上下文（导出与检索都跳过）。
