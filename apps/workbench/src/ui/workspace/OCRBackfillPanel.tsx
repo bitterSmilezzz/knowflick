@@ -22,6 +22,9 @@ export function OCRBackfillPanel({ enabled }: Props) {
   const [result, setResult] = useState<BackfillResult | null>(null);
   const [message, setMessage] = useState("");
   const cancelled = useRef(false);
+  // 续扫位置存在组件里：上次到上限停下时，下一次点「开始补识别」要接着补，
+  // 不能又从库头扫一遍（已完成页被重复计数、失败页被反复重试）。
+  const cursor = useRef("");
   const desktop = inShell();
 
   // 浏览器体验没有识别引擎，也没有识别存储：不渲染这个入口。
@@ -40,12 +43,15 @@ export function OCRBackfillPanel({ enabled }: Props) {
     cancelled.current = false;
     try {
       const finished = await runOCRBackfill(io, {
+        startCursor: cursor.current,
         isCancelled: () => cancelled.current,
         onProgress: (progress) => setResult({ ...progress }),
       });
+      // 扫到库尾时 Go 给的是空串，下一轮自然从头开始；中途停下则保留位置。
+      cursor.current = finished.cursor;
       setResult(finished);
       setMessage(
-        finished.queued === 0 && finished.skipped > 0 && !finished.cancelled
+        finished.queued === 0 && finished.skipped > 0 && !finished.cancelled && !finished.truncated
           ? "没有需要补识别的页：已有的识别结果都还在。"
           : backfillText(finished),
       );
@@ -95,6 +101,11 @@ export function OCRBackfillPanel({ enabled }: Props) {
             {busy ? (
               <button type="button" className="ws-bordered" data-action="ocr-backfill-stop" onClick={() => void stop()}>
                 停止
+              </button>
+            ) : null}
+            {!busy && cursor.current ? (
+              <button type="button" className="ws-bordered" data-action="ocr-backfill-restart" onClick={() => { cursor.current = ""; setResult(null); setMessage("已回到起点：下次点「开始补识别」会从库头重新扫一遍（已有的识别结果仍不会重做）。"); }}>
+                从头开始
               </button>
             ) : null}
           </div>

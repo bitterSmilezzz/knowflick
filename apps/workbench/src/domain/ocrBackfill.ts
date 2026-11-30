@@ -41,6 +41,14 @@ export interface BackfillResult {
   cancelled: boolean;
   /** 是否因为到达本次批数上限而停下（还有更多没扫，不会被静默吞掉）。 */
   truncated: boolean;
+  /**
+   * 停下时握在手里的续扫位置。
+   *
+   * 必须由调用方存起来再传回下一次：只把它留在函数里、下次从 "" 开始，
+   * 就等于「请再点一次」却从头重扫——已完成页又被算一遍「跳过」、失败页又被重试，
+   * 正是游标要修的那个毛病。
+   */
+  cursor: string;
 }
 
 /**
@@ -59,24 +67,28 @@ export async function runOCRBackfill(
     maxBatches?: number;
     onProgress?: (result: BackfillResult) => void;
     isCancelled?: () => boolean;
+    /** 上次停下时留下的续扫位置；空串等于从头开始。 */
+    startCursor?: string;
   } = {},
 ): Promise<BackfillResult> {
   const batchPages = options.batchPages ?? 8;
   const maxBatches = options.maxBatches ?? 200;
-  const result: BackfillResult = { queued: 0, engineMissing: 0, skipped: 0, done: 0, failed: 0, unreadable: 0, cancelled: false, truncated: false };
-  let cursor = "";
+  const result: BackfillResult = { queued: 0, engineMissing: 0, skipped: 0, done: 0, failed: 0, unreadable: 0, cancelled: false, truncated: false, cursor: options.startCursor ?? "" };
+  let cursor = result.cursor;
   for (let batch = 0; batch < maxBatches; batch++) {
     if (options.isCancelled?.()) {
       result.cancelled = true;
       return result;
     }
     const counts = await io.enqueue(batchPages, cursor);
+    // counts.cursor 由 Go 给：扫到库尾时是空串。
     result.queued += counts.queued;
     result.skipped += counts.skipped;
     result.unreadable += counts.unreadable;
     result.engineMissing += counts.engineMissing;
     result.failed += counts.enqueueFailed;
     cursor = counts.cursor;
+    result.cursor = cursor;
     options.onProgress?.({ ...result });
     // 这一批什么都没排进去，就没有可跑的：直接看还有没有要扫的。
     // 老库里前一大段都识别过时，这个前缀可能连续好几批，白跑一次 run 也白搭一次往返。
@@ -122,6 +134,6 @@ export function backfillText(result: BackfillResult): string {
   if (result.engineMissing) parts.push(`${result.engineMissing} 份因本机没有识别引擎而跳过`);
   if (result.failed) parts.push(`失败 ${result.failed} 页`);
   if (result.cancelled) parts.push("已停止");
-  if (result.truncated) parts.push("本次只处理到上限，请再点一次继续");
+  if (result.truncated) parts.push("本次只处理到上限，请再点一次接着补");
   return parts.join("，") + "。";
 }

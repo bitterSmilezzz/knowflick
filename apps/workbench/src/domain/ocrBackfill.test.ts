@@ -117,21 +117,32 @@ describe("批量补识别编排", () => {
     expect(await stopOCRBackfill({ cancelAll: async () => 0 })).toContain("没有可取消的页");
   });
 
-  it("到达批数上限时标记 truncated，不静默截断", async () => {
+  it("到达批数上限时标记 truncated，并留下可续扫的位置", async () => {
     const fake = io([{ queued: 1, hasMore: true }]);
     const result = await runOCRBackfill(fake, { batchPages: 1, maxBatches: 2 });
     expect(result.truncated).toBe(true);
-    expect(backfillText(result)).toContain("请再点一次继续");
+    // 关键：位置必须能交回调用方。只在函数里留着、下次从 "" 开始的话，
+    // 「请再点一次接着补」就是假的——实际会从库头重扫。
+    expect(result.cursor).not.toBe("");
+    expect(backfillText(result)).toContain("请再点一次接着补");
+  });
+
+  it("把上次留下的位置接回来，从那里继续而不是从库头", async () => {
+    const fake = io([{ queued: 1, hasMore: false }]);
+    const result = await runOCRBackfill(fake, { batchPages: 1, startCursor: "saved-7" });
+    expect(fake.cursors[0]).toBe("saved-7");
+    // 扫到库尾：Go 给空串，调用方据此清掉保存的位置。
+    expect(result.cursor).toBe("");
   });
 
   it("本机没有引擎的跳过与文件读不出分开说", () => {
-    const text = backfillText({ queued: 0, engineMissing: 3, skipped: 0, done: 0, failed: 0, unreadable: 1, cancelled: false, truncated: false });
+    const text = backfillText({ queued: 0, engineMissing: 3, skipped: 0, done: 0, failed: 0, unreadable: 1, cancelled: false, truncated: false, cursor: "" });
     expect(text).toContain("3 份因本机没有识别引擎而跳过");
     expect(text).toContain("1 份读不出页数");
   });
 
   it("进度文案把入队、完成、跳过、读不出页数分开说", () => {
-    const text = backfillText({ queued: 5, skipped: 2, done: 4, failed: 1, unreadable: 2, engineMissing: 0, cancelled: true, truncated: false });
+    const text = backfillText({ queued: 5, skipped: 2, done: 4, failed: 1, unreadable: 2, engineMissing: 0, cancelled: true, truncated: false, cursor: "" });
     expect(text).toContain("已入队 5 页");
     expect(text).toContain("已识别 4 页");
     expect(text).toContain("跳过 2 页");

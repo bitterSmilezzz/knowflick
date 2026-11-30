@@ -129,7 +129,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
     `TestOCRServiceCancelAllStopsQueue`（库级取消真正落库；关闭模块后仍可取消）、
     `TestOcrBackfillSeparatesEngineMissingFromUnreadable`（引擎缺失与文件坏分开计；
     测的是 `isEngineMissing` 分类本身，所以 macOS 上也会真的跑，不会 Skip 成空过）。
-    前端：`domain/ocrBackfill` 11 项 + `OCRBackfillPanel` 3 项。
+    前端：`domain/ocrBackfill` 11 项（含「到上限时把续扫位置交回调用方」与「把上次的位置接回来」）
+    + `OCRBackfillPanel` 3 项。
     面板写明「停止」是**全库**语义（连单条内容里加入的任务一起取消），已完成的结果保留。
     **有限可用** 是因为：只扫**素材附件**（笔记内图片要靠笔记编辑器），且真机 UI 冒烟未建
     （`TestOcrBackfillHonoursPageLimit` 还依赖 `KF_OCR_TEST_PDF` 指向的多页 PDF，未设时跳过）。
@@ -149,8 +150,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
   笔记编辑器按正文里的 `media/image/` 引用挂识别面板；笔记进回收站后同样不再可检索。
   录音与手写仍不识别（本切片只做单张图片第 1 页）。
 - ~~补识别入口~~：已做——设置页 `OCRBackfillPanel` 一次点「开始补识别」按批推进整库
-  （每批 8 页、单次运行最多 200 批；到上限时回执带 `truncated`，文案说「请再点一次继续」，
-  **不静默截断**——静默停下会让用户以为补完了，而下一次点又从库头开始，回到游标要修的老毛病）。
+  （每批 8 页、单次运行最多 200 批；到上限时回执带 `truncated` 且**带着续扫位置** `cursor`，
+  文案说「请再点一次接着补」，**不静默截断**——静默停下会让用户以为补完了。
+  续扫位置由面板存在组件里传给下一次：只在编排函数内部留着、下次从空串开始时，
+  「请再点一次接着补」就是空话，实际会从库头重扫，回到游标要修的老毛病。
+  面板另有「从头开始」按钮，显式放弃已保存的位置——那是用户的动作，不是默认行为）。
   两个必须成立的点：① `limit` 是**页数**，一份 200 页 PDF 不该一次灌满队列；
   ② 续扫用游标，每批从上一批停下的地方往后扫（理由见上）。
   停止按钮走 `ocr_cancel_all`（全库落成 `cancelled`），不是只停前端循环。
