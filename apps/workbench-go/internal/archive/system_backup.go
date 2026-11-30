@@ -39,6 +39,8 @@ type SystemSnapshotV4 struct {
 	// 它是用户数据，随包走 ocr_corrections.json。清单写 ocrCorrections 条数，
 	// 恢复端才能区分「从未创建」与「应带而漏带」。
 	OCRCorrections json.RawMessage
+	// NoteProperties 是笔记属性定义与取值（P2-1）：用户亲手建的，走 note_properties.json。
+	NoteProperties json.RawMessage
 	Media          map[string][]byte
 }
 
@@ -299,6 +301,26 @@ func WriteSystemBackupV4(dst io.Writer, snapshot SystemSnapshotV4, exportedAt ti
 			}
 			manifest.Stats["ocrCorrections"] = rows
 			entries = append(entries, systemEntry{"ocr_corrections.json", snapshot.OCRCorrections})
+		}
+	}
+	// v14：笔记属性定义与取值（P2-1）。同一条规则：空表不升版本、不写条目。
+	if len(snapshot.NoteProperties) > 0 {
+		var payload struct {
+			Properties []json.RawMessage `json:"properties"`
+			Values     []json.RawMessage `json:"values"`
+		}
+		if json.Unmarshal(snapshot.NoteProperties, &payload) != nil || payload.Properties == nil || payload.Values == nil {
+			return fmt.Errorf("note_properties.json 的结构无效")
+		}
+		rows := len(payload.Properties) + len(payload.Values)
+		if rows > 0 {
+			if len(snapshot.R4) == 0 || len(snapshot.NoteRevisions) == 0 || len(snapshot.Subscriptions) == 0 || len(snapshot.Mail) == 0 ||
+				len(snapshot.ReviewHistory) == 0 || len(snapshot.SearchHistory) == 0 || len(snapshot.DeletedRecords) == 0 {
+				return fmt.Errorf("笔记属性备份需要完整的桌面备份基础")
+			}
+			manifest.SchemaVersion = 14
+			manifest.Stats["noteProperties"] = rows
+			entries = append(entries, systemEntry{"note_properties.json", snapshot.NoteProperties})
 		}
 	}
 	paths := make([]string, 0, len(snapshot.Media))

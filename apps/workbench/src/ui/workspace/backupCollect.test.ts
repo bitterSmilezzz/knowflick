@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  backupArchiveArgs,
   backupCompleteness,
   backupReceipt,
   backupVersion,
@@ -8,7 +9,7 @@ import {
   registerNotesDraftFlusher,
   webdavBackupReceipt,
 } from "./backupCollect";
-import { BACKUP_BROWSER_FORMAT_GAP } from "../../domain/systemBackup";
+import { BACKUP_BROWSER_FORMAT_GAP, createKfBackupArchive, restoreKfBackup } from "../../domain/systemBackup";
 import { readArtifacts, restoreBrowserArtifact, restoreBrowserCard, restoreBrowserMaterial, restoreNoteFromBackup, storeArtifact } from "./repository";
 import { backupRestoreNote, backupRestoreNoteHistory, SEARCH_HISTORY_STORAGE_KEY } from "../../shell/store";
 import { cardFromJson } from "../../domain/card";
@@ -225,6 +226,35 @@ describe("collectBackupSnapshot（KF-001）", () => {
     expect(backupReceipt(snapshot)).toContain("回收站 1 条");
     expect(backupCompleteness(snapshot).join("；")).not.toContain("回收站内容未纳入");
   });
+  it("桌面采集后的 v14 导出保留笔记属性和既有备份内容", async () => {
+    const noteProperties = {
+      properties: [{ id: "p1", name: "书名", kind: "text", optionsJson: "[]", formulaJson: null, sortOrder: 0, createdAt: 1, updatedAt: 1 }],
+      values: [{ noteId: "n1", propertyId: "p1", valueJson: JSON.stringify("一本书"), updatedAt: 2 }],
+    };
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "backup_capture_database") return {
+        materials: [], cards: [], notes: [note("n1")], noteRevisions: [],
+        subscriptions: { version: 1, items: [], excludedCount: 0 },
+        mail: { version: 1, accounts: [], syncStates: [], imports: [], rejected: [], materialBindings: {} },
+        reviewHistory: { version: 1, coverageStartedAt: 100, events: [] },
+        knowledgeBases: [], membership: {}, artifacts: [], r4: null,
+        deletedRecords: { version: 1, materials: [], cards: [], artifacts: [] },
+        snapshots: [], ocrCorrections: [], noteProperties,
+      };
+      if (cmd === "load_store") return { settings: null, searchHistory: '["旧搜索词"]' };
+      throw new Error(`unexpected ${cmd}`);
+    });
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: { invoke } });
+    const snapshot = await collectBackupSnapshot("/test/library");
+    const archive = createKfBackupArchive(...backupArchiveArgs(snapshot, await readCurrentSettings("/test/library")));
+    const restored = restoreKfBackup(archive);
+    expect(restored.manifest.schemaVersion).toBe(14);
+    expect(restored.noteProperties).toEqual(noteProperties);
+    expect(restored.notes.map((row) => row.id)).toEqual(["n1"]);
+    expect(restored.searchHistory).toEqual(["旧搜索词"]);
+    expect(restored.deletedRecords?.version).toBe(1);
+  });
+
   it("损坏或重复的桌面搜索历史不被当成空列表，且错误不泄露搜索词", async () => {
     const invoke = vi.fn(async (cmd: string) => {
       if (cmd === "backup_capture_database") return {

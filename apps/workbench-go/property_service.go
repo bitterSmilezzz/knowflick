@@ -9,6 +9,27 @@ import (
 	"knowflick.local/workbench-go/internal/library"
 )
 
+// NotePropertyBackup 采集属性定义与取值（备份用）。
+func (s *PreviewService) NotePropertyBackup(ctx context.Context, generation int) (*library.PropertyBackup, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.NotePropertyBackup(ctx)
+}
+
+// RestorePropertyBackup 恢复属性定义与取值（backup_restore_properties）。
+func (s *PreviewService) RestorePropertyBackup(ctx context.Context, generation int, snapshot json.RawMessage) (library.PropertyRestoreCounts, error) {
+	var counts library.PropertyRestoreCounts
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return counts, errors.New("请重新打开资料库")
+	}
+	return s.current.RestorePropertyBackup(ctx, snapshot)
+}
+
 // 笔记属性（P2-1）的服务层：只做生成 id、守卫库状态与参数；规则在 internal/library。
 
 func (s *PreviewService) checkPropertyGeneration(generation int) error {

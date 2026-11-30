@@ -402,6 +402,8 @@ export interface BackupManifest {
     snapshots?: number;
     /** 桌面 v13 起：文字识别人工纠错条数（同样是用户数据）。 */
     ocrCorrections?: number;
+    /** 桌面 v14 起：笔记属性定义 + 取值条数（用户数据）。 */
+    noteProperties?: number;
   };
   checksums: Record<string, string>;
 }
@@ -432,6 +434,8 @@ export interface RestoredBackup {
   snapshots?: Array<Record<string, unknown>>;
   /** OCR 人工纠错行（桌面 v13）。清单声明了才解析；旧包为 undefined。 */
   ocrCorrections?: OCRCorrectionRow[];
+  /** 笔记属性定义与取值（桌面 v14）。清单声明了才解析；旧包为 undefined。 */
+  noteProperties?: unknown;
 }
 
 /**
@@ -528,6 +532,14 @@ export function validateOCRCorrections(value: unknown): OCRCorrectionRow[] {
 /**
  * 将整套知识库打包生成系统级无损备份包 (.kfbackup / zip)
  */
+export function countBackupProperties(raw: unknown): number {
+  const snapshot = raw as { properties?: unknown; values?: unknown } | null;
+  if (!Array.isArray(snapshot?.properties) || !Array.isArray(snapshot.values)) {
+    throw new Error("笔记属性快照格式无效");
+  }
+  return snapshot.properties.length + snapshot.values.length;
+}
+
 export function createKfBackupArchive(
   materials: RawMaterial[],
   cards: KnowledgeCard[],
@@ -546,7 +558,8 @@ export function createKfBackupArchive(
   deletedRecords: DeletedRecordsSnapshot | null = null,
   browserSearchHistory: string[] | null = null,
   snapshots: unknown[] | null = null,
-  ocrCorrections: unknown[] | null = null
+  ocrCorrections: unknown[] | null = null,
+  noteProperties: unknown | null = null
 ): Uint8Array {
   const now = Date.now();
   const cardsStr = JSON.stringify(cards, null, 2);
@@ -583,6 +596,11 @@ export function createKfBackupArchive(
   const snapshotsStr = snapshots === null ? null : JSON.stringify(validateSnapshots(snapshots), null, 2);
   if (ocrCorrections !== null && deletedRecordsStr === null) throw new Error("文字识别纠错备份需要 v11 前置快照");
   const ocrCorrectionsStr = ocrCorrections === null ? null : JSON.stringify(validateOCRCorrections(ocrCorrections), null, 2);
+  // 属性是 v14 的用户数据，自带完整定义与取值，不依赖快照/纠错的前置链。
+  // 版本 14 本身就表达了「有需要迁移的用户数据」，恢复端按 v14 校验即可。
+  const propertyCount = noteProperties === null ? 0 : countBackupProperties(noteProperties);
+  if (propertyCount > 0 && deletedRecordsStr === null) throw new Error("笔记属性备份需要 v11 桌面备份基础");
+  const notePropertiesStr = propertyCount === 0 ? null : JSON.stringify(noteProperties, null, 2);
   validateDeletedMailBindings(mailSnapshot ?? undefined, deletedRecordsSnapshot ?? undefined);
   for (const path of media.keys()) {
     if (!isBackupMediaPath(path)) throw new Error("附件路径无效，无法生成备份");
@@ -592,7 +610,7 @@ export function createKfBackupArchive(
     format: "knowflick-backup",
     // v13 = 「有不可再生的用户数据要迁」：网页快照或文字识别纠错任一存在即升版。
     // 只判快照会让「只有纠错、没有快照」的库退回 v11，把纠错留在包外。
-    schemaVersion: snapshotsStr !== null || ocrCorrectionsStr !== null ? 13 : browserSearchHistoryStr !== null ? 12 : deletedRecordsStr !== null ? 11 : searchHistoryStr !== null ? 10 : reviewHistoryStr !== null ? 9 : mailStr !== null ? 8 : subscriptionsStr !== null ? 7 : historyStr !== null ? 6 : r4Str === null ? 4 : 5,
+    schemaVersion: notePropertiesStr !== null ? 14 : snapshotsStr !== null || ocrCorrectionsStr !== null ? 13 : browserSearchHistoryStr !== null ? 12 : deletedRecordsStr !== null ? 11 : searchHistoryStr !== null ? 10 : reviewHistoryStr !== null ? 9 : mailStr !== null ? 8 : subscriptionsStr !== null ? 7 : historyStr !== null ? 6 : r4Str === null ? 4 : 5,
     ...(browserSearchHistoryStr === null ? {} : { profile: "browser" as const }),
     appName: "KnowFlick",
     appVersion: "0.1.0",
@@ -615,6 +633,7 @@ export function createKfBackupArchive(
       ...(deletedRecords === null ? {} : { deletedMaterials: deletedRecords.materials.length, deletedCards: deletedRecords.cards.length, deletedArtifacts: deletedRecords.artifacts.length }),
       ...(snapshotsStr === null ? {} : { snapshots: (snapshots ?? []).length }),
       ...(ocrCorrectionsStr === null ? {} : { ocrCorrections: (ocrCorrections ?? []).length }),
+      ...(notePropertiesStr === null ? {} : { noteProperties: propertyCount }),
     },
     checksums: {
       "cards.json": computeChecksum(cardsStr),
@@ -635,6 +654,7 @@ export function createKfBackupArchive(
       // 不写的话校验逻辑永远不触发（此前 snapshots.json 正是漏在这里）。
       ...(snapshotsStr === null ? {} : { "snapshots.json": computeChecksum(snapshotsStr) }),
       ...(ocrCorrectionsStr === null ? {} : { "ocr_corrections.json": computeChecksum(ocrCorrectionsStr) }),
+      ...(notePropertiesStr === null ? {} : { "note_properties.json": computeChecksum(notePropertiesStr) }),
       ...Object.fromEntries([...media].map(([path, bytes]) => [path, `sha256:${sha256Hex(bytes)}`])),
     },
   };
@@ -659,6 +679,7 @@ export function createKfBackupArchive(
     ...(browserSearchHistoryStr === null ? [] : [{ path: "browser_search_history.json", data: browserSearchHistoryStr }]),
     ...(snapshotsStr === null ? [] : [{ path: "snapshots.json", data: snapshotsStr }]),
     ...(ocrCorrectionsStr === null ? [] : [{ path: "ocr_corrections.json", data: ocrCorrectionsStr }]),
+    ...(notePropertiesStr === null ? [] : [{ path: "note_properties.json", data: notePropertiesStr }]),
     // 附件（录音 / 图片 / 手写笔迹 / 文档原件 / 网页快照正文）随包带走：只带 mediaPath 字符串不带字节，
     // 恢复到另一台机器后就是一批指向空处的引用。
     ...[...media].map(([path, bytes]) => ({ path, data: bytes })),
@@ -791,12 +812,14 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
   const isBrowserV12 = manifest.schemaVersion === 12 && isBrowserProfile;
   // 桌面 v13 在 v11 之上只多一件事：`snapshots.json`（网页快照行）。
   // 快照是用户数据，不读它等于把「当时的正文」丢掉，所以必须认这个版本。
-  const isDesktopV13 = manifest.schemaVersion === 13 && !isBrowserProfile;
+  const isDesktopV13 = (manifest.schemaVersion === 13 || manifest.schemaVersion === 14) && !isBrowserProfile;
   if (!Number.isInteger(manifest.schemaVersion) || manifest.schemaVersion < 1
     || manifest.schemaVersion > 11 && !isBrowserV12 && !isDesktopV13
     || isBrowserProfile && !isBrowserV12) {
-    throw new Error(`不支持的备份包版本 ${manifest.schemaVersion}（本应用支持 v1–v13 和浏览器 v12）`);
+    throw new Error(`不支持的备份包版本 ${manifest.schemaVersion}（本应用支持 v1–v14 和浏览器 v12）`);
   }
+  // v14 在 v13 之上多的是 note_properties.json（笔记属性定义与取值）。
+  // 清单声明了就必须带上、条数要一致——下面用 declaredProperties 判断，不在这里重复声明变量。
   // 浏览器 v12 是独立能力分支；它保留 v4 基础文件与校验规则，不声称
   // 携带桌面 v5–v11 的项目、历史、订阅、邮箱或回收站数据。
   const contentVersion = isBrowserV12 ? 4 : manifest.schemaVersion;
@@ -820,6 +843,13 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
   // 无条件要求它：以 manifest 是否声明为准，声明了就必须在包里且校验和匹配。
   const declaredSnapshots = Object.hasOwn(manifest.checksums ?? {}, "snapshots.json");
   if (declaredSnapshots) coreFiles.push("snapshots.json");
+  // v14 属性同口径：清单声明了就必须带，且必须在核心文件白名单里，
+  // 否则下面的 contentVersion>=4 条目检查会把它当成「不支持的条目」。
+  const declaredProperties = contentVersion === 14;
+  if (declaredProperties) coreFiles.push("note_properties.json");
+  const declaredCorrections = Object.hasOwn(manifest.checksums ?? {}, "ocr_corrections.json")
+    || Object.hasOwn(manifest.stats ?? {}, "ocrCorrections");
+  if (declaredCorrections) coreFiles.push("ocr_corrections.json");
   if (isBrowserV12) coreFiles.push("browser_search_history.json");
   if (contentVersion >= 3) {
     for (const name of coreFiles) {
@@ -878,14 +908,22 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
   // v13：清单声明的快照条数必须与包内行数一致。快照是用户数据，
   // 声明了却少行要报出来——不能静默当成「本来就没有」。
   // 与 Go 侧同口径：只有清单声明了纠错才要求这个文件（空库仍出 v11，不强制带）。
-  const declaredCorrections = Object.hasOwn(manifest.checksums ?? {}, "ocr_corrections.json");
-  if (declaredCorrections) coreFiles.push("ocr_corrections.json");
   let ocrCorrections: OCRCorrectionRow[] | undefined;
   if (declaredCorrections) {
     const raw: unknown = JSON.parse(files.get("ocr_corrections.json")!);
     const mismatch = snapshotCountMismatch(stats.ocrCorrections, raw);
     if (mismatch) statsErrors.push(mismatch.replace("网页快照", "文字识别纠错"));
     else ocrCorrections = validateOCRCorrections(raw);
+  }
+  // v14：属性定义与取值同样是用户数据。清单声明了就必须带回，
+  // 否则「导出备份时填了属性、恢复后全没了」——和纠错丢失是同一类事故。
+  let noteProperties: unknown;
+  if (declaredProperties) {
+    const raw: unknown = JSON.parse(files.get("note_properties.json")!);
+    const count = countBackupProperties(raw);
+    if (count === 0 || stats.noteProperties !== count) {
+      statsErrors.push("笔记属性快照数量不匹配");
+    } else noteProperties = raw;
   }
   let snapshots: Array<Record<string, unknown>> | undefined;
   if (declaredSnapshots) {
@@ -1010,6 +1048,7 @@ export function restoreKfBackup(input: Uint8Array | string): RestoredBackup {
     deletedRecords,
     snapshots,
     ocrCorrections,
+    noteProperties,
     uncheckedMediaPaths: [...media.keys()].filter((name) => !/^sha256:[0-9a-f]{64}$/.test(manifest.checksums?.[name] ?? "")),
   };
 }
@@ -1056,11 +1095,11 @@ export function kfBackupBytes(
   deletedRecords: DeletedRecordsSnapshot | null = null,
   browserSearchHistory: string[] | null = null,
   snapshots: unknown[] | null = null,
-  ocrCorrections: unknown[] | null = null
+  ocrCorrections: unknown[] | null = null,
+  noteProperties: unknown | null = null
 ): Uint8Array {
-  return createKfBackupArchive(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots, ocrCorrections);
+  return createKfBackupArchive(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots, ocrCorrections, noteProperties);
 }
-
 /** 触发浏览器下载系统级备份包 */
 export function downloadKfBackup(
   materials: RawMaterial[],
@@ -1080,9 +1119,10 @@ export function downloadKfBackup(
   deletedRecords: DeletedRecordsSnapshot | null = null,
   browserSearchHistory: string[] | null = null,
   snapshots: unknown[] | null = null,
-  ocrCorrections: unknown[] | null = null
+  ocrCorrections: unknown[] | null = null,
+  noteProperties: unknown | null = null
 ): void {
-  const bytes = kfBackupBytes(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots, ocrCorrections);
+  const bytes = kfBackupBytes(materials, cards, settingsFile, artifacts, media, notes, knowledgeBases, kbMembership, r4, noteRevisions, subscriptions, mail, reviewHistory, searchHistory, deletedRecords, browserSearchHistory, snapshots, ocrCorrections, noteProperties);
   // 复制到独立的 ArrayBuffer：createZipArchive 返回的缓冲区类型是 ArrayBufferLike，
   // 在 TS 的 BlobPart 约束下不能直接当 BlobPart 用（SharedArrayBuffer 不兼容）。
   const copy = new Uint8Array(bytes.length);

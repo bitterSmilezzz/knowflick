@@ -30,6 +30,8 @@ type DatabaseBackupSnapshot struct {
 	SnapshotsError      *string               `json:"snapshotsError"`
 	OCRCorrections      json.RawMessage       `json:"ocrCorrections"`
 	OCRCorrectionsError *string               `json:"ocrCorrectionsError"`
+	NoteProperties      json.RawMessage       `json:"noteProperties"`
+	NotePropertiesError *string               `json:"notePropertiesError"`
 	DeletedRecords      json.RawMessage       `json:"deletedRecords"`
 	DeletedRecordsError *string               `json:"deletedRecordsError"`
 	R4                  json.RawMessage       `json:"r4"`
@@ -79,6 +81,15 @@ func (l *Library) CaptureDatabaseSnapshot(ctx context.Context) (DatabaseBackupSn
 	} else {
 		message := fmt.Sprintf("回收站快照读取失败：%v", err)
 		snapshot.DeletedRecordsError = &message
+	}
+	// 属性是用户数据：读失败要如实记缺口，不能当成「本来就没有」。
+	propertiesErr := database.propertiesErr
+	if propertiesErr == nil && database.properties != nil {
+		snapshot.NoteProperties, propertiesErr = json.Marshal(database.properties)
+	}
+	if propertiesErr != nil {
+		message := errtext.Wrap("笔记属性读取失败", propertiesErr).Error()
+		snapshot.NotePropertiesError = &message
 	}
 	snapshotsErr := database.snapshotsErr
 	if snapshotsErr == nil {

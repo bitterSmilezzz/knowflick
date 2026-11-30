@@ -38,10 +38,11 @@ type CoreRestoreCounts struct {
 	Snapshots        int `json:"snapshots"`
 	// 人工纠错（P1-1.3）单独计数：新增/更新合并成一档，「跳过」按既有口径并入 Skipped，
 	// 冲突单独列出——「保留目标值、没覆盖」这件事必须对用户可见。
-	OCRCorrections          int `json:"ocrCorrections"`
-	OCRCorrectionsSkipped   int `json:"ocrCorrectionsSkipped"`
-	OCRCorrectionsConflicts int `json:"ocrCorrectionsConflicts"`
-	Skipped                 int `json:"skipped"`
+	OCRCorrections          int                   `json:"ocrCorrections"`
+	OCRCorrectionsSkipped   int                   `json:"ocrCorrectionsSkipped"`
+	OCRCorrectionsConflicts int                   `json:"ocrCorrectionsConflicts"`
+	Skipped                 int                   `json:"skipped"`
+	NoteProperties          PropertyRestoreCounts `json:"noteProperties"`
 }
 
 // RestoreCoreBackup 把校验过的备份写入目标库：素材、卡片、产物、附件与设置。
@@ -242,6 +243,16 @@ func (l *Library) RestoreCoreBackup(ctx context.Context, backup archive.SystemBa
 	counts.OCRCorrectionsSkipped = corrections.Skipped
 	counts.OCRCorrectionsConflicts = corrections.Conflicts
 	counts.Skipped += corrections.Skipped
+	if len(backup.NoteProperties) > 0 {
+		properties, err := parseBackupProperties(backup.NoteProperties)
+		if err != nil {
+			return counts, err
+		}
+		counts.NoteProperties, err = restorePropertyRows(ctx, tx, properties)
+		if err != nil {
+			return counts, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return counts, errtext.Wrap("提交恢复事务失败", err)
 	}

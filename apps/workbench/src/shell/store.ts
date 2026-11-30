@@ -256,6 +256,9 @@ export interface DatabaseBackupSnapshot {
   /** 网页快照行（P1-2）；空表是 []，读失败是 null + 错误原因。 */
   snapshots: unknown[] | null;
   snapshotsError: string | null;
+  /** 笔记属性定义与取值（P2-1，用户数据）。 */
+  noteProperties: unknown | null;
+  notePropertiesError: string | null;
   /** OCR 人工纠错行（P1-1.3）：用户亲手改的文字，重新识别不可能再生。 */
   ocrCorrections: unknown[] | null;
   ocrCorrectionsError: string | null;
@@ -1038,6 +1041,10 @@ export function backupRestoreSnapshots(snapshot: unknown, dir?: string): Promise
 }
 
 /** 恢复 OCR 人工纠错；Go 侧会在同一事务里重建该页 FTS。 */
+export function backupRestoreProperties(snapshot: unknown, dir?: string): Promise<unknown> {
+  return invoke("backup_restore_properties", { snapshot, dir: dir ?? null });
+}
+
 export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): Promise<unknown> {
   return invoke("backup_restore_ocr_corrections", { dir: dir ?? null, snapshot });
 }
@@ -1049,7 +1056,7 @@ export interface NoteProperty {
   id: string;
   name: string;
   kind: PropertyKind;
-  optionsJson: string;
+  optionsJson: unknown;
   formulaJson: string | null;
   sortOrder: number;
   createdAt: number;
@@ -1058,7 +1065,7 @@ export interface NoteProperty {
 export interface NotePropertyValue {
   noteId: string;
   propertyId: string;
-  valueJson: string;
+  valueJson: unknown;
   updatedAt: number;
 }
 export function listNoteProperties(): Promise<NoteProperty[]> { return invoke("property_list", {}); }
@@ -1070,7 +1077,7 @@ export function updateNoteProperty(input: { id: string; name: string; optionsJso
 }
 export function deleteNoteProperty(id: string): Promise<void> { return invoke("property_delete", { id }); }
 export function setNotePropertyValue(noteId: string, propertyId: string, value: unknown): Promise<boolean> {
-  return invoke("property_set_value", { noteId, propertyId, value: JSON.stringify(value) });
+  return invoke("property_set_value", { noteId, propertyId, value });
 }
 export function listNotePropertyValues(noteId: string): Promise<NotePropertyValue[]> { return invoke("property_values", { noteId }); }
 

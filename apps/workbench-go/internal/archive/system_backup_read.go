@@ -38,6 +38,7 @@ type SystemBackup struct {
 	// OCRCorrections 是人工纠错行（P1-1.3）：清单声明了条数却缺 ocr_corrections.json
 	// 时校验直接失败，不把它当成「这个库没有纠错」。
 	OCRCorrections json.RawMessage
+	NoteProperties json.RawMessage
 	Media          map[string][]byte
 }
 
@@ -94,9 +95,10 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	// 版本白名单必须显式列出：桌面 v13 才带网页快照，浏览器 v12 是另一条线
 	// （内容等同于 v4），桌面 12 从来没有存在过——放行它只会掩盖 profile 字段损坏。
 	isBrowserV12 := manifest.SchemaVersion == 12 && isBrowser
-	desktopVersion := !isBrowser && (manifest.SchemaVersion >= 1 && manifest.SchemaVersion <= 11 || manifest.SchemaVersion == 13)
+	desktopVersion := !isBrowser && (manifest.SchemaVersion >= 1 && manifest.SchemaVersion <= 11 ||
+		manifest.SchemaVersion == 13 || manifest.SchemaVersion == 14)
 	if !desktopVersion && !isBrowserV12 {
-		return backup, fmt.Errorf("不支持的备份包版本 %d（本应用支持 v1 到 v11、v13 和浏览器 v12）", manifest.SchemaVersion)
+		return backup, fmt.Errorf("不支持的备份包版本 %d（本应用支持 v1 到 v11、v13、v14 和浏览器 v12）", manifest.SchemaVersion)
 	}
 	contentVersion := manifest.SchemaVersion
 	if isBrowserV12 {
@@ -116,7 +118,7 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	for _, threshold := range []struct {
 		version int
 		name    string
-	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}, {13, "ocr_corrections.json"}} {
+	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}, {13, "ocr_corrections.json"}, {14, "note_properties.json"}} {
 		if contentVersion < threshold.version || (threshold.version == 10 && legacyMissingSearch) {
 			continue
 		}
@@ -216,6 +218,8 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 			backup.Snapshots = body
 		case "ocr_corrections.json":
 			backup.OCRCorrections = body
+		case "note_properties.json":
+			backup.NoteProperties = body
 		default:
 			if systemMediaName.MatchString(name) {
 				backup.Media[name] = body
@@ -271,6 +275,9 @@ func utf16Units(text string) []uint16 {
 }
 
 func checkSystemStats(backup *SystemBackup, stats map[string]any) error {
+	if backup.SchemaVersion == 14 && stats == nil {
+		return errors.New("备份包缺少笔记属性计数")
+	}
 	if backup.SchemaVersion < 4 || stats == nil {
 		return nil
 	}
@@ -316,6 +323,20 @@ func checkSystemStats(backup *SystemBackup, stats map[string]any) error {
 			return errors.New("ocr_corrections.json 必须是有效的 JSON 数组")
 		}
 		check("文字识别纠错", declared, len(corrections))
+	}
+	// 属性同理：只有清单声明了才比对，老包（v14 之前）没有这一项。
+	if backup.SchemaVersion == 14 {
+		var props struct {
+			Properties []json.RawMessage `json:"properties"`
+			Values     []json.RawMessage `json:"values"`
+		}
+		if json.Unmarshal(backup.NoteProperties, &props) != nil || props.Properties == nil || props.Values == nil {
+			return errors.New("note_properties.json 无效，无法恢复")
+		}
+		rows := len(props.Properties) + len(props.Values)
+		if rows == 0 || stats["noteProperties"] != float64(rows) {
+			problems = append(problems, "笔记属性数量与包内实际不一致")
+		}
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("备份包计数对不上，拒绝恢复：%s", strings.Join(problems, "；"))

@@ -438,6 +438,33 @@ describe("备份包 v2：笔记与知识库随包无损往返", () => {
     expect(rejectionOf(2)).toMatch(/核心文件或 SHA-256 校验和缺失|文件或 SHA-256 校验和缺失/);
   });
 
+  it("笔记属性随 v14 包往返：版本、文件、条数声明都要带齐", () => {
+    const settings: SettingsFile = { settings: { ...defaultSettings }, raw: {} };
+    const props = {
+      properties: [{ id: "p1", name: "书名", kind: "text", optionsJson: "[]", sortOrder: 0, createdAt: 1, updatedAt: 1 }],
+      values: [{ noteId: "n1", propertyId: "p1", valueJson: "深入理解计算机系统", updatedAt: 2 }],
+    };
+    props.values[0].valueJson = JSON.stringify("深入理解计算机系统");
+    const archive = createKfBackupArchive([], [], settings, [], new Map(), [], [], {},
+      null, [], // 项目与笔记历史
+      { version: 1, items: [], excludedCount: 0 },
+      { version: 1, accounts: [], syncStates: [], imports: [], rejected: [], materialBindings: {} },
+      { version: 1, coverageStartedAt: 1234, events: [] },
+      ["保留搜索历史"], { version: 1, materials: [], cards: [], artifacts: [] },
+      null, null, null, props,
+    );
+    const restored = restoreKfBackup(archive);
+    expect(restored.manifest.schemaVersion).toBe(14);
+    expect(restored.noteProperties).toEqual(props);
+    expect(restored.searchHistory).toEqual(["保留搜索历史"]);
+    expect(restored.deletedRecords?.version).toBe(1);
+    const files = unpackZipStoreBinary(archive);
+    const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")!));
+    manifest.stats.noteProperties = 99;
+    files.set("manifest.json", new TextEncoder().encode(JSON.stringify(manifest)));
+    expect(() => restoreKfBackup(createZipArchive([...files].map(([path, data]) => ({ path, data }))))).toThrow(/笔记属性快照数量不匹配/);
+  });
+
   it("v4 检查附件原始字节与必需校验和；旧 v3 未校验附件被标记", () => {
     const name = "media/image/sample.png";
     const files = unpackZipStoreBinary(createKfBackupArchive([], [], sampleSettings, [], new Map([[name, new Uint8Array([0, 255, 129, 128])]])));

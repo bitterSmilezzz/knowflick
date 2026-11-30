@@ -25,7 +25,7 @@ import { noteMediaPaths } from "../../domain/mediaMime";
 
 /** 单条失败：kind + 标识 + 原因。 */
 export interface RestoreFailure {
-  kind: "material" | "card" | "artifact" | "deletedRecords" | "note" | "knowledgeBase" | "membership" | "media" | "settings" | "r4" | "subscription" | "mail" | "reviewHistory" | "searchHistory" | "snapshots" | "ocrCorrections";
+  kind: "material" | "card" | "artifact" | "deletedRecords" | "note" | "knowledgeBase" | "membership" | "media" | "settings" | "r4" | "subscription" | "mail" | "reviewHistory" | "searchHistory" | "snapshots" | "ocrCorrections" | "noteProperties";
   id: string;
   error: string;
 }
@@ -62,6 +62,7 @@ export interface RestoreReport {
   snapshotsWritten?: [number, number];
   /** 纠错恢复回执（并入 skipped/conflicts）；未声明纠错的旧包为 undefined。 */
   ocrCorrectionsWritten?: unknown;
+  propertiesWritten?: unknown;
 }
 
 /** 取消令牌：执行期间检查，中途可停。 */
@@ -128,6 +129,8 @@ export interface RestoreSink {
   restoreSnapshots?: (snapshot: Array<Record<string, unknown>>) => Promise<[number, number]>;
   /** 恢复 OCR 人工纠错（v13）；不需要附件字节，Go 侧会重建该页 FTS。 */
   restoreOcrCorrections?: (snapshot: unknown[]) => Promise<unknown>;
+  /** 恢复笔记属性定义与取值（v14）。 */
+  restoreProperties?: (snapshot: unknown) => Promise<unknown>;
   restoreNote?: typeof import("./repository").restoreNoteFromBackup;
 }
 
@@ -421,6 +424,17 @@ export async function executeRestore(
     tick();
   }
 
+  // ---------- 笔记属性（v14）：用户数据，字段定义与取值都要恢复 ----------
+  if (!cancel.cancelled && restored.noteProperties !== undefined) {
+    try {
+      if (!sink.restoreProperties) throw new Error("当前环境不支持恢复笔记属性");
+      report.propertiesWritten = await sink.restoreProperties(restored.noteProperties);
+    } catch (err) {
+      report.failures.push({ kind: "noteProperties", id: "note_properties.json", error: err instanceof Error ? err.message : String(err) });
+    }
+    tick();
+  }
+
   // ---------- 设置 ----------
   if (!cancel.cancelled && restored.settings) {
     try {
@@ -506,6 +520,13 @@ export function summarizeRestore(report: RestoreReport): string {
   if (report.reviewHistoryWritten !== undefined) parts.push(`逐次复习事件新增 ${report.reviewHistoryWritten.inserted} 条、已存在 ${report.reviewHistoryWritten.skipped} 条`);
   if (report.searchHistoryWritten !== undefined) parts.push(`搜索历史新增 ${report.searchHistoryWritten.added} 条、已存在 ${report.searchHistoryWritten.alreadyPresent} 条、超出 8 条上限 ${report.searchHistoryWritten.overLimit} 条`);
   if (report.deletedRecordsWritten !== undefined) parts.push(`回收站素材新增 ${report.deletedRecordsWritten.materials} 条、卡片新增 ${report.deletedRecordsWritten.cards} 条、产物新增 ${report.deletedRecordsWritten.artifacts} 条、已存在 ${report.deletedRecordsWritten.alreadyPresent} 条`);
+  // 属性是用户数据：恢复后要能让用户看到「进来了几条、冲突几条」。
+  if (report.propertiesWritten !== undefined) {
+    const counts = report.propertiesWritten as { inserted?: number; skipped?: number; conflicts?: number } | null;
+    if (counts && typeof counts.inserted === "number") {
+      parts.push(`笔记属性新增 ${counts.inserted} 条${counts.skipped ? `、跳过 ${counts.skipped} 条` : ""}${counts.conflicts ? `、冲突保留本库 ${counts.conflicts} 条` : ""}`);
+    }
+  }
   return parts.join("、");
 }
 

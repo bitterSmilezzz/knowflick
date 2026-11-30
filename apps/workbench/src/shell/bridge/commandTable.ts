@@ -70,6 +70,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "snapshot_delete": {"service": "PreviewService","method": "DeleteSnapshot","args": ["generation","materialID","capturedAt"]},
   "snapshot_list": {"service": "PreviewService","method": "ListSnapshots","args": ["generation"]},
   "snapshot_media_paths": {"service": "PreviewService","method": "SnapshotMediaPaths","args": ["generation"]},
+  "backup_restore_properties": {"service": "PreviewService","method": "RestorePropertyBackup","args": ["generation","snapshot"]},
   "property_list": {"service": "PreviewService","method": "ListNoteProperties","args": ["generation"]},
   "property_create": {"service": "PreviewService","method": "CreateNoteProperty","args": ["generation","id","name","kind","optionsJson","formulaJson"]},
   "property_update": {"service": "PreviewService","method": "UpdateNoteProperty","args": ["generation","id","name","optionsJson","formulaJson","sortOrder"]},

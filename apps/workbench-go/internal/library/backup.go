@@ -86,6 +86,8 @@ type backupDatabase struct {
 	snapshotsErr      error
 	ocrCorrections    []OCRCorrection
 	ocrCorrectionsErr error
+	properties        *PropertyBackup
+	propertiesErr     error
 	artifacts         []backupArtifact
 	notes             []backupNote
 	noteRevisions     []backupNoteRevision
@@ -114,6 +116,10 @@ func (l *Library) WriteSystemBackupV4(ctx context.Context, dst io.Writer, dir st
 	if database.ocrCorrectionsErr != nil {
 		return errtext.Wrap("读取备份文字识别纠错失败", database.ocrCorrectionsErr)
 	}
+	// 属性同样是用户数据：读不出来就中止导出，不生成「看着完整」的包。
+	if database.propertiesErr != nil {
+		return errtext.Wrap("读取备份笔记属性失败", database.propertiesErr)
+	}
 	var snapshot archive.SystemSnapshotV4
 	for _, item := range []struct {
 		data any
@@ -125,6 +131,7 @@ func (l *Library) WriteSystemBackupV4(ctx context.Context, dst io.Writer, dir st
 		{database.notes, &snapshot.Notes},
 		{database.snapshots, &snapshot.Snapshots},
 		{database.ocrCorrections, &snapshot.OCRCorrections},
+		{database.properties, &snapshot.NoteProperties},
 		{database.knowledgeBases, &snapshot.KnowledgeBases},
 		{database.noteRevisions, &snapshot.NoteRevisions},
 		{database.r4, &snapshot.R4},
@@ -224,6 +231,7 @@ func (l *Library) captureBackupDatabase(ctx context.Context) (backupDatabase, er
 	}
 	snapshots, snapshotsErr := readBackupSnapshots(ctx, tx)
 	ocrCorrections, ocrCorrectionsErr := readBackupOCRCorrections(ctx, tx)
+	properties, propertiesErr := readBackupProperties(ctx, tx)
 	if err := tx.Commit(); err != nil {
 		return backupDatabase{}, errtext.Wrap("读取备份快照失败", err)
 	}
@@ -240,6 +248,8 @@ func (l *Library) captureBackupDatabase(ctx context.Context) (backupDatabase, er
 		snapshotsErr:      snapshotsErr,
 		ocrCorrections:    ocrCorrections,
 		ocrCorrectionsErr: ocrCorrectionsErr,
+		properties:        properties,
+		propertiesErr:     propertiesErr,
 	}, nil
 }
 

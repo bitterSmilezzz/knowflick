@@ -27,10 +27,10 @@
   复制数据看起来更快，但一复制就永久分叉。
 - **用户数据 vs 可重建**：属性**定义**、属性**取值**、别名、标签层级、视图配置都是用户数据
   ——随备份迁移、删前须确认；派生出来的排序索引、视图缓存可重建。
-  **当前实现缺口（2026-11-30）**：属性表已建、库层已能读写，但**尚未进入 `.kfbackup` 的采集与恢复**
-  （`DatabaseBackupSnapshot` 没有对应字段）。这意味着现阶段填了属性再导出备份会丢属性。
-  已作为「重要待实现」记在 §1 验收第 5 条；**在属性有界面入口、用户真能填值之前必须补上**，
-  否则就是把一个数据丢失的口子开放给用户。先把这一条写清楚，不用文档掩盖缺口。
+  **属性已进备份（2026-11-30）**：`note_properties.json` 随 `.kfbackup` 往返，包版本升到 **v14**；
+  采集读失败会记缺口中止导出（不生成「看着完整」的包），恢复端按条数核对、
+  同 id 冲突保留本库值、同名不同 id 也计冲突不插入、悬空取值跳过。端到端用例覆盖
+  「属性 → 写包 → 读包 → 恢复到新库 → 值回来」整条链路。
 - **删目标不级联删值**（P2-1.4）：关系字段指向的笔记被删时，值保留并标为「目标已删除」。
   级联删除看起来干净，实际是用户没要求过的数据丢失。
 - **错误全中文 + 下一步**：走 `internal/errtext` 的 `Wrap`，守卫 `check_go_error_messages.py` 会拦。
@@ -121,13 +121,20 @@ CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(prop
 3. **部分落地** `TestRelationValueSurvivesTargetNoteDelete`：验证了目标状态变化**不改写值**
    （`value_json` 里的目标是普通 JSON，不在外键闭包里，不会级联删除）。
    **未做**：读取时 LEFT JOIN 标注 `missing: true`（规格上文写了，实现还没跟上），
-   以及目标从回收站恢复后标注自动消失。这两条补 precede 不得宣称已验收。
+   以及目标从回收站恢复后标注自动消失。待补齐标注与恢复行为后再验收。
 4. **待实现** `TestPropertyFilterSortSharedSemantics`：同一组筛选条件在列表与表格视图返回
    同一集合；空值在升序与降序都排在后。属 §2 视图阶段。
-5. **待实现（重要）** `TestPropertyBackupRoundTrip`：字段定义 + 取值随 `.kfbackup` 往返。
-   **当前属性数据不在备份清单里——如果用户在此版本填了属性再导出备份，属性会丢失。**
-   这与通用约束「属性是用户数据，随备份迁移」冲突，是当前最优先要补的一条。
-   补的时候沿用快照那套可判定性口径：清单声明条数不符要报错。
+5. **已落地** 属性随 `.kfbackup` 往返（包版本 v14）：
+   - `TestPropertyBackupRoundTrip`：库层采集 → 恢复到新库，定义与取值都回来；
+   - `TestPropertyBackupEndToEndThroughKfBackup`：**端到端**——写真实 `.kfbackup` → 从包里读出
+     `note_properties.json` → 走完整恢复事务导入空库 → 读回笔记的属性值；
+   - `TestPropertyBackupKeepsExistingValueOnConflict`：同 id 同字段冲突时保留本库值并计冲突；
+   - `TestPropertyBackupRejectsDuplicateName`：同 id 不在但**同名**已在时计冲突、不插入
+     ——表上没有 UNIQUE(name)，不挡就会造出两个同名字段；
+   - `TestPropertyBackupSkipsDanglingValues`：目标笔记不存在的取值跳过（正常写入路径造不出来，
+     用直接构造的备份内容验证被篡改的包也能挡住）。
+   清单声明条数不符要报错（沿用快照那套可判定性口径）；前端 `systemBackup.test.ts` 有对应用例。
+   **未做**：属性字段的公式求值、跨库属性合并策略（后者本批不需要——单库产品）。
 
 ## 2. P2-2 保存的视图（P2-2.1 ~ P2-2.6）→ B08 / B28 / C13
 
