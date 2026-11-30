@@ -1050,6 +1050,23 @@ export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): 
 }
 
 
+/** 标签（P2-4）。身份是完整路径：同名不同父是两个不同标签。 */
+export interface TagRow {
+  id: string;
+  path: string;
+  parentId: string | null;
+}
+export function listTags(): Promise<TagRow[]> { return invoke("tag_list", {}); }
+export function createTag(path: string): Promise<string> { return invoke("tag_create", { path }); }
+/** 改名会连带子树；返回被改写的标签数。 */
+export function renameTag(id: string, path: string): Promise<number> { return invoke("tag_rename", { id, path }); }
+/** 删标签：子标签升为顶级，不连坐删除。 */
+export function deleteTag(id: string): Promise<void> { return invoke("tag_delete", { id }); }
+export function setNoteTags(noteID: string, paths: string[]): Promise<number> { return invoke("note_tag_set", { noteID, paths }); }
+export function noteTags(noteID: string): Promise<string[]> { return invoke("note_tags", { noteID }); }
+/** 把旧 tags_json 迁到标签表（无损、幂等）。 */
+export function migrateLegacyTags(): Promise<number> { return invoke("tag_migrate_legacy", {}); }
+
 /** 笔记字段（P2-1）。kind 建好后不可改：换类型要新建字段再迁移值。 */
 export type PropertyKind = "text" | "number" | "date" | "select" | "multiselect" | "relation" | "formula";
 export interface NoteProperty {

@@ -308,14 +308,19 @@ CREATE TABLE IF NOT EXISTS note_tags (
 
 ### 验收清单
 
-1. **待实现** `TestTagHierarchyDistinguishesSameLeafName`：`工作/会议` 与 `生活/会议`
-   是两个标签；按「工作」筛选只命中前者。
-2. **待实现** `TestTagRenameCascadesWithoutLosingNotes`：改名父标签后子标签路径一并更新，
-   `note_tags` 行数与关联笔记数不变。
-3. **待实现** `TestTagDeletePromotesChildren`：删父标签后子标签升为顶级，关联笔记仍带标签。
-4. **待实现** `TestLegacyTagsJsonMigratesWithoutLoss`：旧库迁移后 `note_tags` 覆盖原
-   `tags_json` 全部标签；`tags_json` 仍在（兼容窗口）；两次打开幂等。
-5. **待实现** `TestTagAsFilterUsesSharedSemantics`：标签筛选与属性筛选走同一函数。
+1. **已落地** `TestTagHierarchyDistinguishesSameLeafName`：`工作/会议` 与 `生活/会议`
+   是两个标签（逐级建 `工作`、`工作/会议`、`生活`、`生活/会议`）；打标签后读回只认自己那条。
+2. **已落地** `TestTagRenameCascadesWithoutLosingNotes`：改名父标签后子树三条路径一并更新，
+   走的是同一组 tag id，所以 `note_tags` 关联与笔记数不变；旧路径一条不留。
+3. **已落地** `TestTagDeletePromotesChildren`：删父标签后子标签升为顶级（`parent_id` 为 null），
+   关联笔记仍带标签——外键是 CASCADE，必须**先提升再删**，否则整棵子树被连坐删光。
+4. **已落地（含启动自动迁移）** `TestLegacyTagsJsonMigratesWithoutLoss`：旧 `tags_json` 的
+   每个标签都迁进 `note_tags`；`tags_json` **原样保留**（兼容窗口）；重复迁移计 0 条新增（幂等）。
+   另外 `Open` 时会自动迁移一次（失败只记日志、不阻塞打开），否则标签页永远是空的、
+   用户会以为标签丢了。**由此带来一条用例纪律**：标签用例不能按「只有我建的标签」计数——
+   夹具的旧标签也会被迁进来，断言要按路径存在性而不是总数。
+5. **待实现** `TestTagAsFilterUsesSharedSemantics`：标签筛选与属性筛选走同一函数（属 §2 视图阶段）。
+   前端 `domain/tagTree` 7 项（同名不同父、按路径排序、缩进、输入拆分参数化）+ 面板 3 项。
 
 
 ## 5. P2-5 对象类型（可砍）（P2-5.1 ~ P2-5.2）→ C18

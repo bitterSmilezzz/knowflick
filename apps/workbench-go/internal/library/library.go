@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"knowflick.local/workbench-go/internal/errtext"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -28,6 +29,8 @@ type Library struct {
 	// hasProperties 是旧库探测结果：旧库（只读打开）没有 note_properties 表时，
 	// 属性相关入口要返回空而不是报「表不存在」——与 hasOCR 同一口径。
 	hasProperties bool
+	// hasTags 同口径：旧库（只读打开）没有 tags 表时，标签入口返回空而不是报错。
+	hasTags bool
 }
 
 // Note 是笔记的完整 DTO，字段与顺序对齐 Rust 的 NoteDto / NOTE_COLUMNS。
@@ -105,7 +108,7 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 		rows.Close()
 	}
 	// 可写库已完成迁移。只读旧库没有 OCR 表时仍然允许打开和搜索。
-	lib := &Library{db: db, dir: filepath.Dir(path), dbPath: path, writable: migrate, hasOCR: migrate, hasProperties: migrate}
+	lib := &Library{db: db, dir: filepath.Dir(path), dbPath: path, writable: migrate, hasOCR: migrate, hasProperties: migrate, hasTags: migrate}
 	if migrate {
 		if resolved, err := filepath.EvalSymlinks(path); err == nil {
 			lib.dbPath = resolved
@@ -113,6 +116,11 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 		if _, err := lib.ResetStaleOCR(ctx, time.Now().UnixMilli()); err != nil {
 			db.Close()
 			return nil, err
+		}
+		// 旧库的扁平标签自动迁成层级（无损、幂等）：不迁的话标签页永远是空的，
+		// 用户会以为自己的标签丢了。失败不阻塞打开——标签坏了不该让人打不开库。
+		if _, err := lib.MigrateLegacyTags(ctx, time.Now().UnixMilli()); err != nil {
+			log.Printf("迁移旧标签失败（不影响打开资料库）：%v", err)
 		}
 	} else if err := db.QueryRowContext(ctx,
 		"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'fts_ocr_texts')").Scan(&lib.hasOCR); err != nil {
@@ -124,6 +132,11 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'note_properties')").Scan(&lib.hasProperties); err != nil {
 			db.Close()
 			return nil, errtext.Wrap("无法检查资料库笔记字段结构", err)
+		}
+		if err := db.QueryRowContext(ctx,
+			"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'tags')").Scan(&lib.hasTags); err != nil {
+			db.Close()
+			return nil, errtext.Wrap("无法检查资料库标签结构", err)
 		}
 	}
 	return lib, nil

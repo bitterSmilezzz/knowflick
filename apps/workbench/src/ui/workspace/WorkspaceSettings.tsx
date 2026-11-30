@@ -8,6 +8,7 @@ import { McpGrantPanel } from "./McpGrantPanel";
 import { AttachmentIndexPanel } from "./AttachmentIndexPanel";
 import { OCRBackfillPanel } from "./OCRBackfillPanel";
 import { PropertySchemaPanel } from "./PropertySchemaPanel";
+import { TagTreePanel } from "./TagTreePanel";
 import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
@@ -691,6 +692,8 @@ export function WorkspaceSettings({
             <OCRBackfillPanel dir={dir} enabled={pluginEnabledIn(file.raw, "official-image-ocr")} />
 
             <PropertySchemaPanel />
+
+            <TagTreePanel />
 
             <LocalEmbedPanel />
 

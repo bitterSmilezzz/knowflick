@@ -353,6 +353,25 @@ const SchemaSQL = `
         );
         CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(property_id);
 
+        -- 标签层级（P2-4）。标签成为独立实体：旧 notes.tags_json 里的扁平标签按 '/' 拆段
+        -- 建层级，「工作/会议」与「生活/会议」是两个**不同**标签（靠完整路径区分，不是末段）。
+        -- 改名是重写路径前缀，关联按 id 走，所以批量改名不丢笔记。
+        CREATE TABLE IF NOT EXISTS tags (
+            id         TEXT PRIMARY KEY,
+            path       TEXT NOT NULL,
+            parent_id  TEXT REFERENCES tags(id) ON DELETE CASCADE,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            UNIQUE(path)
+        );
+        CREATE INDEX IF NOT EXISTS idx_tags_parent ON tags(parent_id);
+
+        CREATE TABLE IF NOT EXISTS note_tags (
+            note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+            tag_id  TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+            PRIMARY KEY (note_id, tag_id)
+        );
+
         -- 项目记忆（R4/D06 最小闭环）：项目 = 背景/决策/约束/未决问题的
         -- 容器，成员引用现有笔记（不复制正文）；archived_at 有值 = 封存，
         -- 封存的项目不再污染其它项目上下文（导出与检索都跳过）。
