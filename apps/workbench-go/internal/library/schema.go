@@ -353,6 +353,23 @@ const SchemaSQL = `
         );
         CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(property_id);
 
+        -- 对象类型（P2-5）。**类型不拥有字段**：property_ids 只是引用，
+        -- 删类型不删字段、不删已填的值——用户填的内容不是类型的附属品。
+        CREATE TABLE IF NOT EXISTS note_types (
+            id             TEXT PRIMARY KEY,
+            name           TEXT NOT NULL,
+            property_ids   TEXT NOT NULL DEFAULT '[]',
+            default_view   TEXT REFERENCES note_views(id) ON DELETE SET NULL,
+            created_at     INTEGER NOT NULL,
+            updated_at     INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS note_type_members (
+            note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+            type_id TEXT NOT NULL REFERENCES note_types(id) ON DELETE CASCADE,
+            PRIMARY KEY (note_id, type_id)
+        );
+
         -- 内容验证与过期（P2-7）。核实状态是**用户的判断**，不是系统判定：
         -- 过期不自动改状态、不自动删内容——那是系统替用户下判断。
         CREATE TABLE IF NOT EXISTS content_verifications (

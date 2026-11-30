@@ -10,6 +10,7 @@ import { OCRBackfillPanel } from "./OCRBackfillPanel";
 import { PropertySchemaPanel } from "./PropertySchemaPanel";
 import { TagTreePanel } from "./TagTreePanel";
 import { ViewsPanel } from "./ViewsPanel";
+import { NoteTypesPanel } from "./NoteTypesPanel";
 import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
@@ -697,6 +698,8 @@ export function WorkspaceSettings({
             <TagTreePanel />
 
             <ViewsPanel />
+
+            <NoteTypesPanel />
 
             <LocalEmbedPanel />
 

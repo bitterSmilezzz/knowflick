@@ -378,8 +378,18 @@ CREATE TABLE IF NOT EXISTS note_type_members (
 
 ### 验收清单
 
-1. **待实现** `TestApplyTypeReusesExistingField`：应用类型时不重复建同名字段。
-2. **待实现** `TestRemoveTypeKeepsValues`：移除类型后取值一条不少，字段仍在。
+1. **已落地** `TestApplyTypeReusesExistingField`：库里已有「作者」字段、类型模板里也有一个
+   **同名但不同 id** 的「状态」字段时，应用类型**不新建任何字段**（按名复用，不按 id）；
+   应用后每个字段名只有一个。
+   `TestApplyTypeCreatesMissingField`：模板里指向不存在的字段 id 时**不凭空造字段**，
+   但笔记确实挂上了类型（成员关系写入）。
+   按名而非按 id 复用的理由：字段 id 在模板里是引用，换库后 id 可能对不上，
+   而用户认得的是名字；按 id 复用会让同一批书在新库里得到重复字段。
+2. **已落地** `TestRemoveTypeKeepsValues`：移除类型后取值一条不少（逐字比对 `value_json`）、
+   字段仍在、成员关系已删除。
+3. **已落地** `TestDeleteTypeKeepsFields`：删类型不删字段（类型不拥有字段）。
+4. **已落地（界面）** `NoteTypesPanel` 3 项：新建入口、写明「不删已填的值」、
+   没有笔记归属时不显示「应用到这篇」。
 
 ## 6. P2-6 局部图谱（可砍）（P2-6.1 ~ P2-6.3）→ C15 / B09
 

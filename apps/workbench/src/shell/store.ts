@@ -1050,6 +1050,24 @@ export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): 
 }
 
 
+/** 对象类型（P2-5）。**类型不拥有字段**：propertyIds 只是引用，删类型不删字段与取值。 */
+export interface NoteType {
+  id: string;
+  name: string;
+  propertyIds: string;
+  defaultView: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+export function listNoteTypes(): Promise<NoteType[]> { return invoke("type_list", {}); }
+export function createNoteType(item: NoteType): Promise<void> { return invoke("type_create", { item }); }
+/** 删类型：字段与取值都不删。 */
+export function deleteNoteType(id: string): Promise<void> { return invoke("type_delete", { id }); }
+/** 应用或移除类型；返回本次补齐的字段数。 */
+export function applyNoteType(noteID: string, typeID: string, apply: boolean): Promise<number> {
+  return invoke("note_type_set", { noteID, typeID, apply });
+}
+
 /** 内容验证（P2-7）。过期不改状态、不删内容——那是系统替用户下判断。 */
 export type VerificationState = "unverified" | "pending" | "verified";
 export interface Verification {
