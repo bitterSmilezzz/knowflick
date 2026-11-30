@@ -687,7 +687,7 @@ export function WorkspaceSettings({
 
             <AttachmentIndexPanel dir={dir} />
 
-            <OCRBackfillPanel enabled={pluginEnabledIn(file.raw, "official-image-ocr")} />
+            <OCRBackfillPanel dir={dir} enabled={pluginEnabledIn(file.raw, "official-image-ocr")} />
 
             <LocalEmbedPanel />
 

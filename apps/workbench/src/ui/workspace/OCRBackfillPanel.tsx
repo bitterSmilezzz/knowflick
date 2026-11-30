@@ -15,16 +15,40 @@ import { userError } from "./userError";
 interface Props {
   /** 识别模块开关：关闭时不入队、不识别。 */
   enabled: boolean;
+  /**
+   * 当前库目录。
+   *
+   * 续扫位置按库分开存：换一个库时沿用上一个库的位置会从中间开始扫，
+   * 悄悄漏掉排在前面的素材——补识别不完整，而界面不会说。
+   */
+  dir: string;
 }
 
-export function OCRBackfillPanel({ enabled }: Props) {
+/**
+ * 续扫位置存在**模块级**而不是组件的 ref 里。
+ *
+ * 为什么：设置页切走再切回来，组件会重新挂载，ref 随之清空——
+ * 那时「请再点一次接着补」又会变成从库头重扫，承诺再次落空。
+ * 位置是「这台机器上这批补识别扫到哪了」，本来就该活得比一个组件久；
+ * 进程退出后位置失效也无妨：下一个位置只是把已识别页再算一遍，
+ * 不会覆盖任何结果（EnqueueOCR 只在 failed/cancelled 时重排）。
+ */
+const savedCursors = new Map<string, string>();
+/** 测试与「从头开始」用：清掉保存的续扫位置（不传库目录就清空全部）。 */
+export function resetBackfillCursor(dir?: string) {
+  if (dir) savedCursors.delete(dir);
+  else savedCursors.clear();
+}
+/** 测试用：读某个库当前保存的续扫位置。 */
+export function currentBackfillCursor(dir: string) {
+  return savedCursors.get(dir) ?? "";
+}
+
+export function OCRBackfillPanel({ enabled, dir }: Props) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<BackfillResult | null>(null);
   const [message, setMessage] = useState("");
   const cancelled = useRef(false);
-  // 续扫位置存在组件里：上次到上限停下时，下一次点「开始补识别」要接着补，
-  // 不能又从库头扫一遍（已完成页被重复计数、失败页被反复重试）。
-  const cursor = useRef("");
   const desktop = inShell();
 
   // 浏览器体验没有识别引擎，也没有识别存储：不渲染这个入口。
@@ -43,12 +67,12 @@ export function OCRBackfillPanel({ enabled }: Props) {
     cancelled.current = false;
     try {
       const finished = await runOCRBackfill(io, {
-        startCursor: cursor.current,
+        startCursor: currentBackfillCursor(dir),
         isCancelled: () => cancelled.current,
         onProgress: (progress) => setResult({ ...progress }),
       });
       // 扫到库尾时 Go 给的是空串，下一轮自然从头开始；中途停下则保留位置。
-      cursor.current = finished.cursor;
+      savedCursors.set(dir, finished.cursor);
       setResult(finished);
       setMessage(
         finished.queued === 0 && finished.skipped > 0 && !finished.cancelled && !finished.truncated
@@ -103,8 +127,8 @@ export function OCRBackfillPanel({ enabled }: Props) {
                 停止
               </button>
             ) : null}
-            {!busy && cursor.current ? (
-              <button type="button" className="ws-bordered" data-action="ocr-backfill-restart" onClick={() => { cursor.current = ""; setResult(null); setMessage("已回到起点：下次点「开始补识别」会从库头重新扫一遍（已有的识别结果仍不会重做）。"); }}>
+            {!busy && currentBackfillCursor(dir) ? (
+              <button type="button" className="ws-bordered" data-action="ocr-backfill-restart" onClick={() => { resetBackfillCursor(dir); setResult(null); setMessage("已回到起点：下次点「开始补识别」会从库头重新扫一遍（已有的识别结果仍不会重做）。"); }}>
                 从头开始
               </button>
             ) : null}
