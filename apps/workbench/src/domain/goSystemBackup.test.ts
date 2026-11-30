@@ -37,18 +37,19 @@ describe("Go 从 SQLite 导出的 v15 备份包", () => {
   it.skipIf(!fixture)("前端恢复器认得 v15，并读回标签/别名/视图/类型/核实记录", () => {
     if (!fixture) throw new Error("缺少 Go 备份测试文件");
     const restored = restoreKfBackup(new Uint8Array(readFileSync(fixture)));
-    if (restored.manifest.schemaVersion === 15) {
-      // 夹具库带标签，所以它必然 ≥ v13；真出到 v15 时结构数据必须在包里。
-      expect(restored.noteMeta).toBeDefined();
-      const meta = restored.noteMeta as Record<string, unknown[]>;
-      expect(Array.isArray(meta.tags)).toBe(true);
-      expect(Array.isArray(meta.verificationLog)).toBe(true);
-      // 空集合也必须是数组而不是 null：Go 侧 nil 编成 null 会让恢复器判格式无效。
-      for (const key of ["tags", "noteTags", "aliases", "views", "types", "typeMembers", "verifications", "verificationLog"]) {
-        expect(Array.isArray(meta[key]), `${key} 必须是数组`).toBe(true);
-      }
-      expect(restored.manifest.stats.noteMeta).toBeGreaterThan(0);
+    // 断言必须无条件写在最外层：包在这个 if 里就成了伪证据——版本不是 15 时
+    // 一条断言都不跑，用例照样绿（本仓已经被这种形态骗过一次）。
+    expect(restored.manifest.schemaVersion, "这份夹具必须是 Go 真实出的 v15 包").toBe(15);
+    expect(restored.noteMeta, "v15 包必须带结构数据").toBeDefined();
+    const meta = restored.noteMeta as Record<string, unknown[]>;
+    // 空集合也必须是数组而不是 null：Go 侧 nil 编成 null 会让恢复器判格式无效。
+    for (const key of ["tags", "noteTags", "aliases", "views", "types", "typeMembers", "verifications", "verificationLog"]) {
+      expect(Array.isArray(meta[key]), `${key} 必须是数组`).toBe(true);
     }
+    // 夹具库有标签关联，所以这八类之和不可能是 0——为 0 说明采集或写包漏了一整块。
+    expect(restored.manifest.stats.noteMeta).toBeGreaterThan(0);
+    expect(meta.tags.length, "夹具必须带标签，否则这条用例证明不了结构数据真的进了包").toBeGreaterThan(0);
+    expect(meta.noteTags.length, "夹具必须带标签关联").toBeGreaterThan(0);
   });
 });
 

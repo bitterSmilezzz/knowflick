@@ -354,27 +354,56 @@ func restoreNoteMetaInTx(ctx context.Context, tx *sql.Tx, data json.RawMessage) 
 	}
 
 	// 标签：按 path 去重（path 是唯一键）。先建父级再建子级，靠路径长度排序保证顺序。
+	//
+	// id 映射是本函数最容易漏的一处：目标库可能已有同名同路径但 **id 不同**的标签
+	// （比如用户在两台机器上各自建了「工作」）。那种情况必须把包里的 id 记成「已经
+	// 对应到本库的哪个 id」，后面的标签关联与 parent_id 都要按映射换过去；
+	// 否则关联会拿包里的旧 id 去插，可达性检查失败后整条被跳过——用户恢复完
+	// 备份发现笔记一个标签都没了，而回执上只写「已存在，跳过」，看不出丢了什么。
+	tagIDMap := map[string]string{}
 	sortByPathDepth(items.Tags)
 	for _, tag := range items.Tags {
 		var existing string
 		err := tx.QueryRowContext(ctx, "SELECT id FROM tags WHERE path = ?", tag.Path).Scan(&existing)
 		if err == nil {
-			counts.Skipped++
+			tagIDMap[tag.ID] = existing
+			if existing != tag.ID {
+				// 不同 id 不是冲突而是「同一个标签的两份副本」，算映射成功，
+				// 但要计一次跳过量，让回执说明本库原来就有它。
+				counts.Skipped++
+			}
 			continue
+		}
+		tagIDMap[tag.ID] = tag.ID
+		// parent_id 也必须换成本库的 id：包里的父标签可能已被映射到别的 id。
+		parentID := tag.ParentID
+		if parentID != nil {
+			if mapped, ok := tagIDMap[*parentID]; ok {
+				value := mapped
+				parentID = &value
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO tags (id,path,parent_id,created_at,updated_at) VALUES (?,?,?,?,?)`,
-			tag.ID, tag.Path, tag.ParentID, tag.CreatedAt, tag.UpdatedAt); err != nil {
+			tag.ID, tag.Path, parentID, tag.CreatedAt, tag.UpdatedAt); err != nil {
 			return counts, errtext.Wrap("恢复标签失败", err)
 		}
 		counts.Inserted++
 	}
 	// 标签关联：只写两端都存在的，否则会造出悬空关联。
+	// tag_id 必须先按 tagIDMap 换成本库真实存在的 id——同名不同 id 的库里，
+	// 直接用包里的旧 id 会「检查失败 → 跳过」，于是笔记的标签全丢。
 	for _, link := range items.NoteTags {
+		tagID, ok := tagIDMap[link.TagID]
+		if !ok {
+			// 包里说关联到这个标签，却没随包带该标签：结构不完整，跳过并计入。
+			counts.Skipped++
+			continue
+		}
 		var reachable int
 		if err := tx.QueryRowContext(ctx, `
 			SELECT (SELECT COUNT(*) FROM notes WHERE id = ?) * (SELECT COUNT(*) FROM tags WHERE id = ?)`,
-			link.NoteID, link.TagID).Scan(&reachable); err != nil {
+			link.NoteID, tagID).Scan(&reachable); err != nil {
 			return counts, errtext.Wrap("检查标签关联失败", err)
 		}
 		if reachable == 0 {
@@ -382,7 +411,7 @@ func restoreNoteMetaInTx(ctx context.Context, tx *sql.Tx, data json.RawMessage) 
 			continue
 		}
 		res, err := tx.ExecContext(ctx,
-			"INSERT INTO note_tags (note_id,tag_id) VALUES (?,?) ON CONFLICT DO NOTHING", link.NoteID, link.TagID)
+			"INSERT INTO note_tags (note_id,tag_id) VALUES (?,?) ON CONFLICT DO NOTHING", link.NoteID, tagID)
 		if err != nil {
 			return counts, errtext.Wrap("恢复标签关联失败", err)
 		}

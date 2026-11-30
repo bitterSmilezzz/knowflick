@@ -260,6 +260,22 @@ jobs:
         run: ./tools/verify_workbench.sh go
         working-directory: .
 
+      # 反向互通：Go 真实出一份 v15 包，喂前端恢复器读回来。
+      # 这条**必须在装了 Go 的作业里跑**——web-checks 没有 Go，样本生不出来，
+      # 那边的 goSystemBackup.test.ts 会 skipIf 掉，等于零覆盖（伪证据）。
+      # 两个作业在不同 runner 上，文件传不过去，所以这里自己生成再自己跑。
+      - name: 反向互通（Go 出的 v15 包必须被前端恢复器读回）
+        working-directory: .
+        run: |
+          mkdir -p .scratch/ci
+          # 用 v15 用例自己的变量：KF_GO_SQLITE_BACKUP_FIXTURE 归 v11 用例所有，
+          # 复用它会拿到 v11 包，前端那条断言就白写了。
+          KF_GO_V15_BACKUP_FIXTURE="$PWD/.scratch/ci/go-v15.kfbackup" \
+            go test -count=1 -run TestNoteMetaSurvivesKfBackup ./apps/workbench-go/internal/library/
+          cd apps/workbench
+          KF_GO_V15_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-v15.kfbackup" \
+            npx vitest run --maxWorkers=4 src/domain/goSystemBackup.test.ts
+
   browser-smokes:
     name: 浏览器冒烟
     runs-on: ubuntu-latest
