@@ -110,7 +110,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_ocr_texts USING fts5(
 7. **已落地** `TestOcrCorrectionSurvivesBackupRestore` + 前端 `validateOCRCorrections`：纠错随 v13 包迁移（两条路径都覆盖：Go 的 `RestoreCoreBackup` 与共享工作台的 `backup_restore_ocr_corrections`）。
    冲突策略是**保留目标库已有的纠错、计入冲突并列出该页**——两个值都是用户亲手写的，包里没有能判断谁更新的权威信息，静默覆盖等于删掉用户当前的工作。同值恢复计为跳过但**仍重建 FTS**。
    清单声明 `ocrCorrections.count` 与实际不符、或声明了文件却缺失，都报中文错误；空库仍出 v11。
-8. **有限可用**：`TestOCRServiceRecognizesWithBundledVision` 在 macOS 实测桌面服务入口能使用随宿主分发的脚本完成识别。桌面界面的真机冒烟待建。
+8. **有限可用**：`TestOCRServiceRecognizesWithBundledVision` 在 macOS 实测桌面服务入口能使用随宿主分发的脚本完成识别。
+   桌面界面的真机冒烟**未跑**，步骤见 §6A ①。
 9. **已落地** `TestOcrTablesAppearOnOldLibrary`：建表幂等，旧数据不变；只读旧库也能打开。
 10. **已落地** `TestOcrRunCapsAtOnePageAndClaimsOldest`：单次只原子认领最早的一页，其余保持 `queued`——这是接口语义，前端必须循环调用。
 11. **已落地** `TestOcrMaterialSoftDeleteRemovesSearchAndKeepsCorrection`：素材进回收站时 OCR 不再可检索，人工纠错保留。
@@ -222,6 +223,7 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 2. **已落地** 前端 `systemBackup.test.ts`：恢复器认得桌面 v13（原先 cap 在 v11，含快照的包会被整包拒绝）、`media/snapshot/` 属于合法备份条目、快照条数核对函数（`snapshotCountMismatch`）单独可测。
 3. **已落地** 界面：素材详情在「抓取正文」成功后显示快照（时间、大小、正文，并写明只保留文字）；设置 → 存储 新增「网页快照占用」，按来源列出并**逐条**删除，删除前读确认、删除后报实释放字节。
 4. **待建** 冒烟 `snapshot_smoke.mjs`：剪藏真实页面 → 断网 → 查看快照内容仍在。**本机未做**——它需要桌面壳真跑一次真实抓取，浏览器体验没有 `fetch_clip` 也没有快照存储。
+   步骤见 §6A ②（含断网后再打开的一步）。
    **已用库层用例补上它的核心不变量**：`TestSnapshotKeepsOriginalWhenMaterialBodyChanges`——
    素材正文被改版内容覆盖后，`ReadSnapshot` 仍返回**当时**那份；再抓一次后，不传时间取最新、
    按时间点仍取到旧的，两次抓取都留着。这条钉的是用户故事本身（「看到的必须是当时那份」），
@@ -232,7 +234,7 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
    只在删完的回执里报释放字节，用户是按下去才知道代价，那不叫确认。
    正文文件已不在的幽灵记录明确说「删除这条记录」而**不承诺释放**（没有字节可释放）。
    `formatSnapshotBytes` 在 1 MB 处换单位，不出「0.00 MB」。用例在 `domain/snapshot.test.ts`（6 项）。
-   **仍待验收**：真实桌面壳里点一次确认删除的端到端冒烟（与第 4 条同一个缺口）。
+   **仍待验收**：真实桌面壳里点一次确认删除的端到端冒烟（与第 4 条同一个缺口，步骤同 §6A ②）。
 
 ## 3. P1-3 附件全文索引（P1-3.1 ~ P1-3.4）
 
@@ -299,10 +301,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fts_attachment_texts USING fts5(
 1. **已落地** `attachment_index_test.go`：带分段导入后附件索引可命中并带回位置；空分段仍导入素材；软删除同一事务清索引（幂等）；旧库两次打开迁移幂等且迁移后马上可命中；过期修订行不参与命中。
 2. **已落地** 同文件：两字中文（「预算」）走 LIKE 兜底命中；结果条数与片段长度双封顶；emoji 代理对不被截断。
 3. **待建** 冒烟 `attachment_search_smoke.mjs`：桌面导入带已知句子的 PPTX → 全局搜索 → 命中显示「第 n 张幻灯片」→ 打开定位。
-   浏览器体验没有附件索引层，端到端按钮只能在桌面真机上验；`SearchAttachmentTexts` 服务与 `attachment_search` 命令已由 `check_command_parity.py` 守着。
+   浏览器体验没有附件索引层，端到端按钮只能在桌面真机上验（步骤见 §6A ③）；`SearchAttachmentTexts` 服务与 `attachment_search` 命令已由 `check_command_parity.py` 守着。
 4. **已落地** 重建入口：`ListAttachmentIndexTargets`（只读，列出文档原件并标出 `needsRebuild`）与 `ReplaceAttachmentSegments`（按素材重写分段，事务内先清后插，空分段合法）；界面在设置页「文档索引」区，带进度与取消。编排规则（逐份、失败隔离、取消语义）在 `domain/attachmentReindex.ts`，6 条单测覆盖。
 5. **已落地** `TestParserSwitchInvalidatesOldIndex`：换解析器 → `needsRebuild` 为真 → 重建后旧命中消失、解析器身份唯一、新命中可用。检索侧不比对 `parser` 的原因见上。
-6. **待建** 桌面端到端冒烟：见第 3 条。
+6. **待建** 桌面端到端冒烟：见第 3 条与 §6A ③。
 
 ## 4. P1-4 块引用与嵌入（P1-4.1 ~ P1-4.5）
 
@@ -395,6 +397,43 @@ B 里的引用要么跟着对，要么明确告诉我它变了——**绝不能�
 3. 公式原文始终留在正文（单元格 title 显示原公式），导出 Markdown 不改写为计算结果；
 4. 冒烟：`tools/notes_editor_smoke.mjs` 新增一段——建表 → 写公式 → 改数据 → 预览结果更新 → 错误显示 → 统计行可展开。
 
+## 6A. 真机验收清单（三条端到端冒烟共用的前置）
+
+本节把三处「待建冒烟」写成**可执行的步骤**，而不是一句「未做」。它们至今没跑，
+原因只有一个：需要**已构建并运行**的原生桌面壳，而本机自动化驱动原生窗口的可行性
+尚未确认（历史上遇到过「`cliclick` 的鼠标事件只发给前台应用」与「视觉模型读截图会幻觉」，
+截图不能当证据）。下面的步骤任何人在桌面机上都能照着走一遍。
+
+**共同前置**：
+
+1. `./tools/build_workbench_go.sh`（产出 `apps/workbench-go/bin/knowflick`，内嵌前端 bundle）；
+2. 用**独立库**跑，不碰日常库：`apps/workbench-go/bin/knowflick -library /tmp/kf-accept/knowflick.db`；
+3. 证据只认三种——界面上的可见文本、库里能查到的行（`sqlite3`）、文件系统上的字节；
+   **截图只作辅助**，不得据截图下「成功」结论。
+
+**① OCR 真机（对应 §1 验收第 8 条）**
+
+- 准备一张含已知文字的图片（本机曾有 `KF_OCR_TEST_IMAGE` 用的样例），导入后打开素材详情；
+- 期望：附件区出现「排队中 → 识别中（页 n/总页） → 已识别」；点「开始识别」后能看到识别文本；
+- 再导入一份两页中文 PDF，用设置页「对已有附件补识别」跑一遍，期望两页都完成、
+  搜索框输入第二页的句子能命中并显示「附件 · 第 2 页」；
+- 反向一步：把设置里「本地图片文字识别」关掉，期望入队被拒、检索回退全文（不报错）。
+
+**② 快照真机（对应 §2 验收第 4 条）**
+
+- 在素材详情点「抓取正文」抓一个真实网址，期望回执出现「已保存网页快照」；
+- **断网**（关 Wi-Fi 或拔网线）后再点开该素材的快照页，期望正文仍在；
+- 设置 → 存储的「网页快照占用」里，期望看到该条并显示大小；点一次删除（未确认态写大小、
+  确认态写「不可撤销；将释放 X」），删完报实释放字节，且笔记正文不受影响。
+
+**③ 附件索引真机（对应 §3 验收第 3、6 条）**
+
+- 导入一份**带已知句子**的 PPTX，期望设置页「文档索引」列出它且不需要重建；
+- 全局搜索该句子，期望命中显示「第 n 张幻灯片」；点开后附件区滚到对应页；
+- 把该 PPTX 的解析器身份改掉（或删掉索引行）后再打开，期望它计为「需要重建」，
+  一键重建后旧命中消失、新命中可用。
+
+**跑完请把结果写进本节**（哪条通过、哪条失败、失败现象），不要只勾一个「已验收」。
 ## 6. P1-6 LaTeX 与 Mermaid（P1-6.1 ~ P1-6.4）
 
 **用户故事**：我写学习笔记要贴公式，写设计笔记要贴流程图。渲染出来能看；渲染不了时我能看到源码和原因，
