@@ -1152,8 +1152,16 @@ export function syncResolveConflictWithBody(id: string, resolution: "keep_local"
 }
 
 /** 可回退的合并前快照（最新在前）。 */
+export interface MergeSnapshotRestoreCounts {
+  notes: number;
+  materials: number;
+  revisions: number;
+}
 export function syncListSnapshots(dir?: string): Promise<string[]> {
   return invoke("sync_list_snapshots", { dir: dir ?? null });
+}
+export function syncRestoreMergeSnapshot(snapshotPath: string, dir?: string): Promise<MergeSnapshotRestoreCounts> {
+  return invoke("sync_restore_merge_snapshot", { snapshotPath, dir: dir ?? null });
 }
 
 export function backupRestoreOcrCorrections(snapshot: unknown[], dir?: string): Promise<unknown> {

@@ -225,3 +225,14 @@ func (s *PreviewService) ListMergeSnapshots(ctx context.Context, generation int)
 	}
 	return s.current.ListMergeSnapshots(filepath.Dir(s.path))
 }
+
+// RestoreMergeSnapshot 用列表里的合并快照强制覆盖本库笔记与素材。
+func (s *PreviewService) RestoreMergeSnapshot(ctx context.Context, generation int, snapshotPath string) (library.MergeSnapshotRestoreCounts, error) {
+	var counts library.MergeSnapshotRestoreCounts
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation || !s.writable {
+		return counts, errors.New("请先启用编辑再回退合并快照")
+	}
+	return s.current.RestoreMergeSnapshot(ctx, filepath.Dir(s.path), snapshotPath)
+}

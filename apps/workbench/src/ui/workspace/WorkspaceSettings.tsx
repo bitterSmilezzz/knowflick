@@ -22,7 +22,7 @@ import { SourceInsightPanel } from "./SourceInsightPanel";
 import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
-import { importAndroidNotes, syncListConflicts, syncListDevices, syncListSnapshots, syncResolveConflictWithBody, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
+import { importAndroidNotes, syncListConflicts, syncListDevices, syncListSnapshots, syncRestoreMergeSnapshot, syncResolveConflictWithBody, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
 import { DisplacedRevisionsPanel } from "./DisplacedRevisionsPanel";
 import { open } from "../../shell/bridge/dialog";
 import { readTextFile } from "../../shell/store";
@@ -98,6 +98,7 @@ export function WorkspaceSettings({
   const [syncConflicts, setSyncConflicts] = useState<SyncConflictInfo[]>([]);
   const [syncDevices, setSyncDevices] = useState<SyncDeviceInfo[]>([]);
   const [syncSnapshots, setSyncSnapshots] = useState<string[]>([]);
+  const [syncSnapshotBusy, setSyncSnapshotBusy] = useState(false);
   // 每条冲突的合并草稿。用 ref 而不是 state：输入时不该重渲染整个设置页，
   // 但这意味着**只能读到最后一次输入**——按钮点击时才取值，够用。
   const conflictDrafts = useRef(new Map<string, string>());
@@ -117,6 +118,26 @@ export function WorkspaceSettings({
       setSyncSnapshots(snapshots);
     } catch (err) {
       setSyncMessage(userError(err));
+    }
+  };
+
+  const restoreMergeSnapshot = async (snapshotPath: string) => {
+    if (!inShell()) {
+      setSyncMessage("回退合并快照只在桌面工作台可用");
+      return;
+    }
+    const base = snapshotPath.split(/[/\\]/).pop() ?? snapshotPath;
+    if (!window.confirm(`用快照「${base}」覆盖本库备份里出现的笔记与素材？合并后新建的本地行不会删除；未出现在快照里的卡片等不会动。`)) return;
+    setSyncSnapshotBusy(true);
+    setSyncMessage("");
+    try {
+      const counts = await syncRestoreMergeSnapshot(snapshotPath, dir);
+      setSyncMessage(`已回退到合并前：笔记 ${counts.notes} 篇、素材 ${counts.materials} 条、历史修订 ${counts.revisions} 行。`);
+      await refreshSyncState();
+    } catch (err) {
+      setSyncMessage(userError(err, "回退合并快照失败"));
+    } finally {
+      setSyncSnapshotBusy(false);
     }
   };
 
@@ -889,9 +910,13 @@ export function WorkspaceSettings({
                   ) : null}
                   {inShell() ? <DisplacedRevisionsPanel key={dir} dir={dir} /> : null}
                   {syncSnapshots.length > 0 ? (
-                    <p className="ws-hint" style={{ margin: 0 }}>
-                      可回退的合并前快照 {syncSnapshots.length} 份（最新在前）：{syncSnapshots[0]}
-                    </p>
+                    <div style={{ display: "grid", gap: 6 }}>
+                      <p className="ws-hint" style={{ margin: 0 }}>可回退的合并前快照 {syncSnapshots.length} 份（最新在前）。回退会强制覆盖快照里出现的笔记与素材，不是「跳过已有」的合并恢复。</p>
+                      <ul className="ws-mcp-grant-list">{syncSnapshots.map((p) => {
+                        const name = p.split(/[/\\]/).pop() ?? p;
+                        return <li key={p}><span><code>{name}</code></span><button type="button" className="ws-bordered" disabled={syncSnapshotBusy || !inShell()} onClick={() => void restoreMergeSnapshot(p)}>回退到此快照</button></li>;
+                      })}</ul>
+                    </div>
                   ) : null}
                 </section>
                 <p className="ws-hint" style={{ margin: 0 }}>

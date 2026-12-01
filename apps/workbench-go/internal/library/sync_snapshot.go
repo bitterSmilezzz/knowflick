@@ -3,6 +3,8 @@ package library
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"database/sql"
+	"knowflick.local/workbench-go/internal/archive"
 	"knowflick.local/workbench-go/internal/errtext"
 )
 
@@ -118,4 +122,124 @@ func (l *Library) ListMergeSnapshots(libDir string) ([]string, error) {
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(names)))
 	return names, nil
+}
+
+// MergeSnapshotRestoreCounts 是回退到合并前快照的写回计数。
+// 只覆盖备份里出现的笔记与素材；合并后新建的本地行不会被删掉。
+type MergeSnapshotRestoreCounts struct {
+	Notes     int `json:"notes"`
+	Materials int `json:"materials"`
+	Revisions int `json:"revisions"`
+}
+
+func validateMergeSnapshotPath(libDir, snapshotPath string) error {
+	if strings.TrimSpace(snapshotPath) == "" {
+		return errors.New("请选择要回退的合并快照")
+	}
+	clean, err := filepath.Abs(snapshotPath)
+	if err != nil {
+		return errtext.Wrap("合并快照路径无效", err)
+	}
+	allowedDir, err := filepath.Abs(syncSnapshotDir(libDir))
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(allowedDir, clean)
+	if err != nil || strings.HasPrefix(rel, "..") || rel == "." {
+		return errors.New("只能回退本库 sync-snapshots 目录里的合并快照")
+	}
+	base := filepath.Base(clean)
+	if !strings.HasPrefix(base, "merge-") || !strings.HasSuffix(base, ".kfbackup") {
+		return errors.New("只能回退 merge- 开头的 .kfbackup 快照")
+	}
+	return nil
+}
+
+// RestoreMergeSnapshot 用快照包里的笔记与素材覆盖本库同 id（强制，不是合并跳过）。
+func (l *Library) RestoreMergeSnapshot(ctx context.Context, libDir, snapshotPath string) (MergeSnapshotRestoreCounts, error) {
+	var counts MergeSnapshotRestoreCounts
+	if !l.writable {
+		return counts, ErrReadOnly
+	}
+	if err := validateMergeSnapshotPath(libDir, snapshotPath); err != nil {
+		return counts, err
+	}
+	clean, _ := filepath.Abs(snapshotPath)
+	data, err := os.ReadFile(clean)
+	if err != nil {
+		return counts, errtext.Wrap("无法读取合并快照", err)
+	}
+	backup, err := archive.ReadSystemBackup(data)
+	if err != nil {
+		return counts, err
+	}
+	var notes []backupNote
+	if len(backup.Notes) > 0 {
+		if err := json.Unmarshal(backup.Notes, &notes); err != nil || notes == nil {
+			return counts, errors.New("notes.json 必须是有效的 JSON 数组")
+		}
+	}
+	var materials []backupMaterial
+	if len(backup.Materials) > 0 {
+		if err := json.Unmarshal(backup.Materials, &materials); err != nil || materials == nil {
+			return counts, errors.New("materials.json 必须是有效的 JSON 数组")
+		}
+	}
+	var revisions []backupNoteRevision
+	if len(backup.NoteRevisions) > 0 {
+		if err := json.Unmarshal(backup.NoteRevisions, &revisions); err != nil || revisions == nil {
+			return counts, errors.New("note_revisions.json 必须是有效的 JSON 数组")
+		}
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return counts, errtext.Wrap("开始回退事务失败", err)
+	}
+	defer tx.Rollback()
+	for _, note := range notes {
+		rev := note.CurrentRevision
+		if rev < 1 {
+			rev = 1
+		}
+		if err := applyRemoteNoteForce(ctx, tx, note, rev, true); err != nil {
+			return counts, err
+		}
+		counts.Notes++
+	}
+	for _, item := range materials {
+		if err := overwriteMaterialFromBackup(ctx, tx, item); err != nil {
+			return counts, err
+		}
+		counts.Materials++
+	}
+	for _, rev := range revisions {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO note_revisions (note_id, revision, title, body_md, saved_at) VALUES (?,?,?,?,?) ON CONFLICT(note_id, revision) DO UPDATE SET title=excluded.title, body_md=excluded.body_md, saved_at=excluded.saved_at", rev.NoteID, rev.Revision, rev.Title, rev.BodyMD, rev.SavedAt); err != nil {
+			return counts, errtext.Wrap("恢复笔记历史失败", err)
+		}
+		counts.Revisions++
+	}
+	if err := tx.Commit(); err != nil {
+		return counts, errtext.Wrap("提交回退失败", err)
+	}
+	return counts, nil
+}
+
+func overwriteMaterialFromBackup(ctx context.Context, tx *sql.Tx, item backupMaterial) error {
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO materials (id, source_type, title, source_url, raw_text, cleaned_markdown,
+			content_hash, media_path, media_size_bytes, metadata_json, inbox_status, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET
+			source_type = excluded.source_type, title = excluded.title, source_url = excluded.source_url,
+			raw_text = excluded.raw_text, cleaned_markdown = excluded.cleaned_markdown,
+			content_hash = excluded.content_hash, media_path = excluded.media_path,
+			media_size_bytes = excluded.media_size_bytes, metadata_json = excluded.metadata_json,
+			inbox_status = excluded.inbox_status, updated_at = excluded.updated_at`,
+		item.ID, item.SourceType, item.Title, item.SourceURL, item.RawText, item.CleanedMarkdown,
+		item.ContentHash, item.MediaPath, item.MediaSizeBytes, item.MetadataJSON, item.InboxStatus,
+		item.CreatedAt, item.UpdatedAt)
+	if err != nil {
+		return errtext.Wrap("恢复素材失败", err)
+	}
+	return nil
 }

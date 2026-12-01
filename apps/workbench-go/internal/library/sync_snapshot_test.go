@@ -99,6 +99,38 @@ func TestPullWithoutRemoteObjectsMakesNoSnapshot(t *testing.T) {
 		t.Fatalf("空拉取不该写快照，得到 %v", names)
 	}
 }
+func TestRestoreMergeSnapshotOverwritesNote(t *testing.T) {
+	t.Parallel()
+	lib, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	path, err := lib.WriteMergeSnapshot(context.Background(), dir, 1000)
+	if err != nil {
+		t.Fatalf("写快照: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := lib.db.ExecContext(ctx, "UPDATE notes SET title = '被合并改坏' WHERE id = 'note-active'"); err != nil {
+		t.Fatal(err)
+	}
+	counts, err := lib.RestoreMergeSnapshot(ctx, dir, path)
+	if err != nil || counts.Notes < 1 {
+		t.Fatalf("回退: %+v, %v", counts, err)
+	}
+	var title string
+	if err := lib.db.QueryRowContext(ctx, "SELECT title FROM notes WHERE id = 'note-active'").Scan(&title); err != nil {
+		t.Fatal(err)
+	}
+	if title == "被合并改坏" {
+		t.Fatalf("回退后标题应恢复为快照里的值，仍是被合并改坏")
+	}
+}
+
+func TestValidateMergeSnapshotPathRejectsOutsideDir(t *testing.T) {
+	t.Parallel()
+	if err := validateMergeSnapshotPath(t.TempDir(), "/tmp/evil.kfbackup"); err == nil {
+		t.Fatal("库外路径必须拒绝")
+	}
+}
 
 // 有远端对象时必须先写快照再应用。
 func TestPullWritesSnapshotBeforeApplying(t *testing.T) {

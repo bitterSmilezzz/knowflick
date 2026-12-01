@@ -79,6 +79,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "sync_list_displaced_revisions": {"service": "PreviewService","method": "ListDisplacedRevisions","args": ["generation","before","limit"]},
   "sync_resolve_conflict_with_body": {"service": "PreviewService","method": "ResolveSyncConflictWithBody","args": ["generation","id","resolution","title","bodyMd"]},
   "sync_list_snapshots": {"service": "PreviewService","method": "ListMergeSnapshots","args": ["generation"]},
+  "sync_restore_merge_snapshot": {"service": "PreviewService","method": "RestoreMergeSnapshot","args": ["generation","snapshotPath"]},
   "graph_neighbors": {"service": "PreviewService","method": "GraphNeighbors","args": ["generation","noteID","limit"]},
   "type_list": {"service": "PreviewService","method": "ListNoteTypes","args": ["generation"]},
   "type_create": {"service": "PreviewService","method": "CreateNoteType","args": ["generation","item"]},
