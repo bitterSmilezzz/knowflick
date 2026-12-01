@@ -57,6 +57,59 @@ run_step() {
   rm -f "$log"
   return 1
 }
+# 浏览器冒烟需要运行中的 Vite（KNOWFLICK_UI_URL，默认 http://localhost:1420）。
+#
+# 为什么由本脚本负责起停：此前这一整段假定「开发者自己开着 npm run dev」。
+# 那意味着门禁是否通过取决于机器上恰好有没有残留的 dev server——
+# 实测过一次 taste_usability_gate 直接 ERR_CONNECTION_REFUSED 把整条门禁打红，
+# 而代码本身没问题。门禁不能依赖环境残留状态，必须自带前置。
+UI_SERVER_PID=""
+
+stop_ui_server() {
+  if [ -n "${UI_SERVER_PID}" ] && kill -0 "${UI_SERVER_PID}" 2>/dev/null; then
+    # 先 TERM 再 KILL：vite 收到 TERM 会正常释放端口，直接 KILL 可能留下占用。
+    kill "${UI_SERVER_PID}" 2>/dev/null || true
+    for _ in $(seq 1 20); do
+      kill -0 "${UI_SERVER_PID}" 2>/dev/null || break
+      sleep 0.2
+    done
+    kill -9 "${UI_SERVER_PID}" 2>/dev/null || true
+  fi
+  UI_SERVER_PID=""
+}
+
+start_ui_server() {
+  local port="${KNOWFLICK_UI_PORT:-1420}"
+  local log
+  log="$(mktemp -t "kf-vite.XXXXXX.log")"
+  ( cd "${ROOT}/apps/workbench" && exec npx vite --port "${port}" --strictPort ) >"${log}" 2>&1 &
+  UI_SERVER_PID=$!
+  # 等就绪：只认 HTTP 能连上，不认日志里出现某个字符串（日志格式会变）。
+  local ready=""
+  for _ in $(seq 1 150); do
+    if ! kill -0 "${UI_SERVER_PID}" 2>/dev/null; then
+      break
+    fi
+    # 探测用 localhost 而不是 127.0.0.1：Vite 6 默认只绑 IPv6（[::1]），
+    # 实测探 127.0.0.1 会一直 ECONNREFUSED，等满超时后误报「服务没起来」。
+    if node -e "const http=require('http');const r=http.get('http://localhost:${port}/',()=>{process.exit(0)});r.on('error',()=>process.exit(1));r.setTimeout(1000,()=>{r.destroy();process.exit(1)})" 2>/dev/null; then
+      ready="1"
+      break
+    fi
+    sleep 0.2
+  done
+  if [ -z "${ready}" ]; then
+    echo "::error::Vite 开发服务器未能在端口 ${port} 就绪，浏览器冒烟无法进行" >&2
+    tail -20 "${log}" >&2 || true
+    rm -f "${log}"
+    stop_ui_server
+    return 1
+  fi
+  echo "Vite 开发服务器已就绪：http://localhost:${port}（pid ${UI_SERVER_PID}）"
+  rm -f "${log}"
+  return 0
+}
+
 if [ "$SCOPE" != go ]; then
   cd "$ROOT/apps/workbench"
   run_step "前端单测" npm test
@@ -118,6 +171,11 @@ fi
   # 断言「绿」不等于「在守东西」——把实现改回缺陷状态，它可能照样绿。
   # 这一步把实现逐个改坏，确认对应断言会报红。
   run_step "MCP 素材检索反例" node tools/mcp_material_search_reverse_test.mjs
+
+  # 浏览器冒烟的前置：自己起 Vite（不再依赖机器上残留的 dev server）。
+  # EXIT 兜底清理：中途任何一步失败都不能把 1420 端口留在占用状态。
+  start_ui_server
+  trap 'stop_ui_server' EXIT
 
   # 品味与可用性门禁：验「看起来对不对、用起来顺不顺」——对比度、点击目标、
   # 焦点可见性、侧栏层级与裁切、重复 CTA。这些是用户能感知、而功能测试查不出的。
