@@ -782,6 +782,22 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     private val noteOfflineOutbox = com.knowflick.app.data.NoteOfflineOutbox(File(application.filesDir, "store"))
     var noteReachability: NoteReachability = NoteReachability.AlwaysOnline
 
+    /** 同步配置（WebDAV 地址与账号）；密码进凭据存储，不进这里。 */
+    private val syncConfigStore = com.knowflick.app.data.SyncConfigStore(File(application.filesDir, "store"))
+    private val syncStateStore = com.knowflick.app.data.SyncStateStore(File(application.filesDir, "store"))
+
+    /** 同步配置（地址、账号）。界面读它显示当前配置。 */
+    var syncConfig by mutableStateOf(com.knowflick.app.data.SyncConfigStore.Config())
+        private set
+
+    /** 同步回执：上一次同步做了什么。null = 还没同步过。 */
+    var syncNotice by mutableStateOf<String?>(null)
+        private set
+
+    /** 同步正在进行（界面据此禁用按钮）。 */
+    var syncBusy by mutableStateOf(false)
+        private set
+
     var showNoteList by mutableStateOf(false)
         private set
     var noteList by mutableStateOf<List<com.knowflick.app.domain.NoteView>>(emptyList())
@@ -802,6 +818,8 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openNoteList() {
         showNoteList = true
+        // 打开列表时读一次同步配置：界面要显示当前填的地址与账号。
+        loadSyncConfig()
         reloadNotes()
     }
 
@@ -863,6 +881,87 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     var pendingDesktopSyncError by mutableStateOf<String?>(null)
         private set
+
+    /** 同步失败时把原因写进回执——界面只读一个地方，不用分别处理两套状态。 */
+    fun recordSyncFailure(message: String) {
+        syncNotice = message
+    }
+
+    /** 读同步配置；损坏要报错而不是显示成「未配置」。 */
+    fun loadSyncConfig() {
+        syncConfigStore.load().fold(
+            onSuccess = { syncConfig = it },
+            onFailure = { syncNotice = it.message ?: "读取同步配置失败" },
+        )
+    }
+
+    /**
+     * 保存同步配置。密码走凭据存储（Keystore），地址与账号进普通文件。
+     *
+     * 返回 null 表示成功，否则是可展示的失败原因。
+     */
+    suspend fun saveSyncConfig(baseUrl: String, username: String, password: String): String? {
+        if (baseUrl.isBlank()) return "请填写同步地址"
+        val saved = syncConfigStore.save(
+            com.knowflick.app.data.SyncConfigStore.Config(
+                baseUrl = baseUrl.trim(),
+                username = username.trim(),
+                deviceId = syncConfig.deviceId.ifBlank { generateDeviceId() },
+            ),
+        ).exceptionOrNull()?.message
+        if (saved != null) return saved
+        // 密码留空表示「不改密码」，不覆盖已存的。
+        if (password.isNotEmpty()) {
+            val ok = credentials.save(password, com.knowflick.app.data.SyncConfigStore.PASSWORD_ACCOUNT)
+            if (!ok) return "同步密码保存失败；请重试一次。"
+        }
+        loadSyncConfig()
+        return null
+    }
+
+    /** 本机设备标识：同步分片要带它，两端才能分辨「谁写的」。 */
+    private fun generateDeviceId(): String =
+        "device-" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
+
+    /**
+     * 跑一次同步：先推后拉。
+     *
+     * 返回 null 表示成功，否则是可展示的失败原因。
+     * 界面据此显示回执——「同步成功」要带出推了多少、拉了多少。
+     */
+    suspend fun runNoteSync(): String? {
+        val config = syncConfig
+        if (!config.isConfigured) return "还没有配置同步地址"
+        val password = credentials.read(com.knowflick.app.data.SyncConfigStore.PASSWORD_ACCOUNT)
+            ?: return "还没有保存同步密码"
+        syncBusy = true
+        try {
+            val adapter = com.knowflick.app.data.WebDavSyncAdapter(config.baseUrl, config.username, password)
+            val engine = com.knowflick.app.data.SyncEngine(
+                adapter = adapter,
+                state = syncStateStore,
+                device = config.deviceId.ifBlank { generateDeviceId() },
+                storage = noteStorage,
+            )
+            val notes = noteStorage.snapshot().notes
+            val pushResult = engine.push(notes)
+            val pushError = pushResult.exceptionOrNull()?.message
+            if (pushError != null) return "推送失败：$pushError"
+            val pullResult = engine.pull(notes)
+            val pullError = pullResult.exceptionOrNull()?.message
+            if (pullError != null) return "拉取失败：$pullError"
+            // 拉取可能改了本机笔记，要重读列表。
+            val snapshot = noteStorage.snapshot()
+            noteList = snapshot.notes
+            val push = pushResult.getOrThrow()
+            val pull = pullResult.getOrThrow()
+            syncNotice = "同步完成：推出 ${push.uploaded} 份，拉回 ${pull.applied} 份" +
+                (if (pull.conflicts > 0) "，${pull.conflicts} 条冲突待人工合并。" else "。")
+            return null
+        } finally {
+            syncBusy = false
+        }
+    }
 
     private fun refreshPendingDesktopSync() {
         pendingDesktopSyncCount = noteOfflineOutbox.countOrError()
@@ -962,7 +1061,11 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         if (outcome is com.knowflick.app.domain.NoteSaveOutcome.Saved) {
+            // 本地改动一律标脏：同步推送靠的是这个标记，不看网络状态。
+            // （只看离线的话，联网状态下保存的改动永远不会被推出去。）
+            withContext(Dispatchers.IO) { syncStateStore.touch("note", current.id) }
             if (!noteReachability.isOnline()) {
+                // 离线时另记一条「待导出」：同步通道还没配好时，用户靠导出回传。
                 val queued = withContext(Dispatchers.IO) { noteOfflineOutbox.markDirty(current.id) }
                 refreshPendingDesktopSync()
                 // 队列写不进去也要说：笔记本身已落盘，但「待回传」这条线索丢了。

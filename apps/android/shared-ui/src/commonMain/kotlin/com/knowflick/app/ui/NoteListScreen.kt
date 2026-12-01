@@ -67,6 +67,8 @@ fun NoteListScreen(
     /** 导出给桌面；为 null 时不显示按钮（宿主没实现导出时不该摆一个点不动的按钮）。 */
     onExportForDesktop: (() -> Unit)? = null,
     pendingDesktopHint: String? = null,
+    /** 同步面板（P3-5.3）；宿主没接时为 null，界面不显示这一块。 */
+    syncPanel: (@Composable () -> Unit)? = null,
 ) {
     // 返回键在本屏内部处理，不外移到宿主（本仓踩过「返回语义拆在两个文件里」的坑）。
     PlatformBackHandler(enabled = backEnabled) { onClose() }
@@ -120,6 +122,10 @@ fun NoteListScreen(
             OutlinedButton(onClick = export, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
                 Text("导出给桌面")
             }
+        }
+        // 同步面板（P3-5.3）：宿主没接时不显示这一块。
+        syncPanel?.let { panel ->
+            Column(modifier = Modifier.padding(top = 12.dp)) { panel() }
         }
         if (visible.isEmpty()) {
             Text(

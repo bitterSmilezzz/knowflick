@@ -92,6 +92,8 @@ fun NoteWorkspaceScreen(
     skippedOnImport: Int = 0,
     importNotice: String? = null,
     pendingDesktopHint: String? = null,
+    /** 同步面板（P3-5.3）。宿主没接时为 null，界面不显示这一块。 */
+    syncPanel: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -118,6 +120,7 @@ fun NoteWorkspaceScreen(
                     onPickFile = onPickFile,
                 onExportForDesktop = onExportForDesktop,
                     onClose = onClose,
+                    syncPanel = syncPanel,
                 )
             }
             return@BoxWithConstraints
@@ -136,6 +139,7 @@ fun NoteWorkspaceScreen(
                 selectedNoteId = openedNote?.id,
                 backEnabled = NoteWorkspaceLayout.listHandlesBack(twoPane = true, noteOpen = openedNote != null),
                 modifier = Modifier.width(NoteWorkspaceLayout.ListPaneWidth),
+                syncPanel = syncPanel,
             )
             // 分隔线用 1dp 的 Box：左栏与右栏各自带内边距，再加 divider 组件会多一层缩进。
             Box(

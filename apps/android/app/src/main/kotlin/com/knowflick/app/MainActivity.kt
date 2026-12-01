@@ -653,6 +653,28 @@ class MainActivity : ComponentActivity() {
                             },
                             onSave = viewModel::saveNote,
                             onExportForDesktop = { exportNotesPicker.launch("notes.json") },
+                            syncPanel = {
+                                com.knowflick.app.ui.NoteSyncPanel(
+                                    baseUrl = viewModel.syncConfig.baseUrl,
+                                    username = viewModel.syncConfig.username,
+                                    notice = viewModel.syncNotice,
+                                    busy = viewModel.syncBusy,
+                                    onSaveConfig = { url, user, password ->
+                                        lifecycleScope.launch {
+                                            viewModel.saveSyncConfig(url, user, password)?.let {
+                                                viewModel.recordSyncFailure(it)
+                                            }
+                                        }
+                                        null
+                                    },
+                                    onSync = {
+                                        lifecycleScope.launch {
+                                            viewModel.runNoteSync()?.let { viewModel.recordSyncFailure(it) }
+                                        }
+                                        null
+                                    },
+                                )
+                            },
                         )
                     }
                     if (viewModel.showHelp) {
