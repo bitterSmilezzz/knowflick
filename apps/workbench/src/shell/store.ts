@@ -1081,6 +1081,27 @@ export interface SyncRunReceipt {
   backfilled: number;
 }
 
+/** 导入安卓「导出给桌面」的两份 JSON 的回执（P3-5.3 之前的回传路径）。 */
+export interface AndroidImportReport {
+  Created: number;
+  Updated: number;
+  Current: number;
+  SkippedLocalNewer: number;
+  SkippedDivergent: number;
+  Failed: Array<{ ID: string; Error: string }> | null;
+}
+
+/**
+ * 导入安卓导出的笔记。
+ *
+ * 走专用恢复写入而不是普通编辑：保留修订号与时间，本地更新时跳过、同修订分歧拒绝。
+ * 回执分五类计数——跳过与失败要分开报，用户得知道是「已在本地」（安全）
+ * 还是「有分歧没覆盖」（要人工处理）。
+ */
+export function importAndroidNotes(notesJSON: string, revisionsJSON: string, dir?: string): Promise<AndroidImportReport> {
+  return invoke("import_android_notes", { notesJSON, revisionsJSON, dir: dir ?? null });
+}
+
 /** 跑一次同步：补状态 → 拉取 → 推送（顺序在服务层固定）。 */
 export function syncRun(baseURL: string, username: string, secret: string, dir?: string, backend = ""): Promise<SyncRunReceipt> {
   return invoke("sync_run", { backend, baseURL, username, secret, dir: dir ?? null });

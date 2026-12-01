@@ -22,8 +22,11 @@ import { SourceInsightPanel } from "./SourceInsightPanel";
 import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
-import { syncListConflicts, syncListDevices, syncListSnapshots, syncResolveConflictWithBody, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
+import { importAndroidNotes, syncListConflicts, syncListDevices, syncListSnapshots, syncResolveConflictWithBody, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
 import { DisplacedRevisionsPanel } from "./DisplacedRevisionsPanel";
+import { open } from "../../shell/bridge/dialog";
+import { readTextFile } from "../../shell/store";
+import { androidImportMessage } from "./androidImportMessage";
 import { conflictPair } from "./syncConflictSummary";
 import { userError } from "./userError";
 import { webdavBackupReceipt } from "./backupCollect";
@@ -156,6 +159,32 @@ export function WorkspaceSettings({
       await refreshSyncState();
     } catch (err) {
       setSyncMessage(userError(err));
+    }
+  };
+
+  /** 从安卓导入：选两份 JSON 后走专用恢复写入，回执分五类报。 */
+  const [androidImportBusy, setAndroidImportBusy] = useState(false);
+  const importFromAndroid = async () => {
+    if (!inShell()) {
+      setSyncMessage("导入安卓导出只在桌面客户端可用");
+      return;
+    }
+    setAndroidImportBusy(true);
+    try {
+      // 复用已有的原生对话框与读文件命令，不自造选择器：
+      // 选两个文件是两次 prompt，中间用户取消就整体放弃（不要只导一半）。
+      const notesPath = await open({ title: "选择安卓导出的 notes.json", filters: [{ name: "JSON", extensions: ["json"] }] });
+      if (!notesPath || typeof notesPath !== "string") return;
+      const revisionsPath = await open({ title: "选择安卓导出的 note_revisions.json", filters: [{ name: "JSON", extensions: ["json"] }] });
+      if (!revisionsPath || typeof revisionsPath !== "string") return;
+      const notes = await readTextFile(notesPath);
+      const revisions = await readTextFile(revisionsPath);
+      const report = await importAndroidNotes(notes, revisions, dir);
+      setSyncMessage(androidImportMessage(report));
+    } catch (err) {
+      setSyncMessage(userError(err));
+    } finally {
+      setAndroidImportBusy(false);
     }
   };
 
@@ -781,6 +810,9 @@ export function WorkspaceSettings({
                     </button>
                     <button type="button" data-action="sync-refresh" disabled={!inShell() || !webdavReady} onClick={() => void refreshSyncState()}>
                       刷新同步状态
+                    </button>
+                    <button type="button" data-action="import-android-notes" disabled={!inShell() || androidImportBusy} onClick={() => void importFromAndroid()}>
+                      {androidImportBusy ? "正在导入…" : "从安卓导入笔记"}
                     </button>
                     {syncMessage ? <span className="ws-hint" role="status">{syncMessage}</span> : null}
                   </div>
