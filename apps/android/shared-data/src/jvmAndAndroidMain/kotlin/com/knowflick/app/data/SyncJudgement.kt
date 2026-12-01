@@ -18,13 +18,14 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * 四步顺序（顺序是规则的一部分，不能重排）：
  *  1. 与「上次共同内容」精确匹配 → 本端已越过的那一版，跳过；
- *  2. 状态变更优先（删除/恢复）→ 直接应用；
+ *  2. 较新的删除或恢复可以越过历史检查，仍须通过基线比对；
  *  3. 远端内容在本端历史里出现过 → 共同祖先，跳过；
- *  4. 内容不同且基线吻合 → 应用；否则记冲突。
+ *  4. 内容相同则确认基线；基线吻合则应用变更；其余记冲突。
  */
 object SyncJudgement {
 
     const val ACTION_SKIP = "skip"
+    const val ACTION_ACKNOWLEDGE = "acknowledge"
     const val ACTION_APPLY = "apply"
     const val ACTION_CONFLICT = "conflict"
 
@@ -66,24 +67,18 @@ object SyncJudgement {
     fun judge(input: Input): Decision {
         val local = input.localPayload
         val payload = input.payload
-        // 第 1 步：基线精确匹配。
-        if (local != null && local.isNotEmpty() && input.baseline.isNotEmpty() &&
-            input.baseline == digest(payload) && !local.contentEquals(payload)) {
+        val same = local?.contentEquals(payload) ?: payload.isEmpty()
+        if (local != null && !same && input.baseline == digest(payload)) {
             return Decision(ACTION_SKIP, "与上次共同内容一致，本端已越过这一版")
         }
         val remoteDeleted = input.deletedAt != null
-        // 第 2 步：状态变更优先。
         val stateChanged = remoteDeleted != input.localDeleted
-        if (stateChanged && (input.localSyncedRevision == null || input.revision > input.localSyncedRevision)) {
-            return Decision(ACTION_APPLY, "远端是状态变更（删除或恢复），优先应用")
-        }
-        // 第 3 步：内容在本端历史里出现过。
-        if (input.deletedAt == null && input.historyHasContent) {
+        val newState = stateChanged && (input.localSyncedRevision == null || input.revision > input.localSyncedRevision)
+        if (!remoteDeleted && !newState && input.historyHasContent) {
             return Decision(ACTION_SKIP, "远端这一版的内容本端写过，已越过")
         }
-        // 第 4 步：内容比对与冲突。
-        if (local != null && local.contentEquals(payload)) {
-            return Decision(ACTION_SKIP, "本端已经是这份内容")
+        if (same) {
+            return Decision(ACTION_ACKNOWLEDGE, "本端内容相同，确认同步基线")
         }
         if (local == null || input.base == digest(local)) {
             return Decision(ACTION_APPLY, "基于同一基线的独立改动，应用")

@@ -414,15 +414,15 @@ type Adapter interface {
   临时导出用例用完即删，不留在仓库里。
   退化验证：去掉基修订号校验后 `:domain:jvmTest` 立刻红。
 - **P3-5.3 离线队列**：目标态是断网改动排队、联网后与桌面按 P3-1.3 合并。**过渡实现（2026-12-01）**：安卓无 P3 同步通道时，`NoteOfflineOutbox` 记录离线保存的笔记 id，列表提示用户「导出给桌面」；导出成功清空。不含自动合并；真合并待安卓接入同步引擎。
-  **跨端判据已对齐（2026-12-01）**：同步规则只写一份（桌面 Go 侧 `internal/library/sync_judgement.go` 的 `JudgeShard`），
-  安卓复刻在 `SyncJudgement.kt`；两份实现靠**黄金向量**钉住——桌面用
-  `go test ./internal/library -run TestGenerateShardJudgementVectors -write-golden`
-  生成 `apps/android/shared-data/src/jvmTest/resources/sync-judgement-vectors.json`（8 条，覆盖
-  skip/apply/conflict 与四步判据每条分支），安卓 `SyncJudgementParityTest` 回放同一批向量。
-  **期望值来自桌面实际输出，不是手写**——手写只能证明「抄得像自己」。
-  退化验证：去掉安卓侧的「状态变更优先」一步 → 对拍立刻红（`ComparisonFailure`）。
-  引擎侧也已改成调用同一个纯函数 `JudgeShard`（`applyShard` 只负责取库状态喂给它），
-  所以改了规则 → 同步库测试与对拍会一起要求重新生成向量。
+  **跨端判据对拍（2026-12-01）**：桌面 `sync_judgement.go` 与安卓 `SyncJudgement.kt`
+  共享 10 条向量，区分跳过历史分片、确认同步基线、应用变更和记录冲突四种动作。较新的
+  删除或恢复可以越过历史正文检查，仍须核对基线。内容相同且需要确认同步时，
+  桌面更新基线与回执，清理脏标记。两条 SQLite 回归用例分别验证墓碑冲突保留本地笔记
+  和相同素材分片能登记同步基线。
+  在 `apps/workbench-go` 中运行 `go test ./internal/library -run TestGenerateShardJudgementVectors -write-golden`
+  可重新生成 `apps/android/shared-data/src/jvmTest/resources/sync-judgement-vectors.json`。
+  常规 Go 测试会检查夹具与当前判据字节一致，安卓 `SyncJudgementParityTest` 回放同一份夹具。
+  桌面在判据之后还会检查笔记写入的修订号和历史冲突。
   **分片协议已对齐（2026-12-01）**：分片名 = `kind-<净化 id>-rN.<sha256(分片体字节)>`，
   内容寻址意味着**名字由内容决定**，两端字节不同就互相看不见对方的分片。
   安卓 `SyncShardProtocol` 复刻编码与命名，用桌面生成的 5 条分片向量回放

@@ -93,45 +93,28 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	if err != nil {
 		return false, false, err
 	}
-	// 判据本体在 JudgeShard（纯函数）：安卓要复刻同一套规则，
-	// 规则只有一份、黄金向量由它生成。这里只负责把库状态取出来喂给它。
-	//
-	// 与「上次共同内容」精确匹配 → 是本端已越过的那一版，跳过。
-	// 这条对素材尤其重要：素材没有历史表，回执一丢就只能靠它认旧版
-	// （用例 TestSyncMaterialShardStaysQuietAfterReceiptLoss）。
-	//
-	// 修订号在这里帮不上忙：两台设备可各自独立推进，数值不可比。
 	var baseline string
-	err = tx.QueryRowContext(ctx, "SELECT base_fingerprint FROM sync_state WHERE entity_kind = ? AND entity_id = ?", body.Kind, body.ID).Scan(&baseline)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, false, errtext.Wrap("读取笔记同步基线失败", err)
-	}
 	var localDeleted bool
 	var localVersion sql.NullInt64
 	if err := tx.QueryRowContext(ctx,
-		"SELECT deleted_at IS NOT NULL, synced_revision FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
-		body.Kind, body.ID).Scan(&localDeleted, &localVersion); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, false, err
+		"SELECT base_fingerprint, deleted_at IS NOT NULL, synced_revision FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
+		body.Kind, body.ID).Scan(&baseline, &localDeleted, &localVersion); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, false, errtext.Wrap("读取同步基线失败", err)
 	}
 	var syncedRevision *int64
 	if localVersion.Valid {
 		value := localVersion.Int64
 		syncedRevision = &value
 	}
-	historyKnown := false
-	if body.DeletedAt == nil {
-		known, err := noteContentInLocalHistory(ctx, tx, body)
-		if err != nil {
-			return false, false, err
-		}
-		historyKnown = known
-	}
-	decision := JudgeShard(ShardJudgementInput{
+	decision, err := judgeShard(ShardJudgementInput{
 		Kind: body.Kind, ID: body.ID, Revision: body.Revision, DeletedAt: body.DeletedAt,
 		Base: body.Base, Payload: body.Payload,
 		Baseline: baseline, LocalPayload: local, LocalDeleted: localDeleted,
-		LocalSyncedRevision: syncedRevision, HistoryHasContent: historyKnown,
-	})
+		LocalSyncedRevision: syncedRevision,
+	}, func() (bool, error) { return noteContentInLocalHistory(ctx, tx, body) })
+	if err != nil {
+		return false, false, err
+	}
 	if decision.Action == ShardActionSkip {
 		if err := rememberShard(ctx, tx, name); err != nil {
 			return false, false, err

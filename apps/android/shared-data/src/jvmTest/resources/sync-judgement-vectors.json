@@ -20,7 +20,7 @@
     }
   },
   {
-    "name": "远端删除且比已对齐版本新即应用",
+    "name": "较新的删除与本地分叉时记录冲突",
     "input": {
       "kind": "note",
       "id": "n1",
@@ -35,12 +35,52 @@
       "historyHasContent": false
     },
     "expect": {
-      "action": "apply",
-      "reason": "远端是状态变更（删除或恢复），优先应用"
+      "action": "conflict",
+      "reason": "与本端内容分叉且基线不符，记为冲突待人工合并"
     }
   },
   {
-    "name": "恢复（远端未删但本端删了）也优先应用",
+    "name": "较新的删除基线吻合时应用",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 3,
+      "deletedAt": 1700000000000,
+      "base": "e58e925ba77c85cbdb9541192cc6a3d7466571da7565e1defb214e13e170d129",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": false,
+      "localSyncedRevision": 2,
+      "historyHasContent": false
+    },
+    "expect": {
+      "action": "apply",
+      "reason": "基于同一基线的独立改动，应用"
+    }
+  },
+  {
+    "name": "恢复时历史中已有正文且基线吻合，仍应用",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 3,
+      "deletedAt": null,
+      "base": "e58e925ba77c85cbdb9541192cc6a3d7466571da7565e1defb214e13e170d129",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": true,
+      "localSyncedRevision": 2,
+      "historyHasContent": true
+    },
+    "expect": {
+      "action": "apply",
+      "reason": "基于同一基线的独立改动，应用"
+    }
+  },
+  {
+    "name": "恢复时历史中已有正文但基线不符，记录冲突",
     "input": {
       "kind": "note",
       "id": "n1",
@@ -52,11 +92,11 @@
       "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
       "localDeleted": true,
       "localSyncedRevision": 2,
-      "historyHasContent": false
+      "historyHasContent": true
     },
     "expect": {
-      "action": "apply",
-      "reason": "远端是状态变更（删除或恢复），优先应用"
+      "action": "conflict",
+      "reason": "与本端内容分叉且基线不符，记为冲突待人工合并"
     }
   },
   {
@@ -80,9 +120,9 @@
     }
   },
   {
-    "name": "本端已是这份内容即跳过",
+    "name": "本端内容相同则确认同步基线",
     "input": {
-      "kind": "note",
+      "kind": "material",
       "id": "n1",
       "revision": 2,
       "deletedAt": null,
@@ -95,8 +135,8 @@
       "historyHasContent": false
     },
     "expect": {
-      "action": "skip",
-      "reason": "本端已经是这份内容"
+      "action": "acknowledge",
+      "reason": "本端内容相同，确认同步基线"
     }
   },
   {

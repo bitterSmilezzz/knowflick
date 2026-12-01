@@ -58,8 +58,13 @@ class SyncJudgementParityTest {
     fun vectorsCoverEveryBranch() {
         val actions = vectors().map { it.expectAction }.toSet()
         assertEquals(
-            "黄金向量应覆盖 skip/apply/conflict 三种动作",
-            setOf(SyncJudgement.ACTION_SKIP, SyncJudgement.ACTION_APPLY, SyncJudgement.ACTION_CONFLICT),
+            "黄金向量应覆盖四种同步动作",
+            setOf(
+                SyncJudgement.ACTION_SKIP,
+                SyncJudgement.ACTION_ACKNOWLEDGE,
+                SyncJudgement.ACTION_APPLY,
+                SyncJudgement.ACTION_CONFLICT,
+            ),
             actions,
         )
     }
