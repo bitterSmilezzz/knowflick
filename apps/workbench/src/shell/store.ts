@@ -1102,6 +1102,16 @@ export function syncResolveConflict(id: string, resolution: "keep_local" | "keep
   return invoke("sync_resolve_conflict", { id, resolution, dir: dir ?? null });
 }
 
+/**
+ * 处理一条冲突并**把结果写进本库**。
+ *
+ * 与 syncResolveConflict 的差别：后者只标记已处理，内容一个字都不动。
+ * 「采用远端」与「已人工合并」必须走这一条，否则冲突只是从列表里消失了。
+ */
+export function syncResolveConflictWithBody(id: string, resolution: "keep_local" | "keep_remote" | "merged", title: string, bodyMd: string, dir?: string): Promise<void> {
+  return invoke("sync_resolve_conflict_with_body", { id, resolution, title, bodyMd, dir: dir ?? null });
+}
+
 /** 可回退的合并前快照（最新在前）。 */
 export function syncListSnapshots(dir?: string): Promise<string[]> {
   return invoke("sync_list_snapshots", { dir: dir ?? null });

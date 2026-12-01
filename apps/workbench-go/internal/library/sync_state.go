@@ -451,19 +451,127 @@ func (l *Library) ResolveSyncConflict(ctx context.Context, id, resolution string
 	if !l.writable {
 		return ErrReadOnly
 	}
+	// 先校验处理方式，再去查冲突：反过来会在参数非法时报出
+	// 「这条冲突已处理过」——用户改对了也没用，因为他根本不知道该改什么。
 	switch resolution {
-	case "keep_local", "keep_remote", "merged":
+	case "keep_local", "keep_remote":
+	case "merged":
+		return errors.New("合并后的内容不能为空：请把两端并成一份后提交正文，而不是只标记一句「已合并」")
 	default:
 		return errors.New("冲突处理方式无效：只接受保留本端、采用远端或已人工合并")
 	}
-	result, err := l.db.ExecContext(ctx, `
-		UPDATE sync_conflicts SET resolved_at = ?, resolution = ?
-		WHERE id = ? AND resolved_at IS NULL`, now, resolution, id)
+	return l.resolveSyncConflict(ctx, id, resolution, "", now)
+}
+
+// ResolveSyncConflictWithBody 处理一条冲突，并把结果**真的写进本库**。
+//
+// 为什么需要重载而不是只在界面上标记：此前 `ResolveSyncConflict` 只写
+// `resolved_at`/`resolution`，内容一个字都没动——「保留本机」恰好符合本端
+// 本来就保留的状态，所以看不出来；但 `keep_remote` 根本没有把远端内容落进本端，
+// 「已人工合并」也没有地方写字。那样的「人工合并」是假动作：
+// 冲突从列表里消失了，用户以为处理完了，内容其实没变。
+//
+// bodyMd 的用途：
+//   - keep_local：留空，什么都不写（本端内容本来就是用户要的那份）；
+//   - keep_remote：留空，直接用冲突里存的远端分片落库；
+//   - merged：**必须是合并后的正文**，由用户/界面给出。
+func (l *Library) ResolveSyncConflictWithBody(ctx context.Context, id, resolution, title, bodyMd string, now int64) error {
+	if !l.writable {
+		return ErrReadOnly
+	}
+	switch resolution {
+	case "keep_local", "keep_remote":
+	case "merged":
+		if title == "" && bodyMd == "" {
+			return errors.New("合并后的内容不能为空：请把两端并成一份后提交")
+		}
+	default:
+		return errors.New("冲突处理方式无效：只接受保留本端、采用远端或已人工合并")
+	}
+	return l.resolveSyncConflict(ctx, id, resolution, bodyMd, now)
+}
+
+// resolveSyncConflict 是两条公开入口的共同实现：先落内容，再标记冲突已处理。
+//
+// 顺序不能反：先把冲突标成已处理、再写内容，中间崩掉就会留下一份
+// 「已合并」但其实没合并的冲突——列表里再也看不到它了。
+func (l *Library) resolveSyncConflict(ctx context.Context, id, resolution, mergedBody string, now int64) error {
+	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
 		return errtext.Wrap("处理同步冲突失败", err)
 	}
-	if rows, err := result.RowsAffected(); err == nil && rows == 0 {
+	defer func() { _ = tx.Rollback() }()
+	var kind, entityID, remoteJSON string
+	err = tx.QueryRowContext(ctx,
+		"SELECT entity_kind, entity_id, remote_json FROM sync_conflicts WHERE id = ? AND resolved_at IS NULL", id).Scan(&kind, &entityID, &remoteJSON)
+	if errors.Is(err, sql.ErrNoRows) {
 		return errors.New("这条冲突已处理过，或不存在；请刷新后重试")
+	}
+	if err != nil {
+		return errtext.Wrap("读取同步冲突失败", err)
+	}
+	switch {
+	case resolution == "keep_remote":
+		var body syncShardBody
+		if err := json.Unmarshal([]byte(remoteJSON), &body); err != nil {
+			return errtext.Wrap("解析冲突里的远端内容失败", err)
+		}
+		// 走**强制**路径：用户点了「采用远端」，这是明确选择。
+		// 用拉取那套保护会拒绝「同一修订号历史不同」——实测那样点完永远失败，
+		// 冲突永远处理不掉（真实 WebDAV 闭环用例就是这么红的）。
+		if err := applyShardPayloadForce(ctx, tx, body, true); err != nil {
+			return err
+		}
+		// 采纳远端之后，本端就与那一版对齐了：不更新基线的话，
+		// 下一次拉取会把同一份分片再当一次新改动。
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, base_fingerprint, deleted_at, origin_device, updated_at)
+			VALUES (?,?,?,?,?,?,?,?)
+			ON CONFLICT (entity_kind, entity_id) DO UPDATE SET
+				revision = excluded.revision, synced_revision = excluded.synced_revision,
+				base_fingerprint = excluded.base_fingerprint, local_dirty = 0,
+				updated_at = excluded.updated_at`,
+			kind, entityID, body.Revision, body.Revision, shardDigest(body.Payload), body.DeletedAt, body.OriginDevice, now); err != nil {
+			return errtext.Wrap("采纳远端内容后更新同步基线失败", err)
+		}
+	case resolution == "merged":
+		// 合并结果按**用户编辑**语义落库：它是本端产生的新内容，
+		// 所以走后端统一的 Upsert（推进修订号、写历史、重建索引），
+		// 并让它成为一份待推送的改动。
+		current, err := getNoteTx(ctx, tx, entityID)
+		if err != nil {
+			return errtext.Wrap("读取待合并笔记失败", err)
+		}
+		if current == nil {
+			return errors.New("这条笔记已不在本库，无法合并；请刷新后重试")
+		}
+		title := current.Title
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE notes SET title = ?, body_md = ?, updated_at = ? WHERE id = ?",
+			title, mergedBody, now, entityID); err != nil {
+			return errtext.Wrap("写入合并后的笔记失败", err)
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO note_revisions (note_id, revision, title, body_md, saved_at) VALUES (?,?,?,?,?)",
+			entityID, current.Revision, title, mergedBody, now); err != nil {
+			return errtext.Wrap("写入合并后的笔记修订失败", err)
+		}
+		if err := rebuildNoteChunks(ctx, tx, entityID, mergedBody, current.Revision); err != nil {
+			return errtext.Wrap("重建合并后笔记分块失败", err)
+		}
+		if err := syncNoteFTS(ctx, tx, entityID, title, mergedBody, current.Deleted); err != nil {
+			return errtext.Wrap("更新合并后笔记索引失败", err)
+		}
+		if err := touchSyncStateTx(ctx, tx, "note", entityID, now); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE sync_conflicts SET resolved_at = ?, resolution = ? WHERE id = ? AND resolved_at IS NULL`,
+		now, resolution, id); err != nil {
+		return errtext.Wrap("处理同步冲突失败", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return errtext.Wrap("处理同步冲突失败", err)
 	}
 	return nil
 }

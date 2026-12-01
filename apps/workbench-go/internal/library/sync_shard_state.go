@@ -130,6 +130,28 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	return apply, conflict, nil
 }
 
+// pruneSeenShards 把回执表裁到 SeenShardsRetention 条，留下最新的。
+//
+// 与写入分开：每写一条就 DELETE 一次的话，一次同步要跑几十上百条大表 DELETE，
+// 而重放保护只需要「表别无限长大」。改成一次拉取只裁一次。
+func pruneSeenShards(ctx context.Context, tx *sql.Tx) error {
+	// 先数：远没到上限时不做 DELETE，常态下这是零成本。
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_seen_shards").Scan(&count); err != nil {
+		return errtext.Wrap("统计同步分片回执失败", err)
+	}
+	if count <= SeenShardsRetention {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM sync_seen_shards WHERE rowid IN (
+			SELECT rowid FROM sync_seen_shards ORDER BY rowid DESC LIMIT -1 OFFSET ?
+		)`, SeenShardsRetention); err != nil {
+		return errtext.Wrap("裁剪同步分片回执失败", err)
+	}
+	return nil
+}
+
 // SeenShardsRetention 是分片回执表保留的条数上限。
 //
 // 回执只用来「别把同一份分片重复判一次」，属于可重建的加速信息：

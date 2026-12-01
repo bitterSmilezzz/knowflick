@@ -136,6 +136,20 @@ func (s *PreviewService) ResolveSyncConflict(ctx context.Context, generation int
 	return s.current.ResolveSyncConflict(ctx, id, resolution, time.Now().UnixMilli())
 }
 
+// ResolveSyncConflictWithBody 处理一条冲突并把结果写进本库（P3-1.3）。
+//
+// 与 ResolveSyncConflict 的差别就是最后那一步：后者只标记，
+// 前者真的把「采纳远端」或「合并后的正文」落库。界面要真的合并时走这一条，
+// 否则「已人工合并」只是一个消失了的条目，内容没变。
+func (s *PreviewService) ResolveSyncConflictWithBody(ctx context.Context, generation int, id, resolution, title, bodyMd string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return errors.New("请重新打开资料库")
+	}
+	return s.current.ResolveSyncConflictWithBody(ctx, id, resolution, title, bodyMd, time.Now().UnixMilli())
+}
+
 // ListMergeSnapshots 返回可回退的合并前快照（最新在前）。
 func (s *PreviewService) ListMergeSnapshots(ctx context.Context, generation int) ([]string, error) {
 	s.mu.RLock()

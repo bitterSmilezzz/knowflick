@@ -204,3 +204,67 @@ func TestSyncTombstoneThroughRealWebDAV(t *testing.T) {
 		t.Fatalf("B 应清掉墓碑并推进同步修订: %d, %v, %v", bRev, bDeleted, err)
 	}
 }
+
+// 真实 WebDAV 上的完整闭环：两端各改一次 → 冲突可见 → 采纳远端 → 本端变成远端内容。
+// 这条串起 §9 的「冲突项可见并能人工合并」，也是 P3-1.3 的验收定义。
+func TestResolveConflictThroughRealWebDAV(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	source, sourceDir := newDocumentLibrary(t)
+	target, targetDir := newDocumentLibrary(t)
+	for _, dir := range []string{sourceDir, targetDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newRealWebDAV(t)
+	const noteID = "note-active"
+	for _, lib := range []*Library{source, target} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 来源端改一版并推上去。
+	srcNote, err := source.get(ctx, noteID)
+	if err != nil || srcNote == nil {
+		t.Fatal(err)
+	}
+	if _, err := source.Upsert(ctx, Note{ID: noteID, Title: "来源端的写法", Body: "来源端正文"}, srcNote.Revision, 200); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := source.Push(ctx, adapter, 0, 300); err != nil {
+		t.Fatal(err)
+	}
+	// 目标端也改一版（各自推进），再拉取 → 必须记冲突且不覆盖本端。
+	tgtNote, err := target.get(ctx, noteID)
+	if err != nil || tgtNote == nil {
+		t.Fatal(err)
+	}
+	if _, err := target.Upsert(ctx, Note{ID: noteID, Title: "目标端的写法", Body: "目标端正文"}, tgtNote.Revision, 400); err != nil {
+		t.Fatal(err)
+	}
+	pull, err := target.Pull(ctx, adapter, 500)
+	if err != nil || pull.Conflicts != 1 {
+		t.Fatalf("两端各改一次应记一条冲突: %+v, %v", pull, err)
+	}
+	if got, _ := target.get(ctx, noteID); got == nil || got.Title != "目标端的写法" {
+		t.Fatalf("冲突时本端内容不许被覆盖，得到 %v", got)
+	}
+	conflicts, err := target.ListSyncConflicts(ctx)
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("读冲突: %+v, %v", conflicts, err)
+	}
+	// 采纳远端：本端必须变成来源端那份内容。
+	if err := target.ResolveSyncConflictWithBody(ctx, conflicts[0].ID, "keep_remote", "", "", 600); err != nil {
+		t.Fatalf("采纳远端: %v", err)
+	}
+	got, err := target.get(ctx, noteID)
+	if err != nil || got == nil {
+		t.Fatal(err)
+	}
+	if got.Title != "来源端的写法" || got.Body != "来源端正文" {
+		t.Fatalf("采纳远端后本端应是来源端内容，得到 %q / %q", got.Title, got.Body)
+	}
+	if remaining, _ := target.ListSyncConflicts(ctx); len(remaining) != 0 {
+		t.Fatalf("处理完应不再有待处理冲突: %+v", remaining)
+	}
+}

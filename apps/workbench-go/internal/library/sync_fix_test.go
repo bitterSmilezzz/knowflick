@@ -817,12 +817,16 @@ func TestSyncSeenShardsAreTrimmedToRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	// 多写一条，应当只剩 SeenShardsRetention 条，且留下的是最新的。
+	// 裁剪现在发生在**一次拉取结束时**，不在每条写入时——
+	// 所以这里按它真实的调用方式验证：写满之后裁一次。
 	extra := SeenShardsRetention + 1
 	for i := 0; i < extra; i++ {
 		if err := rememberShard(ctx, tx, "note-x-r1."+itoaForTest(i)); err != nil {
 			t.Fatalf("第 %d 条: %v", i, err)
 		}
+	}
+	if err := pruneSeenShards(ctx, tx); err != nil {
+		t.Fatalf("裁剪: %v", err)
 	}
 	// 别把循环里的判断当断言：先数清条数，再单独验证最老的那条没了。
 	var count int
@@ -845,5 +849,125 @@ func TestSyncSeenShardsAreTrimmedToRetention(t *testing.T) {
 	}
 	if !newestRemains {
 		t.Fatal("最新写入的回执必须保留——否则刚处理过的分片会被重复判一次")
+	}
+}
+
+// 「采用远端」必须真的把远端内容落进本端，不能只把冲突标成已处理。
+//
+// 修复前 ResolveSyncConflict 只写 resolved_at / resolution：冲突从列表里消失，
+// 用户以为处理完了，内容其实一个字都没变。
+func TestResolveConflictKeepRemoteAppliesContent(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lib, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	adapter := newMemAdapter()
+	if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	// 远端有一版内容，本端也改过 —— 拉取会记成冲突。
+	remote := backupNote{ID: "note-active", Title: "远端要采纳的标题", BodyMD: "远端正文", CurrentRevision: 5}
+	payload, err := json.Marshal(remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shard := syncShardBody{Kind: "note", ID: "note-active", Revision: 4, Payload: payload}
+	data, err := json.Marshal(shard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.objects[SyncShardName("note", "note-active", 4)+"."+shardDigest(data)] = data
+	note, err := lib.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "本端标题", Body: "本端正文"}, note.Revision, 150); err != nil {
+		t.Fatal(err)
+	}
+	pull, err := lib.Pull(ctx, adapter, 200)
+	if err != nil || pull.Conflicts != 1 {
+		t.Fatalf("前置没满足：应有 1 条冲突，得到 %+v, %v", pull, err)
+	}
+	conflicts, err := lib.ListSyncConflicts(ctx)
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("读冲突: %+v, %v", conflicts, err)
+	}
+	if err := lib.ResolveSyncConflictWithBody(ctx, conflicts[0].ID, "keep_remote", "", "", 300); err != nil {
+		t.Fatalf("采纳远端: %v", err)
+	}
+	after, err := lib.get(ctx, "note-active")
+	if err != nil || after == nil {
+		t.Fatal(err)
+	}
+	if after.Title != "远端要采纳的标题" || after.Body != "远端正文" {
+		t.Fatalf("采纳远端后本端应变成远端内容，实际 %q / %q", after.Title, after.Body)
+	}
+	if after.Revision != 5 {
+		t.Fatalf("应保留远端内容修订号 5，得到 %d", after.Revision)
+	}
+	remaining, err := lib.ListSyncConflicts(ctx)
+	if err != nil || len(remaining) != 0 {
+		t.Fatalf("处理完应不再出现在待处理列表: %+v, %v", remaining, err)
+	}
+}
+
+// 「已人工合并」必须带合并后的正文，并把这段正文真的写进本端。
+// 不带正文的合并只是把冲突藏起来。
+func TestResolveConflictMergedWritesBody(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lib, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	adapter := newMemAdapter()
+	if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(backupNote{ID: "note-active", Title: "远端标题", BodyMD: "远端正文", CurrentRevision: 6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shard := syncShardBody{Kind: "note", ID: "note-active", Revision: 4, Payload: payload}
+	data, err := json.Marshal(shard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.objects[SyncShardName("note", "note-active", 4)+"."+shardDigest(data)] = data
+	note, err := lib.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "本端标题", Body: "本端正文"}, note.Revision, 150); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Pull(ctx, adapter, 200); err != nil {
+		t.Fatalf("拉取: %v", err)
+	}
+	conflicts, err := lib.ListSyncConflicts(ctx)
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("应有 1 条冲突: %+v, %v", conflicts, err)
+	}
+	// 不带正文直接标记「已合并」必须被拒——那正是「假合并」。
+	if err := lib.ResolveSyncConflictWithBody(ctx, conflicts[0].ID, "merged", "", "", 300); err == nil {
+		t.Fatal("合并结果为空时应当拒绝，否则等于只把冲突藏起来")
+	}
+	if err := lib.ResolveSyncConflictWithBody(ctx, conflicts[0].ID, "merged", "", "两端合并后的正文", 310); err != nil {
+		t.Fatalf("合并: %v", err)
+	}
+	after, err := lib.get(ctx, "note-active")
+	if err != nil || after == nil {
+		t.Fatal(err)
+	}
+	if after.Body != "两端合并后的正文" {
+		t.Fatalf("合并后的正文没有写进本端，实际 %q", after.Body)
+	}
+	// 合并是本端产生的新内容，所以要变成一份待推送改动。
+	var dirty int
+	if err := lib.db.QueryRowContext(ctx, "SELECT local_dirty FROM sync_state WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&dirty); err != nil {
+		t.Fatal(err)
+	}
+	if dirty != 1 {
+		t.Fatal("合并结果必须成为待推送改动（local_dirty=1），否则合并只留在本机")
 	}
 }

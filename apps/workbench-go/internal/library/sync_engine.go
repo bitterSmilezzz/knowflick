@@ -358,7 +358,29 @@ func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64)
 			result.Skipped++
 		}
 	}
+	// 一次拉取裁一次，而不是每写一条回执就 DELETE：
+	// 重放保护只需要「表别无限长大」，常态下这里连 DELETE 都不会发（未超上限）。
+	if err := l.pruneSeenShardsOnce(ctx); err != nil {
+		return result, err
+	}
 	return result, nil
+}
+
+// pruneSeenShardsOnce 在独立事务里裁剪回执表。
+// 裁剪失败不该让整次同步失败：回执只是加速信息，多留几条不影响正确性。
+func (l *Library) pruneSeenShardsOnce(ctx context.Context) error {
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil
+	}
+	if err := pruneSeenShards(ctx, tx); err != nil {
+		_ = tx.Rollback()
+		return nil
+	}
+	if err := tx.Commit(); err != nil {
+		return nil
+	}
+	return nil
 }
 
 // shardPayload 取一个实体的可同步内容。
@@ -417,28 +439,54 @@ func shardPayload(ctx context.Context, tx *sql.Tx, kind, id string) (json.RawMes
 // 删除态必须一起写：远端说这篇在回收站里，本端就不能留在主列表。
 // 旧实现丢掉了 is_deleted/deleted_at，另一端的删除永远传不过来。
 func applyRemoteNote(ctx context.Context, tx *sql.Tx, note backupNote, revision int64) error {
+	return applyRemoteNoteForce(ctx, tx, note, revision, false)
+}
+
+// applyRemoteNoteForce 是 applyRemoteNote 的显式选择版本。
+//
+// 为什么要这个开关：拉取是**自动**应用远端分片，遇到「同一修订号历史不同」
+// 必须停下并记为冲突——那是对的。但用户在冲突面板点了「采用远端」，
+// 那是**他明确的选择**，此时仍按拉取的保护拒绝，用户会永远处理不掉这条冲突
+// （实测就是这样：点「采用远端」报「远端分片与本地同一修订号的历史不同」）。
+//
+// 强制模式下仍然保留**一条**底线：不能把笔记修订号改小。改小会让历史表、
+// 备份校验与编辑 CAS 全部错位，而用户点「采用远端」要的是内容，不是版本倒退。
+func applyRemoteNoteForce(ctx context.Context, tx *sql.Tx, note backupNote, revision int64, force bool) error {
 	if revision < 1 {
 		revision = 1
 	}
+	// 拉取（自动应用）要挡住两类会破坏本地语义的写入；
+	// 用户显式「采用远端」时由 force 放行，但仍不许把修订号改小——
+	// 改小会让历史表、备份校验与编辑 CAS 全部错位。
 	var current sql.NullInt64
 	err := tx.QueryRowContext(ctx, "SELECT current_revision FROM notes WHERE id = ?", note.ID).Scan(&current)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return errtext.Wrap("检查本地笔记失败", err)
 	}
 	if current.Valid && revision < current.Int64 {
-		// 修订号倒退会破坏历史，将该分片交给拉取流程保留为冲突。
-		return errStaleShard
+		if !force {
+			// 修订号倒退会破坏历史，将该分片交给拉取流程保留为冲突。
+			return errStaleShard
+		}
+		revision = current.Int64
 	}
-	var title, markdown string
-	err = tx.QueryRowContext(ctx, "SELECT title, body_md FROM note_revisions WHERE note_id = ? AND revision = ?", note.ID, revision).Scan(&title, &markdown)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return errtext.Wrap("检查笔记历史失败", err)
-	}
-	if err == nil && (title != note.Title || markdown != note.BodyMD) {
-		// 同一修订号在库里已有不同内容：写进去会让 note_revisions 出现
-		// 「同一版号两份内容」，历史、备份校验与编辑 CAS 全部错位。
-		// 同样交给调用方记为冲突（而不是让整次同步失败）。
-		return errShardHistoryDiverged
+	if !force {
+		var title, markdown string
+		err = tx.QueryRowContext(ctx, "SELECT title, body_md FROM note_revisions WHERE note_id = ? AND revision = ?", note.ID, revision).Scan(&title, &markdown)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return errtext.Wrap("检查笔记历史失败", err)
+		}
+		if err == nil && (title != note.Title || markdown != note.BodyMD) {
+			// 同一修订号在库里已有不同内容：写进去会让 note_revisions 出现
+			// 「同一版号两份内容」，历史、备份校验与编辑 CAS 全部错位。
+			// 交给调用方记为冲突（而不是让整次同步失败）。
+			return errShardHistoryDiverged
+		}
+	} else if current.Valid {
+		// 显式选择时，替换掉本地那一版的历史行，避免留下「同版号两份内容」。
+		if _, err := tx.ExecContext(ctx, "DELETE FROM note_revisions WHERE note_id = ? AND revision = ?", note.ID, revision); err != nil {
+			return errtext.Wrap("替换笔记修订失败", err)
+		}
 	}
 	if !current.Valid {
 		if _, err := tx.ExecContext(ctx, `
@@ -497,6 +545,11 @@ func tagsJSONOf(tags []string) string {
 
 // applyShardPayload 把远端分片写进本库。
 func applyShardPayload(ctx context.Context, tx *sql.Tx, body syncShardBody) error {
+	return applyShardPayloadForce(ctx, tx, body, false)
+}
+
+// applyShardPayloadForce 的 force 只影响笔记：素材是整行覆盖，本来就没有历史语义。
+func applyShardPayloadForce(ctx context.Context, tx *sql.Tx, body syncShardBody, force bool) error {
 	switch body.Kind {
 	case "note":
 		var note backupNote
@@ -510,7 +563,7 @@ func applyShardPayload(ctx context.Context, tx *sql.Tx, body syncShardBody) erro
 		if revision < 1 {
 			revision = body.Revision
 		}
-		return applyRemoteNote(ctx, tx, note, revision)
+		return applyRemoteNoteForce(ctx, tx, note, revision, force)
 	case "material":
 		var item backupMaterial
 		if err := json.Unmarshal(body.Payload, &item); err != nil {

@@ -102,9 +102,46 @@ CREATE TABLE IF NOT EXISTS sync_seen_shards (
 );
 ```
 
-冲突副本保存两端内容，分片回执跨重启保存。当前回执随处理过的分片增长，远端分片归档和回执回收尚待实现。
+**为什么需要第三张表**：计划 §2.2 原本只有两张。实现 P3-1.3 时「冲突副本可见 + 人工合并」
+必须落库——放内存会在重启后丢，用户隔天回来发现冲突没了、数据被静默选了一边。
+
+**为什么又加了第四张 `sync_seen_shards`**：分片改成内容寻址之后，每个历史版本都各留一个分片，
+每次拉取都会重新看到它们。没有回执的话，同一份分片会被反复判一遍（包括凭空造出冲突）。
+回执是**可重建的加速信息**：真丢了还能靠 `base_fingerprint` 认出旧副本，所以它按条数裁剪（见 §1.1）。
 
 ### 1.1 实体修订跟踪
+
+> **改判据的起因**：原设计只写「每实体 revision 递增」，但那是**每台机器各自的计数器**。
+> 两台都从 rev 1 起步时，「对端改到 2、本端还是 1」既可能是「对端改过而本端没动」（该应用），
+> 也可能是「两边各改了一次」（该冲突）——**数值上分不开**。
+> 按原设计实现的结果就是「A 改、B 没改」也被判冲突，最基础的同步传不过去。
+>
+> 判据是四样而非一样（`sync_state` 表）：
+>
+> | 列 | 含义 | 用途 |
+> | --- | --- | --- |
+> | `revision` | 本端每实体递增计数 | 本端版本号本身，**不可跨机比较** |
+> | `local_seq` | 全局单调序号 | 选择「自上次游标以来变了什么」 |
+> | `base_fingerprint` | 提交时本端内容的摘要 | 判断「这份远端分片是不是接着本端改的」 |
+> | `local_dirty` | 本端是否有未推送改动 | 上传确认用；不清会让本机与自己的旧分片判冲突 |
+>
+> 另一条必须记住的：`BackfillSyncState`（老库补状态）**不能**把实体记成「脏」。
+> 补状态是记账不是用户改动；记成脏会让首次同步之后每台机器都以为本端有未同步改动，
+> 于是把对端的正常改动一律判成冲突。
+>
+> 修过、且都有对应用例与退化验证的缺陷（按发现顺序）：
+>
+> | 缺陷 | 后果 | 用例 |
+> | --- | --- | --- |
+> | 只比修订号就判冲突 | 「A 改、B 没改」传不过去（`Applied:0 Conflicts:1`） | `TestSyncAppliesRemoteChangeWhenLocalUntouched` |
+> | 补状态记成脏 | 首次同步后每台都以为自己改过 | 同上 |
+> | 落库走编辑语义（`Upsert`） | 空库拉到 r2 后自己变成 r1，版本永远对不上 | `TestSyncPullPreservesRemoteRevision` |
+> | 分片名撞名 | 后推的静默覆盖先推的（同名只在单方视角成立） | `TestSyncShardNamesDoNotCollideAcrossDevices` |
+> | `Pull` 沿用名字字典序 | `…-r10` < `…-r9`，旧版最后应用 → 内容回滚 | `TestSyncPullDoesNotRollBackWithTwoDigitRevisions` |
+> | 落库用同步计数器当笔记修订号 | 笔记声称「第 1 版内容是第 11 版的」 | `TestSyncPullKeepsNoteOwnRevision` |
+> | 推送后不清脏标记 | 本机与自己刚推的分片判冲突 | `TestSyncPushThenPullAgainDoesNotConflictWithSelf` |
+> | 判旧版看同步计数器 | 同版独立改动被误当旧版跳过 | `TestSyncPullStaleShardDoesNotRewindBaseline` |
+> | 回执表只增不减 | 拉取路径上最常查的表无限增长 | `TestSyncSeenShardsAreTrimmedToRetention` |
 
 - `local_seq` 用于选择待推送变更，`revision` 用于排序分片。独立设备可以产生同一修订号的不同内容。
 - 新分片名为 `kind-id-rN.<SHA-256>`，摘要覆盖整个分片。同修订号的独立改动各有一个分片和冲突标识。旧名称仍可读，缺共同基线时保留内容分歧。
@@ -136,6 +173,21 @@ CREATE TABLE IF NOT EXISTS sync_seen_shards (
 - **全状态**：无冲突／已检测待合并／已合并（keep_local / keep_remote / merged）／
   本端无该实体（直接采用远端）。
 - **入口**：界面「同步冲突」列表，逐条显示两端差异摘要与三个按钮。
+- **界面现状（2026-12-01）**：列表已显示**两端各自的标题与正文摘要**（`syncConflictSummary.ts`，8 条单测）；
+  解析不了的原文原样展示并标「未解析」，不隐藏冲突。此前只显示「本机 r2 / 远端 r3」，
+  用户看不到任何一边的内容却要选，那是盲选。
+- **处理方式（2026-12-01 已补齐内容写入）**：`ResolveSyncConflict` 只标记已处理，
+  `ResolveSyncConflictWithBody` 才动内容——界面三个按钮走的是后者：
+  「保留本机」什么都不写（本端内容本来就是用户要的那份）；
+  「采用远端」把冲突里存的远端分片**真的落进本端**并更新同步基线；
+  「已人工合并」要求界面提交**合并后的正文**，按本端编辑语义落库（写历史、重建索引）
+  并记成待推送改动——空着提交会被拒，因为那只是把冲突藏起来。
+  「采用远端」走**显式选择**路径：拉取时的保护（拒绝同版历史不同）在这里会让用户
+  永远处理不掉冲突（实测点完报「远端分片与本地同一修订号的历史不同」），
+  但仍保留底线——不许把笔记修订号改小。
+  用例：`TestResolveConflictKeepRemoteAppliesContent`、`TestResolveConflictMergedWritesBody`、
+  真实 WebDAV 上的 `TestResolveConflictThroughRealWebDAV`（两端各改→冲突可见→采纳远端→
+  本端变成对端内容→冲突列表清空）。三条都做了退化验证：退回「只标记」时它们真的红。
 - **不做**：不做自动三方合并（字段级合并属 P4 协同范畴）；不做「静默选一边」。
 - **验收**：`TestSyncConflictProducesCopyNotSilentPick`——两端各改同一实体，
   下载后 `sync_conflicts` 有 1 行且本端数据**未被覆盖**。
@@ -270,6 +322,15 @@ type Adapter interface {
   共享的是 `cards.json`/`settings.json` 与数据契约，不是界面。
 - **P3-5.1 只读**：列表 / 正文 / 块引用跳转。
 - **P3-5.2 可编辑**：与桌面**同一修订语义**（`current_revision` 递增 + `note_revisions`）。
+  **已实现（2026-12-01）**：`NoteEditing` / `NoteMerge` / `NoteStorage` + 详情页编辑入口。
+  规则逐条对照桌面 `note.ts`：基修订号必须相等、只有 title/bodyMd 变化才 +1、
+  新建 0→1、冲突携带当前修订、文案同桌面 `NoteConflictError`。
+  存储是**一个文件**（`notes.local.json`）装当前态 + 全部修订：契约要求两者同原子提交，
+  两个文件会出现「修订号推进了但历史里查不到那一版」。损坏时只报错不写入。
+  **已如实记录的一处两端差异**：内容一个字都没变时，桌面 `upsertNote` 仍会把 `updatedAt`
+  改成 now（表现是「打开笔记再按保存，它跳到列表顶部」），安卓返回 Unchanged 不写盘。
+  安卓不跟随那个行为；合并规则统一（P3-5.3）时要一并处理，别假设两端逐字一致。
+  退化验证：去掉基修订号校验后 `:domain:jvmTest` 立刻红。
 - **P3-5.3 离线队列**：断网改动排队，恢复后合并；合并规则与 P3-1.3 同一套（不另写）。
 - **P3-5.4 平板双栏**：沿用已有能力，不重做。
 - **验收**：Android 侧 `:domain` 与 `:shared-data` 的 JVM 测试（只需 JDK 17）。

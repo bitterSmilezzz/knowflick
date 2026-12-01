@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { normalizePaperTheme, personalizationEnabled, setPersonalization, type SettingsFile, type AiSettings } from "../../domain/settings";
 import { AI_PROVIDER_PRESETS, findPresetById } from "../../domain/aiPresets";
 import { probeConnection } from "../../domain/aiChat";
@@ -22,7 +22,7 @@ import { SourceInsightPanel } from "./SourceInsightPanel";
 import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
-import { syncListConflicts, syncListDevices, syncListSnapshots, syncResolveConflict, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
+import { syncListConflicts, syncListDevices, syncListSnapshots, syncResolveConflictWithBody, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
 import { conflictPair } from "./syncConflictSummary";
 import { userError } from "./userError";
 import { webdavBackupReceipt } from "./backupCollect";
@@ -94,6 +94,9 @@ export function WorkspaceSettings({
   const [syncConflicts, setSyncConflicts] = useState<SyncConflictInfo[]>([]);
   const [syncDevices, setSyncDevices] = useState<SyncDeviceInfo[]>([]);
   const [syncSnapshots, setSyncSnapshots] = useState<string[]>([]);
+  // 每条冲突的合并草稿。用 ref 而不是 state：输入时不该重渲染整个设置页，
+  // 但这意味着**只能读到最后一次输入**——按钮点击时才取值，够用。
+  const conflictDrafts = useRef(new Map<string, string>());
 
   /** 刷新同步状态：冲突、设备、可回退快照三样一起取。 */
   const refreshSyncState = async () => {
@@ -135,9 +138,19 @@ export function WorkspaceSettings({
     }
   };
 
-  const resolveSyncConflict = async (id: string, resolution: "keep_local" | "merged") => {
+  // 冲突处理必须真的动内容：keep_remote 采纳远端、merged 写入合并后的正文。
+  // 「只标记已处理」会让冲突从列表里消失而内容没变——那是假动作，所以默认不走那条。
+  const resolveSyncConflict = async (id: string, resolution: "keep_local" | "keep_remote" | "merged", mergedBody = "") => {
     try {
-      await syncResolveConflict(id, resolution, dir);
+      if (resolution === "keep_local") {
+        await syncResolveConflictWithBody(id, "keep_local", "", "", dir);
+      } else {
+        if (resolution === "merged" && !mergedBody.trim()) {
+          setSyncMessage("请先把两端的正文并成一份再点「已人工合并」；空着提交等于只把冲突藏起来。");
+          return;
+        }
+        await syncResolveConflictWithBody(id, resolution, "", mergedBody, dir);
+      }
       await refreshSyncState();
     } catch (err) {
       setSyncMessage(userError(err));
@@ -784,7 +797,26 @@ export function WorkspaceSettings({
                               <code>{item.entityKind}/{item.entityId}</code>
                               <span className="ws-hint">本机 r{item.localRev} / 远端 r{item.remoteRev}</span>
                               <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "keep_local")}>保留本机</button>
-                              <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "merged")}>已人工合并</button>
+                              <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "keep_remote")}>采用远端</button>
+                            </div>
+                            <label className="ws-hint" style={{ display: "grid", gap: 4 }}>
+                              合并后的正文（把两端并成一份后粘进来，再点「已人工合并」）
+                              <textarea
+                                aria-label="合并后的正文"
+                                rows={3}
+                                defaultValue=""
+                                onChange={(e) => { conflictDrafts.current.set(item.id, e.target.value); }}
+                                disabled={!inShell()}
+                              />
+                            </label>
+                            <div>
+                              <button
+                                type="button"
+                                disabled={!inShell()}
+                                onClick={() => void resolveSyncConflict(item.id, "merged", conflictDrafts.current.get(item.id) ?? "")}
+                              >
+                                已人工合并
+                              </button>
                             </div>
                             <div data-conflict-side="local" style={{ display: "grid", gap: 2 }}>
                               <span className="ws-hint">本机这一版{pair.local.title ? " · " + pair.local.title : ""}{pair.local.raw ? " · 原样保存，未解析" : ""}</span>
