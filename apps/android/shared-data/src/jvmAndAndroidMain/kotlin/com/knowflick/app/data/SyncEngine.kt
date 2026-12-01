@@ -174,7 +174,10 @@ class SyncEngine(
                             kind = body.kind,
                             id = body.id,
                             localJson = localPayload?.let { String(it, Charsets.UTF_8) } ?: "",
-                            remoteJson = String(body.payload, Charsets.UTF_8),
+                            // 存**整份分片字节**而不是只存 payload：
+                            // 「采用远端」要按分片体重放（含 revision / deletedAt / base），
+                            // 只留 payload 就重放不出来，那个按钮只能假动作。
+                            remoteJson = String(bytes, Charsets.UTF_8),
                             localRevision = local?.currentRevision ?: 0,
                             remoteRevision = body.revision,
                             detectedAt = now,
@@ -195,7 +198,7 @@ class SyncEngine(
                                         kind = body.kind,
                                         id = body.id,
                                         localJson = localPayload?.let { String(it, Charsets.UTF_8) } ?: "",
-                                        remoteJson = String(body.payload, Charsets.UTF_8),
+                                        remoteJson = String(bytes, Charsets.UTF_8),
                                         localRevision = local?.currentRevision ?: 0,
                                         remoteRevision = body.revision,
                                         detectedAt = now,

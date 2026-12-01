@@ -660,6 +660,19 @@ class MainActivity : ComponentActivity() {
                                 lifecycleScope.launch {
                                     viewModel.restoreNote(note.id)?.let { viewModel.recordNoteNotice(it) }
                                 }
+                            },                            conflictPanel = {
+                                com.knowflick.app.ui.sync.NoteConflictPanel(
+                                    conflicts = viewModel.syncConflicts,
+                                    error = viewModel.syncConflictsError,
+                                    busy = viewModel.syncBusy,
+                                    // 面板要求同步返回，所以这里用 runBlocking 之外的写法：
+                                    // Compose 的 onClick 不是 suspend，交给协程并用局部状态回填结果。
+                                    // 面板自己 await 结果：这里直接给出 suspend 实现，
+                                    // 失败原因由面板显示，不再由宿主另记一条（会重复）。
+                                    onResolve = { conflict, resolution, mergedBody ->
+                                        viewModel.resolveSyncConflict(conflict, resolution, null, mergedBody)
+                                    },
+                                )
                             },
                             onExportForDesktop = { exportNotesPicker.launch("notes.json") },
                             syncPanel = {

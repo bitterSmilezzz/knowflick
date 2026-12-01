@@ -229,6 +229,53 @@ class NoteStorage(private val baseDir: File) {
     }
 
     /**
+     * 强制写入远端那一版——「采用远端」这个**用户明确选择**的落库路径。
+     *
+     * 与 [applySyncedNoteOutcome] 的唯一区别是**不再拒绝同修订号内容不同**：
+     * 拉取是自动应用，遇到历史分歧必须停下记冲突；但用户在冲突面板点了
+     * 「采用远端」，那就是他要的结果，仍按拉取的保护拒绝会让这条冲突永远处理不掉
+     * （桌面实测过这个死循环，见 applyRemoteNoteForce 的注释）。
+     *
+     * 仍然保留两条底线：
+     *  - **不把修订号改小**：改小会让历史、备份校验与编辑 CAS 全部错位；
+     *    远端版本更旧时用本端修订号写远端内容（与桌面 force 分支同一处理）。
+     *  - **历史只追加不改写**：同版号已有别的历史行时保留原行——历史记的是
+     *    「当时写下的内容」，不该被后来的取舍改写。代价是此时当前修订那一版
+     *    的历史行与当前内容不一致，这与桌面「采纳远端」的语义相同，不是可以消除的 bug。
+     */
+    @Synchronized
+    fun applySyncedNoteForce(remote: NoteView, now: Long): String? {
+        if (corruptionDetected) return CORRUPT_MESSAGE
+        val loaded = read() ?: return CORRUPT_MESSAGE
+        val current = loaded.notes.firstOrNull { it.id == remote.id }
+        val revision = if (current != null && remote.currentRevision < current.currentRevision) {
+            current.currentRevision
+        } else {
+            maxOf(remote.currentRevision, 1)
+        }
+        val written = remote.copy(currentRevision = revision)
+        val notes = if (current == null) {
+            loaded.notes + written
+        } else {
+            loaded.notes.map { if (it.id == remote.id) written else it }
+        }
+        // 历史只追加：同一 (noteId, revision) 已有行时不再写第二行。
+        val exists = loaded.revisions.any { it.noteId == written.id && it.revision == revision }
+        val revisions = if (exists) {
+            loaded.revisions
+        } else {
+            loaded.revisions + NoteRevision(
+                noteId = written.id,
+                revision = revision,
+                title = written.title,
+                bodyMd = written.bodyMd,
+                savedAt = now,
+            )
+        }
+        return write(notes, revisions)
+    }
+
+    /**
      * 导入一批笔记：只插入本地没有的 id，已有的一律**保留本地**（见 [NoteMerge]）。
      * 一条都没新增时不写盘——重复导入不该产生多余的写入，也不该推进任何修订。
      */

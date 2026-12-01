@@ -788,6 +788,18 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** 冲突副本：拉取时判定为冲突的远端内容落在这里，等人处理。 */
     private val syncConflictStore = com.knowflick.app.data.SyncConflictStore(File(application.filesDir, "store"))
+    /** 冲突处理：三种方式都要真的改内容，不能只标记（见 SyncConflictResolver）。 */
+    private val syncConflictResolver by lazy {
+        com.knowflick.app.data.SyncConflictResolver(syncConflictStore, noteStorage, syncStateStore)
+    }
+
+    /** 待处理的冲突；界面据此显示条数与每条的三个按钮。 */
+    var syncConflicts by mutableStateOf<List<com.knowflick.app.data.SyncConflictStore.Conflict>>(emptyList())
+        private set
+
+    /** 读冲突列表失败时的原因（读不出来不能显示成「没有冲突」）。 */
+    var syncConflictsError by mutableStateOf<String?>(null)
+        private set
 
     /** 同步配置（地址、账号）。界面读它显示当前配置。 */
     var syncConfig by mutableStateOf(com.knowflick.app.data.SyncConfigStore.Config())
@@ -823,6 +835,9 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         showNoteList = true
         // 打开列表时读一次同步配置：界面要显示当前填的地址与账号。
         loadSyncConfig()
+        // 每次打开列表都重读冲突：冲突可能在后台同步里新增，
+        // 只在启动时读一次的话，用户会对着过期的「没有冲突」继续干活。
+        refreshSyncConflicts()
         reloadNotes()
     }
 
@@ -971,10 +986,56 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
             val pull = pullResult.getOrThrow()
             syncNotice = "同步完成：推出 ${push.uploaded} 份，拉回 ${pull.applied} 份" +
                 (if (pull.conflicts > 0) "，${pull.conflicts} 条冲突待人工合并。" else "。")
+            refreshSyncConflicts()
             return null
         } finally {
             syncBusy = false
         }
+    }
+
+    /**
+     * 重读待处理冲突。
+     *
+     * 读失败时把原因带出去而不是留空列表：空列表会被界面显示成「没有冲突」，
+     * 而实际是冲突记录读不出来——用户以为没事，远端那份内容却已无人处理。
+     */
+    fun refreshSyncConflicts() {
+        syncConflictStore.load().fold(
+            onSuccess = {
+                syncConflicts = it
+                syncConflictsError = null
+            },
+            onFailure = {
+                syncConflicts = emptyList()
+                syncConflictsError = it.message
+            },
+        )
+    }
+
+    /**
+     * 处理一条冲突。返回 null 表示成功，否则是可展示的失败原因。
+     *
+     * 三种方式都由 [com.knowflick.app.data.SyncConflictResolver] 真的改内容：
+     * 只标记不落内容的话，冲突从列表消失、用户以为处理完了，内容其实没变。
+     */
+    suspend fun resolveSyncConflict(
+        conflict: com.knowflick.app.data.SyncConflictStore.Conflict,
+        resolution: com.knowflick.app.data.SyncConflictResolver.Resolution,
+        mergedTitle: String? = null,
+        mergedBody: String? = null,
+    ): String? {
+        val error = withContext(Dispatchers.IO) {
+            syncConflictResolver.resolve(conflict, resolution, mergedTitle, mergedBody)
+        }
+        if (error != null) return error
+        refreshSyncConflicts()
+        // 内容可能变了（采用远端 / 已合并），列表与打开的详情都要重读。
+        val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
+        noteList = snapshot.notes
+        noteListError = snapshot.error
+        val openId = openNote?.id
+        openNote = if (openId == null) null else snapshot.notes.firstOrNull { it.id == openId }
+        return null
     }
 
     private fun refreshPendingDesktopSync() {

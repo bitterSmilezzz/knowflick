@@ -94,6 +94,8 @@ fun NoteWorkspaceScreen(
     pendingDesktopHint: String? = null,
     /** 同步面板（P3-5.3）。宿主没接时为 null，界面不显示这一块。 */
     syncPanel: (@Composable () -> Unit)? = null,
+    /** 冲突面板（P3-5.3）；与 [syncPanel] 同一做法，本体在宿主里。 */
+    conflictPanel: (@Composable () -> Unit)? = null,
     /** 把当前打开的笔记删进回收站；为 null 时详情页不显示删除按钮。 */
     onDeleteNote: (suspend () -> String?)? = null,
     /** 从回收站恢复某一篇；为 null 时回收站里不显示恢复按钮。 */
@@ -133,6 +135,7 @@ fun NoteWorkspaceScreen(
                 onExportForDesktop = onExportForDesktop,
                     onClose = onClose,
                     syncPanel = syncPanel,
+                    conflictPanel = conflictPanel,
                 )
             }
             return@BoxWithConstraints
@@ -153,6 +156,7 @@ fun NoteWorkspaceScreen(
                 backEnabled = NoteWorkspaceLayout.listHandlesBack(twoPane = true, noteOpen = openedNote != null),
                 modifier = Modifier.width(NoteWorkspaceLayout.ListPaneWidth),
                 syncPanel = syncPanel,
+                    conflictPanel = conflictPanel,
             )
             // 分隔线用 1dp 的 Box：左栏与右栏各自带内边距，再加 divider 组件会多一层缩进。
             Box(

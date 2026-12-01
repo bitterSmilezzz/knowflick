@@ -74,6 +74,14 @@ fun NoteListScreen(
     /** 同步面板（P3-5.3）；宿主没接时为 null，界面不显示这一块。 */
     syncPanel: (@Composable () -> Unit)? = null,
     /**
+     * 冲突面板（P3-5.3）。
+     *
+     * 与 [syncPanel] 同一做法：面板本体在宿主里（`:app` 才拿得到冲突存储），
+     * `shared-ui` 只提供一个位置。这样 `shared-ui` 不必依赖 `:shared-data`，
+     * 分层不被一个展示插槽打破。
+     */
+    conflictPanel: (@Composable () -> Unit)? = null,
+    /**
      * 从回收站恢复一篇；为 null 时回收站里的「恢复」按钮不显示。
      *
      * 删除入口在 [NoteDetailScreen]（删的是「当前打开的那篇」）；
@@ -139,6 +147,9 @@ fun NoteListScreen(
         }
         // 同步面板（P3-5.3）：宿主没接时不显示这一块。
         syncPanel?.let { panel ->
+            Column(modifier = Modifier.padding(top = 12.dp)) { panel() }
+        }        // 冲突面板：有待处理冲突时才由宿主给出内容，宿主没接时整块不显示。
+        conflictPanel?.let { panel ->
             Column(modifier = Modifier.padding(top = 12.dp)) { panel() }
         }
         // 回收站入口：条数写在按钮里，用户不必进去才知道有没有东西可恢复。
