@@ -858,15 +858,22 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     var noteExportNotice by mutableStateOf<String?>(null)
         private set
 
+    /** 待回传篇数；-1 表示队列读不出来（界面要报错，不能显示成 0）。 */
     var pendingDesktopSyncCount by mutableIntStateOf(0)
+        private set
+    var pendingDesktopSyncError by mutableStateOf<String?>(null)
         private set
 
     private fun refreshPendingDesktopSync() {
-        pendingDesktopSyncCount = noteOfflineOutbox.count()
+        pendingDesktopSyncCount = noteOfflineOutbox.countOrError()
+        pendingDesktopSyncError = if (pendingDesktopSyncCount < 0) {
+            com.knowflick.app.data.NoteOfflineOutbox.CORRUPT_MESSAGE
+        } else null
     }
 
     /** 供列表提示：离线保存的改动待导出，不是自动合并。 */
     fun pendingDesktopSyncHint(): String? {
+        pendingDesktopSyncError?.let { return it }
         val n = pendingDesktopSyncCount
         if (n <= 0) return null
         val online = noteReachability.isOnline()
@@ -956,8 +963,10 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         }
         if (outcome is com.knowflick.app.domain.NoteSaveOutcome.Saved) {
             if (!noteReachability.isOnline()) {
-                withContext(Dispatchers.IO) { noteOfflineOutbox.markDirty(current.id) }
+                val queued = withContext(Dispatchers.IO) { noteOfflineOutbox.markDirty(current.id) }
                 refreshPendingDesktopSync()
+                // 队列写不进去也要说：笔记本身已落盘，但「待回传」这条线索丢了。
+                if (!queued) noteExportNotice = "笔记已保存，但待回传队列写入失败；导出前请重试一次。"
             }
             val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
             noteList = snapshot.notes

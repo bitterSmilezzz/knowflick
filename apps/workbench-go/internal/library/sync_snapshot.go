@@ -212,11 +212,40 @@ func (l *Library) RestoreMergeSnapshot(ctx context.Context, libDir, snapshotPath
 		}
 		counts.Materials++
 	}
+	// 历史是 append-only：快照里某版与本地同版号但内容不同时，本地那一行先挪进
+	// sync_displaced_revisions 再写快照值。直接 DO UPDATE 会静默改写用户历史
+	// （回退的语义是「回到合并前」，不是「抹掉合并后写下的历史」）。
 	for _, rev := range revisions {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO note_revisions (note_id, revision, title, body_md, saved_at) VALUES (?,?,?,?,?) ON CONFLICT(note_id, revision) DO UPDATE SET title=excluded.title, body_md=excluded.body_md, saved_at=excluded.saved_at", rev.NoteID, rev.Revision, rev.Title, rev.BodyMD, rev.SavedAt); err != nil {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sync_displaced_revisions (note_id, revision, title, body_md, saved_at)
+			SELECT h.note_id, h.revision, h.title, h.body_md, h.saved_at FROM note_revisions h
+			WHERE h.note_id = ? AND h.revision = ? AND (h.title <> ? OR h.body_md <> ?)
+			AND NOT EXISTS (SELECT 1 FROM sync_displaced_revisions d WHERE d.note_id = h.note_id AND d.revision = h.revision)`,
+			rev.NoteID, rev.Revision, rev.Title, rev.BodyMD); err != nil {
+			return counts, errtext.Wrap("移出被回退覆盖的笔记修订失败", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO note_revisions (note_id, revision, title, body_md, saved_at)
+			VALUES (?,?,?,?,?)
+			ON CONFLICT(note_id, revision) DO UPDATE SET
+				title = excluded.title, body_md = excluded.body_md, saved_at = excluded.saved_at`,
+			rev.NoteID, rev.Revision, rev.Title, rev.BodyMD, rev.SavedAt); err != nil {
 			return counts, errtext.Wrap("恢复笔记历史失败", err)
 		}
 		counts.Revisions++
+	}
+	// 回退改的是本库内容，必须把受影响实体标脏：否则下一次同步不会把这些行推出去，
+	// 另一台设备会一直留着合并后的内容，用户看到「我回退了但对面没变」。
+	now := time.Now().UnixMilli()
+	for _, note := range notes {
+		if err := touchSyncStateTx(ctx, tx, "note", note.ID, now); err != nil {
+			return counts, errtext.Wrap("回退后标记笔记待同步失败", err)
+		}
+	}
+	for _, item := range materials {
+		if err := touchSyncStateTx(ctx, tx, "material", item.ID, now); err != nil {
+			return counts, errtext.Wrap("回退后标记素材待同步失败", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return counts, errtext.Wrap("提交回退失败", err)

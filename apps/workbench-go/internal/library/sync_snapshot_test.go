@@ -185,3 +185,29 @@ func TestPullAbortsWhenSnapshotFails(t *testing.T) {
 		t.Fatalf("快照失败时不该应用任何远端变更，但 note 已被写入")
 	}
 }
+// 回退改的是本库内容：必须标脏，否则下一次 Push 不会把这些行推出去，
+// 另一台设备会一直显示合并后的内容——「我回退了但对面没变」。
+func TestRestoreMergeSnapshotMarksEntitiesDirty(t *testing.T) {
+	t.Parallel()
+	lib, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	path, err := lib.WriteMergeSnapshot(context.Background(), dir, 1000)
+	if err != nil {
+		t.Fatalf("写快照: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := lib.db.ExecContext(ctx, "DELETE FROM sync_state"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.RestoreMergeSnapshot(ctx, dir, path); err != nil {
+		t.Fatalf("回退: %v", err)
+	}
+	var dirty int
+	if err := lib.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_state WHERE entity_id = 'note-active' AND local_dirty = 1").Scan(&dirty); err != nil {
+		t.Fatal(err)
+	}
+	if dirty != 1 {
+		t.Fatalf("回退后的笔记必须标脏，得到 %d", dirty)
+	}
+}
