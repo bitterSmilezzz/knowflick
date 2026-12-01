@@ -786,6 +786,9 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     private val syncConfigStore = com.knowflick.app.data.SyncConfigStore(File(application.filesDir, "store"))
     private val syncStateStore = com.knowflick.app.data.SyncStateStore(File(application.filesDir, "store"))
 
+    /** 冲突副本：拉取时判定为冲突的远端内容落在这里，等人处理。 */
+    private val syncConflictStore = com.knowflick.app.data.SyncConflictStore(File(application.filesDir, "store"))
+
     /** 同步配置（地址、账号）。界面读它显示当前配置。 */
     var syncConfig by mutableStateOf(com.knowflick.app.data.SyncConfigStore.Config())
         private set
@@ -942,6 +945,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
                 state = syncStateStore,
                 device = config.deviceId.ifBlank { generateDeviceId() },
                 storage = noteStorage,
+                conflictStore = syncConflictStore,
             )
             val notes = noteStorage.snapshot().notes
             val pushResult = engine.push(notes)
@@ -1078,6 +1082,59 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
             openNote = snapshot.notes.firstOrNull { it.id == current.id } ?: outcome.note
         }
         return outcome
+    }
+
+    /**
+     * 把当前打开的笔记删进回收站（P3-5.3 墓碑的产生点）。
+     *
+     * 两件事必须一起做，而且用**同一个 now**：
+     *  - 内容侧：`NoteStorage.deleteNote` 写 is_deleted / deleted_at；
+     *  - 同步侧：`SyncStateStore.touch(deletedAt=now)` 推进版本并记墓碑。
+     * 只做前者的话，删除永远不会被推到另一端（这正是桌面踩过的坑，见 P3-1.4）。
+     *
+     * 返回 null 表示成功，否则是可展示的失败原因。
+     */
+    suspend fun deleteOpenNote(): String? {
+        val current = openNote ?: return "没有打开的笔记"
+        val now = System.currentTimeMillis()
+        val error = withContext(Dispatchers.IO) {
+            noteStorage.deleteNote(current.id, now)?.let { return@withContext it }
+            syncStateStore.touch("note", current.id, deletedAt = now).exceptionOrNull()
+                ?.let { "笔记已进回收站，但同步状态没写上：${it.message}" }
+        }
+        if (error != null) return error
+        afterNoteMutation()
+        noteExportNotice = "已移入回收站；下次同步会把它标成已删除。"
+        return null
+    }
+
+    /**
+     * 从回收站恢复一篇笔记：清删除态，并推进同步版本把墓碑撤销掉。
+     *
+     * 版本仍要推进（`touch` 不传 deletedAt 即清空）：
+     * 否则另一端看到「同一个版本但墓碑没了」，无法判断该不该跟着恢复。
+     */
+    suspend fun restoreNote(noteId: String): String? {
+        val now = System.currentTimeMillis()
+        val error = withContext(Dispatchers.IO) {
+            noteStorage.restoreNote(noteId, now)?.let { return@withContext it }
+            syncStateStore.touch("note", noteId).exceptionOrNull()
+                ?.let { "笔记已恢复，但同步状态没写上：${it.message}" }
+        }
+        if (error != null) return error
+        afterNoteMutation()
+        noteExportNotice = "已恢复；下次同步会撤销它的删除标记。"
+        return null
+    }
+
+    /** 笔记内容改过之后的统一收尾：重读列表、刷新打开的那一篇。 */
+    private suspend fun afterNoteMutation() {
+        val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
+        noteList = snapshot.notes
+        noteListError = snapshot.error
+        val openId = openNote?.id
+        openNote = if (openId == null) null else snapshot.notes.firstOrNull { it.id == openId }
+        refreshPendingDesktopSync()
     }
 
     fun openHelp() {
