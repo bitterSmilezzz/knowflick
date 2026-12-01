@@ -251,6 +251,61 @@ class NoteStorageTest {
         assertEquals(applied.title, "本机更新的标题")
     }
 
+    /**
+     * 删除是软删：内容与历史都不动，只写删除态。
+     *
+     * **不推进 currentRevision** 是硬要求：桌面 `Library.Delete` 就只写
+     * is_deleted / deleted_at。安卓若在这里 +1，同一笔记的 payload 在两端字节不同、
+     * 分片名随之不同，两端就互相看不见对方的分片（内容寻址）。
+     */
+    @Test
+    fun deleteMarksTombstoneWithoutAdvancingRevision() {
+        val local = imported()
+        storage.importNotes(listOf(local), now = 1)
+        val before = storage.snapshot()
+        assertNull(storage.deleteNote(local.id, now = 500), "删除不该失败")
+        val after = storage.snapshot()
+        val deleted = after.notes.first { it.id == local.id }
+        assertTrue(deleted.isDeleted, "删除态要置上")
+        assertEquals(500L, deleted.deletedAt, "删除时间要落")
+        assertEquals(before.notes[0].currentRevision, deleted.currentRevision, "修订号不许变")
+        assertEquals(before.revisions.size, after.revisions.size, "删除不是编辑，历史不该多一版")
+    }
+
+    /** 恢复是墓碑的撤销：删除态清空、修订号同样不动。 */
+    @Test
+    fun restoreClearsTombstoneWithoutAdvancingRevision() {
+        val local = imported()
+        storage.importNotes(listOf(local), now = 1)
+        val before = storage.snapshot()
+        assertNull(storage.deleteNote(local.id, now = 500), "删除不该失败")
+        assertNull(storage.restoreNote(local.id, now = 600), "恢复不该失败")
+        val restored = storage.snapshot().notes.first { it.id == local.id }
+        assertTrue(!restored.isDeleted, "恢复后回到主列表")
+        assertNull(restored.deletedAt, "删除时间要清干净")
+        assertEquals(before.notes[0].currentRevision, restored.currentRevision, "修订号不许变")
+    }
+
+    /** 重复点「删除」不该产生多余的写入。 */
+    @Test
+    fun repeatedDeleteIsNoOp() {
+        val local = imported()
+        storage.importNotes(listOf(local), now = 1)
+        assertNull(storage.deleteNote(local.id, now = 500), "删除不该失败")
+        val once = storage.snapshot()
+        assertNull(storage.deleteNote(local.id, now = 900), "重复删除不该失败")
+        val twice = storage.snapshot()
+        assertEquals(once.notes, twice.notes, "重复删除不该改内容")
+        assertEquals(500L, twice.notes[0].deletedAt, "保留第一次的删除时间")
+    }
+
+    /** 删除本机没有的笔记要报错，不能静默成功。 */
+    @Test
+    fun deleteMissingNoteReportsError() {
+        val error = storage.deleteNote("不存在", now = 500)
+        assertTrue(error != null, "必须报错，否则用户以为删掉了")
+    }
+
     /** 空目录：能正常读成空集，不算错误（第一次打开应用就是这种状态）。 */
     @Test
     fun missingFileIsEmptyNotError() {

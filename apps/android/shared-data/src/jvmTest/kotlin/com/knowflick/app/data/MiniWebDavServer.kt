@@ -46,6 +46,11 @@ class MiniWebDavServer {
 
     fun objectBytes(name: String): ByteArray? = objects[name]
 
+    /** 直接放进一个对象：测试要构造「远端已有某份分片」时用。 */
+    fun putObject(name: String, bytes: ByteArray) {
+        objects[name] = bytes
+    }
+
     private fun handle(exchange: HttpExchange) {
         try {
             val path = exchange.requestURI.path

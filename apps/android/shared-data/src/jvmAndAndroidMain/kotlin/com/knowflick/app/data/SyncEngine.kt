@@ -138,7 +138,11 @@ class SyncEngine(
             if (body.kind != parsed.kind || body.id.isEmpty() || body.revision != parsed.revision) {
                 return Result.failure(IllegalStateException("同步分片 ${ref.name} 的内容与文件名不一致"))
             }
-            val local = localNotes.firstOrNull { it.id == body.id }
+            // 本端内容**每片重读**：入参是本机笔记列表，但它可能比盘上旧
+            // （同步过程中别的路径改过库）。判据拿过期内容比对会把
+            // 「本端已改」看成「本端没有」，进而把远端旧版本应用进来。
+            val liveNotes = storage?.snapshot()?.notes ?: localNotes
+            val local = liveNotes.firstOrNull { it.id == body.id }
             val localPayload = local?.let { SyncShardProtocol.encodeNote(it.toShardEntity()) }
             // 状态**每片重读**：同一实体的后续分片要对着刚写下的基线判定。
             // 早先只在循环外读一次，于是第二片还在用过期基线——
@@ -265,15 +269,23 @@ class SyncEngine(
                 id = id,
                 title = root["title"]?.jsonPrimitive?.content ?: "",
                 bodyMd = root["bodyMd"]?.jsonPrimitive?.content ?: "",
-                notebook = root["notebook"]?.jsonPrimitive?.content,
+                // 可为空的字段必须走 nullString，不能直接取 jsonPrimitive.content：
+                // JsonNull 也是 JsonPrimitive，它的 content 是字面量 "null"，
+                // 会把 null 读成一个叫 "null" 的笔记本名/来源素材 id。
+                // 后果不只是显示难看：payload 字节变了，分片名就与桌面不同，
+                // 两端从此互相看不见对方的分片（内容寻址）。
+                notebook = root["notebook"].nullString(),
                 tags = tags,
                 isPinned = root["isPinned"]?.jsonPrimitive?.content?.toBoolean() ?: false,
                 isFavorite = root["isFavorite"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                archivedAt = root["archivedAt"].nullLong(),
+                sourceMaterialId = root["sourceMaterialId"].nullString(),
                 currentRevision = root["currentRevision"]?.jsonPrimitive?.content?.toLongOrNull() ?: 1,
                 createdAt = root["createdAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
                 updatedAt = root["updatedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
                 isDeleted = root["isDeleted"]?.jsonPrimitive?.content?.toBoolean() ?: false,
-                deletedAt = root["deletedAt"]?.jsonPrimitive?.content?.toLongOrNull(),
+                deletedAt = root["deletedAt"].nullLong(),
+                excludeFromProfile = root["excludeFromProfile"]?.jsonPrimitive?.content?.toBoolean() ?: false,
             )
         } catch (_: Exception) {
             null
@@ -297,6 +309,24 @@ class SyncEngine(
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * 读可为空的字符串（JSON null 与缺字段都给 null）。
+     *
+     * 直接取 jsonPrimitive.content 会把 JsonNull 读成字面量 "null"。
+     */
+    private fun kotlinx.serialization.json.JsonElement?.nullString(): String? {
+        if (this == null || this is kotlinx.serialization.json.JsonNull) return null
+        val primitive = this as? JsonPrimitive ?: return null
+        return primitive.content
+    }
+
+    /** 读可为空的数字（JSON null 与缺字段都给 null）。 */
+    private fun kotlinx.serialization.json.JsonElement?.nullLong(): Long? {
+        if (this == null || this is kotlinx.serialization.json.JsonNull) return null
+        val primitive = this as? JsonPrimitive ?: return null
+        return primitive.content.toLongOrNull()
     }
 
     /** 从分片名里取修订号（用于排序）。 */

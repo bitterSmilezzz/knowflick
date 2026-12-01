@@ -102,6 +102,57 @@ class NoteStorage(private val baseDir: File) {
     }
 
     /**
+     * 把一篇笔记软删进回收站（P3-5.3 墓碑的**产生点**）。
+     *
+     * 与桌面 `Library.Delete` 同一口径，两条都很关键：
+     *  - **不推进 currentRevision**：桌面就只写 is_deleted / deleted_at，
+     *    current_revision 一个字节都不动。安卓若在这里 +1，
+     *    同一篇笔记的 payload 在两端就不同，分片名随之不同（内容寻址）；
+     *  - **不动历史行**：回收站不是一次编辑，note_revisions 里不该多出一版。
+     *
+     * 墓碑本身（同步状态里的 deleted_at）由调用方在同一时刻写入——
+     * 这里只负责内容侧的删除态，两处用**同一个 now** 才能对上。
+     *
+     * 返回 null 表示成功，否则是可展示的失败原因。
+     */
+    @Synchronized
+    fun deleteNote(noteId: String, now: Long): String? {
+        return setDeleted(noteId, deleted = true, now = now)
+    }
+
+    /**
+     * 从回收站恢复一篇笔记。
+     *
+     * 与桌面 `Library.Restore` 同一口径：只清 is_deleted / deleted_at，
+     * 不推进 currentRevision、不改 updatedAt。
+     * 版本仍要在**同步状态**里推进（由调用方负责），否则另一端看到的还是「已删除」。
+     */
+    @Synchronized
+    fun restoreNote(noteId: String, now: Long): String? {
+        return setDeleted(noteId, deleted = false, now = now)
+    }
+
+    /**
+     * 改删除态的共同实现。
+     *
+     * [now] 只在**进入**回收站时写进 deletedAt；恢复时清成 null，不留旧时间戳。
+     * 已经处于目标状态时直接返回成功且不写盘：重复点「删除」不该产生多余的写入。
+     */
+    private fun setDeleted(noteId: String, deleted: Boolean, now: Long): String? {
+        if (corruptionDetected) return CORRUPT_MESSAGE
+        val loaded = read() ?: return CORRUPT_MESSAGE
+        val current = loaded.notes.firstOrNull { it.id == noteId }
+            ?: return "本机没有这篇笔记（$noteId）"
+        if (current.isDeleted == deleted) return null
+        val updated = current.copy(
+            isDeleted = deleted,
+            deletedAt = if (deleted) now else null,
+        )
+        // 历史行不动：删除不是一次编辑，回收站也不该在修订历史里多一版。
+        return write(loaded.notes.map { if (it.id == noteId) updated else it }, loaded.revisions)
+    }
+
+    /**
      * 写入远端同步过来的一版笔记（P3-5.3）。
      *
      * 与 [applyEdit] 的差别正是同步与「用户编辑」的区别：

@@ -282,9 +282,8 @@ class SyncEngineTest {
      * 这条是判据放行、写库时才发现「同一修订号在库里已有不同内容」
      * （桌面那边叫 errShardHistoryDiverged）。
      *
-     * 构造用的是**调用方列表过期**这个真实情形：拉取的入参是本机笔记列表，
-     * 它可能比盘上旧（同步过程中被别的路径改过）。判据据此以为本端没有这篇，
-     * 放行写入；写库时才发现盘上同修订号的内容不一样。
+     * 场景是两端各自从同一基线改到同一修订号：判据看到「基线吻合」判为应用，
+     * 写库时才发现同版号内容不一样。
      *
      * 这条用例是补出来的：把冲突还原成「整批失败」时上一条**照样绿**，
      * 因为它根本没走到写入那一步——不补就等于这道分支没有守卫。
@@ -293,25 +292,44 @@ class SyncEngineTest {
     fun sameRevisionDivergenceDoesNotAbortTheBatch() {
         val server = MiniWebDavServer()
         try {
-            val source = SyncStateStore(tempDir())
-            source.touch("note", "n1").getOrThrow()
-            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
-                .push(listOf(note("n1", "远端标题", "远端正文"))).getOrThrow()
-
             val dir = tempDir()
             val storage = NoteStorage(dir)
-            // 盘上先有同 id、同修订号（1）但内容不同的一篇。
-            storage.importNotes(listOf(note("n1", "本地标题", "本地正文")), now = 1)
+            // 本机已有 n1 的第 2 版（内容 X）。
+            storage.importNotes(listOf(note("n1", "本地标题", "本地正文", revision = 2)), now = 1)
+            val localNote = storage.snapshot().notes.first { it.id == "n1" }
+            val localPayload = SyncShardProtocol.encodeNote(
+                SyncShardProtocol.NoteEntity(
+                    id = "n1", title = localNote.title, bodyMd = localNote.bodyMd,
+                    tags = emptyList(), currentRevision = localNote.currentRevision,
+                    createdAt = localNote.createdAt, updatedAt = localNote.updatedAt,
+                ),
+            )
+
+            // 远端那份是**同一基线改到同一修订号**的另一份内容（Y）。
+            val remoteBody = SyncShardProtocol.ShardBody(
+                kind = "note", id = "n1", revision = 2, deletedAt = null,
+                originDevice = "device-a", base = SyncShardProtocol.digest(localPayload),
+                payload = SyncShardProtocol.encodeNote(
+                    SyncShardProtocol.NoteEntity(
+                        id = "n1", title = "远端标题", bodyMd = "远端正文",
+                        tags = emptyList(), currentRevision = 2,
+                        createdAt = 50, updatedAt = 100,
+                    ),
+                ),
+            )
+            val bytes = SyncShardProtocol.encode(remoteBody)
+            server.putObject(SyncShardProtocol.shardName(remoteBody, bytes), bytes)
+
             val state = SyncStateStore(dir)
             val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b", storage)
-            // 入参给空列表 = 调用方以为本端没有这篇（列表过期）。
-            val pull = engine.pull(emptyList())
+            val pull = engine.pull(listOf(localNote))
             assertTrue("不该整批失败：${pull.exceptionOrNull()?.message}", pull.isSuccess)
             assertEquals("同修订号内容不同要记成冲突", 1, pull.getOrThrow().conflicts)
             assertEquals("冲突的那篇不该被写进去", 0, pull.getOrThrow().applied)
             // 本地内容必须原样保留：静默选边是规格禁止的。
             val local = storage.snapshot().notes.first { it.id == "n1" }
             assertEquals("本地标题", local.title)
+            assertEquals("本地正文", local.bodyMd)
         } finally {
             server.stop()
         }
@@ -348,6 +366,130 @@ class SyncEngineTest {
                 "远端那份内容必须留在冲突记录里",
                 conflicts[0].remoteJson.contains("远端标题"),
             )
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * 墓碑必须真的传到另一台：A 删掉并同步，B 同步后这篇进回收站。
+     *
+     * 用产品真实入口（[NoteStorage.deleteNote]）而不是手动改 isDeleted：
+     * 手动改等于绕过被测行为，测不出「删除这条路径上墓碑有没有被写」。
+     */
+    @Test
+    fun tombstoneTravelsToTheOtherEnd() {
+        val server = MiniWebDavServer()
+        try {
+            // A 端：先有这篇笔记，删掉，推送。
+            val dirA = tempDir()
+            val storageA = NoteStorage(dirA)
+            storageA.importNotes(listOf(note("n1", "标题", "正文")), now = 1)
+            val stateA = SyncStateStore(dirA)
+            stateA.touch("note", "n1", deletedAt = 200).getOrThrow()
+            storageA.deleteNote("n1", now = 200).let { assertEquals(null, it) }
+            val engineA = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a", storageA)
+            val push = engineA.push(storageA.snapshot().notes).getOrThrow()
+            assertEquals("删除态也要推出去", 1, push.uploaded)
+
+            // B 端：同步，这篇必须进回收站（isDeleted=true）。
+            val dirB = tempDir()
+            val storageB = NoteStorage(dirB)
+            val stateB = SyncStateStore(dirB)
+            val engineB = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateB, "device-b", storageB)
+            val pull = engineB.pull(emptyList()).getOrThrow()
+            assertEquals(1, pull.applied)
+            val remote = storageB.snapshot().notes.first { it.id == "n1" }
+            assertTrue("远端删了，本机也该进回收站", remote.isDeleted)
+            assertEquals("删除时间要一起带过来", 200L, remote.deletedAt)
+            // 同步状态里的墓碑也要落，否则下次拉取认不出这篇已删。
+            val entity = stateB.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+            assertEquals("墓碑要写进同步状态", 200L, entity.deletedAt)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * 删除后从另一端拉回同一篇，本机不能复活。
+     *
+     * 这条是墓碑存在的**理由**：没有墓碑的话，A 删了、B 还留着旧版本，
+     * B 会把「没有」当成「新增」再传回来，删除在两台机器上都生效不了。
+     */
+    @Test
+    fun tombstoneSuppressesResurrection() {
+        val server = MiniWebDavServer()
+        try {
+            val dirA = tempDir()
+            val storageA = NoteStorage(dirA)
+            storageA.importNotes(listOf(note("n1", "标题", "正文")), now = 1)
+            val stateA = SyncStateStore(dirA)
+            stateA.touch("note", "n1", deletedAt = 200).getOrThrow()
+            storageA.deleteNote("n1", now = 200).let { assertEquals(null, it) }
+            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a", storageA)
+                .push(storageA.snapshot().notes).getOrThrow()
+
+            // B 端已经拉过一次墓碑；再拉一次不该把这篇「复活」回来。
+            val dirB = tempDir()
+            val storageB = NoteStorage(dirB)
+            val stateB = SyncStateStore(dirB)
+            val engineB = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateB, "device-b", storageB)
+            engineB.pull(emptyList()).getOrThrow()
+            val afterFirst = storageB.snapshot().notes.firstOrNull { it.id == "n1" }
+            assertTrue("第一次拉取后这篇是删除态", afterFirst!!.isDeleted)
+
+            // 再拉一次：同样的分片应该被回执跳过，不该改状态。
+            val second = engineB.pull(emptyList()).getOrThrow()
+            assertEquals("重放不该再应用", 0, second.applied)
+            val afterSecond = storageB.snapshot().notes.first { it.id == "n1" }
+            assertTrue("复活是不行的", afterSecond.isDeleted)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * 回收站恢复也要传播：A 恢复并同步，B 同步后这篇回到主列表。
+     *
+     * 恢复是墓碑的**撤销**（rev 推进、墓碑清空）：只清本机的 is_deleted，
+     * 另一端看到的还是「已删除」，恢复了也不传播。
+     */
+    @Test
+    fun restoreClearsTombstoneOnTheOtherEnd() {
+        val server = MiniWebDavServer()
+        try {
+            val dirA = tempDir()
+            val storageA = NoteStorage(dirA)
+            storageA.importNotes(listOf(note("n1", "标题", "正文")), now = 1)
+            val stateA = SyncStateStore(dirA)
+            // 删掉并同步一次。
+            stateA.touch("note", "n1", deletedAt = 200).getOrThrow()
+            storageA.deleteNote("n1", now = 200).let { assertEquals(null, it) }
+            val engineA = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a", storageA)
+            engineA.push(storageA.snapshot().notes).getOrThrow()
+
+            val dirB = tempDir()
+            val storageB = NoteStorage(dirB)
+            val stateB = SyncStateStore(dirB)
+            val engineB = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateB, "device-b", storageB)
+            engineB.pull(emptyList()).getOrThrow()
+            assertTrue("先删到回收站", storageB.snapshot().notes.first { it.id == "n1" }.isDeleted)
+
+            // A 端恢复并再同步一次。
+            storageA.restoreNote("n1", now = 300).let { assertEquals(null, it) }
+            stateA.touch("note", "n1").getOrThrow()
+            val secondPush = engineA.push(storageA.snapshot().notes).getOrThrow()
+            assertEquals("恢复也要推出去", 1, secondPush.uploaded)
+
+            // B 端再拉：这篇必须回到主列表（isDeleted=false）。
+            val secondPull = engineB.pull(emptyList()).getOrThrow()
+            assertEquals(1, secondPull.applied)
+            val restored = storageB.snapshot().notes.first { it.id == "n1" }
+            assertTrue("恢复要传过来", !restored.isDeleted)
+            assertEquals("删除时间要清掉", null, restored.deletedAt)
+            // 同步状态里的墓碑也要清，否则下次拉取还当它是删的。
+            val entity = stateB.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+            assertEquals("墓碑要清空", null, entity.deletedAt)
         } finally {
             server.stop()
         }
