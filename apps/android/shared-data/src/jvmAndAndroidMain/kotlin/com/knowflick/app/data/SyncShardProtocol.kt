@@ -1,0 +1,259 @@
+package com.knowflick.app.data
+
+import java.security.MessageDigest
+import java.util.Base64
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 同步分片协议（P3-5.3）的**安卓版**。
+ *
+ * 分片名 = `kind-<净化后的 id>-rN.<sha256(分片体字节)>`。
+ * 内容寻址意味着**名字由内容决定**：两端算出的名字不同，就互相看不见对方的分片。
+ * 所以字节级一致是硬要求，用桌面生成的黄金向量钉住（与判据同一套路）。
+ *
+ * 字段顺序、`base` 空时省略、`deletedAt` 显式 null、Go 的 HTML 字符转义——
+ * 都要与桌面 `encoding/json` 一致。
+ */
+object SyncShardProtocol {
+
+    /** 分片体。与桌面 `syncShardBody` 一一对应，顺序也一致。 */
+    data class ShardBody(
+        val kind: String,
+        val id: String,
+        val revision: Long,
+        val deletedAt: Long?,
+        val originDevice: String,
+        val base: String,
+        /** 实体内容（原始字节）。 */
+        val payload: ByteArray,
+    )
+
+    /**
+     * 编码分片体，**字节必须与桌面逐字节相同**。
+     *
+     * payload 是**嵌套 JSON 对象**而不是字符串——桌面那边是 json.RawMessage。
+     * RawMessage 是已编码字节，嵌进去时**不再二次转义**（实测：里面的 `<` 保持原样）。
+     * 手写拼接是为了控制字节：kotlinx 会重排或用不同转义，字节一变内容寻址的名字就变了。
+     */
+    fun encode(body: ShardBody): ByteArray {
+        val out = StringBuilder()
+        out.append("{")
+        out.append("\"kind\":").append(goJsonString(body.kind))
+        out.append(",\"id\":").append(goJsonString(body.id))
+        out.append(",\"revision\":").append(body.revision)
+        out.append(",\"deletedAt\":")
+        if (body.deletedAt == null) out.append("null") else out.append(body.deletedAt)
+        out.append(",\"originDevice\":").append(goJsonString(body.originDevice))
+        if (body.base.isNotEmpty()) {
+            out.append(",\"base\":").append(goJsonString(body.base))
+        }
+        out.append(",\"payload\":").append(String(body.payload, Charsets.UTF_8))
+        out.append("}")
+        return out.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * 与 Go `encoding/json` **同一套**字符串转义。
+     *
+     * 关键差异：Go 默认把 `<` `>` `&` 转成 \u003c \u003e \u0026（防 HTML 注入），
+     * kotlinx 不会——两者混用会让含这些字符的标题算出**不同的分片名**，
+     * 两端就互相看不见对方的分片。所以这里手写，不用 kotlinx 的编码。
+     *
+     * Go 还会转义 U+2028 / U+2029（JSON 里合法的行分隔符）。
+     *
+     * **只适用于顶层字段**：桌面那边 payload 是 `json.RawMessage`（已编码的字节），
+     * 嵌进分片体时**不会**二次转义——实测 `json.Marshal` 嵌套 RawMessage 时
+     * 里面的 `<` 保持原样。所以 payload 原样嵌入即可，套上转义反而会不一致。
+     */
+    fun goJsonString(value: String): String {
+        val out = StringBuilder(value.length + 2)
+        out.append('\"') // 双引号
+        for (r in value) {
+            when (r.code) {
+                34 -> out.append("\\\"")
+                92 -> out.append("\\\\")
+                10 -> out.append("\\n")
+                13 -> out.append("\\r")
+                9 -> out.append("\\t")
+                60 -> out.append("\\u003c")
+                62 -> out.append("\\u003e")
+                38 -> out.append("\\u0026")
+                0x2028 -> out.append("\\u2028")
+                0x2029 -> out.append("\\u2029")
+                else -> {
+                    if (r.code < 0x20) {
+                        out.append("\\u").append(String.format("%04x", r.code))
+                    } else {
+                        out.append(r)
+                    }
+                }
+            }
+        }
+        out.append('\"')
+        return out.toString()
+    }
+
+    /**
+     * 分片名：`kind-<净化后的 id>-rN.<sha256(分片体字节)>`。
+     *
+     * 净化规则与桌面一致：只保留字母数字与 `-` `_`，其余换 `_`；
+     * 超过 48 字符时截断并补 4 字节短哈希（防撞名）。
+     */
+    fun shardName(body: ShardBody, bytes: ByteArray = encode(body)): String {
+        return shardName(body.kind, body.id, body.revision, bytes)
+    }
+
+    fun shardName(kind: String, id: String, revision: Long, bytes: ByteArray): String {
+        return kind + "-" + sanitizeShardSegment(id) + "-r" + revision + "." + digest(bytes)
+    }
+
+    /** 净化 id：与桌面 sanitizeShardSegment 同一规则。 */
+    fun sanitizeShardSegment(id: String): String {
+        val max = 48
+        val sb = StringBuilder()
+        for (r in id) {
+            val code = r.code
+            val keep = (code in 97..122) || (code in 65..90) || (code in 48..57) || code == 45 || code == 95
+            sb.append(if (keep) r else "_")
+        }
+        var out = sb.toString()
+        if (out.length > max) {
+            val sum = MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
+            val suffix = sum.take(4).joinToString("") { "%02x".format(it) }
+            out = out.substring(0, max) + "-" + suffix
+        }
+        return out
+    }
+
+    /** SHA-256 十六进制小写，与桌面 shardDigest 同一算法。 */
+    fun digest(data: ByteArray): String {
+        val sum = MessageDigest.getInstance("SHA-256").digest(data)
+        val out = StringBuilder(sum.size * 2)
+        for (b in sum) {
+            val v = b.toInt() and 0xff
+            out.append("0123456789abcdef"[v ushr 4])
+            out.append("0123456789abcdef"[v and 0x0f])
+        }
+        return out.toString()
+    }
+
+    /**
+     * 解析远端分片名：拿到 kind、id、修订号。解析不出来返回 null。
+     *
+     * 远端目录里可能有别的工具放的杂项文件，不该让同步整体失败。
+     */
+    fun parseShardName(name: String): Parsed? {
+        val dot = name.indexOf('.')
+        val stem: String
+        val digestPart: String?
+        if (dot >= 0) {
+            stem = name.substring(0, dot)
+            digestPart = name.substring(dot + 1)
+            if (!isShardDigest(digestPart)) return null
+        } else {
+            stem = name
+            digestPart = null
+        }
+        val marker = stem.lastIndexOf("-r")
+        if (marker <= 0) return null
+        val revision = stem.substring(marker + 2).toLongOrNull() ?: return null
+        if (revision <= 0) return null
+        val kindAndId = stem.substring(0, marker)
+        val sep = kindAndId.indexOf('-')
+        if (sep <= 0) return null
+        val kind = kindAndId.substring(0, sep)
+        val id = kindAndId.substring(sep + 1)
+        if (kind.isEmpty() || id.isEmpty()) return null
+        return Parsed(kind, id, revision, digestPart)
+    }
+
+    /** 解析结果。 */
+    data class Parsed(val kind: String, val id: String, val revision: Long, val digest: String?)
+
+    /** 摘要必须是 64 位十六进制。 */
+    fun isShardDigest(text: String): Boolean {
+        if (text.length != 64) return false
+        return text.all { it in '0'..'9' || it in 'a'..'f' }
+    }
+
+    /**
+     * 从分片体真实字节里切出 payload 的**原始子串**。
+     *
+     * 为什么不能用 JSON 解析再拼回去：kotlinx 的解析会**丢掉原始键序**，
+     * 而 payload 是嵌套进分片体的对象，键序一变字节就变、分片名就变。
+     */
+    fun extractPayloadBytes(bytes: ByteArray): ByteArray {
+        val text = String(bytes, Charsets.UTF_8)
+        val marker = "\"payload\":"
+        val start = text.indexOf(marker)
+        if (start < 0) return ByteArray(0)
+        val from = start + marker.length
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var i = from
+        while (i < text.length) {
+            val c = text[i]
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    c == '\\' -> escaped = true
+                    c == '\"' -> inString = false
+                }
+            } else {
+                when (c) {
+                    '\"' -> inString = true
+                    '{', '[' -> depth++
+                    '}', ']' -> {
+                        depth--
+                        if (depth == 0) return text.substring(from, i + 1).toByteArray(Charsets.UTF_8)
+                    }
+                }
+            }
+            i++
+        }
+        return ByteArray(0)
+    }
+
+    /** 解析桌面生成的分片协议向量。 */
+    fun parseShardVectors(json: String): List<ShardVector> {
+        val root = Json.parseToJsonElement(json)
+        val list = root as? JsonArray ?: return emptyList()
+        return list.map { element ->
+            val obj = element.jsonObject
+            val body = obj["body"]!!.jsonObject
+            val bytes = Base64.getDecoder().decode(obj["bytes"]!!.jsonPrimitive.content)
+            ShardVector(
+                name = obj["name"]!!.jsonPrimitive.content,
+                bytes = bytes,
+                shardName = obj["shardName"]!!.jsonPrimitive.content,
+                body = ShardBody(
+                    kind = body["kind"]!!.jsonPrimitive.content,
+                    id = body["id"]!!.jsonPrimitive.content,
+                    revision = body["revision"]!!.jsonPrimitive.content.toLong(),
+                    deletedAt = body["deletedAt"].longOrNull(),
+                    originDevice = body["originDevice"]!!.jsonPrimitive.content,
+                    base = body["base"]?.jsonPrimitive?.content ?: "",
+                    payload = extractPayloadBytes(bytes),
+                ),
+            )
+        }
+    }
+
+    /** 一条分片协议向量。 */
+    data class ShardVector(
+        val name: String,
+        val bytes: ByteArray,
+        val shardName: String,
+        val body: ShardBody,
+    )
+
+    private fun JsonElement?.longOrNull(): Long? {
+        if (this == null || this.toString() == "null") return null
+        return this.jsonPrimitive.content.toLong()
+    }
+}
