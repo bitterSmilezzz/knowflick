@@ -63,9 +63,12 @@
 ```sql
 -- 每个实体的同步版本。惰性建：读取某实体时才补一行，避免打开老库就全表扫描。
 CREATE TABLE IF NOT EXISTS sync_state (
-  entity_kind TEXT NOT NULL,      -- material|card|artifact|note|knowledge_base|note_property|note_view|tag|...
+  entity_kind TEXT NOT NULL,      -- 当前实现纳入 note / material
   entity_id   TEXT NOT NULL,
-  revision    INTEGER NOT NULL,   -- 本地递增，不是时间戳
+  revision    INTEGER NOT NULL,   -- 本端每实体递增，不是时间戳
+  synced_revision INTEGER,        -- 上次对齐时的版本；NULL = 从未对齐
+  local_dirty INTEGER NOT NULL DEFAULT 0,
+  base_fingerprint TEXT NOT NULL DEFAULT '', -- 写入所基于的内容摘要（判冲突用）
   deleted_at  INTEGER,            -- 墓碑：只标记不物理删
   origin_device TEXT NOT NULL,
   updated_at  INTEGER NOT NULL,
@@ -93,8 +96,11 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
   resolved_at  INTEGER,           -- 空表示还没合并
   resolution   TEXT               -- keep_local|keep_remote|merged
 );
-```
 
+-- 已处理过的远端分片（按分片名）。同步重放不该在每次同步时重复判一次冲突。
+CREATE TABLE IF NOT EXISTS sync_seen_shards (
+  name TEXT PRIMARY KEY
+);
 **为什么需要第三张表**：计划 §2.2 原本只有两张。实现 P3-1.3 时「冲突副本可见 + 人工合并」
 必须落库——放内存会在重启后丢，用户隔天回来发现冲突没了、数据被静默选了一边。
 
@@ -122,6 +128,17 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
 > 补状态是记账不是用户改动；记成脏会让首次同步之后每台机器都以为本端有未同步改动，
 > 于是把对端的正常改动一律判成冲突。
 >
+> 第三轮（2026-12-01）把分片身份从「kind-id-rN」改成**内容寻址**：`kind-id-rN.<内容摘要>`。
+> 原因是两台机器都用**各自的**同步计数器：两边都 backfill 后各改一次，都会生成
+> `note-x-r2`，后推的在 WebDAV 上**静默覆盖**先推的——两端都看不到提示。
+> 现在同名同内容的分片仍是同一份（重放幂等），同版本不同内容各存一份，
+> 拉取时按「提交基线」判：远端分片声称的 `base` 若等于本端当前内容摘要，说明是**接着本端往下改**，
+> 直接应用；否则是**两端各改了一次**，落冲突副本保两份。
+> 旧格式分片（无摘要后缀、无 `base`）仍可读取，按「分歧即冲突」处理。
+> 推送侧现在会在**上传成功后**把该行记成已对齐（`synced_revision`/`base_fingerprint`），
+> 否则本机推完再拉，会把自己刚推的那版当成对端的改动而判冲突（`TestSyncPushThenPullAgainDoesNotConflictWithSelf`）。
+> `sync_service_test.go` 另补四条服务层用例（只读库拒绝、空地址拒绝、真实 WebDAV 跑通、
+> **拉取失败就不推送**），此前「立即同步」这条路库层全绿却一次没跑过。
 > 同一轮还修掉三处会让「同步」看起来在跑、实际在改坏数据的缺陷（都有一条对应用例，
 > 且都做了退化验证）：
 >

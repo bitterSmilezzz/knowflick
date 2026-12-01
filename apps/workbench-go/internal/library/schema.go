@@ -557,22 +557,19 @@ const SchemaSQL = `
             entity_kind   TEXT NOT NULL,          -- material|card|artifact|note|tag|...
             entity_id     TEXT NOT NULL,
             revision      INTEGER NOT NULL,       -- 本端每实体递增，不是时间戳
-            -- 上次与远端对齐时的修订号。没有它，「对端改过」与「本端改过」在数值上
-            -- 无法区分：两台机器都从 rev 1 起步，B 没动过，A 改到 rev 2 推上来，
-            -- B 拉取时看到本端 1、远端 2，只能判成冲突——连「A 改、B 没改」这种
-            -- 最基础的同步都传不过去（探针实测得到 Applied:0 Conflicts:1）。
-            -- synced_revision 为 NULL 表示「从未与远端对齐过」，此时任何远端版本
-            -- 都是新的，应当直接应用。
-            synced_revision INTEGER,
-            -- 本端自我上次对齐（synced_revision）之后是否改过。它与 synced_revision
-            -- 分工：前者答「本端有没有未同步的改动」，后者答「对齐到哪一版」。
+            synced_revision INTEGER,            -- 旧分片的重放水位及最近确认的版本
             local_dirty   INTEGER NOT NULL DEFAULT 0,
+            base_fingerprint TEXT NOT NULL DEFAULT '', -- 写入所基于的内容摘要
             deleted_at    INTEGER,                -- 墓碑：只标记不物理删
             origin_device TEXT NOT NULL,
             updated_at    INTEGER NOT NULL,
             UNIQUE(entity_kind, entity_id)
         );
         CREATE INDEX IF NOT EXISTS idx_sync_state_seq ON sync_state(local_seq);
+
+        CREATE TABLE IF NOT EXISTS sync_seen_shards (
+            name TEXT PRIMARY KEY
+        );
 
         CREATE TABLE IF NOT EXISTS sync_devices (
             id           TEXT PRIMARY KEY,
@@ -630,16 +627,17 @@ func ensureSchema(ctx context.Context, db *sql.DB) error {
 		"ALTER TABLE notes ADD COLUMN exclude_from_profile INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
-	// 同步状态的对齐版本（P3-1 修复）。老库（本轮之前的 sync_state 只有 revision）
-	// 补上这两列后一律视为「从未对齐过」：synced_revision 为 NULL、local_dirty 为 0，
-	// 于是下一次拉取会把远端当新版本直接应用。这是**有意的保守选择**——
-	// 把老库的本地改动当作「已对齐」会让对端覆盖掉它，那是本产品最不能出的后果。
+	// 旧库缺少共同基线时，拉取以当前内容为准，分歧保留为冲突。
 	if err := ensureColumn(ctx, db, "sync_state", "synced_revision",
 		"ALTER TABLE sync_state ADD COLUMN synced_revision INTEGER"); err != nil {
 		return err
 	}
 	if err := ensureColumn(ctx, db, "sync_state", "local_dirty",
 		"ALTER TABLE sync_state ADD COLUMN local_dirty INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := ensureColumn(ctx, db, "sync_state", "base_fingerprint",
+		"ALTER TABLE sync_state ADD COLUMN base_fingerprint TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	// First open establishes the boundary for trustworthy per-review history.

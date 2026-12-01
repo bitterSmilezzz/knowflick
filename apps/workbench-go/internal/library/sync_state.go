@@ -16,27 +16,12 @@ import (
 // 「这个实体的版本是几」「谁是本机」「哪些实体自某版本以来变过」。
 // 冲突判定与合并放在 sync_engine.go——那是策略，这里是状态。
 
-// SyncState 是一个实体的同步版本。
-//
-// 分工不同，别混用：
-//   - Revision：**本端**每实体递增的计数。它是本机的计数器，**不能**拿去和对端的
-//     revision 比大小判新旧——两台机器都从 1 起步，数值相同不代表内容相同。
-//   - LocalSeq：全局单调序号，用来判断「自上次游标以来变了什么」（增量集合）。
-//   - SyncedRevision：上次与远端对齐时的版本（NULL=从未对齐）；
-//   - LocalDirty：本端自上次对齐后是否改过。
-//
-// 冲突判定用的是后两个（见 sync_engine.go 的 applyShard）：
-// 「本端没改过 → 应用远端的；本端也改过 → 才记冲突」。
-// 早期实现只凭 Revision 数值不等就判冲突，结果连「A 改、B 没改」都传不过去。
+// SyncState 记录每个实体的同步修订和用于增量推送的本地序号。
 type SyncState struct {
-	EntityKind string `json:"entityKind"`
-	EntityID   string `json:"entityId"`
-	Revision   int64  `json:"revision"`
-	LocalSeq   int64  `json:"localSeq"`
-	// SyncedRevision 为 nil 表示从未与远端对齐过：此时任何远端版本都算新的。
-	SyncedRevision *int64 `json:"syncedRevision"`
-	// LocalDirty 表示本端自上次对齐后有未同步的改动。
-	LocalDirty   int    `json:"localDirty"`
+	EntityKind   string `json:"entityKind"`
+	EntityID     string `json:"entityId"`
+	Revision     int64  `json:"revision"`
+	LocalSeq     int64  `json:"localSeq"`
 	DeletedAt    *int64 `json:"deletedAt"`
 	OriginDevice string `json:"originDevice"`
 	UpdatedAt    int64  `json:"updatedAt"`
@@ -65,10 +50,10 @@ var ErrDeviceRevoked = errors.New("这台设备已被撤销，不能再同步；
 func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, now int64, deletedAt *int64) (int64, error) {
 	var revision int64
 	var syncedRevision sql.NullInt64
-	var localDirty int
+	var base string
 	err := tx.QueryRowContext(ctx,
-		"SELECT revision, synced_revision, local_dirty FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
-		kind, id).Scan(&revision, &syncedRevision, &localDirty)
+		"SELECT revision, synced_revision, base_fingerprint FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
+		kind, id).Scan(&revision, &syncedRevision, &base)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		revision = 1
@@ -91,8 +76,8 @@ func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, n
 		return 0, errtext.Wrap("更新同步状态失败", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, local_dirty, deleted_at, origin_device, updated_at)
-		VALUES (?,?,?,?,1,?,?,?)`, kind, id, revision, syncedRevision, deletedAt, device, now); err != nil {
+		INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, local_dirty, deleted_at, origin_device, updated_at, base_fingerprint)
+		VALUES (?,?,?,?,1,?,?,?,?)`, kind, id, revision, syncedRevision, deletedAt, device, now, base); err != nil {
 		return 0, errtext.Wrap("更新同步状态失败", err)
 	}
 	return revision, nil
@@ -100,21 +85,6 @@ func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, n
 
 // markSyncedStateTx 把「这个实体的第 revision 版已与远端对齐」记下来。
 //
-// applyShard 在**应用完**远端分片后调它：synced_revision 设成远端版本、
-// local_dirty 归零。此后本端与远端同版本，下一次拉取该实体是「已同步过」。
-//
-// 只写这两列、不动 revision 与 local_seq：这是「记账」不是「改动」——
-// 它把 local_seq 往前推就会让下次推送把它当成新改动再传一遍。
-func markSyncedStateTx(ctx context.Context, tx *sql.Tx, kind, id string, revision int64) error {
-	_, err := tx.ExecContext(ctx, `
-		UPDATE sync_state SET synced_revision = ?, local_dirty = 0
-		WHERE entity_kind = ? AND entity_id = ?`, revision, kind, id)
-	if err != nil {
-		return errtext.Wrap("记录同步对齐版本失败", err)
-	}
-	return nil
-}
-
 // tableExistsTx 检查一张表在不在（调用方已持有事务）。
 func tableExistsTx(ctx context.Context, tx *sql.Tx, name string) (bool, error) {
 	var exists bool

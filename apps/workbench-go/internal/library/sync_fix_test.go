@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 )
@@ -528,5 +529,119 @@ func TestSyncPullKeepsNoteOwnRevision(t *testing.T) {
 	}
 	if got.Title != before.Title || got.Body != before.Body {
 		t.Fatalf("B 的内容与远端不一致：%q / %q", got.Title, got.Body)
+	}
+}
+
+// 本机连改两次、推两次、再拉一次：不该和自己推上去的旧分片判冲突。
+//
+// Push 目前只推进游标，不清 local_dirty / synced_revision。
+// 于是连推两次之后拉取时，本端仍被视为「有未同步改动」，
+// 而远端那份旧分片看起来又是「新版本」——两边一比就成了冲突，
+// 实际上冲突的双方都是自己。
+func TestSyncPushThenPullAgainDoesNotConflictWithSelf(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(aDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(aDir, "media/ink/note.json"), []byte("{}"))
+	adapter := newMemAdapter()
+	if _, err := a.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatalf("补状态: %v", err)
+	}
+	for i := 1; i <= 2; i++ {
+		note, err := a.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "第" + itoaForTest(i) + "次改", Body: "正文" + itoaForTest(i)}, note.Revision, int64(200+i)); err != nil {
+			t.Fatalf("第 %d 次改: %v", i, err)
+		}
+		if _, err := a.Push(ctx, adapter, 0, int64(300+i)); err != nil {
+			t.Fatalf("第 %d 次推: %v", i, err)
+		}
+	}
+	// 拉一次：远端有 r1 与 r2 两份（都是自己推的），本端是 r2 的内容。
+	pull, err := a.Pull(ctx, adapter, 500)
+	if err != nil {
+		t.Fatalf("拉: %v", err)
+	}
+	var conflicts int
+	if err := a.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sync_conflicts WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&conflicts); err != nil {
+		t.Fatal(err)
+	}
+	if conflicts != 0 {
+		t.Fatalf("和自己推上去的分片不该判冲突，得到 %d 条（回执 %+v）", conflicts, pull)
+	}
+	if got, _ := a.get(ctx, "note-active"); got == nil || got.Title != "第2次改" {
+		t.Fatalf("本端内容不该被自己的旧分片覆盖，得到 %v", got)
+	}
+}
+
+// 两端各自保存相同修订号时，WebDAV 必须保留两个分片，拉取后两端都能查到对方正文。
+func TestSyncShardNamesDoNotCollideAcrossDevices(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newRealWebDAV(t)
+	for name, lib := range map[string]*Library{"A": a, "B": b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatalf("%s 补状态: %v", name, err)
+		}
+		note, err := lib.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatal(err)
+		}
+		if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: name + " 的改动", Body: name + " 的正文"}, note.Revision, 200); err != nil {
+			t.Fatalf("%s 改: %v", name, err)
+		}
+	}
+	if _, err := a.Push(ctx, adapter, 0, 300); err != nil {
+		t.Fatalf("A 推: %v", err)
+	}
+	if _, err := b.Push(ctx, adapter, 0, 400); err != nil {
+		t.Fatalf("B 推: %v", err)
+	}
+	page, err := adapter.List(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, ref := range page.Objects {
+		if kind, id, rev, ok := ParseShardName(ref.Name); ok && kind == "note" && id == "note-active" && rev == 2 {
+			names = append(names, ref.Name)
+		}
+	}
+	if len(names) != 2 {
+		t.Fatalf("远端应保留两份同修订号的笔记分片，得到 %v", names)
+	}
+	for _, peer := range []struct {
+		lib           *Library
+		local, remote string
+	}{{a, "A", "B"}, {b, "B", "A"}} {
+		if _, err := peer.lib.Pull(ctx, adapter, 500); err != nil {
+			t.Fatalf("%s 拉取: %v", peer.local, err)
+		}
+		got, err := peer.lib.get(ctx, "note-active")
+		if err != nil || got == nil || got.Body != peer.local+" 的正文" {
+			t.Fatalf("%s 的本地内容没有保留: %+v, %v", peer.local, got, err)
+		}
+		var remoteJSON string
+		if err := peer.lib.db.QueryRowContext(ctx, "SELECT remote_json FROM sync_conflicts WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&remoteJSON); err != nil {
+			t.Fatalf("%s 端缺少冲突副本: %v", peer.local, err)
+		}
+		var shard syncShardBody
+		if err := json.Unmarshal([]byte(remoteJSON), &shard); err != nil {
+			t.Fatal(err)
+		}
+		var remote backupNote
+		if err := json.Unmarshal(shard.Payload, &remote); err != nil || remote.BodyMD != peer.remote+" 的正文" {
+			t.Fatalf("%s 的冲突副本没有保留对端正文: %+v, %v", peer.local, remote, err)
+		}
 	}
 }

@@ -187,4 +187,20 @@ func TestSyncTombstoneThroughRealWebDAV(t *testing.T) {
 	if bDeleted == nil {
 		t.Fatalf("B 的同步状态应记下墓碑，得到空值（rev %d）", bRev)
 	}
+	if restored, err := a.Restore(ctx, "note-active"); err != nil || !restored {
+		t.Fatalf("A 从回收站恢复: %v, %v", restored, err)
+	}
+	if _, err := a.Push(ctx, adapter, 0, 700); err != nil {
+		t.Fatalf("A 推送恢复: %v", err)
+	}
+	if _, err := b.Pull(ctx, adapter, 800); err != nil {
+		t.Fatalf("B 拉取恢复: %v", err)
+	}
+	restored, err := b.get(ctx, "note-active")
+	if err != nil || restored == nil || restored.Deleted || restored.DeletedAt != nil || restored.Revision != after.Revision {
+		t.Fatalf("B 应恢复笔记并保留原内容修订: %+v, %v", restored, err)
+	}
+	if err := b.db.QueryRowContext(ctx, "SELECT revision, deleted_at FROM sync_state WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&bRev, &bDeleted); err != nil || bDeleted != nil || bRev <= aRev {
+		t.Fatalf("B 应清掉墓碑并推进同步修订: %d, %v, %v", bRev, bDeleted, err)
+	}
 }
