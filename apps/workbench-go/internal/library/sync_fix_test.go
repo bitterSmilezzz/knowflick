@@ -1,10 +1,12 @@
 package library
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // 空库对端拉取后，修订号必须与远端一致（P3-1.2）。
@@ -1111,5 +1113,55 @@ func TestResolveConflictKeepRemoteDoesNotDeleteHistory(t *testing.T) {
 	after, err := lib.get(ctx, "note-active")
 	if err != nil || after == nil || after.Body != "远端正文" {
 		t.Fatalf("内容仍应采用远端: %+v, %v", after, err)
+	}
+}
+
+// 「采用远端」之后，库必须仍能导出备份。
+//
+// 会出问题的正是这个组合：同版号的历史行保留的是本地正文（append-only 不删），
+// 而 notes.current_revision 那一版现在是远端正文——备份的修订校验要求
+// 「当前修订那一版的历史行必须与当前态一致」，于是导出会直接失败。
+// 不测这一条的话，用户点完「采用远端」当场看不出问题，下次备份才炸。
+func TestResolveConflictKeepRemoteKeepsBackupExportable(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lib, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	adapter := newMemAdapter()
+	if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	note, err := lib.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "本端标题", Body: "本端正文"}, note.Revision, 150); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(backupNote{ID: "note-active", Title: "远端标题", BodyMD: "远端正文", CurrentRevision: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shard := syncShardBody{Kind: "note", ID: "note-active", Revision: 2, Payload: payload}
+	data, err := json.Marshal(shard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.objects[SyncShardName("note", "note-active", 2)+"."+shardDigest(data)] = data
+	if _, err := lib.Pull(ctx, adapter, 200); err != nil {
+		t.Fatalf("拉取: %v", err)
+	}
+	conflicts, err := lib.ListSyncConflicts(ctx)
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("应有 1 条冲突: %+v, %v", conflicts, err)
+	}
+	if err := lib.ResolveSyncConflictWithBody(ctx, conflicts[0].ID, "keep_remote", "", "", 300); err != nil {
+		t.Fatalf("采用远端: %v", err)
+	}
+	// 关键：采用远端之后必须还能导出备份。
+	var out bytes.Buffer
+	if err := lib.WriteSystemBackupV4(ctx, &out, dir, time.UnixMilli(400)); err != nil {
+		t.Fatalf("采用远端之后备份导出失败（历史行与当前态不一致）: %v", err)
 	}
 }

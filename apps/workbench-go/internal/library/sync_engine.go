@@ -483,7 +483,17 @@ func applyRemoteNoteForce(ctx context.Context, tx *sql.Tx, note backupNote, revi
 			return errShardHistoryDiverged
 		}
 	}
-	// 显式选择「采用远端」时，本端那一版的历史行**不删**：note_revisions 是 append-only,
+	// 显式选择「采用远端」时，本端那一版的历史行**不删**：note_revisions 是 append-only。
+	//
+	// 但这里有个必须解决的冲突：备份校验要求「当前修订那一版的历史行与当前态一致」
+	// （backup.go validateRevisions），而同版号保留原行会让它不一致——
+	// 实测表现是「采用远端」当场看不出问题，下一次导出备份直接失败。
+	//
+	// 解法：把被覆盖的那一版历史行先原样挪进 sync_displaced_revisions，
+	// 再把这一版写成远端内容。历史一行都没丢（挪走而不是删掉），
+	// 当前态与当前修订那一版也就一致了。
+	// 被挪走的行仍未纳入备份/导出：这是已知缺口，记在 P3 规格里，不要假设它已覆盖。
+
 	// 删历史违反契约（NOTES_MODEL「修订历史 append-only」），而且用户点「采用远端」
 	// 想要的是内容，不是抹掉自己的历史。
 	// 同版号已有不同内容时，下面那条 INSERT OR IGNORE 会保留**原来那一行**——
@@ -515,6 +525,21 @@ func applyRemoteNoteForce(ctx context.Context, tx *sql.Tx, note backupNote, revi
 		}
 	}
 	// 修订历史照备份的规矩补一行：同步搬来的版本也该能从历史里找回来。
+	if force {
+		// 挪走同版号的旧历史行（不是删掉：见上面那段注释）。只在强制模式做，
+		// 拉取路径本来就会被 errShardHistoryDiverged 挡住，到不了这里。
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sync_displaced_revisions (note_id, revision, title, body_md, saved_at)
+			SELECT note_id, revision, title, body_md, saved_at FROM note_revisions
+			WHERE note_id = ? AND revision = ? AND (title <> ? OR body_md <> ?)`,
+			note.ID, revision, note.Title, note.BodyMD); err != nil {
+			return errtext.Wrap("移出被覆盖的笔记修订失败", err)
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM note_revisions WHERE note_id = ? AND revision = ? AND (title <> ? OR body_md <> ?)",
+			note.ID, revision, note.Title, note.BodyMD); err != nil {
+			return errtext.Wrap("移出被覆盖的笔记修订失败", err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO note_revisions (note_id, revision, title, body_md, saved_at) VALUES (?,?,?,?,?)",
 		note.ID, revision, note.Title, note.BodyMD, note.UpdatedAt); err != nil {
 		return errtext.Wrap("写入远端笔记修订失败", err)

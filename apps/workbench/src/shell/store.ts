@@ -1098,15 +1098,12 @@ export function syncListConflicts(dir?: string): Promise<SyncConflictInfo[]> {
   return invoke("sync_list_conflicts", { dir: dir ?? null });
 }
 
-export function syncResolveConflict(id: string, resolution: "keep_local" | "keep_remote" | "merged", dir?: string): Promise<void> {
-  return invoke("sync_resolve_conflict", { id, resolution, dir: dir ?? null });
-}
-
 /**
  * 处理一条冲突并**把结果写进本库**。
  *
- * 与 syncResolveConflict 的差别：后者只标记已处理，内容一个字都不动。
- * 「采用远端」与「已人工合并」必须走这一条，否则冲突只是从列表里消失了。
+ * 这是唯一入口：早先还有个只写 `resolved_at` 的 `sync_resolve_conflict`，
+ * 它标完冲突就从列表里消失而内容一个字都不动——「采用远端」点完从不生效。
+ * 那个入口连同命令表登记一起删掉了：留着只会让后续调用方又踩一遍。
  */
 export function syncResolveConflictWithBody(id: string, resolution: "keep_local" | "keep_remote" | "merged", title: string, bodyMd: string, dir?: string): Promise<void> {
   return invoke("sync_resolve_conflict_with_body", { id, resolution, title, bodyMd, dir: dir ?? null });

@@ -567,6 +567,16 @@ const SchemaSQL = `
         );
         CREATE INDEX IF NOT EXISTS idx_sync_state_seq ON sync_state(local_seq);
 
+        -- 被「采用远端」覆盖掉的本地历史行（挪走而不是删除，见 sync_engine 的说明）。
+        -- 记录侧车：让 append-only 与「当前修订那一版必须与当前态一致」同时成立。
+        CREATE TABLE IF NOT EXISTS sync_displaced_revisions (
+            note_id  TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            title    TEXT NOT NULL,
+            body_md  TEXT NOT NULL,
+            saved_at INTEGER NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS sync_seen_shards (
             name TEXT PRIMARY KEY
         );

@@ -96,6 +96,11 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
   resolution   TEXT               -- keep_local|keep_remote|merged
 );
 
+-- 被「采用远端」覆盖掉的本地历史行（挪走而不是删除，见 §1.3）。
+CREATE TABLE IF NOT EXISTS sync_displaced_revisions (
+  note_id TEXT NOT NULL, revision INTEGER NOT NULL, title TEXT NOT NULL, body_md TEXT NOT NULL, saved_at INTEGER NOT NULL
+);
+
 -- 已处理过的远端分片（按分片名）。同步重放不该在每次同步时重复判一次冲突。
 CREATE TABLE IF NOT EXISTS sync_seen_shards (
   name TEXT PRIMARY KEY
@@ -184,10 +189,14 @@ CREATE TABLE IF NOT EXISTS sync_seen_shards (
   **推进笔记修订号**（不推进就会把合并结果写在旧版号上，`note_revisions` 里同一版号
   对应两份内容——这正是本仓在别处严格防住的那类错误）、追加新历史行、重建索引，
   并记成待推送改动。空着提交会被拒，因为那只是把冲突藏起来。
-  「采用远端」**不删本地历史行**（`note_revisions` 是 append-only）。代价要如实说清：
-  同版号已有不同内容时历史行会保留原来那一行，于是那一版的历史与当前内容不一致——
-  这是「把对端内容覆盖过来」这个动作本身的语义，不是可消除的缺陷；
-  要两边都留就该走「已人工合并」。
+  「采用远端」**不丢本地历史**：同版号已有不同内容时，把本地那一行挪进
+  `sync_displaced_revisions` 再写远端内容——历史一行没少（append-only），
+  当前修订那一版也与当前态一致。这一点必须解决，否则备份校验会拒绝导出
+  （`validateRevisions` 要求「当前修订那一版的历史行与当前态一致」；
+  实测「采用远端」当场看不出问题，下一次导出备份直接失败）。
+  **已知缺口**：`sync_displaced_revisions` 里的行尚未纳入备份与导出，
+  也就是说被覆盖的本地版本目前只能在库里查到，不能随备份带走。
+  用例：`TestResolveConflictKeepRemoteKeepsBackupExportable`（退化验证：不挪走历史行时它真的红）。
   「采用远端」走**显式选择**路径：拉取时的保护（拒绝同版历史不同）在这里会让用户
   永远处理不掉冲突（实测点完报「远端分片与本地同一修订号的历史不同」），
   但仍保留底线——不许把笔记修订号改小。
@@ -281,6 +290,12 @@ type Adapter interface {
 > 里面写清现状、三处问题、三条候选方案（A 保持现状 / B 新增 Argon2id 版本 2 / C 换 PBKDF2）与代价，
 > 以及「换 KDF 会让既有加密备份永久无法解密」这一关键约束。
 > **ADR 尚未被接受，本节仍处阻塞态；`internal/e2ee` 未做任何改动。**
+>
+> **2026-12-01 补记**：曾就 ADR-0043 的三问向所有者提问，但问卷**超时自动选择**了
+> 「B（Argon2id 版本 2）+ 外部评审」。这是系统的默认值，**不是所有者的决定**，
+> 因此本节状态不变：仍为阻塞、`internal/e2ee` 仍零改动、不按 B 开工。
+> 三问仍然待答：①选 A/B/C；②若选 B 是否接受引入 `golang.org/x/crypto/argon2`；
+> ③是否安排外部密码学评审。
 > 在评审出结论前，P3-3 不开工——这不是排期问题，是「现在写就是明知有缺陷还写」的问题。
 
 ### 3.1 阻塞原因（必须如实写进任何对外说明）
