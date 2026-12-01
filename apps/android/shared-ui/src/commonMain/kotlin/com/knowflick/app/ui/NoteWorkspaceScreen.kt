@@ -79,6 +79,13 @@ fun NoteWorkspaceScreen(
     onBackToList: () -> Unit,
     onClose: () -> Unit,
     onPickFile: () -> Unit,
+    /**
+     * 导出给桌面（P3-5.3 之前唯一的回传方式）。
+     *
+     * 默认 null = 不显示按钮：既有渲染用例与窄屏路径都不必改，
+     * 也不会在没有实现导出的宿主上摆一个点了没反应的按钮。
+     */
+    onExportForDesktop: (() -> Unit)? = null,
     /** null = 双栏里右侧还没有选中的笔记；单栏下等同于「停在列表」。 */
     openedNote: NoteView? = null,
     onSave: (suspend (baseRevision: Long, title: String, bodyMd: String) -> NoteSaveOutcome)? = null,
@@ -107,6 +114,7 @@ fun NoteWorkspaceScreen(
                     importNotice = importNotice,
                     onOpen = onOpenNote,
                     onPickFile = onPickFile,
+                onExportForDesktop = onExportForDesktop,
                     onClose = onClose,
                 )
             }

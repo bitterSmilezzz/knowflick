@@ -141,6 +141,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * 导出笔记给桌面：两个独立的选择器，因为系统一次只能建一个文件。
+     *
+     * 为什么用 CreateDocument 而不是自己拼路径：安卓的外部存储路径因机型而异，
+     * 让系统带着用户选位置，比猜路径可靠，也不需要存储权限。
+     */
+    private val exportNotesPicker = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val bundle = viewModel.exportNotesForDesktop()
+            if (bundle == null) return@launch
+            writeTextToUri(uri, bundle.notesJson)
+            noteExportPending = bundle
+            exportRevisionsPicker.launch("note_revisions.json")
+        }
+    }
+
+    private val exportRevisionsPicker = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val bundle = noteExportPending ?: return@registerForActivityResult
+        noteExportPending = null
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            writeTextToUri(uri, bundle.revisionsJson)
+        }
+    }
+
+    /** 两份文件之间的中间状态：第一份写完后要接着写第二份。 */
+    private var noteExportPending: com.knowflick.app.data.NoteExport.Bundle? = null
+
+    private fun writeTextToUri(uri: android.net.Uri, text: String) {
+        runCatching {
+            contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+        }.onFailure { viewModel.recordNoteExportFailure("写文件失败：" + it.message) }
+    }
+
     /** 知识库导入：选择 ZIP 备份包 / JSON 镜像文件并执行智能探测与预览 */
     private val importFilePicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -594,6 +633,7 @@ class MainActivity : ComponentActivity() {
                                 noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
                             },
                             onSave = viewModel::saveNote,
+                            onExportForDesktop = { exportNotesPicker.launch("notes.json") },
                         )
                     }
                     if (viewModel.showHelp) {

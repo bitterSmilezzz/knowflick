@@ -64,6 +64,8 @@ fun NoteListScreen(
      */
     backEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    /** 导出给桌面；为 null 时不显示按钮（宿主没实现导出时不该摆一个点不动的按钮）。 */
+    onExportForDesktop: (() -> Unit)? = null,
 ) {
     // 返回键在本屏内部处理，不外移到宿主（本仓踩过「返回语义拆在两个文件里」的坑）。
     PlatformBackHandler(enabled = backEnabled) { onClose() }
@@ -102,6 +104,13 @@ fun NoteListScreen(
         }
         OutlinedButton(onClick = onPickFile, modifier = Modifier.padding(vertical = 8.dp)) {
             Text("选择 notes.json")
+        }
+        // 导出入口：没有它，安卓上写的内容回不到桌面——只读 notes.json、从不写回，
+        // 用户的笔记等于进了孤岛。只在宿主提供了导出实现时显示。
+        onExportForDesktop?.let { export ->
+            OutlinedButton(onClick = export, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
+                Text("导出给桌面")
+            }
         }
         if (visible.isEmpty()) {
             Text(

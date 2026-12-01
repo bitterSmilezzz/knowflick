@@ -824,6 +824,37 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
      * 读失败时把原因放进 [noteListError]——界面显示它，而不是显示一个空列表
      * （空列表会让用户以为笔记丢了）。
      */
+    /**
+     * 把本机笔记编成桌面能读回的两份文本（P3-5.3 之前的必要一环）。
+     *
+     * 为什么放在 ViewModel 而不是界面里：界面拿不到 noteStorage（私有），
+     * 而导出需要的正是「当前态 + 全部修订」这一个一致快照。
+     *
+     * 返回 null 表示读不出来（库损坏）——界面据此提示，而不是导出一份空包
+     * 让用户以为自己的笔记没了。
+     */
+    suspend fun exportNotesForDesktop(): com.knowflick.app.data.NoteExport.Bundle? {
+        val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
+        if (snapshot.error != null) {
+            noteExportNotice = snapshot.error
+            return null
+        }
+        val bundle = com.knowflick.app.data.NoteExport.encode(snapshot.notes, snapshot.revisions)
+        // 警告一路带到界面：缺当前修订的历史行会让桌面拒绝恢复，
+        // 与其到那边才发现，不如导出的当下就说清。
+        noteExportNotice = bundle.warning
+        return bundle
+    }
+
+    /** 界面写盘失败时回填回执：不能让「点了导出但没写成」看起来像成功。 */
+    fun recordNoteExportFailure(message: String?) {
+        noteExportNotice = message
+    }
+
+    /** 导出回执（成功条数或失败原因），界面显示它而不是只弹一个「完成」。 */
+    var noteExportNotice by mutableStateOf<String?>(null)
+        private set
+
     private fun reloadNotes() {
         viewModelScope.launch {
             val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
