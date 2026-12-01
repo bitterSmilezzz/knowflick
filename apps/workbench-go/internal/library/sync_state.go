@@ -49,17 +49,23 @@ var ErrDeviceRevoked = errors.New("这台设备已被撤销，不能再同步；
 // ensureSyncState 在调用方事务里给一个实体补行并按 delta 推进版本。
 //
 // 惰性建：实体第一次被同步关注时才建行，不预先铺满全库。
-// delta 传 1 是常规写；墓碑（删除）也走这里，只是额外置 deleted_at。
+// deletedAt 非空表示这次推进是墓碑（删除）；null 是常规写。
+//
+// **本端写一律把 local_dirty 置 1**：这是「本端有未同步改动」的唯一凭据。
+// 没有它，本端改过与对端改过在数值上分不开，拉取只能一律判冲突。
 func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, now int64, deletedAt *int64) (int64, error) {
 	var revision int64
+	var syncedRevision sql.NullInt64
+	var localDirty int
 	err := tx.QueryRowContext(ctx,
-		"SELECT revision FROM sync_state WHERE entity_kind = ? AND entity_id = ?", kind, id).Scan(&revision)
+		"SELECT revision, synced_revision, local_dirty FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
+		kind, id).Scan(&revision, &syncedRevision, &localDirty)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		revision = 1
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO sync_state (entity_kind, entity_id, revision, deleted_at, origin_device, updated_at)
-			VALUES (?,?,?,?,?,?)`, kind, id, revision, deletedAt, device, now); err != nil {
+			INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, local_dirty, deleted_at, origin_device, updated_at)
+			VALUES (?,?,?,NULL,1,?,?,?)`, kind, id, revision, deletedAt, device, now); err != nil {
 			return 0, errtext.Wrap("写入同步状态失败", err)
 		}
 		return revision, nil
@@ -76,11 +82,28 @@ func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, n
 		return 0, errtext.Wrap("更新同步状态失败", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO sync_state (entity_kind, entity_id, revision, deleted_at, origin_device, updated_at)
-		VALUES (?,?,?,?,?,?)`, kind, id, revision, deletedAt, device, now); err != nil {
+		INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, local_dirty, deleted_at, origin_device, updated_at)
+		VALUES (?,?,?,?,1,?,?,?)`, kind, id, revision, syncedRevision, deletedAt, device, now); err != nil {
 		return 0, errtext.Wrap("更新同步状态失败", err)
 	}
 	return revision, nil
+}
+
+// markSyncedStateTx 把「这个实体的第 revision 版已与远端对齐」记下来。
+//
+// applyShard 在**应用完**远端分片后调它：synced_revision 设成远端版本、
+// local_dirty 归零。此后本端与远端同版本，下一次拉取该实体是「已同步过」。
+//
+// 只写这两列、不动 revision 与 local_seq：这是「记账」不是「改动」——
+// 它把 local_seq 往前推就会让下次推送把它当成新改动再传一遍。
+func markSyncedStateTx(ctx context.Context, tx *sql.Tx, kind, id string, revision int64) error {
+	_, err := tx.ExecContext(ctx, `
+		UPDATE sync_state SET synced_revision = ?, local_dirty = 0
+		WHERE entity_kind = ? AND entity_id = ?`, revision, kind, id)
+	if err != nil {
+		return errtext.Wrap("记录同步对齐版本失败", err)
+	}
+	return nil
 }
 
 // tableExistsTx 检查一张表在不在（调用方已持有事务）。
@@ -383,15 +406,15 @@ func (l *Library) AssertSyncDeviceAllowed(ctx context.Context, id string) error 
 
 // SyncConflict 是一条待人工合并的冲突。
 type SyncConflict struct {
-	ID         string `json:"id"`
-	EntityKind string `json:"entityKind"`
-	EntityID   string `json:"entityId"`
-	LocalJSON  string `json:"localJson"`
-	RemoteJSON string `json:"remoteJson"`
-	LocalRev   int64  `json:"localRev"`
-	RemoteRev  int64  `json:"remoteRev"`
-	DetectedAt int64  `json:"detectedAt"`
-	ResolvedAt *int64 `json:"resolvedAt"`
+	ID         string  `json:"id"`
+	EntityKind string  `json:"entityKind"`
+	EntityID   string  `json:"entityId"`
+	LocalJSON  string  `json:"localJson"`
+	RemoteJSON string  `json:"remoteJson"`
+	LocalRev   int64   `json:"localRev"`
+	RemoteRev  int64   `json:"remoteRev"`
+	DetectedAt int64   `json:"detectedAt"`
+	ResolvedAt *int64  `json:"resolvedAt"`
 	Resolution *string `json:"resolution"`
 }
 
@@ -483,7 +506,7 @@ func (l *Library) readMetaValue(ctx context.Context, key string) (*string, error
 	}
 	if err != nil {
 		return nil, errtext.Wrap("读取资料库设置失败", err)
-    }
+	}
 	return &value, nil
 }
 

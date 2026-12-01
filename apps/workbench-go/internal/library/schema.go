@@ -556,7 +556,17 @@ const SchemaSQL = `
             local_seq     INTEGER PRIMARY KEY AUTOINCREMENT,
             entity_kind   TEXT NOT NULL,          -- material|card|artifact|note|tag|...
             entity_id     TEXT NOT NULL,
-            revision      INTEGER NOT NULL,       -- 每实体递增，不是时间戳
+            revision      INTEGER NOT NULL,       -- 本端每实体递增，不是时间戳
+            -- 上次与远端对齐时的修订号。没有它，「对端改过」与「本端改过」在数值上
+            -- 无法区分：两台机器都从 rev 1 起步，B 没动过，A 改到 rev 2 推上来，
+            -- B 拉取时看到本端 1、远端 2，只能判成冲突——连「A 改、B 没改」这种
+            -- 最基础的同步都传不过去（探针实测得到 Applied:0 Conflicts:1）。
+            -- synced_revision 为 NULL 表示「从未与远端对齐过」，此时任何远端版本
+            -- 都是新的，应当直接应用。
+            synced_revision INTEGER,
+            -- 本端自我上次对齐（synced_revision）之后是否改过。它与 synced_revision
+            -- 分工：前者答「本端有没有未同步的改动」，后者答「对齐到哪一版」。
+            local_dirty   INTEGER NOT NULL DEFAULT 0,
             deleted_at    INTEGER,                -- 墓碑：只标记不物理删
             origin_device TEXT NOT NULL,
             updated_at    INTEGER NOT NULL,
@@ -618,6 +628,18 @@ func ensureSchema(ctx context.Context, db *sql.DB) error {
 	// 笔记级个人画像排除（D05）：老库默认不排除；升级失败必须中止，不能丢掉隐私设置。
 	if err := ensureColumn(ctx, db, "notes", "exclude_from_profile",
 		"ALTER TABLE notes ADD COLUMN exclude_from_profile INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	// 同步状态的对齐版本（P3-1 修复）。老库（本轮之前的 sync_state 只有 revision）
+	// 补上这两列后一律视为「从未对齐过」：synced_revision 为 NULL、local_dirty 为 0，
+	// 于是下一次拉取会把远端当新版本直接应用。这是**有意的保守选择**——
+	// 把老库的本地改动当作「已对齐」会让对端覆盖掉它，那是本产品最不能出的后果。
+	if err := ensureColumn(ctx, db, "sync_state", "synced_revision",
+		"ALTER TABLE sync_state ADD COLUMN synced_revision INTEGER"); err != nil {
+		return err
+	}
+	if err := ensureColumn(ctx, db, "sync_state", "local_dirty",
+		"ALTER TABLE sync_state ADD COLUMN local_dirty INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	// First open establishes the boundary for trustworthy per-review history.

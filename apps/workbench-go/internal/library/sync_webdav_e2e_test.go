@@ -145,12 +145,21 @@ func TestSyncTombstoneThroughRealWebDAV(t *testing.T) {
 	if _, err := b.Pull(ctx, adapter, 300); err != nil {
 		t.Fatalf("B 首次拉取: %v", err)
 	}
-	// A 删除该笔记并写墓碑，再推。
+	// A 删除该笔记。**只走产品真实入口**（Library.Delete），不再手动补 MarkSyncDeleted：
+	// 这个用例要守的正是「删除自己会写墓碑」——手动补一下就把被测行为绕过去了，
+	// 于是 Delete 不推进同步状态这个真实缺陷在这里永远测不出来。
 	if deleted, err := a.Delete(ctx, "note-active", 400); err != nil || !deleted {
 		t.Fatalf("A 删除: %v, %v", deleted, err)
 	}
-	if _, err := a.MarkSyncDeleted(ctx, "note", "note-active", 410); err != nil {
-		t.Fatalf("A 写墓碑: %v", err)
+	// 删除必须自己被推出去：查 A 的墓碑真的写进了同步状态。
+	var aRev int64
+	var aDeleted interface{}
+	if err := a.db.QueryRowContext(ctx,
+		"SELECT revision, deleted_at FROM sync_state WHERE entity_kind = ? AND entity_id = ?", "note", "note-active").Scan(&aRev, &aDeleted); err != nil {
+		t.Fatalf("A 删除后应留下同步状态，查不到说明删除没接线: %v", err)
+	}
+	if aDeleted == nil {
+		t.Fatalf("A 删除后同步状态里应有 deleted_at（rev %d），得到空值——墓碑没写", aRev)
 	}
 	if _, err := a.Push(ctx, adapter, 0, 500); err != nil {
 		t.Fatalf("A 推送墓碑: %v", err)
@@ -159,13 +168,23 @@ func TestSyncTombstoneThroughRealWebDAV(t *testing.T) {
 	if err != nil {
 		t.Fatalf("B 拉取墓碑: %v", err)
 	}
-	_ = result
-	var stateRevision int64
-	var deletedAt interface{}
-	if err := b.db.QueryRowContext(ctx,
-		"SELECT revision, deleted_at FROM sync_state WHERE entity_kind = ? AND entity_id = ?", "note", "note-active").Scan(&stateRevision, &deletedAt); err != nil {
-		// B 端可能没有该实体的同步状态行（取决于应用路径），这不算失败。
-		return
+	// 关键断言：B 的本库里这篇笔记必须处于删除态。
+	// 旧版这个用例结尾只有 `_ = result` 与一个「查不到就 return」的分支，
+	// 等于零断言：Delete 不写墓碑、应用分片丢删除态，它都照样绿。
+	after, err := b.get(ctx, "note-active")
+	if err != nil || after == nil {
+		t.Fatalf("B 应仍保留该笔记（墓碑不是物理删）: %v", err)
 	}
-	_ = stateRevision
+	if !after.Deleted {
+		t.Fatalf("A 已删除并同步，B 拉取后应处于删除态；Tombstone 未传播（回执 %+v）", result)
+	}
+	var bRev int64
+	var bDeleted interface{}
+	if err := b.db.QueryRowContext(ctx,
+		"SELECT revision, deleted_at FROM sync_state WHERE entity_kind = ? AND entity_id = ?", "note", "note-active").Scan(&bRev, &bDeleted); err != nil {
+		t.Fatalf("B 同步状态应存在（同步过的实体必须有）: %v", err)
+	}
+	if bDeleted == nil {
+		t.Fatalf("B 的同步状态应记下墓碑，得到空值（rev %d）", bRev)
+	}
 }

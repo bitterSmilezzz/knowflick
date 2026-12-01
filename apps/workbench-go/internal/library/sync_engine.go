@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -103,9 +104,9 @@ type syncShardBody struct {
 
 // SyncPushResult 是一次上传的回执。
 type SyncPushResult struct {
-	Uploaded int   `json:"uploaded"`
-	Skipped  int   `json:"skipped"`
-	Cursor   int64 `json:"cursor"`
+	Uploaded int      `json:"uploaded"`
+	Skipped  int      `json:"skipped"`
+	Cursor   int64    `json:"cursor"`
 	Shards   []string `json:"shards"`
 }
 
@@ -156,13 +157,77 @@ func (l *Library) BackfillSyncState(ctx context.Context, now int64) (int, error)
 			if exists > 0 {
 				continue
 			}
-			if _, err := l.TouchSyncState(ctx, item.kind, id, now); err != nil {
+			// 补状态只是**登记**，不是「用户改过」：必须走不带脏标记的入口。
+			// 用 TouchSyncState 会把它记成脏，于是首次同步后每台机器都以为
+			// 「本端有未同步的改动」，下一次拉取一律判冲突——探针实测得到
+			// Applied:0 Conflicts:1，连「A 改、B 没改」都传不过去
+			// （TestSyncAppliesRemoteChangeWhenLocalUntouched 就是这条）。
+			if _, err := l.registerSyncState(ctx, item.kind, id, now); err != nil {
 				return total, err
 			}
 			total++
 		}
 	}
 	return total, nil
+}
+
+// registerSyncState 把一个已存在但从未登记的实体补进同步状态，**不标记为脏**。
+//
+// 与 TouchSyncState 的差别就是那个 local_dirty：补状态是「记账」，
+// 记成脏会让首次同步之后每台机器都认为本端有未同步改动，从而把对端的
+// 正常改动一律判成冲突（TestSyncAppliesRemoteChangeWhenLocalUntouched 就是这条）。
+// 补的行 synced_revision 留空（从未对齐过），于是下一次拉取会把远端当新版本
+// 直接应用——这是老库首次同步该有的行为。
+func (l *Library) registerSyncState(ctx context.Context, kind, id string, now int64) (int64, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	if exists, err := l.tableExists(ctx, "sync_state"); err != nil {
+		return 0, err
+	} else if !exists {
+		// 老库没有同步表：补状态是空操作，不报错（同步是附加能力）。
+		return 0, nil
+	}
+	device, err := l.CurrentDeviceID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, errtext.Wrap("无法开始补同步状态", err)
+	}
+	defer tx.Rollback()
+	var revision int64
+	err = tx.QueryRowContext(ctx,
+		"SELECT revision FROM sync_state WHERE entity_kind = ? AND entity_id = ?", kind, id).Scan(&revision)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		revision = 1
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, local_dirty, deleted_at, origin_device, updated_at)
+			VALUES (?,?,?,NULL,0,NULL,?,?)`, kind, id, revision, device, now); err != nil {
+			return 0, errtext.Wrap("补同步状态失败", err)
+		}
+	case err != nil:
+		return 0, errtext.Wrap("读取同步状态失败", err)
+	default:
+		// 已有行什么都不做：补的是「从没登记过」的，不覆盖已有版本与脏标记。
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, errtext.Wrap("补同步状态失败", err)
+	}
+	return revision, nil
+}
+
+// tableExists 检查一张表在不在（不开事务的版本，补状态这种单步操作用）。
+func (l *Library) tableExists(ctx context.Context, name string) (bool, error) {
+	var exists bool
+	err := l.db.QueryRowContext(ctx,
+		"SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?)", name).Scan(&exists)
+	if err != nil {
+		return false, errtext.Wrap("检查同步表失败", err)
+	}
+	return exists, nil
 }
 
 // Push 把自 sinceSeq 以来的改动推到适配器。
@@ -314,16 +379,24 @@ func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64)
 
 // applyShard 把一份远端分片落到本库。返回 (是否应用, 是否冲突)。
 //
-// 三种态：
-//   - 本端没有该实体 → 直接应用；
-//   - 本端有且版本相同 → 跳过（已经同步过）；
-//   - 本端有且版本不同 → 冲突，落 sync_conflicts，本端数据不动。
+// 四种态的判据按顺序：
+//  1. 本端没有这个实体           → 直接应用；
+//  2. 本端内容与远端完全一致     → 已经同步过，只记账不写库；
+//  3. 本端自上次对齐后没改过     → 远端是唯一的新版本，应用；
+//  4. 本端也改过                 → 真冲突，落 sync_conflicts，本端数据不动。
+//
+// 为什么用**内容比对**而不是修订号：修订号是每台机器各自递增的计数器，
+// 两台机器都从 1 起步时，「对端改到 2、本端还是 1」既可能是「对端改过而本端没动」
+// （该应用），也可能是「两边各改了一次」（该冲突）——数值上分不开。
+// 修复前只看数值差就一律判冲突，结果**最基础的「A 改、B 没改」都传不过去**
+// （探针实测 Applied:0 Conflicts:1，B 里仍是旧标题）。
 func (l *Library) applyShard(ctx context.Context, device string, body syncShardBody, now int64) (bool, bool, error) {
 	var localRev int64
-	var localDeleted sql.NullInt64
+	var syncedRev sql.NullInt64
+	var localDirty int
 	err := l.db.QueryRowContext(ctx,
-		"SELECT revision, deleted_at FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
-		body.Kind, body.ID).Scan(&localRev, &localDeleted)
+		"SELECT revision, synced_revision, local_dirty FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
+		body.Kind, body.ID).Scan(&localRev, &syncedRev, &localDirty)
 	if errors.Is(err, sql.ErrNoRows) {
 		// 没有同步状态行有两种可能，必须分清楚：
 		//   ① 本端真的没有这个实体 → 直接应用；
@@ -338,7 +411,7 @@ func (l *Library) applyShard(ctx context.Context, device string, body syncShardB
 			if err := l.applyShardPayload(ctx, body); err != nil {
 				return false, false, err
 			}
-			if _, err := l.TouchSyncState(ctx, body.Kind, body.ID, now); err != nil {
+			if _, err := l.ensureSyncedState(ctx, body, now); err != nil {
 				return false, false, err
 			}
 			return true, false, nil
@@ -350,11 +423,31 @@ func (l *Library) applyShard(ctx context.Context, device string, body syncShardB
 	if err != nil {
 		return false, false, errtext.Wrap("读取本端同步状态失败", err)
 	}
-	if localRev == body.Revision {
-		return false, false, nil
+	// 态 2：内容与远端一致 → 早就同步过。用内容而不是修订号判，
+	// 这样「本端推上去的分片被自己再拉回来」也能正确跳过。
+	if localJSON, err := l.shardPayload(ctx, SyncState{EntityKind: body.Kind, EntityID: body.ID, Revision: localRev}); err == nil {
+		if sameShardPayload(localJSON, body.Payload) {
+			if err := l.alignSyncState(ctx, body.Kind, body.ID, body.Revision); err != nil {
+				return false, false, err
+			}
+			return false, false, nil
+		}
 	}
-	// 版本不同 → 冲突。即使远端版本更高也不覆盖：用户可能在远端同步之后又改过本端，
-	// 「谁晚谁赢」要靠不可信的时钟，而覆盖是删掉用户当前的工作。
+	// 态 3：本端自上次对齐后没改过 → 远端这一版就是新的，直接应用。
+	// 这一支在修复前完全缺失，也是「B 没动过却拉不到 A 的改动」的根因。
+	if localDirty == 0 {
+		if err := l.applyShardPayload(ctx, body); err != nil {
+			return false, false, err
+		}
+		if _, err := l.ensureSyncedState(ctx, body, now); err != nil {
+			return false, false, err
+		}
+		return true, false, nil
+	}
+	_ = syncedRev
+	// 态 4：两边各自都改过 → 真冲突。即使远端版本更高也不覆盖：
+	// 用户可能在远端同步之后又改过本端，「谁晚谁赢」要靠不可信的时钟，
+	// 而覆盖是删掉用户当前的工作。
 	remoteJSON, err := json.Marshal(body)
 	if err != nil {
 		return false, false, errtext.Wrap("编码远端分片失败", err)
@@ -379,6 +472,96 @@ func (l *Library) applyShard(ctx context.Context, device string, body syncShardB
 		return false, false, err
 	}
 	return false, true, nil
+}
+
+// sameShardPayload 比较两份分片内容是否等价。
+// 先做字节比较（最常见、最便宜），不等时再按 JSON 重新编码比较一次：
+// 字节相同但键序不同、空白不同都会让朴素比较误判成「有改动」，
+// 而那会把一次同步凭空变成一条冲突。
+func sameShardPayload(a, b json.RawMessage) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	if bytes.Equal(a, b) {
+		return true
+	}
+	var av, bv any
+	if err := json.Unmarshal(a, &av); err != nil {
+		return false
+	}
+	if err := json.Unmarshal(b, &bv); err != nil {
+		return false
+	}
+	an, err := json.Marshal(av)
+	if err != nil {
+		return false
+	}
+	bn, err := json.Marshal(bv)
+	if err != nil {
+		return false
+	}
+	return bytes.Equal(an, bn)
+}
+
+// alignSyncState 只记账：把这个实体的「上次对齐版本」记成远端这一版，并清掉脏标记。
+// 不动 local revision——内容没变，改本地版本号会让笔记的修订历史倒退。
+func (l *Library) alignSyncState(ctx context.Context, kind, id string, remoteRevision int64) error {
+	_, err := l.db.ExecContext(ctx,
+		"UPDATE sync_state SET synced_revision = ?, local_dirty = 0 WHERE entity_kind = ? AND entity_id = ?",
+		remoteRevision, kind, id)
+	if err != nil {
+		return errtext.Wrap("记录同步对齐版本失败", err)
+	}
+	return nil
+}
+
+// ensureSyncedState 在应用完一份远端分片后，把本端同步状态记成「已与远端这一版对齐」。
+//
+// 与 TouchSyncState 的关键差别：它**不推进本端版本**，而是把远端版本直接记下来。
+// 旧实现先应用内容再 TouchSyncState（本端 rev+1），于是两台机器的修订号永远
+// 各走各的：空库 B 拉取 A 的 rev 2 后自己变成 rev 1，下一次同步又对不上。
+//
+// 分两种情况：
+//   - 本端还没有这实体的同步状态行 → 建行，revision 与 synced_revision 都取远端版本；
+//   - 已有行 → 内容已被覆盖成远端版本，所以 revision 也要跟着改成远端版本。
+//
+// 后者是必要的：本地 revision 与 synced_revision 不一致会让下一次推送把
+// 「远端已经有的那一版」再传一遍，远端多出一堆同内容不同名的分片。
+func (l *Library) ensureSyncedState(ctx context.Context, body syncShardBody, now int64) (int64, error) {
+	device, err := l.CurrentDeviceID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, errtext.Wrap("记录同步对齐版本失败", err)
+	}
+	defer tx.Rollback()
+	var revision int64
+	err = tx.QueryRowContext(ctx,
+		"SELECT revision FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
+		body.Kind, body.ID).Scan(&revision)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, local_dirty, deleted_at, origin_device, updated_at)
+			VALUES (?,?,?,?,0,?,?,?)`, body.Kind, body.ID, body.Revision, body.Revision, body.DeletedAt, device, now); err != nil {
+			return 0, errtext.Wrap("记录同步对齐版本失败", err)
+		}
+	case err != nil:
+		return 0, errtext.Wrap("读取本端同步状态失败", err)
+	default:
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE sync_state SET revision = ?, synced_revision = ?, local_dirty = 0, deleted_at = ?
+			WHERE entity_kind = ? AND entity_id = ?`,
+			body.Revision, body.Revision, body.DeletedAt, body.Kind, body.ID); err != nil {
+			return 0, errtext.Wrap("记录同步对齐版本失败", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, errtext.Wrap("记录同步对齐版本失败", err)
+	}
+	return body.Revision, nil
 }
 
 // entityExists 判断本库是否已经有这个实体。
@@ -465,6 +648,80 @@ func (l *Library) shardPayload(ctx context.Context, item SyncState) (json.RawMes
 	}
 }
 
+// applyRemoteNote 把远端分片里的笔记**原样**写进本库（含删除态、修订号、时间）。
+//
+// 为什么不用 Upsert：那是「用户编辑」语义——新建硬写 rev 1、更新再 +1，
+// 两端版本永远对不上。同步与备份恢复都属「搬运既有内容」，必须保留原版本号
+// （与 restoreNoteRaw / RestoreNoteWithHistory 同一口径，也是审计 KF-003 的教训）。
+//
+// 删除态必须一起写：远端说这篇在回收站里，本端就不能留在主列表。
+// 旧实现丢掉了 is_deleted/deleted_at，另一端的删除永远传不过来。
+func (l *Library) applyRemoteNote(ctx context.Context, note backupNote, revision int64) error {
+	if revision < 1 {
+		revision = 1
+	}
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return errtext.Wrap("写入远端笔记失败", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM notes WHERE id = ?", note.ID).Scan(&count); err != nil {
+		return errtext.Wrap("检查本地笔记失败", err)
+	}
+	if count == 0 {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO notes (id, title, body_md, notebook, tags_json, is_pinned, is_favorite,
+				archived_at, source_material_id, current_revision, created_at, updated_at,
+				is_deleted, deleted_at, exclude_from_profile)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			note.ID, note.Title, note.BodyMD, note.Notebook, tagsJSONOf(note.Tags),
+			note.IsPinned, note.IsFavorite, note.ArchivedAt, note.SourceMaterialID, revision,
+			note.CreatedAt, note.UpdatedAt, boolInt(note.IsDeleted), note.DeletedAt, note.ExcludeFromProfile); err != nil {
+			return errtext.Wrap("写入远端笔记失败", err)
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE notes SET title=?2, body_md=?3, notebook=?4, tags_json=?5, is_pinned=?6,
+				is_favorite=?7, archived_at=?8, source_material_id=?9, current_revision=?10,
+				updated_at=?11, is_deleted=?12, deleted_at=?13, exclude_from_profile=?14
+			WHERE id=?1`,
+			note.ID, note.Title, note.BodyMD, note.Notebook, tagsJSONOf(note.Tags),
+			note.IsPinned, note.IsFavorite, note.ArchivedAt, note.SourceMaterialID, revision,
+			note.UpdatedAt, boolInt(note.IsDeleted), note.DeletedAt, note.ExcludeFromProfile); err != nil {
+			return errtext.Wrap("写入远端笔记失败", err)
+		}
+	}
+	// 修订历史照备份的规矩补一行：同步搬来的版本也该能从历史里找回来。
+	if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO note_revisions (note_id, revision, title, body_md, saved_at) VALUES (?,?,?,?,?)",
+		note.ID, revision, note.Title, note.BodyMD, note.UpdatedAt); err != nil {
+		return errtext.Wrap("写入远端笔记修订失败", err)
+	}
+	if err := rebuildNoteChunks(ctx, tx, note.ID, note.BodyMD, revision); err != nil {
+		return errtext.Wrap("重建远端笔记分块失败", err)
+	}
+	if err := syncNoteFTS(ctx, tx, note.ID, note.Title, note.BodyMD, note.IsDeleted); err != nil {
+		return errtext.Wrap("更新远端笔记索引失败", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return errtext.Wrap("写入远端笔记失败", err)
+	}
+	return nil
+}
+
+// tagsJSONOf 把 ["a","b"] 编成 notes.tags_json 需要的字符串数组。
+// 编码失败时返回空数组：标签是附加信息，不该让整篇笔记写不进去。
+func tagsJSONOf(tags []string) string {
+	if tags == nil {
+		return "[]"
+	}
+	encoded, err := json.Marshal(tags)
+	if err != nil {
+		return "[]"
+	}
+	return string(encoded)
+}
+
 // applyShardPayload 把远端分片写进本库。
 func (l *Library) applyShardPayload(ctx context.Context, body syncShardBody) error {
 	switch body.Kind {
@@ -473,27 +730,14 @@ func (l *Library) applyShardPayload(ctx context.Context, body syncShardBody) err
 		if err := json.Unmarshal(body.Payload, &note); err != nil {
 			return errtext.Wrap("解析远端笔记失败", err)
 		}
-		existing, err := l.get(ctx, note.ID)
-		if err != nil {
-			return err
-		}
-		// TagsJSON 由 tagsOf 的逆操作构造：把 []string 编回 JSON 字符串。
-		tagsJSON, err := json.Marshal(note.Tags)
-		if err != nil {
-			return errtext.Wrap("编码远端笔记标签失败", err)
-		}
-		base := int64(0)
-		if existing != nil {
-			// 本端有同实体但版本不同：交给冲突流程（走到这里说明调用方已判过）。
-			base = existing.Revision
-		}
-		_, err = l.Upsert(ctx, Note{
-			ID: note.ID, Title: note.Title, Body: note.BodyMD, Notebook: note.Notebook,
-			TagsJSON: string(tagsJSON), Pinned: note.IsPinned, Favorite: note.IsFavorite,
-			ArchivedAt: note.ArchivedAt, SourceMaterialID: note.SourceMaterialID,
-			ExcludeFromProfile: note.ExcludeFromProfile,
-		}, base, body.Revision)
-		return err
+		// 同步落库必须**原样写**（修订号、删除态、时间全部保留），不能走 Upsert。
+		// Upsert 是「用户编辑」语义：新建时把 current_revision 硬写为 1、更新时再 +1，
+		// 于是两台机器的修订号永远各走各的（空库 B 拉取 A 的 rev 2 后自己变成 rev 1，
+		// 下次同步又对不上）。这与备份恢复的审计教训 KF-003 是同一类错误：
+		// 恢复/同步走普通编辑路径会把版本语义糟蹋掉。
+		// 另外旧写法还把 body.Revision 当成 now 传进 Upsert，updated_at 会被写成
+		// 修订号量级的时间戳（例如 2），用户看到的是「1970 年」。
+		return l.applyRemoteNote(ctx, note, body.Revision)
 	case "material":
 		var item backupMaterial
 		if err := json.Unmarshal(body.Payload, &item); err != nil {

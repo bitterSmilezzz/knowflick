@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // ErrReadOnly 表示这个资料库是以只读方式打开的——写入必须先 OpenForWrite。
@@ -230,6 +231,12 @@ func (l *Library) Delete(ctx context.Context, id string, now int64) (bool, error
 			return false, err
 		}
 	}
+	// 墓碑必须在**同一事务**里写（P3-1.4）：只把 is_deleted 置 1 而不记同步状态，
+	// 另一端永远收不到「这篇被删了」，用户会看到删除在两台机器上都不同步。
+	// 这与 beforeContentChange 同一原则：内容与同步状态不能分两个事务写。
+	if err := markDeletedTx(ctx, tx, "note", id, now); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
@@ -269,6 +276,12 @@ func (l *Library) Restore(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	if err := rebuildNoteChunks(ctx, tx, id, note.Body, note.Revision); err != nil {
+		return false, err
+	}
+	// 恢复也要推进同步状态（且墓碑要清掉）：只清本机的 is_deleted，
+	// 另一端看到的还是「已删除」，恢复了也不传播。
+	// 版本仍要推进——否则另一端看到「同一个版本但墓碑没了」无法判断该不该跟着恢复。
+	if err := clearDeletedTx(ctx, tx, "note", id, time.Now().UnixMilli()); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {
