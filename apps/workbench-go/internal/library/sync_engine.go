@@ -94,6 +94,14 @@ func shardDigest(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// 两种「这份分片不该直接写进本库」的情形。它们不是故障，
+// 而是内容寻址之后必然会出现的正常态：远端堆着历史版本。
+// 用错误值而不是 bool：写入路径在事务里，返回值只有 error 一个通道。
+var (
+	errStaleShard           = errors.New("远端分片版本低于本端")
+	errShardHistoryDiverged = errors.New("远端分片与本地同一修订号的历史不同")
+)
+
 // syncShardBody 是分片的内容：一份实体的序列化 + 它的版本信息。
 // 只放这些字段是有意的——分片要能独立理解，不依赖包内其它文件。
 type syncShardBody struct {
@@ -418,7 +426,8 @@ func applyRemoteNote(ctx context.Context, tx *sql.Tx, note backupNote, revision 
 		return errtext.Wrap("检查本地笔记失败", err)
 	}
 	if current.Valid && revision < current.Int64 {
-		return errors.New("远端笔记修订号低于本地，请检查同步目录后重试")
+		// 修订号倒退会破坏历史，将该分片交给拉取流程保留为冲突。
+		return errStaleShard
 	}
 	var title, markdown string
 	err = tx.QueryRowContext(ctx, "SELECT title, body_md FROM note_revisions WHERE note_id = ? AND revision = ?", note.ID, revision).Scan(&title, &markdown)
@@ -426,7 +435,10 @@ func applyRemoteNote(ctx context.Context, tx *sql.Tx, note backupNote, revision 
 		return errtext.Wrap("检查笔记历史失败", err)
 	}
 	if err == nil && (title != note.Title || markdown != note.BodyMD) {
-		return errors.New("远端笔记与本地同一修订号的历史不同，请保留两份内容并检查同步冲突")
+		// 同一修订号在库里已有不同内容：写进去会让 note_revisions 出现
+		// 「同一版号两份内容」，历史、备份校验与编辑 CAS 全部错位。
+		// 同样交给调用方记为冲突（而不是让整次同步失败）。
+		return errShardHistoryDiverged
 	}
 	if !current.Valid {
 		if _, err := tx.ExecContext(ctx, `

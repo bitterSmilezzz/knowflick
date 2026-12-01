@@ -12,16 +12,14 @@
 >
 > | WP | 状态 | 证据与边界 |
 > | --- | --- | --- |
-> | P3-1 同步引擎 | 代码闭环（**2026-12-01 修过一次实质缺陷**） | 增量推送、冲突不覆盖本端、墓碑、老库补状态、合并前快照；真实 `x/net/webdav` 端到端用例。
->
-> 修之前「代码闭环」这四个字是虚的：探针实测证明**「A 改、B 没改」都传不过去**（回执 `Applied:0 Conflicts:1`，B 里仍是旧标题），墓碑链路整段断掉（`Delete` 从不写墓碑、应用分片丢 `is_deleted`、真实 WebDAV 墓碑用例结尾是 `_ = result` 零断言）。修复内容见 §1.1 / §1.4。四条修复各做了退化验证（把修复回退后对应用例真的红），并保留为回归用例。 |
-> | P3-2 适配器 | WebDAV 双向已有 | S3/Nextcloud **未做**；SigV4 手写风险见 §2.3 |
+> | P3-1 同步引擎 | 核心链路有自动化验证 | 单端更新、顺序编辑、同版独立改动、删除与恢复、旧分片重放；含本机 `x/net/webdav` 对端 |
+> | P3-2 适配器 | WebDAV 双向已有 | Nextcloud 路径和应用密码通过本机 WebDAV 夹具，待真实实例验收；S3 未做 |
 > | P3-3 E2EE 同步 | **阻塞，未开工** | 需先做密码学评审或换 Argon2id 并出 ADR（§3.2 三条路线）；`internal/e2ee` 未改动 |
 > | P3-4 设备管理 | 代码闭环 | 列表/撤销 + 设置页；撤销边界已写进界面 |
 > | P3-5 Android | 5.1 代码闭环 | 列表/正文/引用三态已对齐桌面真实格式；**真机未验收**（本机无 Android 设备）；5.2/5.3/5.4 **未做** |
 > | P3-6 CLI | 代码闭环 | 只读三命令 + 授权写入（默认拒绝、撤销后拒、审计全量） |
 >
-> **仍未做**：真机验收（本机无 Android 设备、无真机桌面壳）、S3/Nextcloud、P3-5.2/5.3/5.4、
+> **仍未做**：真机验收（本机无 Android 设备、无真机桌面壳）、S3、Nextcloud 真实实例验收、P3-5.2/5.3/5.4、
 > 界面「回退到某份快照」、授权与审计界面。
 > 每个验收条目都标了证据等级，不要因为条号存在就当成已实现。
 
@@ -63,6 +61,7 @@
 ```sql
 -- 每个实体的同步版本。惰性建：读取某实体时才补一行，避免打开老库就全表扫描。
 CREATE TABLE IF NOT EXISTS sync_state (
+  local_seq   INTEGER PRIMARY KEY AUTOINCREMENT, -- 本地推送游标
   entity_kind TEXT NOT NULL,      -- 当前实现纳入 note / material
   entity_id   TEXT NOT NULL,
   revision    INTEGER NOT NULL,   -- 本端每实体递增，不是时间戳
@@ -72,7 +71,7 @@ CREATE TABLE IF NOT EXISTS sync_state (
   deleted_at  INTEGER,            -- 墓碑：只标记不物理删
   origin_device TEXT NOT NULL,
   updated_at  INTEGER NOT NULL,
-  PRIMARY KEY (entity_kind, entity_id)
+  UNIQUE (entity_kind, entity_id)
 );
 
 CREATE TABLE IF NOT EXISTS sync_devices (
@@ -101,55 +100,19 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
 CREATE TABLE IF NOT EXISTS sync_seen_shards (
   name TEXT PRIMARY KEY
 );
-**为什么需要第三张表**：计划 §2.2 原本只有两张。实现 P3-1.3 时「冲突副本可见 + 人工合并」
-必须落库——放内存会在重启后丢，用户隔天回来发现冲突没了、数据被静默选了一边。
+```
+
+冲突副本保存两端内容，分片回执跨重启保存。当前回执随处理过的分片增长，远端分片归档和回执回收尚待实现。
 
 ### 1.1 实体修订跟踪
 
-> **2026-12-01 更正（实现与本节原设计的差异）**：原设计只写「每实体 revision 递增」，
-> 但那是**每台机器各自的计数器**。两台都从 rev 1 起步时，
-> 「对端改到 2、本端还是 1」既可能是「对端改过而本端没动」（该应用），
-> 也可能是「两边各改了一次」（该冲突）——**数值上分不开**。
-> 按原设计实现的结果就是「A 改、B 没改」也被判冲突，最基础的同步传不过去。
->
-> 现在的判据是三样而非一样（`sync_state` 表）：
->
-> | 列 | 含义 | 用途 |
-> | --- | --- | --- |
-> | `revision` | 本端每实体递增计数 | 本端版本号本身 |
-> | `synced_revision` | 上次与远端对齐时的版本（NULL=从未对齐） | 判断「这一版是不是已经同步过」 |
-> | `local_dirty` | 本端自上次对齐后是否改过（0/1） | 区分「本端改过」与「只是对端改过」 |
->
-> 落库判据按顺序为四种态：本端没有该实体 → 应用；内容与远端一致 → 只记账；
-> **本端没改过 → 应用**（这一支是修复的核心）；本端也改过 → 才记冲突。
-> 内容一致用 **JSON 规范化后的字节比较**判，不用修订号。
->
-> 另一条必须记住的：`BackfillSyncState`（老库补状态）**不能**把实体记成「脏」。
-> 补状态是记账不是用户改动；记成脏会让首次同步之后每台机器都以为本端有未同步改动，
-> 于是把对端的正常改动一律判成冲突。
->
-> 第三轮（2026-12-01）把分片身份从「kind-id-rN」改成**内容寻址**：`kind-id-rN.<内容摘要>`。
-> 原因是两台机器都用**各自的**同步计数器：两边都 backfill 后各改一次，都会生成
-> `note-x-r2`，后推的在 WebDAV 上**静默覆盖**先推的——两端都看不到提示。
-> 现在同名同内容的分片仍是同一份（重放幂等），同版本不同内容各存一份，
-> 拉取时按「提交基线」判：远端分片声称的 `base` 若等于本端当前内容摘要，说明是**接着本端往下改**，
-> 直接应用；否则是**两端各改了一次**，落冲突副本保两份。
-> 旧格式分片（无摘要后缀、无 `base`）仍可读取，按「分歧即冲突」处理。
-> 推送侧现在会在**上传成功后**把该行记成已对齐（`synced_revision`/`base_fingerprint`），
-> 否则本机推完再拉，会把自己刚推的那版当成对端的改动而判冲突（`TestSyncPushThenPullAgainDoesNotConflictWithSelf`）。
-> `sync_service_test.go` 另补四条服务层用例（只读库拒绝、空地址拒绝、真实 WebDAV 跑通、
-> **拉取失败就不推送**），此前「立即同步」这条路库层全绿却一次没跑过。
-> 同一轮还修掉三处会让「同步」看起来在跑、实际在改坏数据的缺陷（都有一条对应用例，
-> 且都做了退化验证）：
->
-> | 缺陷 | 后果 | 用例 |
-> | --- | --- | --- |
-> | `Pull` 沿用适配器返回顺序（按**名字**排序） | 两位数修订时 `…-r10` < `…-r9`，旧分片最后被应用 → **内容回滚到旧版** | `TestSyncPullDoesNotRollBackWithTwoDigitRevisions` |
-> | 不比 `synced_revision` 新的远端分片没被跳过 | 每次同步凭空造一条「两端都改过」的冲突待办，而远端根本没有新内容 | `TestSyncPullDoesNotManufactureConflictForAlreadyAppliedShard` |
-> | 落库用了分片名里的 revision（同步自己的计数器）当 `notes.current_revision` | 笔记声称「第 1 版内容是第 11 版的」，历史表、备份校验、编辑 CAS 全部错位 | `TestSyncPullKeepsNoteOwnRevision` |
+- `local_seq` 用于选择待推送变更，`revision` 用于排序分片。独立设备可以产生同一修订号的不同内容。
+- 新分片名为 `kind-id-rN.<SHA-256>`，摘要覆盖整个分片。同修订号的独立改动各有一个分片和冲突标识。旧名称仍可读，缺共同基线时保留内容分歧。
+- 内容写入和同步状态推进在同一事务中。上传后的确认只更新对应的 `local_seq`，并保留上传期间发生的新改动。拉取的内容、同步基线与分片回执一起提交。
+- 回执能识别已经处理的分片。即使回执缺失，与 `base_fingerprint` 完全匹配的旧内容仍可识别。此时保留当前内容及待推送状态。
+- 笔记落库保留载荷的 `current_revision`。回归用例覆盖修订号排序、双库分歧、旧分片重放和恢复传播。`sync_service_test.go` 另覆盖服务层的鉴权、笔记往返和拉取失败后停止推送。
 
-- **主流程**：任何写操作（`Upsert`/`Delete`/`SetNoteTags`/`CreateNoteProperty`…）在同一事务里
-  把该实体的 `sync_state.revision` 加一，并写 `origin_device`。
+- **主流程**：已接线的实体写入（如笔记编辑、删除、恢复）在同一事务里推进 `sync_state.revision`。
 - **惰性建**：没读过的实体不预先建行；第一次写或第一次同步时才建。
 - **全状态**：新建（rev=1）／更新（rev+1）／删除（deleted_at 非空、rev+1）／
   从未同步（无行）／已撤销设备（行在但不再推）。
@@ -168,8 +131,8 @@ CREATE TABLE IF NOT EXISTS sync_seen_shards (
 
 ### 1.3 冲突副本可见 + 人工合并
 
-- **判定**：下载到的远端分片 `revision` 与本端不同**且**两端内容都非空即冲突。
-  不是「谁时间晚就赢」——时钟既不可信也不是用户的意图。
+- **判定**：本端缺少实体，或远端分片的 `base` 等于本端当前内容摘要时，可应用远端分片。
+  已处理的分片与共同基线的旧副本会跳过。其余分歧，以及会使笔记历史倒退或发生同版冲突的内容，保留为冲突副本。
 - **全状态**：无冲突／已检测待合并／已合并（keep_local / keep_remote / merged）／
   本端无该实体（直接采用远端）。
 - **入口**：界面「同步冲突」列表，逐条显示两端差异摘要与三个按钮。
@@ -245,8 +208,11 @@ type Adapter interface {
 - **S3**：签名 v4，走标准 API；不引入云厂商 SDK（本仓 Go 侧至今零第三方云依赖）。
   **风险**：SigV4 手写易错。对策：先用 MinIO 容器跑真实对拍，再写单测；
   **若三步内跑不通就降级为「只支持预签名 URL 模式」并如实写进限制**，不硬撑。
-- **Nextcloud**：本质是 WebDAV（`/remote.php/dav/files/<user>/`），
-  预计复用 P3-2.2 的适配器，只换路径与认证。**在没有真实实例前不标记已支持**。
+- **Nextcloud**：在「WebDAV 地址」填写专用目录的完整 HTTPS 地址，例如
+  `https://cloud.example.com/nextcloud/remote.php/dav/files/alice/KnowFlick%20Sync/`。
+  从 Nextcloud 的「文件设置」复制 WebDAV 基础地址，并追加预先建好的目录。用户名与应用密码填入各自字段。
+  现有 WebDAV 适配器已通过带部署前缀、空格目录和应用密码的本机双库往返。真实 Nextcloud 实例待验收。
+  [Nextcloud WebDAV 文档](https://docs.nextcloud.com/server/stable/user_manual/tr/files/access_webdav.html)
 - **不做**：不做 Dropbox/OneDrive/GDrive（各自是独立 OAuth 工程，逐个验收，见能力目录 K02）。
 
 ## 3. P3-3 E2EE 同步（P3-3.1 ~ P3-3.3）→ K04 / L03

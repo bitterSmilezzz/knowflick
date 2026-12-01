@@ -108,17 +108,45 @@ func TestRunSyncRejectsEmptyAddress(t *testing.T) {
 	}
 }
 
-// 正常路径：空库同步一次应当成功，且回执里能看到补了多少条状态。
-// 这条同时守住「补状态发生在推送之前」——顺序反了会是「同步成功但远端什么都没有」。
+// 本机 WebDAV 夹具按 Nextcloud 的目录格式和应用密码校验请求。
 func TestRunSyncAgainstRealWebDAVSucceeds(t *testing.T) {
 	t.Parallel()
-	service, generation := newServiceWithLibrary(t, true)
-	result, err := service.RunSync(context.Background(), generation, newServiceWebDAV(t), "", "")
-	if err != nil {
-		t.Fatalf("空库同步应成功: %v", err)
+	ctx := t.Context()
+	const directory = "/nextcloud/remote.php/dav/files/reader/KnowFlick Sync"
+	const user, appPassword = "reader", "fixture-app-password"
+	dav := &webdav.Handler{Prefix: directory, FileSystem: webdav.Dir(t.TempDir()), LockSystem: webdav.NewMemLS()}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if username, password, ok := r.BasicAuth(); !ok || username != user || password != appPassword {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		dav.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	baseURL := server.URL + "/nextcloud/remote.php/dav/files/reader/KnowFlick%20Sync/"
+
+	source, sourceGeneration := newServiceWithLibrary(t, true)
+	// 本地先保存一篇笔记，再用同步服务把它送到目标库。
+	note := library.Note{ID: "webdav-note", Title: "同步验证", Body: "两端都能读到这份笔记"}
+	if _, err := source.current.Upsert(ctx, note, 0, 100); err != nil {
+		t.Fatal(err)
 	}
-	if result.Pulled.Applied != 0 && result.Pulled.Conflicts != 0 {
-		t.Fatalf("空库对空远端不该有冲突，得到 %+v", result.Pulled)
+	if _, err := source.RunSync(ctx, sourceGeneration, baseURL, user, "wrong-app-password"); err == nil {
+		t.Fatal("错误的应用密码应被拒绝")
+	}
+	pushed, err := source.RunSync(ctx, sourceGeneration, baseURL, user, appPassword)
+	if err != nil || pushed.Pushed.Uploaded != 1 {
+		t.Fatalf("来源库应上传一个分片: %+v, %v", pushed, err)
+	}
+
+	target, targetGeneration := newServiceWithLibrary(t, true)
+	pulled, err := target.RunSync(ctx, targetGeneration, baseURL, user, appPassword)
+	if err != nil || pulled.Pulled.Applied != 1 || pulled.Pulled.Conflicts != 0 || pulled.Pushed.Uploaded != 0 {
+		t.Fatalf("目标库应拉取笔记一次并跳过回传: %+v, %v", pulled, err)
+	}
+	page, err := target.current.List(ctx, 0)
+	if err != nil || len(page.Notes) != 1 || page.Notes[0].ID != note.ID || page.Notes[0].Body != note.Body {
+		t.Fatalf("目标库应持久化来源笔记: %+v, %v", page, err)
 	}
 }
 

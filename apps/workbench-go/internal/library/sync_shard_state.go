@@ -75,20 +75,37 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	if err != nil {
 		return false, false, err
 	}
+	// 仅凭修订号无法认出旧版：两台设备可独立推进。精确匹配
+	// 本端保存的上次共同内容，才能把未登记过的分片视为旧版重放。
+	var baseline string
+	err = tx.QueryRowContext(ctx, "SELECT base_fingerprint FROM sync_state WHERE entity_kind = ? AND entity_id = ?", body.Kind, body.ID).Scan(&baseline)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, false, errtext.Wrap("读取笔记同步基线失败", err)
+	}
+	if baseline == shardDigest(body.Payload) && !bytes.Equal(local, body.Payload) && local != nil {
+		if err := rememberShard(ctx, tx, name); err != nil {
+			return false, false, err
+		}
+		return false, false, tx.Commit()
+	}
 	same := bytes.Equal(local, body.Payload)
 	apply := !same && (local == nil || body.Base == shardDigest(local))
 	conflict := !same && !apply
-	switch {
-	case conflict:
-		if err := recordShardConflict(ctx, tx, name, body, local, now); err != nil {
-			return false, false, err
-		}
-	case apply:
-		if err := applyShardPayload(ctx, tx, body); err != nil {
+	if apply {
+		err = applyShardPayload(ctx, tx, body)
+		switch {
+		case err == nil:
+		case errors.Is(err, errStaleShard), errors.Is(err, errShardHistoryDiverged):
+			apply, conflict = false, true
+		default:
 			return false, false, err
 		}
 	}
-	if !conflict {
+	if conflict {
+		if err := recordShardConflict(ctx, tx, name, body, local, now); err != nil {
+			return false, false, err
+		}
+	} else {
 		// Content, its sync baseline, and the replay receipt commit together.
 		_, err := tx.ExecContext(ctx, `INSERT INTO sync_state
             (entity_kind, entity_id, revision, synced_revision, base_fingerprint, deleted_at, origin_device, updated_at)
@@ -113,9 +130,27 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	return apply, conflict, nil
 }
 
+// SeenShardsRetention 是分片回执表保留的条数上限。
+//
+// 回执只用来「别把同一份分片重复判一次」，属于可重建的加速信息：
+// 真丢了也能靠 base_fingerprint 认出旧副本（见 applyShard），
+// 所以按条数裁剪是安全的。不裁剪的话，表会随远端历史分片无限增长——
+// 内容寻址之后每个版本都各有一个分片，长期同步下来这张表只会越来越大。
+const SeenShardsRetention = 20000
+
 func rememberShard(ctx context.Context, tx *sql.Tx, name string) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO sync_seen_shards (name) VALUES (?) ON CONFLICT DO NOTHING", name)
-	return errtext.Wrap("记录同步分片回执失败", err)
+	if err != nil {
+		return errtext.Wrap("记录同步分片回执失败", err)
+	}
+	// 按写入顺序裁剪：rowid 是自增的，最老是 rowid 最小的一批。
+	// 用 LIMIT 子查询而不是 OFFSET——大表上 OFFSET 要扫过前 N 行。
+	_, err = tx.ExecContext(ctx, `
+		DELETE FROM sync_seen_shards WHERE rowid IN (
+			SELECT rowid FROM sync_seen_shards
+			ORDER BY rowid DESC LIMIT -1 OFFSET ?
+		)`, SeenShardsRetention)
+	return errtext.Wrap("裁剪同步分片回执失败", err)
 }
 
 func recordShardConflict(ctx context.Context, tx *sql.Tx, name string, body syncShardBody, local []byte, now int64) error {

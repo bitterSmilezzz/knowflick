@@ -645,3 +645,205 @@ func TestSyncShardNamesDoNotCollideAcrossDevices(t *testing.T) {
 		}
 	}
 }
+
+// 远端同时留有旧版与最新版时，一次拉取不该被旧版打断。
+//
+// 内容寻址之后每个版本都各存一份分片，所以远端**必然**长期堆着历史版本。
+// 若应用旧分片时直接抛错，一次同步会整体失败——用户看到的是「同步坏了」，
+// 而实际上只是远端有一份过时的副本。
+func TestSyncPullSkipsOlderShardWithoutAborting(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(aDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(aDir, "media/ink/note.json"), []byte("{}"))
+	adapter := newMemAdapter()
+	if _, err := a.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatalf("补状态: %v", err)
+	}
+	// 连改两版并各推一次：远端留下 r2 与 r3 两份。
+	for i := 1; i <= 2; i++ {
+		note, err := a.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "第" + itoaForTest(i) + "版", Body: "正文" + itoaForTest(i)}, note.Revision, int64(200+i)); err != nil {
+			t.Fatalf("第 %d 次改: %v", i, err)
+		}
+		if _, err := a.Push(ctx, adapter, 0, int64(300+i)); err != nil {
+			t.Fatalf("第 %d 次推: %v", i, err)
+		}
+	}
+	b, bDir := emptyTargetLibrary(t)
+	writeFixtureFile(t, filepath.Join(bDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(bDir, "media/ink/note.json"), []byte("{}"))
+	// B 空库一次拉完：会先遇到旧版、再遇到最新版。
+	pull, err := b.Pull(ctx, adapter, 400)
+	if err != nil {
+		t.Fatalf("远端有旧版不该让整次同步失败: %v（回执 %+v）", err, pull)
+	}
+	got, err := b.get(ctx, "note-active")
+	if err != nil || got == nil {
+		t.Fatal(err)
+	}
+	// 最终必须落在最新那一版，而不是被旧版挡住停在半路。
+	final, err := a.get(ctx, "note-active")
+	if err != nil || final == nil {
+		t.Fatal(err)
+	}
+	if got.Revision != final.Revision || got.Body != final.Body {
+		t.Fatalf("B 应落在最新版 r%d，得到 r%d / %q", final.Revision, got.Revision, got.Body)
+	}
+	var conflicts int
+	if err := b.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sync_conflicts WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&conflicts); err != nil {
+		t.Fatal(err)
+	}
+	if conflicts != 0 {
+		t.Fatalf("顺序应用同一实体的历史版本不该造冲突，得到 %d 条", conflicts)
+	}
+}
+
+// 远端只剩一份比本端更旧的副本时：不覆盖、不造冲突、不倒退已对齐版本。
+//
+// 这条守的是「跳过」必须连**记账**一起跳过。只跳过内容、却仍把
+// synced_revision 写成那份旧版本，会让下一次拉取把本端真正的新改动
+// 判成「远端没有变化」，也会让 local_dirty 被误清。
+func TestSyncPullStaleShardDoesNotRewindBaseline(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(aDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(aDir, "media/ink/note.json"), []byte("{}"))
+	adapter := newMemAdapter()
+	if _, err := a.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatalf("补状态: %v", err)
+	}
+	// A 只改一版并推上去，让远端只有这一份旧副本。
+	noteA, err := a.get(ctx, "note-active")
+	if err != nil || noteA == nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "远端旧版", Body: "远端旧正文"}, noteA.Revision, 200); err != nil {
+		t.Fatalf("A 改: %v", err)
+	}
+	if _, err := a.Push(ctx, adapter, 0, 300); err != nil {
+		t.Fatalf("A 推: %v", err)
+	}
+	// B 先同步一次对齐到那一版，然后自己再往下改两版（本端比远端新）。
+	b, bDir := emptyTargetLibrary(t)
+	writeFixtureFile(t, filepath.Join(bDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(bDir, "media/ink/note.json"), []byte("{}"))
+	if _, err := b.Pull(ctx, adapter, 400); err != nil {
+		t.Fatalf("B 首次拉: %v", err)
+	}
+	for i := 1; i <= 2; i++ {
+		note, err := b.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Upsert(ctx, Note{ID: "note-active", Title: "本端新版" + itoaForTest(i), Body: "本端新正文" + itoaForTest(i)}, note.Revision, int64(500+i)); err != nil {
+			t.Fatalf("B 第 %d 次改: %v", i, err)
+		}
+	}
+	const query = "SELECT synced_revision, base_fingerprint, local_dirty FROM sync_state WHERE entity_kind='note' AND entity_id='note-active'"
+	type syncBaseline struct {
+		revision    int64
+		fingerprint string
+		dirty       bool
+	}
+	var before syncBaseline
+	if err := b.db.QueryRowContext(ctx, query).Scan(&before.revision, &before.fingerprint, &before.dirty); err != nil {
+		t.Fatal(err)
+	}
+	// 清掉重放回执：模拟「对端从没记过这份分片」（换设备、或回执表丢失）。
+	// 不清的话第二次拉取会被回执直接挡掉，根本走不到「旧副本要不要覆盖」这一步——
+	// 第一版用例就是这样，把守卫整个删掉它仍然绿，等于没测。
+	if _, err := b.db.ExecContext(ctx, "DELETE FROM sync_seen_shards"); err != nil {
+		t.Fatal(err)
+	}
+	pull, err := b.Pull(ctx, adapter, 700)
+	if err != nil {
+		t.Fatalf("拉取不该因为远端有旧副本而失败: %v", err)
+	}
+	got, err := b.get(ctx, "note-active")
+	if err != nil || got == nil {
+		t.Fatal(err)
+	}
+	if got.Title != "本端新版2" {
+		t.Fatalf("本端新内容被远端旧副本覆盖了：得到 %q", got.Title)
+	}
+	var conflicts int
+	if err := b.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_conflicts WHERE entity_kind='note' AND entity_id='note-active'").Scan(&conflicts); err != nil {
+		t.Fatal(err)
+	}
+	if conflicts != 0 {
+		t.Fatalf("远端没有新内容，不该造冲突，得到 %d 条（回执 %+v）", conflicts, pull)
+	}
+	var after syncBaseline
+	if err := b.db.QueryRowContext(ctx, query).Scan(&after.revision, &after.fingerprint, &after.dirty); err != nil {
+		t.Fatal(err)
+	}
+	if after != before || !after.dirty {
+		t.Fatalf("本地还有未推送改动，应保留原同步基线: 前 %+v，后 %+v", before, after)
+	}
+
+	// 同样是较低修订号，来自独立分支的内容仍须进入冲突列表。
+	divergent, err := json.Marshal(backupNote{ID: "note-active", Title: "另一台的独立改动", CurrentRevision: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(syncShardBody{Kind: "note", ID: "note-active", Revision: 2, Payload: divergent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.objects[SyncShardName("note", "note-active", 2)+"."+shardDigest(data)] = data
+	pull, err = b.Pull(ctx, adapter, 800)
+	if err != nil || pull.Conflicts != 1 || pull.Applied != 0 {
+		t.Fatalf("独立改动应记录冲突，即使修订号较低: %+v, %v", pull, err)
+	}
+}
+
+// 分片回执不能无限增长：它只是加速信息，超过上限就裁掉最老的。
+//
+// 不裁剪的话，内容寻址之后每个版本都各有一个分片，长期同步下来这张表
+// 只会越来越大，而且它读得最频繁（每次拉取每个分片都要查一次）。
+func TestSyncSeenShardsAreTrimmedToRetention(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	lib, _ := newDocumentLibrary(t)
+	tx, err := lib.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// 多写一条，应当只剩 SeenShardsRetention 条，且留下的是最新的。
+	extra := SeenShardsRetention + 1
+	for i := 0; i < extra; i++ {
+		if err := rememberShard(ctx, tx, "note-x-r1."+itoaForTest(i)); err != nil {
+			t.Fatalf("第 %d 条: %v", i, err)
+		}
+	}
+	// 别把循环里的判断当断言：先数清条数，再单独验证最老的那条没了。
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_seen_shards").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != SeenShardsRetention {
+		t.Fatalf("回执应裁到 %d 条，实际 %d 条", SeenShardsRetention, count)
+	}
+	var oldestRemains bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sync_seen_shards WHERE name = ?)", "note-x-r1."+itoaForTest(0)).Scan(&oldestRemains); err != nil {
+		t.Fatal(err)
+	}
+	if oldestRemains {
+		t.Fatal("最老的那条回执应被裁掉")
+	}
+	var newestRemains bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sync_seen_shards WHERE name = ?)", "note-x-r1."+itoaForTest(extra-1)).Scan(&newestRemains); err != nil {
+		t.Fatal(err)
+	}
+	if !newestRemains {
+		t.Fatal("最新写入的回执必须保留——否则刚处理过的分片会被重复判一次")
+	}
+}

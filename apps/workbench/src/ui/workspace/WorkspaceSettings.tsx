@@ -23,6 +23,7 @@ import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
 import { syncListConflicts, syncListDevices, syncListSnapshots, syncResolveConflict, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
+import { conflictPair } from "./syncConflictSummary";
 import { userError } from "./userError";
 import { webdavBackupReceipt } from "./backupCollect";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_V11_FORMAT_GAP } from "../../domain/systemBackup";
@@ -773,14 +774,29 @@ export function WorkspaceSettings({
                       <p className="ws-hint" style={{ margin: 0 }}>
                         {syncConflicts.length} 条冲突待处理——两端都改过同一条内容，本机数据没有被覆盖。
                       </p>
-                      {syncConflicts.map((item) => (
-                        <div key={item.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                          <code>{item.entityKind}/{item.entityId}</code>
-                          <span className="ws-hint">本机 r{item.localRev} / 远端 r{item.remoteRev}</span>
-                          <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "keep_local")}>保留本机</button>
-                          <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "merged")}>已人工合并</button>
-                        </div>
-                      ))}
+                      {syncConflicts.map((item) => {
+                        // 两端内容并排给出来：只显示修订号的话，用户点的「保留本机」
+                        // 其实是盲选——他不知道另一边写了什么。
+                        const pair = conflictPair(item.localJson, item.remoteJson);
+                        return (
+                          <div key={item.id} style={{ display: "grid", gap: 4, padding: "6px 0", borderTop: "1px solid var(--ws-border, rgba(0,0,0,0.08))" }}>
+                            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                              <code>{item.entityKind}/{item.entityId}</code>
+                              <span className="ws-hint">本机 r{item.localRev} / 远端 r{item.remoteRev}</span>
+                              <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "keep_local")}>保留本机</button>
+                              <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "merged")}>已人工合并</button>
+                            </div>
+                            <div data-conflict-side="local" style={{ display: "grid", gap: 2 }}>
+                              <span className="ws-hint">本机这一版{pair.local.title ? " · " + pair.local.title : ""}{pair.local.raw ? " · 原样保存，未解析" : ""}</span>
+                              <span className="ws-hint" style={{ wordBreak: "break-word" }}>{pair.local.body}</span>
+                            </div>
+                            <div data-conflict-side="remote" style={{ display: "grid", gap: 2 }}>
+                              <span className="ws-hint">远端那一版{pair.remote.title ? " · " + pair.remote.title : ""}{pair.remote.raw ? " · 原样保存，未解析" : ""}</span>
+                              <span className="ws-hint" style={{ wordBreak: "break-word" }}>{pair.remote.body}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : null}
                   {syncDevices.length > 0 ? (
