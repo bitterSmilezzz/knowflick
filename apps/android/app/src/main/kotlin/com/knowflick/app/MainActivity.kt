@@ -573,16 +573,28 @@ class MainActivity : ComponentActivity() {
                     }
                     // 笔记只读列表（P3-5.1）。放在这里而不是塞进卡片链路：
                     // 它是另一条路径，读的是原文而非拆成卡片。
+                    // 详情盖在列表之上：先判 openNote，再判 showNoteList，
+                    // 这样点开之后返回是回列表而不是直接退出（与返回键语义一致）。
+                    val openedNote = viewModel.openNote
                     if (viewModel.showNoteList) {
-                        com.knowflick.app.ui.NoteListScreen(
-                            notes = viewModel.noteList,
-                            skippedOnImport = viewModel.noteListSkipped,
-                            onOpen = { /* P3-5.2 可编辑未落地，详情页暂不打开 */ },
-                            onPickFile = {
-                                noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
-                            },
-                            onClose = viewModel::closeNoteList,
-                        )
+                        if (openedNote != null) {
+                            com.knowflick.app.ui.NoteDetailScreen(
+                                note = openedNote,
+                                allNotes = viewModel.noteList,
+                                onOpenNote = viewModel::openNoteDetail,
+                                onClose = viewModel::backToNoteList,
+                            )
+                        } else {
+                            com.knowflick.app.ui.NoteListScreen(
+                                notes = viewModel.noteList,
+                                skippedOnImport = viewModel.noteListSkipped,
+                                onOpen = viewModel::openNoteDetail,
+                                onPickFile = {
+                                    noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
+                                },
+                                onClose = viewModel::closeNoteList,
+                            )
+                        }
                     }
                     if (viewModel.showHelp) {
                         com.knowflick.app.ui.HelpSheet(onClose = viewModel::closeHelp)

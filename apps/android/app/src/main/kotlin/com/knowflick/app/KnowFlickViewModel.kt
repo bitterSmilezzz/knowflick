@@ -782,12 +782,25 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     var noteListError by mutableStateOf<String?>(null)
         private set
 
+    /** 当前打开的详情笔记（null = 停在列表）。 */
+    var openNote by mutableStateOf<com.knowflick.app.domain.NoteView?>(null)
+        private set
+
     fun openNoteList() {
         showNoteList = true
     }
 
+    fun openNoteDetail(note: com.knowflick.app.domain.NoteView) {
+        openNote = note
+    }
+
+    fun backToNoteList() {
+        openNote = null
+    }
+
     fun closeNoteList() {
         showNoteList = false
+        openNote = null
         noteListError = null
     }
 
