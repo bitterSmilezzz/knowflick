@@ -574,7 +574,12 @@ const SchemaSQL = `
             revision INTEGER NOT NULL,
             title    TEXT NOT NULL,
             body_md  TEXT NOT NULL,
-            saved_at INTEGER NOT NULL
+            saved_at INTEGER NOT NULL,
+            -- 唯一键：同一篇同一版号只留**一份**被覆盖的内容。
+            -- 不设唯一键的话，反复「采用远端」会让同一版号堆出多行，
+            -- 事后无法判断哪一行才是用户当时真正丢掉的版本。
+            -- 用 INSERT ... ON CONFLICT DO NOTHING：第一次丢掉的那份才是有意义的那份。
+            UNIQUE (note_id, revision)
         );
 
         CREATE TABLE IF NOT EXISTS sync_seen_shards (

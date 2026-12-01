@@ -1165,3 +1165,49 @@ func TestResolveConflictKeepRemoteKeepsBackupExportable(t *testing.T) {
 		t.Fatalf("采用远端之后备份导出失败（历史行与当前态不一致）: %v", err)
 	}
 }
+
+// 反复「采用远端」不能让侧车同一版号堆出多行：那样事后分不清
+// 哪一行才是用户当时真正丢掉的内容。
+func TestDisplacedRevisionKeepsOnlyFirstPerVersion(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lib, _ := newDocumentLibrary(t)
+	rows := []struct{ title, body string }{
+		{"第一次被覆盖", "第一次正文"},
+		{"第二次被覆盖", "第二次正文"},
+	}
+	for _, row := range rows {
+		// 直接写同版号的历史行，再让它被「采用远端」挪走——这就是循环的效果。
+		if _, err := lib.db.ExecContext(ctx, "DELETE FROM note_revisions WHERE note_id = 'note-active' AND revision = 2"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := lib.db.ExecContext(ctx, "INSERT INTO note_revisions (note_id, revision, title, body_md, saved_at) VALUES ('note-active', 2, ?, ?, 200)", row.title, row.body); err != nil {
+			t.Fatal(err)
+		}
+		tx, err := lib.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := applyRemoteNoteForce(ctx, tx, backupNote{ID: "note-active", Title: "远端标题", BodyMD: "远端正文", CurrentRevision: 2}, 2, true); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("采用远端: %v", err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var count int
+	if err := lib.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_displaced_revisions WHERE note_id = 'note-active' AND revision = 2").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("同一版号的被覆盖内容应只留一份，得到 %d 份", count)
+	}
+	var title string
+	if err := lib.db.QueryRowContext(ctx, "SELECT title FROM sync_displaced_revisions WHERE note_id = 'note-active' AND revision = 2").Scan(&title); err != nil {
+		t.Fatal(err)
+	}
+	if title != "第一次被覆盖" {
+		t.Fatalf("留下的应是第一次丢掉的那份，得到 %q", title)
+	}
+}

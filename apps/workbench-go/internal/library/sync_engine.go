@@ -531,7 +531,8 @@ func applyRemoteNoteForce(ctx context.Context, tx *sql.Tx, note backupNote, revi
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO sync_displaced_revisions (note_id, revision, title, body_md, saved_at)
 			SELECT note_id, revision, title, body_md, saved_at FROM note_revisions
-			WHERE note_id = ? AND revision = ? AND (title <> ? OR body_md <> ?)`,
+			WHERE note_id = ? AND revision = ? AND (title <> ? OR body_md <> ?)
+			ON CONFLICT (note_id, revision) DO NOTHING`,
 			note.ID, revision, note.Title, note.BodyMD); err != nil {
 			return errtext.Wrap("移出被覆盖的笔记修订失败", err)
 		}
