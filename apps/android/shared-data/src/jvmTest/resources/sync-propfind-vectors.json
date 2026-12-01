@@ -41,5 +41,14 @@
     "expect": [
       "only-r1.nnn"
     ]
+  },
+  {
+    "name": "真实服务端（x/net/webdav）响应",
+    "xml": "\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\u003cD:multistatus xmlns:D=\"DAV:\"\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/\u003c/D:href\u003e\u003cD:propstat\u003e\u003cD:prop\u003e\u003cD:getcontentlength\u003e\u003c/D:getcontentlength\u003e\u003c/D:prop\u003e\u003cD:status\u003eHTTP/1.1 404 Not Found\u003c/D:status\u003e\u003c/D:propstat\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/note-dup-r1.aaa\u003c/D:href\u003e\u003cD:propstat\u003e\u003cD:prop\u003e\u003cD:getcontentlength\u003e1\u003c/D:getcontentlength\u003e\u003c/D:prop\u003e\u003cD:status\u003eHTTP/1.1 200 OK\u003c/D:status\u003e\u003c/D:propstat\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/note-n1-r2.abc\u003c/D:href\u003e\u003cD:propstat\u003e\u003cD:prop\u003e\u003cD:getcontentlength\u003e1\u003c/D:getcontentlength\u003e\u003c/D:prop\u003e\u003cD:status\u003eHTTP/1.1 200 OK\u003c/D:status\u003e\u003c/D:propstat\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/%E5%85%B6%E5%AE%83%E5%B7%A5%E5%85%B7%E7%9A%84%E6%9D%82%E9%A1%B9.txt\u003c/D:href\u003e\u003cD:propstat\u003e\u003cD:prop\u003e\u003cD:getcontentlength\u003e1\u003c/D:getcontentlength\u003e\u003c/D:prop\u003e\u003cD:status\u003eHTTP/1.1 200 OK\u003c/D:status\u003e\u003c/D:propstat\u003e\u003c/D:response\u003e\u003c/D:multistatus\u003e",
+    "expect": [
+      "note-dup-r1.aaa",
+      "note-n1-r2.abc",
+      "其它工具的杂项.txt"
+    ]
   }
 ]

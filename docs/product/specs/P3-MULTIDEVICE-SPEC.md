@@ -444,8 +444,16 @@ type Adapter interface {
   **安卓 WebDAV 传输已对齐（2026-12-01）**：`WebDavSyncAdapter` 在 `:shared-data`（okhttp 已就位）
   实现与桌面同一套协议——**扁平命名空间**、**PROPFIND Depth:1**、**Basic 鉴权**，
   上传 409/401/403 与列举 401/403/404 各自给中文原因。
-  PROPFIND 解析用桌面生成的 6 条向量对拍（`sync-propfind-vectors.json`），
-  覆盖服务端自带前缀、百分号转义、目录自身、重复名字、无 href 五种情形。
+  PROPFIND 解析用桌面生成的 **7 条**向量对拍（`sync-propfind-vectors.json`），
+  覆盖服务端自带前缀、百分号转义、目录自身、重复名字、无 href 五种情形，
+  **外加一条取自真实服务端**（`x/net/webdav`，2026-12-01 补）。
+  为什么补最后这条：前六条都是**手写 XML**，只能证明「安卓与我们的解析器
+  在同一份我们自己编的输入上一致」。真实服务端会带自己的格式——
+  XML 声明写大写 `UTF-8`、每条 `propstat` 里带 `<D:status>HTTP/1.1 200 OK</D:status>`、
+  目录自身的 `getcontentlength` 是**非自闭合且返回 404**、中文文件名按 UTF-8
+  百分号转义（`%E5%85%B6...`）。采集方式：起 `x/net/webdav` 服务端，PUT 两份分片
+  与一份杂项文件，真发一次 `PROPFIND Depth: 1`，把服务端**原始响应体**整段采成向量。
+  退化验证：把 `decodeLastSegment` 的字符集换成 ISO-8859-1（中文会解成乱码）→ 该套用例立刻红。
   **解析用 JDK 自带的 StAX 而不是 XmlPullParser**：后者是 Android 专属类，
   `:shared-data` 的 JVM 测试跑不了——而这层解析正是最需要跨端对拍的。
   退化验证：去掉「排除目录自身」→ 对拍立刻红。
