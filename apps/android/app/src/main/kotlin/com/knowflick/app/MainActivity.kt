@@ -576,32 +576,25 @@ class MainActivity : ComponentActivity() {
                             onClose = viewModel::closeNotesImport,
                         )
                     }
-                    // 笔记只读列表（P3-5.1）。放在这里而不是塞进卡片链路：
-                    // 它是另一条路径，读的是原文而非拆成卡片。
-                    // 详情盖在列表之上：先判 openNote，再判 showNoteList，
-                    // 这样点开之后返回是回列表而不是直接退出（与返回键语义一致）。
+                    // 笔记工作区（P3-5.1 读 / P3-5.2 编辑 / P3-5.4 宽屏双栏）。
+                    // 放在这里而不是塞进卡片链路：它是另一条路径，读的是原文而非拆成卡片。
+                    // 单栏与双栏的取舍在 NoteWorkspaceScreen 里按可用宽度决定，
+                    // 宿主只提供数据与导航回调——排法变化不改变编辑保存路径。
                     val openedNote = viewModel.openNote
                     if (viewModel.showNoteList) {
-                        if (openedNote != null) {
-                            com.knowflick.app.ui.NoteDetailScreen(
-                                note = openedNote,
-                                allNotes = viewModel.noteList,
-                                onOpenNote = viewModel::openNoteDetail,
-                                onClose = viewModel::backToNoteList,
-                                onSave = viewModel::saveNote,
-                            )
-                        } else {
-                            com.knowflick.app.ui.NoteListScreen(
-                                notes = viewModel.noteList,
-                                skippedOnImport = viewModel.noteListSkipped,
-                                importNotice = viewModel.noteImportNotice,
-                                onOpen = viewModel::openNoteDetail,
-                                onPickFile = {
-                                    noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
-                                },
-                                onClose = viewModel::closeNoteList,
-                            )
-                        }
+                        com.knowflick.app.ui.NoteWorkspaceScreen(
+                            notes = viewModel.noteList,
+                            openedNote = openedNote,
+                            skippedOnImport = viewModel.noteListSkipped,
+                            importNotice = viewModel.noteImportNotice,
+                            onOpenNote = viewModel::openNoteDetail,
+                            onBackToList = viewModel::backToNoteList,
+                            onClose = viewModel::closeNoteList,
+                            onPickFile = {
+                                noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
+                            },
+                            onSave = viewModel::saveNote,
+                        )
                     }
                     if (viewModel.showHelp) {
                         com.knowflick.app.ui.HelpSheet(onClose = viewModel::closeHelp)

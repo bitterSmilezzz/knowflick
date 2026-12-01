@@ -39,6 +39,10 @@ import com.knowflick.app.ui.common.PlatformBackHandler
  * 导入的笔记落在本机，所以「打开笔记」不再等于「再选一次文件」。
  *
  * 数据由宿主注入（与其它页面同一模式）：这一屏不读库、不读文件，只负责显示。
+ *
+ * 宽窗口下这一屏只占左栏（P3-5.4）：[modifier] 由 [NoteWorkspaceScreen] 给出固定窗格宽，
+ * [selectedNoteId] 标出右栏正在显示的那篇，[backEnabled] 让返回语义归右栏——
+ * 三处默认值都保持单栏行为不变。
  */
 @Composable
 fun NoteListScreen(
@@ -50,11 +54,21 @@ fun NoteListScreen(
     skippedOnImport: Int = 0,
     /** 上一次导入的回执（新导入 / 保留本地 / 已在本地各多少篇）。 */
     importNotice: String? = null,
+    /** 双栏里正在右栏显示的那篇；单栏没有「同时显示」的场景，保持 null。 */
+    selectedNoteId: String? = null,
+    /**
+     * 本屏是否接管系统返回。
+     *
+     * 默认 true（单栏行为）。双栏且已选中笔记时由 [NoteWorkspaceScreen] 置 false：
+     * 那一刻返回应当退回列表，而不是把整个笔记工作区关掉。
+     */
+    backEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     // 返回键在本屏内部处理，不外移到宿主（本仓踩过「返回语义拆在两个文件里」的坑）。
-    PlatformBackHandler(enabled = true) { onClose() }
+    PlatformBackHandler(enabled = backEnabled) { onClose() }
     val visible = NoteList.visible(notes)
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -111,7 +125,14 @@ fun NoteListScreen(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        // 选中项用容器色区分：双栏里左栏必须看得出右栏是哪一篇。
+                        .background(
+                            if (note.id == selectedNoteId) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        )
                         .clickable { onOpen(note) }
                         .padding(12.dp),
                 ) {

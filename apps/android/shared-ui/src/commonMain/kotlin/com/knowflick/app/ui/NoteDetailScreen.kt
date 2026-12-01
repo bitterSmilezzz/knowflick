@@ -53,6 +53,9 @@ import kotlinx.coroutines.launch
  * [onSave] 为 null 时这一屏是只读的（桌面骨架与渲染测试仍按旧签名调用）。
  *
  * 修订号显示在标题下方：用户能看见「现在是第几版」，才敢相信历史里有东西可退。
+ *
+ * 宽窗口下这一屏只占右栏（P3-5.4），[modifier] 由 [NoteWorkspaceScreen] 给出剩余宽度；
+ * 屏内行为（编辑、保存、块引用跳转）两种排法共用同一份代码。
  */
 @Composable
 fun NoteDetailScreen(
@@ -61,6 +64,7 @@ fun NoteDetailScreen(
     onOpenNote: (NoteView) -> Unit,
     onClose: () -> Unit,
     onSave: (suspend (baseRevision: Long, title: String, bodyMd: String) -> NoteSaveOutcome)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     var editing by remember(note.id) { mutableStateOf(false) }
@@ -131,7 +135,7 @@ fun NoteDetailScreen(
     }
     val jumps = NoteReferenceTargets.resolveAll(note.bodyMd, allNotes)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())

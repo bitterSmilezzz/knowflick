@@ -1,6 +1,9 @@
 package com.knowflick.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
@@ -8,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.knowflick.app.domain.WebClipDigest
 import com.knowflick.app.data.CategoryStampColor
 import com.knowflick.app.domain.ArchiveExportFormat
@@ -268,6 +272,133 @@ class MigratedScreensTest {
         onNodeWithText("正文（Markdown）").assertExists()
         onNodeWithText("保存").assertExists()
         onNodeWithText("取消").assertExists()
+    }
+
+    /**
+     * 笔记工作区（P3-5.4）：宽窗口并排显示列表与正文。
+     *
+     * 证据是「同一篇笔记的标题同时出现两次」——左栏列表行一次、右栏详情标题一次，
+     * 再叠加正文与左栏独有的「选择 notes.json」。只断言正文存在无法区分
+     * 「双栏」与「单栏详情」：那两种排法都会显示正文。
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun noteWorkspaceShowsListAndBodyTogetherOnWideWindow() = runComposeUiTest {
+        // 正文首行会被列表行当预览显示，所以断言用**第二段**：它只会出现在正文窗格，
+        // 用它才能区分「双栏」与「单栏详情」。
+        val note = NoteView(
+            id = "n1",
+            title = "桌面标题",
+            bodyMd = "开头摘要\n\n正文深处的段落",
+            currentRevision = 3,
+        )
+        setContent {
+            KnowFlickTheme(paperTheme = PaperTheme.RICE_PAPER) {
+                // requiredSize 忽略测试窗口的实际尺寸：分档只看这个盒子的可用宽度。
+                Box(Modifier.requiredSize(900.dp, 600.dp)) {
+                    NoteWorkspaceScreen(
+                        notes = listOf(note),
+                        openedNote = note,
+                        onOpenNote = {},
+                        onBackToList = {},
+                        onClose = {},
+                        onPickFile = {},
+                        onSave = { _, _, _ -> NoteSaveOutcome.Unchanged },
+                    )
+                }
+            }
+        }
+        onAllNodesWithText("桌面标题").assertCountEquals(2)
+        onNodeWithText("选择 notes.json").assertExists()
+        onAllNodesWithText("正文深处的段落", substring = true).assertCountEquals(1)
+        onNodeWithText("修订 3 · 本机可编辑").assertExists()
+        // 右侧有内容时不该出现空态文案。
+        onAllNodesWithText("没有打开的笔记").assertCountEquals(0)
+    }
+
+    /**
+     * 宽窗口但还没选笔记：右栏是空态而不是一片空白，左栏仍可点开。
+     * 点列表行走的是与单栏相同的 onOpenNote 回调。
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun noteWorkspaceWideWindowWithoutSelectionShowsEmptyReaderAndOpensFromList() =
+        runComposeUiTest {
+            var opened: String? = null
+            val first = NoteView(id = "n1", title = "第一篇", bodyMd = "第一篇摘要", currentRevision = 1)
+            val second = NoteView(
+                id = "n2",
+                title = "第二篇",
+                bodyMd = "第二篇摘要\n\n第二篇深处",
+                currentRevision = 2,
+            )
+            setContent {
+                KnowFlickTheme(paperTheme = PaperTheme.RICE_PAPER) {
+                    Box(Modifier.requiredSize(900.dp, 600.dp)) {
+                        NoteWorkspaceScreen(
+                            notes = listOf(first, second),
+                            onOpenNote = { opened = it.id },
+                            onBackToList = {},
+                            onClose = {},
+                            onPickFile = {},
+                        )
+                    }
+                }
+            }
+            onNodeWithText("没有打开的笔记").assertExists()
+            // 未选中时正文窗格不存在：连列表里也没有第二段（预览只取首行）。
+            onAllNodesWithText("第二篇深处", substring = true).assertCountEquals(0)
+            onNodeWithText("第二篇").performClick()
+            assertEquals("n2", opened)
+        }
+
+    /**
+     * 窄窗口（手机、分屏一半）必须保持原来的单栏导航：
+     * 选中笔记时只有详情，不出现列表与列表独有的导入按钮。
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun noteWorkspaceKeepsSingleColumnOnNarrowWindow() = runComposeUiTest {
+        val note = NoteView(
+            id = "n1",
+            title = "桌面标题",
+            bodyMd = "开头摘要\n\n正文深处的段落",
+            currentRevision = 3,
+        )
+        setContent {
+            KnowFlickTheme(paperTheme = PaperTheme.RICE_PAPER) {
+                Box(Modifier.requiredSize(420.dp, 700.dp)) {
+                    NoteWorkspaceScreen(
+                        notes = listOf(note),
+                        openedNote = note,
+                        onOpenNote = {},
+                        onBackToList = {},
+                        onClose = {},
+                        onPickFile = {},
+                    )
+                }
+            }
+        }
+        onAllNodesWithText("选择 notes.json").assertCountEquals(0)
+        onAllNodesWithText("桌面标题").assertCountEquals(1)
+        onAllNodesWithText("正文深处的段落", substring = true).assertCountEquals(1)
+
+        // 清空选中 = 单栏里的「返回列表」，列表重新出现。
+        setContent {
+            KnowFlickTheme(paperTheme = PaperTheme.RICE_PAPER) {
+                Box(Modifier.requiredSize(420.dp, 700.dp)) {
+                    NoteWorkspaceScreen(
+                        notes = listOf(note),
+                        onOpenNote = {},
+                        onBackToList = {},
+                        onClose = {},
+                        onPickFile = {},
+                    )
+                }
+            }
+        }
+        onNodeWithText("选择 notes.json").assertExists()
+        onAllNodesWithText("正文深处的段落", substring = true).assertCountEquals(0)
     }
 
     /** AppIcons（669 行手写矢量图标）在桌面可解析为 ImageVector。 */
