@@ -64,6 +64,15 @@ fun NoteDetailScreen(
     onOpenNote: (NoteView) -> Unit,
     onClose: () -> Unit,
     onSave: (suspend (baseRevision: Long, title: String, bodyMd: String) -> NoteSaveOutcome)? = null,
+    /**
+     * 把这篇删进回收站；返回 null 表示成功，否则是可展示的失败原因。
+     *
+     * 为 null 时不显示按钮：没有删除能力时摆一个点不动的按钮，
+     * 用户只会以为是自己没找到正确的入口（本仓既有口径）。
+     */
+    onDelete: (suspend () -> String?)? = null,
+    /** 从回收站恢复；为 null 时不显示按钮。与 [onDelete] 用同一处提示位。 */
+    onRestore: (suspend () -> String?)? = null,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -129,6 +138,25 @@ fun NoteDetailScreen(
         }
     }
 
+    /**
+     * 删除或恢复这篇笔记。
+     *
+     * 成功与否都要说：成功后用户以为还在回收站、失败后用户以为已删掉，
+     * 两种误判都会让他做错下一步（比如对着已删除的笔记继续写）。
+     *
+     * [busy] 只防重复点击，不参与数据正确性——真正的原子性在存储层。
+     */
+    fun changeTrashState(action: (suspend () -> String?)?, failLabel: String) {
+        if (action == null || saving) return
+        saving = true
+        scope.launch {
+            val error = action()
+            saving = false
+            noticeIsError = error != null
+            notice = error ?: failLabel
+        }
+    }
+
     // 返回键：编辑中先退回只读，不直接关掉详情——一步退两级会连草稿一起丢。
     PlatformBackHandler(enabled = true) {
         if (editing && !saving) cancelEditing() else onClose()
@@ -171,8 +199,23 @@ fun NoteDetailScreen(
                 if (onSave != null) {
                     OutlinedButton(
                         onClick = { startEditing() },
+                        enabled = !saving,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     ) { Text("编辑") }
+                }
+                // 删除与恢复互斥，跟着当前笔记的删除态走。
+                if (note.isDeleted && onRestore != null) {
+                    OutlinedButton(
+                        onClick = { changeTrashState(onRestore, "已从回收站恢复") },
+                        enabled = !saving,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) { Text("从回收站恢复") }
+                } else if (!note.isDeleted && onDelete != null) {
+                    OutlinedButton(
+                        onClick = { changeTrashState(onDelete, "已移入回收站") },
+                        enabled = !saving,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) { Text("删除到回收站") }
                 }
                 IconButton(onClick = onClose) {
                     Icon(Icons.Filled.Close, contentDescription = "关闭笔记详情")

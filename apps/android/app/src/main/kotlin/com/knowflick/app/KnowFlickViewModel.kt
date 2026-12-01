@@ -886,6 +886,16 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         private set
 
     /** 同步失败时把原因写进回执——界面只读一个地方，不用分别处理两套状态。 */
+    /**
+     * 把一条笔记相关的提示显示在笔记列表上（恢复失败、导出失败等）。
+     *
+     * 单独一个入口而不是复用 [recordSyncFailure]：同步回执显示在同步面板里，
+     * 用户在看回收站时看不到它——错误提示必须出现在用户当时所在的那一屏。
+     */
+    fun recordNoteNotice(message: String) {
+        noteExportNotice = message
+    }
+
     fun recordSyncFailure(message: String) {
         syncNotice = message
     }

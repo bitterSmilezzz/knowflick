@@ -652,6 +652,15 @@ class MainActivity : ComponentActivity() {
                                 noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
                             },
                             onSave = viewModel::saveNote,
+                            // 删除是 suspend 且带回原因：直接交方法引用，界面自己 await。
+                            onDeleteNote = viewModel::deleteOpenNote,
+                            // 恢复在列表里触发（回收站里的笔记未必打得开详情），
+                            // 所以这里包一层协程，失败原因回到列表提示位。
+                            onRestoreNote = { note ->
+                                lifecycleScope.launch {
+                                    viewModel.restoreNote(note.id)?.let { viewModel.recordNoteNotice(it) }
+                                }
+                            },
                             onExportForDesktop = { exportNotesPicker.launch("notes.json") },
                             syncPanel = {
                                 com.knowflick.app.ui.NoteSyncPanel(

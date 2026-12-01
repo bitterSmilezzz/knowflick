@@ -94,6 +94,10 @@ fun NoteWorkspaceScreen(
     pendingDesktopHint: String? = null,
     /** 同步面板（P3-5.3）。宿主没接时为 null，界面不显示这一块。 */
     syncPanel: (@Composable () -> Unit)? = null,
+    /** 把当前打开的笔记删进回收站；为 null 时详情页不显示删除按钮。 */
+    onDeleteNote: (suspend () -> String?)? = null,
+    /** 从回收站恢复某一篇；为 null 时回收站里不显示恢复按钮。 */
+    onRestoreNote: ((NoteView) -> Unit)? = null,
 ) {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -103,12 +107,19 @@ fun NoteWorkspaceScreen(
         if (!twoPane) {
             // 窄窗口：原样保留「先列表、后详情」的两屏导航。
             if (openedNote != null) {
+                // 显式声明类型：写成 `as suspend () -> String?` 强转时 lambda 会先被推断成
+                // 普通 Function0，运行期 ClassCastException——编译期看不出来。
+                val restoreOpened: (suspend () -> String?)? = onRestoreNote?.let { restore ->
+                    { restore(openedNote); null }
+                }
                 NoteDetailScreen(
                     note = openedNote,
                     allNotes = notes,
                     onOpenNote = onOpenNote,
                     onClose = onBackToList,
                     onSave = onSave,
+                    onDelete = onDeleteNote,
+                    onRestore = restoreOpened,
                 )
             } else {
                 NoteListScreen(
@@ -117,6 +128,7 @@ fun NoteWorkspaceScreen(
                     importNotice = importNotice,
                     pendingDesktopHint = pendingDesktopHint,
                     onOpen = onOpenNote,
+                    onRestoreNote = onRestoreNote,
                     onPickFile = onPickFile,
                 onExportForDesktop = onExportForDesktop,
                     onClose = onClose,
@@ -133,6 +145,7 @@ fun NoteWorkspaceScreen(
                 importNotice = importNotice,
                 pendingDesktopHint = pendingDesktopHint,
                 onOpen = onOpenNote,
+                    onRestoreNote = onRestoreNote,
                 onPickFile = onPickFile,
                 onClose = onClose,
                 // 左栏高亮当前打开的那篇：双栏里「选中的是哪篇」不能只靠右栏标题猜。
@@ -149,12 +162,17 @@ fun NoteWorkspaceScreen(
                     .background(MaterialTheme.colorScheme.outlineVariant),
             )
             if (openedNote != null) {
+                val restoreOpened: (suspend () -> String?)? = onRestoreNote?.let { restore ->
+                    { restore(openedNote); null }
+                }
                 NoteDetailScreen(
                     note = openedNote,
                     allNotes = notes,
                     onOpenNote = onOpenNote,
                     onClose = onBackToList,
                     onSave = onSave,
+                    onDelete = onDeleteNote,
+                    onRestore = restoreOpened,
                     modifier = Modifier.weight(1f),
                 )
             } else {

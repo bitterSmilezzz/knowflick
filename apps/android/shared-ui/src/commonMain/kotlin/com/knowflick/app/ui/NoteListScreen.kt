@@ -19,6 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,10 +73,20 @@ fun NoteListScreen(
     pendingDesktopHint: String? = null,
     /** 同步面板（P3-5.3）；宿主没接时为 null，界面不显示这一块。 */
     syncPanel: (@Composable () -> Unit)? = null,
+    /**
+     * 从回收站恢复一篇；为 null 时回收站里的「恢复」按钮不显示。
+     *
+     * 删除入口在 [NoteDetailScreen]（删的是「当前打开的那篇」）；
+     * 恢复入口在这一屏，因为回收站里的笔记未必打得开详情。
+     */
+    onRestoreNote: ((NoteView) -> Unit)? = null,
 ) {
     // 返回键在本屏内部处理，不外移到宿主（本仓踩过「返回语义拆在两个文件里」的坑）。
     PlatformBackHandler(enabled = backEnabled) { onClose() }
     val visible = NoteList.visible(notes)
+    val trashed = NoteList.trashed(notes)
+    // 回收站是**另一个视图**，不是过滤器：里面的条目不该进主列表的排序与计数。
+    var showTrash by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -126,6 +140,69 @@ fun NoteListScreen(
         // 同步面板（P3-5.3）：宿主没接时不显示这一块。
         syncPanel?.let { panel ->
             Column(modifier = Modifier.padding(top = 12.dp)) { panel() }
+        }
+        // 回收站入口：条数写在按钮里，用户不必进去才知道有没有东西可恢复。
+        OutlinedButton(
+            onClick = { showTrash = !showTrash },
+            enabled = showTrash || trashed.isNotEmpty(),
+            modifier = Modifier.padding(vertical = 8.dp),
+        ) {
+            Text(
+                if (showTrash) {
+                    "返回笔记列表"
+                } else {
+                    "回收站（" + trashed.size.toString() + "）"
+                },
+            )
+        }
+        if (showTrash) {
+            if (trashed.isEmpty()) {
+                Text(
+                    "回收站是空的。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                return@Column
+            }
+            Text(
+                "这些笔记已被删除；恢复后会重新出现在列表里，删除标记会在下次同步时撤销。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(trashed, key = { it.id }) { note ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                note.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "删除时间 " + note.deletedAt.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        onRestoreNote?.let { restore ->
+                            OutlinedButton(onClick = { restore(note) }) { Text("恢复") }
+                        }
+                    }
+                }
+            }
+            return@Column
         }
         if (visible.isEmpty()) {
             Text(
