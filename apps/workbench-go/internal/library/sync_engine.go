@@ -482,12 +482,15 @@ func applyRemoteNoteForce(ctx context.Context, tx *sql.Tx, note backupNote, revi
 			// 交给调用方记为冲突（而不是让整次同步失败）。
 			return errShardHistoryDiverged
 		}
-	} else if current.Valid {
-		// 显式选择时，替换掉本地那一版的历史行，避免留下「同版号两份内容」。
-		if _, err := tx.ExecContext(ctx, "DELETE FROM note_revisions WHERE note_id = ? AND revision = ?", note.ID, revision); err != nil {
-			return errtext.Wrap("替换笔记修订失败", err)
-		}
 	}
+	// 显式选择「采用远端」时，本端那一版的历史行**不删**：note_revisions 是 append-only,
+	// 删历史违反契约（NOTES_MODEL「修订历史 append-only」），而且用户点「采用远端」
+	// 想要的是内容，不是抹掉自己的历史。
+	// 同版号已有不同内容时，下面那条 INSERT OR IGNORE 会保留**原来那一行**——
+	// 这是有意的：历史记的是「当时写下的内容」，不该被后来的取舍改写。
+	// 代价要如实说清：此时 current_revision 那一版的历史行与当前内容不一致。
+	// 这是「采纳远端」这个动作本身的语义（把对端的内容覆盖过来），
+	// 而不是可以消除的 bug；要两边都留就该走「已人工合并」。
 	if !current.Valid {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO notes (id, title, body_md, notebook, tags_json, is_pinned, is_favorite,

@@ -971,3 +971,145 @@ func TestResolveConflictMergedWritesBody(t *testing.T) {
 		t.Fatal("合并结果必须成为待推送改动（local_dirty=1），否则合并只留在本机")
 	}
 }
+
+// 合并必须推进笔记修订号，并留下一条**新**历史行。
+//
+// 不推进的话，合并结果会写在「旧版号」上：note_revisions 里同一版号对应两份内容，
+// 历史、备份校验与编辑 CAS 全部错位——这正是本仓在别处严格防住的那类错误。
+func TestResolveConflictMergedAdvancesRevision(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lib, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	adapter := newMemAdapter()
+	if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(backupNote{ID: "note-active", Title: "远端标题", BodyMD: "远端正文", CurrentRevision: 6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shard := syncShardBody{Kind: "note", ID: "note-active", Revision: 4, Payload: payload}
+	data, err := json.Marshal(shard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.objects[SyncShardName("note", "note-active", 4)+"."+shardDigest(data)] = data
+	note, err := lib.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "本端标题", Body: "本端正文"}, note.Revision, 150); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Pull(ctx, adapter, 200); err != nil {
+		t.Fatalf("拉取: %v", err)
+	}
+	conflicts, err := lib.ListSyncConflicts(ctx)
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("应有 1 条冲突: %+v, %v", conflicts, err)
+	}
+	before, err := lib.get(ctx, "note-active")
+	if err != nil || before == nil {
+		t.Fatal(err)
+	}
+	if err := lib.ResolveSyncConflictWithBody(ctx, conflicts[0].ID, "merged", "合并标题", "两端合并后的正文", 310); err != nil {
+		t.Fatalf("合并: %v", err)
+	}
+	after, err := lib.get(ctx, "note-active")
+	if err != nil || after == nil {
+		t.Fatal(err)
+	}
+	if after.Revision != before.Revision+1 {
+		t.Fatalf("合并应推进修订号 %d → %d，实际 %d", before.Revision, before.Revision+1, after.Revision)
+	}
+	if after.Title != "合并标题" {
+		t.Fatalf("合并应写入提交的标题，实际 %q", after.Title)
+	}
+	if after.Body != "两端合并后的正文" {
+		t.Fatalf("合并应写入提交的正文，实际 %q", after.Body)
+	}
+	// 同一版号不能有两份内容：新那一版的行必须与当前态一致。
+	var title, body string
+	if err := lib.db.QueryRowContext(ctx, "SELECT title, body_md FROM note_revisions WHERE note_id = ? AND revision = ?", "note-active", after.Revision).Scan(&title, &body); err != nil {
+		t.Fatalf("合并后应留下这一版的历史行: %v", err)
+	}
+	if body != "两端合并后的正文" {
+		t.Fatalf("历史行与当前态不一致：%q", body)
+	}
+	// 旧那一版的历史不能被抹掉。
+	var historyCount int
+	if err := lib.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM note_revisions WHERE note_id = 'note-active'").Scan(&historyCount); err != nil {
+		t.Fatal(err)
+	}
+	if historyCount < 3 {
+		t.Fatalf("历史行不该在合并里被删，得到 %d 条", historyCount)
+	}
+}
+
+// 采用远端时不能删本地历史：note_revisions 是 append-only，
+// 用户点「采用远端」要的是内容，不是抹掉自己写过的东西。
+func TestResolveConflictKeepRemoteDoesNotDeleteHistory(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lib, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	adapter := newMemAdapter()
+	if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	// 关键前置：本地也在第 2 版——只有同版号时，「替换历史」的实现才删得到东西。
+	// 第一版用例把本地留在别的版号上，把删除动作加回去它仍然绿（实测）。
+	note, err := lib.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "本端标题", Body: "本端正文"}, note.Revision, 150); err != nil {
+		t.Fatalf("本端先改到第 2 版: %v", err)
+	}
+	local, err := lib.get(ctx, "note-active")
+	if err != nil || local == nil {
+		t.Fatal(err)
+	}
+	if local.Revision != 2 {
+		t.Fatalf("前置没满足：本地应是第 2 版，得到 %d", local.Revision)
+	}
+	var historyBefore int
+	if err := lib.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM note_revisions WHERE note_id = 'note-active'").Scan(&historyBefore); err != nil {
+		t.Fatal(err)
+	}
+	// 远端同一版号、不同内容。
+	payload, err := json.Marshal(backupNote{ID: "note-active", Title: "远端标题", BodyMD: "远端正文", CurrentRevision: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shard := syncShardBody{Kind: "note", ID: "note-active", Revision: 2, Payload: payload}
+	data, err := json.Marshal(shard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.objects[SyncShardName("note", "note-active", 2)+"."+shardDigest(data)] = data
+	if _, err := lib.Pull(ctx, adapter, 200); err != nil {
+		t.Fatalf("拉取: %v", err)
+	}
+	conflicts, err := lib.ListSyncConflicts(ctx)
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("应有 1 条冲突: %+v, %v", conflicts, err)
+	}
+	if err := lib.ResolveSyncConflictWithBody(ctx, conflicts[0].ID, "keep_remote", "", "", 300); err != nil {
+		t.Fatalf("采用远端: %v", err)
+	}
+	var historyAfter int
+	if err := lib.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM note_revisions WHERE note_id = 'note-active'").Scan(&historyAfter); err != nil {
+		t.Fatal(err)
+	}
+	if historyAfter < historyBefore {
+		t.Fatalf("采用远端把本地历史删掉了：%d → %d 条", historyBefore, historyAfter)
+	}
+	after, err := lib.get(ctx, "note-active")
+	if err != nil || after == nil || after.Body != "远端正文" {
+		t.Fatalf("内容仍应采用远端: %+v, %v", after, err)
+	}
+}

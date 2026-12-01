@@ -460,7 +460,7 @@ func (l *Library) ResolveSyncConflict(ctx context.Context, id, resolution string
 	default:
 		return errors.New("冲突处理方式无效：只接受保留本端、采用远端或已人工合并")
 	}
-	return l.resolveSyncConflict(ctx, id, resolution, "", now)
+	return l.resolveSyncConflict(ctx, id, resolution, "", "", now)
 }
 
 // ResolveSyncConflictWithBody 处理一条冲突，并把结果**真的写进本库**。
@@ -488,14 +488,14 @@ func (l *Library) ResolveSyncConflictWithBody(ctx context.Context, id, resolutio
 	default:
 		return errors.New("冲突处理方式无效：只接受保留本端、采用远端或已人工合并")
 	}
-	return l.resolveSyncConflict(ctx, id, resolution, bodyMd, now)
+	return l.resolveSyncConflict(ctx, id, resolution, title, bodyMd, now)
 }
 
 // resolveSyncConflict 是两条公开入口的共同实现：先落内容，再标记冲突已处理。
 //
 // 顺序不能反：先把冲突标成已处理、再写内容，中间崩掉就会留下一份
 // 「已合并」但其实没合并的冲突——列表里再也看不到它了。
-func (l *Library) resolveSyncConflict(ctx context.Context, id, resolution, mergedBody string, now int64) error {
+func (l *Library) resolveSyncConflict(ctx context.Context, id, resolution, mergedBodyTitle, mergedBody string, now int64) error {
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
 		return errtext.Wrap("处理同步冲突失败", err)
@@ -535,9 +535,10 @@ func (l *Library) resolveSyncConflict(ctx context.Context, id, resolution, merge
 			return errtext.Wrap("采纳远端内容后更新同步基线失败", err)
 		}
 	case resolution == "merged":
-		// 合并结果按**用户编辑**语义落库：它是本端产生的新内容，
-		// 所以走后端统一的 Upsert（推进修订号、写历史、重建索引），
-		// 并让它成为一份待推送的改动。
+		// 合并结果按**用户编辑**语义落库：它是本端产生的新内容。
+		// 关键一步是**推进修订号**——不推进就会把合并结果写在旧版号上，
+		// note_revisions 里同一版号对应两份内容，历史、备份校验与编辑 CAS 全部错位
+		// （这正是本仓在别处严格防住的那类错误；用例 TestResolveConflictMergedAdvancesRevision）。
 		current, err := getNoteTx(ctx, tx, entityID)
 		if err != nil {
 			return errtext.Wrap("读取待合并笔记失败", err)
@@ -545,20 +546,25 @@ func (l *Library) resolveSyncConflict(ctx context.Context, id, resolution, merge
 		if current == nil {
 			return errors.New("这条笔记已不在本库，无法合并；请刷新后重试")
 		}
-		title := current.Title
+		nextRevision := current.Revision + 1
+		mergedTitle := current.Title
+		if mergedBody != "" && mergedBodyTitle != "" {
+			mergedTitle = mergedBodyTitle
+		}
 		if _, err := tx.ExecContext(ctx,
-			"UPDATE notes SET title = ?, body_md = ?, updated_at = ? WHERE id = ?",
-			title, mergedBody, now, entityID); err != nil {
+			"UPDATE notes SET title = ?, body_md = ?, current_revision = ?, updated_at = ? WHERE id = ?",
+			mergedTitle, mergedBody, nextRevision, now, entityID); err != nil {
 			return errtext.Wrap("写入合并后的笔记失败", err)
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO note_revisions (note_id, revision, title, body_md, saved_at) VALUES (?,?,?,?,?)",
-			entityID, current.Revision, title, mergedBody, now); err != nil {
+		// append-only：新的那一版单独一行，旧版一行都不删。
+		if _, err := tx.ExecContext(ctx, "INSERT INTO note_revisions (note_id, revision, title, body_md, saved_at) VALUES (?,?,?,?,?)",
+			entityID, nextRevision, mergedTitle, mergedBody, now); err != nil {
 			return errtext.Wrap("写入合并后的笔记修订失败", err)
 		}
-		if err := rebuildNoteChunks(ctx, tx, entityID, mergedBody, current.Revision); err != nil {
+		if err := rebuildNoteChunks(ctx, tx, entityID, mergedBody, nextRevision); err != nil {
 			return errtext.Wrap("重建合并后笔记分块失败", err)
 		}
-		if err := syncNoteFTS(ctx, tx, entityID, title, mergedBody, current.Deleted); err != nil {
+		if err := syncNoteFTS(ctx, tx, entityID, mergedTitle, mergedBody, current.Deleted); err != nil {
 			return errtext.Wrap("更新合并后笔记索引失败", err)
 		}
 		if err := touchSyncStateTx(ctx, tx, "note", entityID, now); err != nil {
