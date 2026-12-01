@@ -427,10 +427,15 @@ type Adapter interface {
   内容寻址意味着**名字由内容决定**，两端字节不同就互相看不见对方的分片。
   安卓 `SyncShardProtocol` 复刻编码与命名，用桌面生成的 5 条分片向量回放
   （`sync-shard-vectors.json`，`SyncShardProtocolParityTest`）。
-  **踩到的坑**：Go 的 `encoding/json` 默认把 `<` `>` `&` 转成 `\u003c`/`\u003e`/`\u0026`，
-  kotlinx 不转——顶层字段必须手写 Go 兼容转义。但 **payload 是 `json.RawMessage`（已编码字节），
-  嵌套时不二次转义**（实测里面的 `<` 保持原样），套上转义反而不一致。
-  退化验证：去掉安卓顶层 `<` 的转义 → 对拍立刻红（2 条断言失败）。
+  **踩到的坑（结论已于当日纠正）**：Go 的 `encoding/json` 默认把 `<` `>` `&` 转成
+  `\u003c`/`\u003e`/`\u0026`，kotlinx 不转。
+  我最初以为「嵌 `json.RawMessage` 时不二次转义」——**实测推翻**：用原始字节做对照实验，
+  `json.Marshal` 嵌 RawMessage 时**同样**把里面的裸 `<` 转义（除非显式 `SetEscapeHTML(false)`，
+  本仓没用）。之前对拍之所以绿，是因为桌面 payload 已是 `json.Marshal` 的结果、本身已转义，
+  从字节里切出来再原样嵌入恰好等价——**但这绕过了安卓自己的编码能力**。
+  所以导出器补了**实体级向量**（给原始字段、要安卓自己编出 payload），
+  安卓 `encodeNote` 复刻 `backupNote` 的字段顺序与转义。
+  退化验证：去掉 `goJsonString` 里的 `<` 转义 → **3 条断言红**（含实体级那条）。
   **仍未做**：安卓的 WebDAV 传输通道与推送/拉取编排（判据与分片协议这两层已对齐）。
 - **P3-5.4 平板双栏**：沿用已有能力，不重做。
   **已实现（2026-12-01）**：`NoteWorkspaceScreen` 按**可用宽度**切换，不用设备类别——

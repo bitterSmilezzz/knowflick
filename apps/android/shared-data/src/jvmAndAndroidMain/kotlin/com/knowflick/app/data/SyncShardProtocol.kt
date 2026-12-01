@@ -36,7 +36,8 @@ object SyncShardProtocol {
      * 编码分片体，**字节必须与桌面逐字节相同**。
      *
      * payload 是**嵌套 JSON 对象**而不是字符串——桌面那边是 json.RawMessage。
-     * RawMessage 是已编码字节，嵌进去时**不再二次转义**（实测：里面的 `<` 保持原样）。
+     * 注意：RawMessage 嵌进去时仍会**再做一次 HTML 转义**（`<` → `\u003c`），
+     * 所以传进来的 payload 必须是已经按 Go 规则编码好的字节。
      * 手写拼接是为了控制字节：kotlinx 会重排或用不同转义，字节一变内容寻址的名字就变了。
      */
     fun encode(body: ShardBody): ByteArray {
@@ -65,9 +66,11 @@ object SyncShardProtocol {
      *
      * Go 还会转义 U+2028 / U+2029（JSON 里合法的行分隔符）。
      *
-     * **只适用于顶层字段**：桌面那边 payload 是 `json.RawMessage`（已编码的字节），
-     * 嵌进分片体时**不会**二次转义——实测 `json.Marshal` 嵌套 RawMessage 时
-     * 里面的 `<` 保持原样。所以 payload 原样嵌入即可，套上转义反而会不一致。
+     * **转义要覆盖 payload 内部**：实测 `json.Marshal` 嵌 `json.RawMessage` 时
+     * **也会**把里面的裸 `<` 转成 `\u003c`（除非显式 SetEscapeHTML(false)，本仓没用）。
+     * 桌面链路的 payload 是 `json.Marshal(backupNote)` 的结果，**本身已转义**，
+     * 所以看上去「原样嵌入」也对；但安卓若从**原始实体**构造 payload，
+     * 就必须先按同一规则转义，否则分片名字会与桌面不同。
      */
     fun goJsonString(value: String): String {
         val out = StringBuilder(value.length + 2)
@@ -180,6 +183,65 @@ object SyncShardProtocol {
         return text.all { it in '0'..'9' || it in 'a'..'f' }
     }
 
+
+    /**
+     * 笔记实体（与桌面 backupNote 字段一一对应）。
+     *
+     * 为什么单独建模：分片体的 payload 是 `json.Marshal(backupNote)` 的结果，
+     * 安卓要从**原始字段**编出同一串字节，才能自己产生可被桌面识别的分片。
+     */
+    data class NoteEntity(
+        val id: String,
+        val title: String,
+        val bodyMd: String,
+        val notebook: String? = null,
+        val tags: List<String> = emptyList(),
+        val isPinned: Boolean = false,
+        val isFavorite: Boolean = false,
+        val archivedAt: Long? = null,
+        val sourceMaterialId: String? = null,
+        val currentRevision: Long = 1,
+        val createdAt: Long = 0,
+        val updatedAt: Long = 0,
+        val isDeleted: Boolean = false,
+        val deletedAt: Long? = null,
+        val excludeFromProfile: Boolean = false,
+    )
+
+    /**
+     * 把笔记实体编成 payload 字节，**字段顺序与转义规则与桌面一致**。
+     *
+     * 顺序照 backupNote 的声明顺序：id, title, bodyMd, notebook, tags, isPinned,
+     * isFavorite, archivedAt, sourceMaterialId, currentRevision, createdAt, updatedAt,
+     * isDeleted, deletedAt, excludeFromProfile。
+     */
+    fun encodeNote(entity: NoteEntity): ByteArray {
+        val out = StringBuilder()
+        out.append("{")
+        out.append("\"id\":").append(goJsonString(entity.id))
+        out.append(",\"title\":").append(goJsonString(entity.title))
+        out.append(",\"bodyMd\":").append(goJsonString(entity.bodyMd))
+        out.append(",\"notebook\":").append(nullableString(entity.notebook))
+        out.append(",\"tags\":[").append(entity.tags.joinToString(",") { goJsonString(it) }).append("]")
+        out.append(",\"isPinned\":").append(entity.isPinned)
+        out.append(",\"isFavorite\":").append(entity.isFavorite)
+        out.append(",\"archivedAt\":").append(nullableNumber(entity.archivedAt))
+        out.append(",\"sourceMaterialId\":").append(nullableString(entity.sourceMaterialId))
+        out.append(",\"currentRevision\":").append(entity.currentRevision)
+        out.append(",\"createdAt\":").append(entity.createdAt)
+        out.append(",\"updatedAt\":").append(entity.updatedAt)
+        out.append(",\"isDeleted\":").append(entity.isDeleted)
+        out.append(",\"deletedAt\":").append(nullableNumber(entity.deletedAt))
+        out.append(",\"excludeFromProfile\":").append(entity.excludeFromProfile)
+        out.append("}")
+        return out.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun nullableString(value: String?): String =
+        if (value == null) "null" else goJsonString(value)
+
+    private fun nullableNumber(value: Long?): String = if (value == null) "null" else value.toString()
+
     /**
      * 从分片体真实字节里切出 payload 的**原始子串**。
      *
@@ -219,10 +281,10 @@ object SyncShardProtocol {
         return ByteArray(0)
     }
 
-    /** 解析桌面生成的分片协议向量。 */
+    /** 从夹具里解析分片向量。 */
     fun parseShardVectors(json: String): List<ShardVector> {
-        val root = Json.parseToJsonElement(json)
-        val list = root as? JsonArray ?: return emptyList()
+        val root = Json.parseToJsonElement(json).jsonObject
+        val list = (root["shards"] as? JsonArray) ?: return emptyList()
         return list.map { element ->
             val obj = element.jsonObject
             val body = obj["body"]!!.jsonObject
@@ -240,6 +302,38 @@ object SyncShardProtocol {
                     base = body["base"]?.jsonPrimitive?.content ?: "",
                     payload = extractPayloadBytes(bytes),
                 ),
+            )
+        }
+    }
+
+    /** 一条实体级向量：给原始字段，核对安卓能否编出同一串 payload 字节。 */
+    data class NoteVector(
+        val name: String,
+        val entity: NoteEntity,
+        val expectedPayload: ByteArray,
+    )
+
+    /** 解析实体级向量。 */
+    fun parseNoteVectors(json: String): List<NoteVector> {
+        val root = Json.parseToJsonElement(json).jsonObject
+        val list = (root["notes"] as? JsonArray) ?: return emptyList()
+        return list.map { element ->
+            val obj = element.jsonObject
+            val tags = (obj["tags"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList()
+            NoteVector(
+                name = obj["name"]!!.jsonPrimitive.content,
+                entity = NoteEntity(
+                    id = obj["id"]!!.jsonPrimitive.content,
+                    title = obj["title"]!!.jsonPrimitive.content,
+                    bodyMd = obj["bodyMd"]!!.jsonPrimitive.content,
+                    tags = tags,
+                    isPinned = obj["isPinned"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                    isFavorite = obj["isFavorite"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                    currentRevision = obj["currentRevision"]!!.jsonPrimitive.content.toLong(),
+                    createdAt = obj["createdAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
+                    updatedAt = obj["updatedAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
+                ),
+                expectedPayload = Base64.getDecoder().decode(obj["expectedPayload"]!!.jsonPrimitive.content),
             )
         }
     }

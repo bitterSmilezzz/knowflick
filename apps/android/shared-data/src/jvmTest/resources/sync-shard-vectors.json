@@ -1,91 +1,124 @@
-[
-  {
-    "name": "笔记分片",
-    "body": {
-      "kind": "note",
-      "id": "note-with-dash",
-      "revision": 2,
-      "deletedAt": null,
-      "originDevice": "device-abc",
-      "base": "01188bc16821d6ab81c328e9bf122d5247129da45c7f70c6ae08754bbcfc9539",
-      "payload": {
-        "id": "n1",
-        "title": "标题",
-        "bodyMd": "正文",
-        "currentRevision": 2
-      }
+{
+  "shards": [
+    {
+      "name": "笔记分片",
+      "body": {
+        "kind": "note",
+        "id": "note-with-dash",
+        "revision": 2,
+        "deletedAt": null,
+        "originDevice": "device-abc",
+        "base": "01188bc16821d6ab81c328e9bf122d5247129da45c7f70c6ae08754bbcfc9539",
+        "payload": {
+          "id": "n1",
+          "title": "标题",
+          "bodyMd": "正文",
+          "currentRevision": 2
+        }
+      },
+      "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoibm90ZS13aXRoLWRhc2giLCJyZXZpc2lvbiI6MiwiZGVsZXRlZEF0IjpudWxsLCJvcmlnaW5EZXZpY2UiOiJkZXZpY2UtYWJjIiwiYmFzZSI6IjAxMTg4YmMxNjgyMWQ2YWI4MWMzMjhlOWJmMTIyZDUyNDcxMjlkYTQ1YzdmNzBjNmFlMDg3NTRiYmNmYzk1MzkiLCJwYXlsb2FkIjp7ImlkIjoibjEiLCJ0aXRsZSI6Iuagh+mimCIsImJvZHlNZCI6Iuato+aWhyIsImN1cnJlbnRSZXZpc2lvbiI6Mn19",
+      "shardName": "note-note-with-dash-r2.25b92ea311cd543bc9b4632fed019861c86c651dfc99ccc3853329f51255ce3b"
     },
-    "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoibm90ZS13aXRoLWRhc2giLCJyZXZpc2lvbiI6MiwiZGVsZXRlZEF0IjpudWxsLCJvcmlnaW5EZXZpY2UiOiJkZXZpY2UtYWJjIiwiYmFzZSI6IjAxMTg4YmMxNjgyMWQ2YWI4MWMzMjhlOWJmMTIyZDUyNDcxMjlkYTQ1YzdmNzBjNmFlMDg3NTRiYmNmYzk1MzkiLCJwYXlsb2FkIjp7ImlkIjoibjEiLCJ0aXRsZSI6Iuagh+mimCIsImJvZHlNZCI6Iuato+aWhyIsImN1cnJlbnRSZXZpc2lvbiI6Mn19",
-    "shardName": "note-note-with-dash-r2.25b92ea311cd543bc9b4632fed019861c86c651dfc99ccc3853329f51255ce3b"
-  },
-  {
-    "name": "删除态分片",
-    "body": {
-      "kind": "note",
-      "id": "n2",
-      "revision": 5,
-      "deletedAt": 1700000000000,
-      "originDevice": "device-abc",
-      "payload": {
-        "id": "n1",
-        "title": "标题",
-        "bodyMd": "正文",
-        "currentRevision": 2
-      }
+    {
+      "name": "删除态分片",
+      "body": {
+        "kind": "note",
+        "id": "n2",
+        "revision": 5,
+        "deletedAt": 1700000000000,
+        "originDevice": "device-abc",
+        "payload": {
+          "id": "n1",
+          "title": "标题",
+          "bodyMd": "正文",
+          "currentRevision": 2
+        }
+      },
+      "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoibjIiLCJyZXZpc2lvbiI6NSwiZGVsZXRlZEF0IjoxNzAwMDAwMDAwMDAwLCJvcmlnaW5EZXZpY2UiOiJkZXZpY2UtYWJjIiwicGF5bG9hZCI6eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9fQ==",
+      "shardName": "note-n2-r5.f5fbd6807e22a39c21c8e12611d94ddb839b9bccf124a133e0d7cc8139e28f03"
     },
-    "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoibjIiLCJyZXZpc2lvbiI6NSwiZGVsZXRlZEF0IjoxNzAwMDAwMDAwMDAwLCJvcmlnaW5EZXZpY2UiOiJkZXZpY2UtYWJjIiwicGF5bG9hZCI6eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9fQ==",
-    "shardName": "note-n2-r5.f5fbd6807e22a39c21c8e12611d94ddb839b9bccf124a133e0d7cc8139e28f03"
-  },
-  {
-    "name": "含 HTML 字符与引号",
-    "body": {
-      "kind": "note",
-      "id": "n3",
-      "revision": 1,
-      "deletedAt": null,
-      "originDevice": "device-abc",
-      "payload": {
-        "id": "n3",
-        "title": "a\u003cb\u003e\u0026c\"d",
-        "bodyMd": "行1\n行2"
-      }
+    {
+      "name": "id 含需替换字符",
+      "body": {
+        "kind": "note",
+        "id": "a/b:c d",
+        "revision": 1,
+        "deletedAt": null,
+        "originDevice": "device-abc",
+        "payload": {
+          "id": "n1",
+          "title": "标题",
+          "bodyMd": "正文",
+          "currentRevision": 2
+        }
+      },
+      "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoiYS9iOmMgZCIsInJldmlzaW9uIjoxLCJkZWxldGVkQXQiOm51bGwsIm9yaWdpbkRldmljZSI6ImRldmljZS1hYmMiLCJwYXlsb2FkIjp7ImlkIjoibjEiLCJ0aXRsZSI6Iuagh+mimCIsImJvZHlNZCI6Iuato+aWhyIsImN1cnJlbnRSZXZpc2lvbiI6Mn19",
+      "shardName": "note-a_b_c_d-r1.4e59a78995a19fab431ff1ac59a18672da075aa2bc3e5e7df3f2fdb78e4b466c"
     },
-    "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoibjMiLCJyZXZpc2lvbiI6MSwiZGVsZXRlZEF0IjpudWxsLCJvcmlnaW5EZXZpY2UiOiJkZXZpY2UtYWJjIiwicGF5bG9hZCI6eyJpZCI6Im4zIiwidGl0bGUiOiJhXHUwMDNjYlx1MDAzZVx1MDAyNmNcImQiLCJib2R5TWQiOiLooYwxXG7ooYwyIn19",
-    "shardName": "note-n3-r1.1cd2a6edb9625e3f0e8a97c0e4b07be0597a42804487b7cf8ce5a433b5273ceb"
-  },
-  {
-    "name": "id 含需替换字符",
-    "body": {
-      "kind": "note",
-      "id": "a/b:c d",
-      "revision": 1,
-      "deletedAt": null,
-      "originDevice": "device-abc",
-      "payload": {
-        "id": "n1",
-        "title": "标题",
-        "bodyMd": "正文",
-        "currentRevision": 2
-      }
+    {
+      "name": "顶层 id 含 HTML 字符",
+      "body": {
+        "kind": "note",
+        "id": "id\u003ca\u003e\u0026b",
+        "revision": 1,
+        "deletedAt": null,
+        "originDevice": "dev\u003cice\u003e",
+        "payload": {
+          "id": "n4",
+          "title": "普通标题",
+          "bodyMd": "正文"
+        }
+      },
+      "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoiaWRcdTAwM2NhXHUwMDNlXHUwMDI2YiIsInJldmlzaW9uIjoxLCJkZWxldGVkQXQiOm51bGwsIm9yaWdpbkRldmljZSI6ImRldlx1MDAzY2ljZVx1MDAzZSIsInBheWxvYWQiOnsiaWQiOiJuNCIsInRpdGxlIjoi5pmu6YCa5qCH6aKYIiwiYm9keU1kIjoi5q2j5paHIn19",
+      "shardName": "note-id_a__b-r1.886037b4a70c39dfba5888570e2f4acad753fb78cd77beb90eddc7b57979f893"
     },
-    "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoiYS9iOmMgZCIsInJldmlzaW9uIjoxLCJkZWxldGVkQXQiOm51bGwsIm9yaWdpbkRldmljZSI6ImRldmljZS1hYmMiLCJwYXlsb2FkIjp7ImlkIjoibjEiLCJ0aXRsZSI6Iuagh+mimCIsImJvZHlNZCI6Iuato+aWhyIsImN1cnJlbnRSZXZpc2lvbiI6Mn19",
-    "shardName": "note-a_b_c_d-r1.4e59a78995a19fab431ff1ac59a18672da075aa2bc3e5e7df3f2fdb78e4b466c"
-  },
-  {
-    "name": "顶层 id 含 HTML 字符",
-    "body": {
-      "kind": "note",
-      "id": "id\u003ca\u003e\u0026b",
-      "revision": 1,
-      "deletedAt": null,
-      "originDevice": "dev\u003cice\u003e",
-      "payload": {
-        "id": "n4",
-        "title": "普通标题",
-        "bodyMd": "正文"
-      }
+    {
+      "name": "净化 id 超长截断补短哈希",
+      "body": {
+        "kind": "note",
+        "id": "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
+        "revision": 1,
+        "deletedAt": null,
+        "originDevice": "device-abc",
+        "payload": {
+          "id": "n1",
+          "title": "标题",
+          "bodyMd": "正文",
+          "currentRevision": 2
+        }
+      },
+      "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoiYWJjZGVmZ2hpamFiY2RlZmdoaWphYmNkZWZnaGlqYWJjZGVmZ2hpamFiY2RlZmdoaWphYmNkZWZnaGlqIiwicmV2aXNpb24iOjEsImRlbGV0ZWRBdCI6bnVsbCwib3JpZ2luRGV2aWNlIjoiZGV2aWNlLWFiYyIsInBheWxvYWQiOnsiaWQiOiJuMSIsInRpdGxlIjoi5qCH6aKYIiwiYm9keU1kIjoi5q2j5paHIiwiY3VycmVudFJldmlzaW9uIjoyfX0=",
+      "shardName": "note-abcdefghijabcdefghijabcdefghijabcdefghijabcdefgh-58beb6bb-r1.b57459b8b6859008b297773ffa6d82ed6da0aabbd5617809892c88b961e9c068"
+    }
+  ],
+  "notes": [
+    {
+      "name": "普通笔记",
+      "id": "n6",
+      "title": "标题",
+      "bodyMd": "正文",
+      "tags": [],
+      "isPinned": false,
+      "isFavorite": false,
+      "currentRevision": 1,
+      "createdAt": 100,
+      "updatedAt": 200,
+      "expectedPayload": "eyJpZCI6Im42IiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJub3RlYm9vayI6bnVsbCwidGFncyI6W10sImlzUGlubmVkIjpmYWxzZSwiaXNGYXZvcml0ZSI6ZmFsc2UsImFyY2hpdmVkQXQiOm51bGwsInNvdXJjZU1hdGVyaWFsSWQiOm51bGwsImN1cnJlbnRSZXZpc2lvbiI6MSwiY3JlYXRlZEF0IjoxMDAsInVwZGF0ZWRBdCI6MjAwLCJpc0RlbGV0ZWQiOmZhbHNlLCJkZWxldGVkQXQiOm51bGwsImV4Y2x1ZGVGcm9tUHJvZmlsZSI6ZmFsc2V9"
     },
-    "bytes": "eyJraW5kIjoibm90ZSIsImlkIjoiaWRcdTAwM2NhXHUwMDNlXHUwMDI2YiIsInJldmlzaW9uIjoxLCJkZWxldGVkQXQiOm51bGwsIm9yaWdpbkRldmljZSI6ImRldlx1MDAzY2ljZVx1MDAzZSIsInBheWxvYWQiOnsiaWQiOiJuNCIsInRpdGxlIjoi5pmu6YCa5qCH6aKYIiwiYm9keU1kIjoi5q2j5paHIn19",
-    "shardName": "note-id_a__b-r1.886037b4a70c39dfba5888570e2f4acad753fb78cd77beb90eddc7b57979f893"
-  }
-]
+    {
+      "name": "含 HTML 字符与换行",
+      "id": "n7",
+      "title": "a\u003cb\u003e\u0026c\"d",
+      "bodyMd": "行1\n行2\t制表",
+      "tags": [
+        "x\u0026y"
+      ],
+      "isPinned": false,
+      "isFavorite": false,
+      "currentRevision": 3,
+      "createdAt": 100,
+      "updatedAt": 300,
+      "expectedPayload": "eyJpZCI6Im43IiwidGl0bGUiOiJhXHUwMDNjYlx1MDAzZVx1MDAyNmNcImQiLCJib2R5TWQiOiLooYwxXG7ooYwyXHTliLbooagiLCJub3RlYm9vayI6bnVsbCwidGFncyI6WyJ4XHUwMDI2eSJdLCJpc1Bpbm5lZCI6ZmFsc2UsImlzRmF2b3JpdGUiOmZhbHNlLCJhcmNoaXZlZEF0IjpudWxsLCJzb3VyY2VNYXRlcmlhbElkIjpudWxsLCJjdXJyZW50UmV2aXNpb24iOjMsImNyZWF0ZWRBdCI6MTAwLCJ1cGRhdGVkQXQiOjMwMCwiaXNEZWxldGVkIjpmYWxzZSwiZGVsZXRlZEF0IjpudWxsLCJleGNsdWRlRnJvbVByb2ZpbGUiOmZhbHNlfQ=="
+    }
+  ]
+}

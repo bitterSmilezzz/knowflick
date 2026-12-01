@@ -7,22 +7,35 @@ import org.junit.Test
 /**
  * 分片协议跨端对拍：期望值来自桌面 Go 引擎的实际输出。
  *
- * 分片名由内容决定（内容寻址），两端算出的名字或字节不同就互相看不见对方的分片——
- * 所以这里逐字节比对。
+ * 分片名由内容决定（内容寻址），两端算出的名字或字节不同就互相看不见对方的分片。
+ * 两类验证各自防一件事：
+ *  - 分片体级：给定已编码 payload，整份字节与名字是否一致；
+ *  - **实体级**：安卓能否从原始字段**自己编出**与桌面逐字节相同的 payload。
+ *    第二类才是真缺口——第一类可以从桌面字节里切 payload，绕过了编码能力。
  */
 class SyncShardProtocolParityTest {
 
-    private fun vectors(): List<SyncShardProtocol.ShardVector> {
-        val raw = javaClass.getResource("/sync-shard-vectors.json")?.readText()
-        assertTrue("分片协议向量夹具缺失：sync-shard-vectors.json", raw != null)
-        val parsed = SyncShardProtocol.parseShardVectors(raw!!)
-        assertTrue("分片协议向量不应为空", parsed.isNotEmpty())
+    private fun raw(): String {
+        val text = javaClass.getResource("/sync-shard-vectors.json")?.readText()
+        assertTrue("分片协议向量夹具缺失：sync-shard-vectors.json", text != null)
+        return text!!
+    }
+
+    private fun shardVectors(): List<SyncShardProtocol.ShardVector> {
+        val parsed = SyncShardProtocol.parseShardVectors(raw())
+        assertTrue("分片向量不应为空", parsed.isNotEmpty())
+        return parsed
+    }
+
+    private fun noteVectors(): List<SyncShardProtocol.NoteVector> {
+        val parsed = SyncShardProtocol.parseNoteVectors(raw())
+        assertTrue("实体向量不应为空", parsed.isNotEmpty())
         return parsed
     }
 
     @Test
     fun encodedBytesMatchDesktop() {
-        for (vector in vectors()) {
+        for (vector in shardVectors()) {
             val actual = SyncShardProtocol.encode(vector.body)
             assertEquals(
                 "向量「${vector.name}」的分片字节与桌面不一致",
@@ -34,20 +47,31 @@ class SyncShardProtocolParityTest {
 
     @Test
     fun shardNamesMatchDesktop() {
-        for (vector in vectors()) {
-            val actual = SyncShardProtocol.shardName(vector.body)
+        for (vector in shardVectors()) {
             assertEquals(
                 "向量「${vector.name}」的分片名与桌面不一致",
                 vector.shardName,
-                actual,
+                SyncShardProtocol.shardName(vector.body),
             )
         }
     }
 
-    // 解析必须与桌面对称：桌面能解析的名字，安卓也要能解析出同样的三段。
+    /** 安卓自己编码实体：这是「能不能独立产生分片」的核心。 */
+    @Test
+    fun noteEntityPayloadsMatchDesktop() {
+        for (vector in noteVectors()) {
+            val actual = SyncShardProtocol.encodeNote(vector.entity)
+            assertEquals(
+                "实体向量「${vector.name}」编出的 payload 与桌面不一致",
+                String(vector.expectedPayload, Charsets.UTF_8),
+                String(actual, Charsets.UTF_8),
+            )
+        }
+    }
+
     @Test
     fun parseShardNameRoundTrips() {
-        for (vector in vectors()) {
+        for (vector in shardVectors()) {
             val parsed = SyncShardProtocol.parseShardName(vector.shardName)
             assertTrue("分片名应能解析：${vector.shardName}", parsed != null)
             assertEquals(vector.body.kind, parsed!!.kind)
@@ -56,7 +80,6 @@ class SyncShardProtocolParityTest {
         }
     }
 
-    // 杂项文件不该让同步整体失败。
     @Test
     fun rejectsForeignNames() {
         assertEquals(null, SyncShardProtocol.parseShardName("other-tool-file.txt"))

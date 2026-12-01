@@ -10,31 +10,48 @@ import (
 
 // 分片协议黄金向量导出器（跨端分片字节对拍）。
 //
-// 判据已经用黄金向量钉住了（P3-5.3），但**分片字节本身**也要钉：
-// 分片名 = kind-id-rN.<sha256(分片体字节)>，两端必须算出同一个名字、
-// 同一串字节，否则内容寻址会互相看不见。
+// 两类向量：
+//  1. **分片体级**：给定分片体（含已编码 payload），核对整份字节与分片名；
+//  2. **实体级**：给一篇笔记的原始字段，核对安卓能否自己编出与桌面**逐字节相同**的 payload。
+// 第二类才是真缺口：第一类可以从桌面字节里切 payload，绕过了编码能力。
 //
 // 用法：
-//   go test ./internal/library -run TestGenerateShardProtocolVectors -write-golden
-// 生成 apps/android/shared-data/src/jvmTest/resources/sync-shard-vectors.json。
+//   go test ./internal/library -run TestGenerateShardProtocolVectors -write-shard-golden
 const shardGoldenPath = "../../../../apps/android/shared-data/src/jvmTest/resources/sync-shard-vectors.json"
 
-// 复用前一个导出器的 flag 会重复注册同名 flag 导致 panic，这里用独立名字。
 var writeShardGolden = flag.Bool("write-shard-golden", false, "写出分片协议黄金向量")
 
 type shardVector struct {
-	Name string `json:"name"`
-	// Body 是分片体（引擎里的真实结构）。
-	Body syncShardBody `json:"body"`
-	// Bytes 是引擎 json.Marshal 后的**真实字节**（base64）。
-	Bytes []byte `json:"bytes"`
-	// ShardName 期望的分片名（引擎算出来的）。
-	ShardName string `json:"shardName"`
+	Name      string        `json:"name"`
+	Body      syncShardBody `json:"body"`
+	Bytes     []byte        `json:"bytes"`
+	ShardName string        `json:"shardName"`
+}
+
+// noteEntityVector 是「实体级」向量：给原始字段，核对编出的 payload 字节。
+type noteEntityVector struct {
+	Name        string   `json:"name"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	BodyMD      string   `json:"bodyMd"`
+	Tags        []string `json:"tags"`
+	IsPinned    bool     `json:"isPinned"`
+	IsFavorite  bool     `json:"isFavorite"`
+	Revision    int64    `json:"currentRevision"`
+	CreatedAt   int64    `json:"createdAt"`
+	UpdatedAt   int64    `json:"updatedAt"`
+	// NoteCreatedAt 等缺失时用到的零值字段也在结构里，保持与 backupNote 一致。
+	ExpectedPayload []byte `json:"expectedPayload"`
+}
+
+type shardGoldenFile struct {
+	Shards []shardVector      `json:"shards"`
+	Notes  []noteEntityVector `json:"notes"`
 }
 
 func TestGenerateShardProtocolVectors(t *testing.T) {
 	if !*writeShardGolden {
-		t.Skip("用 -write-golden 生成")
+		t.Skip("用 -write-shard-golden 生成")
 	}
 	deletedAt := int64(1700000000000)
 	payload := json.RawMessage(`{"id":"n1","title":"标题","bodyMd":"正文","currentRevision":2}`)
@@ -58,14 +75,6 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 			},
 		},
 		{
-			name: "含 HTML 字符与引号",
-			body: syncShardBody{
-				Kind: "note", ID: "n3", Revision: 1,
-				OriginDevice: "device-abc",
-				Payload: json.RawMessage(`{"id":"n3","title":"a<b>&c\"d","bodyMd":"行1\n行2"}`),
-			},
-		},
-		{
 			name: "id 含需替换字符",
 			body: syncShardBody{
 				Kind: "note", ID: "a/b:c d", Revision: 1,
@@ -80,6 +89,14 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 				Payload: json.RawMessage(`{"id":"n4","title":"普通标题","bodyMd":"正文"}`),
 			},
 		},
+		{
+			name: "净化 id 超长截断补短哈希",
+			body: syncShardBody{
+				Kind: "note",
+				ID:   "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
+				Revision: 1, OriginDevice: "device-abc", Payload: payload,
+			},
+		},
 	}
 	vectors := make([]shardVector, 0, len(cases))
 	for _, item := range cases {
@@ -88,13 +105,43 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 			t.Fatal(err)
 		}
 		vectors = append(vectors, shardVector{
-			Name: item.name,
-			Body: item.body,
-			Bytes: data,
+			Name: item.name, Body: item.body, Bytes: data,
 			ShardName: SyncShardName(item.body.Kind, item.body.ID, item.body.Revision) + "." + shardDigest(data),
 		})
 	}
-	out, err := json.MarshalIndent(vectors, "", "  ")
+
+	// 实体级：桌面真实链路先 Marshal 实体，安卓要能独立编出同一串。
+	noteCases := []struct {
+		name  string
+		note  backupNote
+	}{
+		{
+			name: "普通笔记",
+			note: backupNote{ID: "n6", Title: "标题", BodyMD: "正文", Tags: []string{},
+				CurrentRevision: 1, CreatedAt: 100, UpdatedAt: 200},
+		},
+		{
+			name: "含 HTML 字符与换行",
+			note: backupNote{ID: "n7", Title: "a<b>&c\"d", BodyMD: "行1\n行2\t制表",
+				Tags: []string{"x&y"}, CurrentRevision: 3, CreatedAt: 100, UpdatedAt: 300},
+		},
+	}
+	noteVectors := make([]noteEntityVector, 0, len(noteCases))
+	for _, item := range noteCases {
+		encoded, err := json.Marshal(item.note)
+		if err != nil {
+			t.Fatal(err)
+		}
+		noteVectors = append(noteVectors, noteEntityVector{
+			Name: item.name, ID: item.note.ID, Title: item.note.Title, BodyMD: item.note.BodyMD,
+			Tags: item.note.Tags, IsPinned: item.note.IsPinned, IsFavorite: item.note.IsFavorite,
+			Revision: item.note.CurrentRevision, CreatedAt: item.note.CreatedAt, UpdatedAt: item.note.UpdatedAt,
+			ExpectedPayload: encoded,
+		})
+	}
+
+	file := shardGoldenFile{Shards: vectors, Notes: noteVectors}
+	out, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,5 +151,5 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 	if err := os.WriteFile(shardGoldenPath, out, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("已写出 %d 条分片协议向量到 %s", len(vectors), shardGoldenPath)
+	t.Logf("已写出 %d 条分片向量 + %d 条实体向量到 %s", len(vectors), len(noteVectors), shardGoldenPath)
 }
