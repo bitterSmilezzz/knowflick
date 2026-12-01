@@ -427,8 +427,19 @@ export function mcpGrantCreate(request: McpGrantRequest, dir?: string): Promise<
 export function mcpGrantList(dir?: string): Promise<McpGrant[]> {
   return invoke("mcp_grant_list", { dir: dir ?? null });
 }
+export interface McpAuditEntry {
+  id: number;
+  grantId: string;
+  clientLabel: string;
+  occurredAt: number;
+  operation: string;
+  outcome: string;
+}
 export function mcpGrantRevoke(id: string, dir?: string): Promise<boolean> {
   return invoke("mcp_grant_revoke", { id, dir: dir ?? null });
+}
+export function mcpAuditList(limit = 100, dir?: string): Promise<McpAuditEntry[]> {
+  return invoke("mcp_audit_list", { limit, dir: dir ?? null });
 }
 
 // ---------- 个人画像（R4/D05：可治理的声明） ----------

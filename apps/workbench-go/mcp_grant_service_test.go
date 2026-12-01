@@ -101,4 +101,11 @@ func TestPreviewMcpGrantFlowOnSeededLibrary(t *testing.T) {
 	if paths.LibraryDir != filepath.Dir(path) {
 		t.Fatalf("library dir: %+v", paths)
 	}
+	audit, err := service.ListMcpAudit(ctx, writable.Generation, 10)
+	if audit == nil {
+		t.Fatal("empty audit must encode as [] not null")
+	}
+	if err != nil {
+		t.Fatalf("list audit: %v", err)
+	}
 }

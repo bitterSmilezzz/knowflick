@@ -17,6 +17,9 @@ import (
 //   - 审计全量：allowed 与 denied 都记，只记允许等于无法追查越权尝试；
 //   - 审计不含正文、查询词或令牌——只记「谁在什么时候做了什么、成没成」。
 
+// AuditRetention 与设置页口径一致：审计只留最近一万条，超出删最旧的。
+const AuditRetention = 10000
+
 // Operation 是受授权保护的动作名。新增动作必须在这里登记，
 // 否则 Authorize 会以「未知操作」拒绝（而不是默认放行）。
 const (
@@ -114,16 +117,29 @@ func recordAudit(ctx context.Context, db *sql.DB, grantID string, now int64, ope
 		VALUES (?,?,?,?)`, grantID, now, operation, outcome); err != nil {
 		return errtext.Wrap("写入审计失败", err)
 	}
+	// 轮转失败不拦动作本身：审计写成功就够了；多留几条只是占地方。
+	_ = pruneAudit(ctx, db)
 	return nil
 }
 
+// pruneAudit 只留最新 AuditRetention 条，删 id 最小的超量部分。
+func pruneAudit(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `
+		DELETE FROM mcp_audit WHERE id IN (
+			SELECT id FROM mcp_audit ORDER BY id ASC LIMIT MAX(0,
+				(SELECT COUNT(*) FROM mcp_audit) - ?))`, AuditRetention)
+	return err
+}
+
 // AuditEntry 是一条审计记录（界面与 CLI 都可读）。
+// ClientLabel 来自授权表；授权已物理删除时为空，界面显示为「已删除连接」。
 type AuditEntry struct {
-	ID         int64  `json:"id"`
-	GrantID    string `json:"grantId"`
-	OccurredAt int64  `json:"occurredAt"`
-	Operation  string `json:"operation"`
-	Outcome    string `json:"outcome"`
+	ID          int64  `json:"id"`
+	GrantID     string `json:"grantId"`
+	ClientLabel string `json:"clientLabel"`
+	OccurredAt  int64  `json:"occurredAt"`
+	Operation   string `json:"operation"`
+	Outcome     string `json:"outcome"`
 }
 
 // ListAudit 返回最近的审计记录，最新在前。
@@ -132,8 +148,10 @@ func ListAudit(ctx context.Context, db *sql.DB, limit int) ([]AuditEntry, error)
 		limit = 100
 	}
 	rows, err := db.QueryContext(ctx, `
-		SELECT id, grant_id, occurred_at, operation, outcome
-		FROM mcp_audit ORDER BY id DESC LIMIT ?`, limit)
+		SELECT a.id, a.grant_id, COALESCE(g.client_label, ''), a.occurred_at, a.operation, a.outcome
+		FROM mcp_audit a
+		LEFT JOIN mcp_grants g ON g.id = a.grant_id
+		ORDER BY a.id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, errtext.Wrap("读取审计失败", err)
 	}
@@ -141,7 +159,7 @@ func ListAudit(ctx context.Context, db *sql.DB, limit int) ([]AuditEntry, error)
 	items := make([]AuditEntry, 0, limit)
 	for rows.Next() {
 		var item AuditEntry
-		if err := rows.Scan(&item.ID, &item.GrantID, &item.OccurredAt, &item.Operation, &item.Outcome); err != nil {
+		if err := rows.Scan(&item.ID, &item.GrantID, &item.ClientLabel, &item.OccurredAt, &item.Operation, &item.Outcome); err != nil {
 			return nil, errtext.Wrap("读取审计失败", err)
 		}
 		items = append(items, item)

@@ -42,6 +42,20 @@ func (s *PreviewService) RevokeMcpGrant(ctx context.Context, generation int, id 
 	return s.current.RevokeMcpGrant(ctx, id, time.Now().UnixMilli())
 }
 
+// ListMcpAudit 返回最近的外部连接审计（最新在前）。
+func (s *PreviewService) ListMcpAudit(ctx context.Context, generation int, limit int) ([]mcpgrants.AuditEntry, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	items, err := s.current.ListAuditEntries(ctx, limit)
+	if items == nil {
+		items = []mcpgrants.AuditEntry{}
+	}
+	return items, err
+}
+
 // McpServerPaths 给外部客户端配置用的脚本与库目录绝对路径。
 func (s *PreviewService) McpServerPaths(ctx context.Context, generation int) (library.McpServerPaths, error) {
 	s.mu.RLock()

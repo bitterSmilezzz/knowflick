@@ -145,6 +145,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "mcp_grant_list": {"service": "PreviewService","method": "ListMcpGrants","args": ["generation"]},
   "mcp_grant_revoke": {"service": "PreviewService","method": "RevokeMcpGrant","args": ["generation","id"]},
   "mcp_server_paths": {"service": "PreviewService","method": "McpServerPaths","args": ["generation"]},
+  "mcp_audit_list": {"service": "PreviewService","method": "ListMcpAudit","args": ["generation","limit"]},
   "note_delete": {"service": "PreviewService","method": "DeleteNote","args": ["generation","id"]},
   "note_ensure_from_material": {"service": "PreviewService","method": "EnsureNoteFromMaterial","args": ["generation","materialID"]},
   "note_get": {"service": "PreviewService","method": "GetNote","args": ["generation","id"]},

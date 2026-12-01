@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { inShell, mcpGrantCreate, mcpGrantList, mcpGrantRevoke, mcpServerPaths, projectList, type McpGrant, type Project } from "../../shell/store";
+import { inShell, mcpAuditList, mcpGrantCreate, mcpGrantList, mcpGrantRevoke, mcpServerPaths, projectList, type McpAuditEntry, type McpGrant, type Project } from "../../shell/store";
 import { userError } from "./userError";
 import { generateMcpConfigSnippet } from "../../domain/mcpServer";
+import { auditClientLabel, auditOperationLabel, auditOutcomeLabel } from "./mcpAuditMessage";
 
 /** 封存项目不能继续使用；保留撤销入口以清理该连接。 */
 export function grantStatus(grant: McpGrant, projects: Project[]): string {
@@ -13,6 +14,7 @@ export function grantStatus(grant: McpGrant, projects: Project[]): string {
 /** 每个连接单独授权；令牌仅在创建后显示，离开页面后不能再次读取。 */
 export function McpGrantPanel({ dir, enabled }: { dir: string; enabled: boolean }) {
   const [grants, setGrants] = useState<McpGrant[]>([]);
+  const [audits, setAudits] = useState<McpAuditEntry[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [paths, setPaths] = useState<{ scriptPath: string; libraryDir: string; scriptExists: boolean } | null>(null);
   const [label, setLabel] = useState("");
@@ -27,15 +29,15 @@ export function McpGrantPanel({ dir, enabled }: { dir: string; enabled: boolean 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
-    const [nextGrants, nextProjects, nextPaths] = await Promise.all([mcpGrantList(dir), projectList(false, dir), mcpServerPaths(dir)]);
-    setGrants(nextGrants); setProjects(nextProjects); setPaths(nextPaths);
+    const [nextGrants, nextProjects, nextPaths, nextAudits] = await Promise.all([mcpGrantList(dir), projectList(false, dir), mcpServerPaths(dir), mcpAuditList(100, dir)]);
+    setGrants(nextGrants); setProjects(nextProjects); setPaths(nextPaths); setAudits(nextAudits);
   }, [dir]);
   useEffect(() => {
     setIssued(null); setProjectId(""); setError(""); setMessage(""); setLoading(true);
     if (!inShell()) { setLoading(false); return; }
     let active = true;
-    void Promise.all([mcpGrantList(dir), projectList(false, dir), mcpServerPaths(dir)])
-      .then(([g, p, path]) => { if (active) { setGrants(g); setProjects(p); setPaths(path); } })
+    void Promise.all([mcpGrantList(dir), projectList(false, dir), mcpServerPaths(dir), mcpAuditList(100, dir)])
+      .then(([g, p, path, a]) => { if (active) { setGrants(g); setProjects(p); setPaths(path); setAudits(a); } })
       .catch(e => { if (active) setError(userError(e, "读取授权失败")); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -82,7 +84,9 @@ export function McpGrantPanel({ dir, enabled }: { dir: string; enabled: boolean 
       {issued ? <div aria-label="一次性连接配置"><p className="ws-hint">令牌只显示这一次。配置文件与剪贴板可能保存令牌，请妥善保管；已交给客户端的内容无法撤回。</p><pre className="ws-mcp-snippet">{issued.snippet}</pre><button type="button" className="ws-bordered" onClick={() => void navigator.clipboard.writeText(issued.snippet).then(() => setMessage("配置已复制。")).catch(() => setError("复制失败，请手动复制配置。"))}>复制连接配置</button> <button type="button" className="ws-bordered" onClick={() => setIssued(null)}>完成并关闭配置</button></div> : null}
       <h3>连接授权</h3>
       {grants.length === 0 ? <p className="ws-hint">尚无授权。</p> : <ul className="ws-mcp-grant-list">{grants.map(g => <li key={g.id}><span><strong>{g.clientLabel}</strong> · {g.scope === "project" ? `项目：${projects.find(p => p.id === g.projectId)?.name ?? "已封存或不存在"}（只读）` : `全库：${[g.libraryRead && "读取", g.cardWrite && "建卡", g.materialWrite && "添加素材"].filter(Boolean).join("、")}`} · {grantStatus(g, projects)}</span>{g.revokedAt === null ? <button type="button" className="ws-bordered" disabled={busy} onClick={() => void revoke(g)}>撤销</button> : null}</li>)}</ul>}
-      <p className="ws-hint">旧卡片 MCP 也需此处的全库授权，可按其说明使用同一令牌配置；命令行直接访问文件及有系统文件权限的程序不受此授权控制。审计不保存正文、查询或令牌，最多保留一万条。</p>
+      <h3>连接审计</h3>
+      {audits.length === 0 ? <p className="ws-hint">尚无审计记录。</p> : <ul className="ws-mcp-grant-list">{audits.map(a => <li key={a.id}><span><strong>{auditClientLabel(a.clientLabel)}</strong> · {auditOperationLabel(a.operation)} · {auditOutcomeLabel(a.outcome)} · {new Date(a.occurredAt).toLocaleString()}</span></li>)}</ul>}
+      <p className="ws-hint">旧卡片 MCP 也需此处的全库授权，可按其说明使用同一令牌配置；命令行直接访问文件及有系统文件权限的程序不受此授权控制。审计不保存正文、查询或令牌，最多保留一万条；此处显示最近一百条。</p>
     </>}
   </div>;
 }
