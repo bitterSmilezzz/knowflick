@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import com.knowflick.app.domain.search.KnowledgeSearchEngine
 import com.knowflick.app.domain.search.SearchResultItem
 import com.knowflick.app.domain.search.SearchSourceFilter
+import com.knowflick.app.domain.NoteReachability
 import com.knowflick.app.domain.SwipeDirection
 import com.knowflick.app.sync.SyncClient
 import com.knowflick.app.sync.SyncResult
@@ -778,6 +779,8 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
      * 合进 cards.json 会让两边的写入互相牵制。
      */
     private val noteStorage = com.knowflick.app.data.NoteStorage(File(application.filesDir, "store"))
+    private val noteOfflineOutbox = com.knowflick.app.data.NoteOfflineOutbox(File(application.filesDir, "store"))
+    var noteReachability: NoteReachability = NoteReachability.AlwaysOnline
 
     var showNoteList by mutableStateOf(false)
         private set
@@ -855,11 +858,37 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     var noteExportNotice by mutableStateOf<String?>(null)
         private set
 
+    var pendingDesktopSyncCount by mutableIntStateOf(0)
+        private set
+
+    private fun refreshPendingDesktopSync() {
+        pendingDesktopSyncCount = noteOfflineOutbox.count()
+    }
+
+    /** 供列表提示：离线保存的改动待导出，不是自动合并。 */
+    fun pendingDesktopSyncHint(): String? {
+        val n = pendingDesktopSyncCount
+        if (n <= 0) return null
+        val online = noteReachability.isOnline()
+        return if (online) {
+            "有 " + n + " 篇在离线时改过，请用「导出给桌面」回传（不会自动同步）。"
+        } else {
+            "当前离线，已本地保存 " + n + " 篇改动；联网后请导出给桌面。"
+        }
+    }
+
+    fun onDesktopExportSucceeded() {
+        noteOfflineOutbox.clear()
+        refreshPendingDesktopSync()
+        noteExportNotice = "已导出并清空待回传队列。"
+    }
+
     private fun reloadNotes() {
         viewModelScope.launch {
             val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
             noteList = snapshot.notes
             noteListError = snapshot.error
+            refreshPendingDesktopSync()
         }
     }
 
@@ -926,6 +955,10 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         if (outcome is com.knowflick.app.domain.NoteSaveOutcome.Saved) {
+            if (!noteReachability.isOnline()) {
+                withContext(Dispatchers.IO) { noteOfflineOutbox.markDirty(current.id) }
+                refreshPendingDesktopSync()
+            }
             val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
             noteList = snapshot.notes
             // 详情换成落盘后的那一份：修订号与 updatedAt 都变了，

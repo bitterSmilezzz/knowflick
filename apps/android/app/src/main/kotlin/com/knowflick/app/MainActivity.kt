@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.knowflick.app.domain.NoteReachability
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -167,7 +170,15 @@ class MainActivity : ComponentActivity() {
         noteExportPending = null
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
-            writeTextToUri(uri, bundle.revisionsJson)
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use {
+                        it.write(bundle.revisionsJson.toByteArray())
+                    } ?: error("无法写入")
+                }.isSuccess
+            }
+            if (ok) viewModel.onDesktopExportSucceeded()
+            else viewModel.recordNoteExportFailure("写修订文件失败")
         }
     }
 
@@ -198,6 +209,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        viewModel.noteReachability = NoteReachability {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = cm.activeNetwork ?: return@NoteReachability false
+            val caps = cm.getNetworkCapabilities(network) ?: return@NoteReachability false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
         screen = Screen.entries.firstOrNull { it.name == savedInstanceState?.getString("screen") } ?: Screen.DECK
         detailCardId = savedInstanceState?.getString("detailCardId")
         detailReturnScreen = Screen.entries.firstOrNull {
@@ -621,10 +638,12 @@ class MainActivity : ComponentActivity() {
                     // 宿主只提供数据与导航回调——排法变化不改变编辑保存路径。
                     val openedNote = viewModel.openNote
                     if (viewModel.showNoteList) {
+                        val pendingDesktopSyncTick = viewModel.pendingDesktopSyncCount
                         com.knowflick.app.ui.NoteWorkspaceScreen(
                             notes = viewModel.noteList,
                             openedNote = openedNote,
                             skippedOnImport = viewModel.noteListSkipped,
+                            pendingDesktopHint = if (pendingDesktopSyncTick >= 0) viewModel.pendingDesktopSyncHint() else null,
                             importNotice = viewModel.noteImportNotice,
                             onOpenNote = viewModel::openNoteDetail,
                             onBackToList = viewModel::backToNoteList,

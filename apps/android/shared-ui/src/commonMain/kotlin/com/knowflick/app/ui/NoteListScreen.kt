@@ -66,6 +66,7 @@ fun NoteListScreen(
     modifier: Modifier = Modifier,
     /** 导出给桌面；为 null 时不显示按钮（宿主没实现导出时不该摆一个点不动的按钮）。 */
     onExportForDesktop: (() -> Unit)? = null,
+    pendingDesktopHint: String? = null,
 ) {
     // 返回键在本屏内部处理，不外移到宿主（本仓踩过「返回语义拆在两个文件里」的坑）。
     PlatformBackHandler(enabled = backEnabled) { onClose() }
@@ -86,6 +87,14 @@ fun NoteListScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        pendingDesktopHint?.let { message ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         importNotice?.let { message ->
             Text(
                 message,

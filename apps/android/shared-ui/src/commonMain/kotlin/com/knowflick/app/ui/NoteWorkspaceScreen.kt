@@ -91,6 +91,7 @@ fun NoteWorkspaceScreen(
     onSave: (suspend (baseRevision: Long, title: String, bodyMd: String) -> NoteSaveOutcome)? = null,
     skippedOnImport: Int = 0,
     importNotice: String? = null,
+    pendingDesktopHint: String? = null,
 ) {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -112,6 +113,7 @@ fun NoteWorkspaceScreen(
                     notes = notes,
                     skippedOnImport = skippedOnImport,
                     importNotice = importNotice,
+                    pendingDesktopHint = pendingDesktopHint,
                     onOpen = onOpenNote,
                     onPickFile = onPickFile,
                 onExportForDesktop = onExportForDesktop,
@@ -126,6 +128,7 @@ fun NoteWorkspaceScreen(
                 notes = notes,
                 skippedOnImport = skippedOnImport,
                 importNotice = importNotice,
+                pendingDesktopHint = pendingDesktopHint,
                 onOpen = onOpenNote,
                 onPickFile = onPickFile,
                 onClose = onClose,
