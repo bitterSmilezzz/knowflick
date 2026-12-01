@@ -1,0 +1,162 @@
+[
+  {
+    "name": "基线精确匹配即跳过",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 2,
+      "deletedAt": null,
+      "base": "01188bc16821d6ab81c328e9bf122d5247129da45c7f70c6ae08754bbcfc9539",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "01188bc16821d6ab81c328e9bf122d5247129da45c7f70c6ae08754bbcfc9539",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": false,
+      "localSyncedRevision": null,
+      "historyHasContent": false
+    },
+    "expect": {
+      "action": "skip",
+      "reason": "与上次共同内容一致，本端已越过这一版"
+    }
+  },
+  {
+    "name": "远端删除且比已对齐版本新即应用",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 3,
+      "deletedAt": 1700000000000,
+      "base": "",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": false,
+      "localSyncedRevision": 2,
+      "historyHasContent": false
+    },
+    "expect": {
+      "action": "apply",
+      "reason": "远端是状态变更（删除或恢复），优先应用"
+    }
+  },
+  {
+    "name": "恢复（远端未删但本端删了）也优先应用",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 3,
+      "deletedAt": null,
+      "base": "",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": true,
+      "localSyncedRevision": 2,
+      "historyHasContent": false
+    },
+    "expect": {
+      "action": "apply",
+      "reason": "远端是状态变更（删除或恢复），优先应用"
+    }
+  },
+  {
+    "name": "内容在本端历史里出现过即跳过",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 1,
+      "deletedAt": null,
+      "base": "",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": false,
+      "localSyncedRevision": null,
+      "historyHasContent": true
+    },
+    "expect": {
+      "action": "skip",
+      "reason": "远端这一版的内容本端写过，已越过"
+    }
+  },
+  {
+    "name": "本端已是这份内容即跳过",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 2,
+      "deletedAt": null,
+      "base": "",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": false,
+      "localSyncedRevision": null,
+      "historyHasContent": false
+    },
+    "expect": {
+      "action": "skip",
+      "reason": "本端已经是这份内容"
+    }
+  },
+  {
+    "name": "同基线独立改动即应用",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 2,
+      "deletedAt": null,
+      "base": "e58e925ba77c85cbdb9541192cc6a3d7466571da7565e1defb214e13e170d129",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": false,
+      "localSyncedRevision": null,
+      "historyHasContent": false
+    },
+    "expect": {
+      "action": "apply",
+      "reason": "基于同一基线的独立改动，应用"
+    }
+  },
+  {
+    "name": "本端没有这篇即应用",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 1,
+      "deletedAt": null,
+      "base": "",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": null,
+      "localDeleted": false,
+      "localSyncedRevision": null,
+      "historyHasContent": false
+    },
+    "expect": {
+      "action": "apply",
+      "reason": "基于同一基线的独立改动，应用"
+    }
+  },
+  {
+    "name": "基线不符即记冲突",
+    "input": {
+      "kind": "note",
+      "id": "n1",
+      "revision": 5,
+      "deletedAt": null,
+      "base": "别的基线",
+      "payload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLlj6bkuIDku73mraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "baseline": "",
+      "localPayload": "eyJpZCI6Im4xIiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJjdXJyZW50UmV2aXNpb24iOjJ9",
+      "localDeleted": false,
+      "localSyncedRevision": null,
+      "historyHasContent": false
+    },
+    "expect": {
+      "action": "conflict",
+      "reason": "与本端内容分叉且基线不符，记为冲突待人工合并"
+    }
+  }
+]

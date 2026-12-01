@@ -1,7 +1,6 @@
 package library
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -94,6 +93,9 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	if err != nil {
 		return false, false, err
 	}
+	// 判据本体在 JudgeShard（纯函数）：安卓要复刻同一套规则，
+	// 规则只有一份、黄金向量由它生成。这里只负责把库状态取出来喂给它。
+	//
 	// 与「上次共同内容」精确匹配 → 是本端已越过的那一版，跳过。
 	// 这条对素材尤其重要：素材没有历史表，回执一丢就只能靠它认旧版
 	// （用例 TestSyncMaterialShardStaysQuietAfterReceiptLoss）。
@@ -104,22 +106,6 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, false, errtext.Wrap("读取笔记同步基线失败", err)
 	}
-	if baseline == shardDigest(body.Payload) && !bytes.Equal(local, body.Payload) && local != nil {
-		if err := rememberShard(ctx, tx, name); err != nil {
-			return false, false, err
-		}
-		return false, false, tx.Commit()
-	}
-	// 远端这一版若**本端写过**（内容在本端历史里出现过），说明已经越过它，跳过。
-	//
-	// 为什么必须有这一支：内容寻址之后远端永久保留历史版本，本端推 r2 之后
-	// 再拉仍会看到 r1，而 r1 是共同祖先、不是对端的改动。回执帮不上忙——
-	// A 从没处理过 r1，它只是「A 推送 r2 时已经包含的内容」。
-	//
-	// **但状态变更优先**：删除与恢复都只改 is_deleted、正文与历史里某一版完全相同，
-	// 只看内容会把它们当成「写过」而吞掉（实测：A 恢复后同步，B 拉取仍停在删除态）。
-	// 所以先判「远端比本端已对齐的版本新、且删除态不同」，那种一定是状态变更，直接应用。
-	// 判据不能换用修订号：两台设备可各自独立推进，数值不可比，会吞掉独立分支的低版本改动。
 	var localDeleted bool
 	var localVersion sql.NullInt64
 	if err := tx.QueryRowContext(ctx,
@@ -127,22 +113,33 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 		body.Kind, body.ID).Scan(&localDeleted, &localVersion); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, false, err
 	}
-	remoteDeleted := body.DeletedAt != nil
-	if remoteDeleted != localDeleted && (!localVersion.Valid || body.Revision > localVersion.Int64) {
-		// 状态变更优先：落到下面正常应用。
-	} else if body.DeletedAt == nil {
-		if known, err := noteContentInLocalHistory(ctx, tx, body); err != nil {
-			return false, false, err
-		} else if known {
-			if err := rememberShard(ctx, tx, name); err != nil {
-				return false, false, err
-			}
-			return false, false, tx.Commit()
-		}
+	var syncedRevision *int64
+	if localVersion.Valid {
+		value := localVersion.Int64
+		syncedRevision = &value
 	}
-	same := bytes.Equal(local, body.Payload)
-	apply := !same && (local == nil || body.Base == shardDigest(local))
-	conflict := !same && !apply
+	historyKnown := false
+	if body.DeletedAt == nil {
+		known, err := noteContentInLocalHistory(ctx, tx, body)
+		if err != nil {
+			return false, false, err
+		}
+		historyKnown = known
+	}
+	decision := JudgeShard(ShardJudgementInput{
+		Kind: body.Kind, ID: body.ID, Revision: body.Revision, DeletedAt: body.DeletedAt,
+		Base: body.Base, Payload: body.Payload,
+		Baseline: baseline, LocalPayload: local, LocalDeleted: localDeleted,
+		LocalSyncedRevision: syncedRevision, HistoryHasContent: historyKnown,
+	})
+	if decision.Action == ShardActionSkip {
+		if err := rememberShard(ctx, tx, name); err != nil {
+			return false, false, err
+		}
+		return false, false, tx.Commit()
+	}
+	apply := decision.Action == ShardActionApply
+	conflict := decision.Action == ShardActionConflict
 	if apply {
 		err = applyShardPayload(ctx, tx, body)
 		switch {

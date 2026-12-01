@@ -414,6 +414,16 @@ type Adapter interface {
   临时导出用例用完即删，不留在仓库里。
   退化验证：去掉基修订号校验后 `:domain:jvmTest` 立刻红。
 - **P3-5.3 离线队列**：目标态是断网改动排队、联网后与桌面按 P3-1.3 合并。**过渡实现（2026-12-01）**：安卓无 P3 同步通道时，`NoteOfflineOutbox` 记录离线保存的笔记 id，列表提示用户「导出给桌面」；导出成功清空。不含自动合并；真合并待安卓接入同步引擎。
+  **跨端判据已对齐（2026-12-01）**：同步规则只写一份（桌面 Go 侧 `internal/library/sync_judgement.go` 的 `JudgeShard`），
+  安卓复刻在 `SyncJudgement.kt`；两份实现靠**黄金向量**钉住——桌面用
+  `go test ./internal/library -run TestGenerateShardJudgementVectors -write-golden`
+  生成 `apps/android/shared-data/src/jvmTest/resources/sync-judgement-vectors.json`（8 条，覆盖
+  skip/apply/conflict 与四步判据每条分支），安卓 `SyncJudgementParityTest` 回放同一批向量。
+  **期望值来自桌面实际输出，不是手写**——手写只能证明「抄得像自己」。
+  退化验证：去掉安卓侧的「状态变更优先」一步 → 对拍立刻红（`ComparisonFailure`）。
+  引擎侧也已改成调用同一个纯函数 `JudgeShard`（`applyShard` 只负责取库状态喂给它），
+  所以改了规则 → 同步库测试与对拍会一起要求重新生成向量。
+  **仍未做**：安卓的 WebDAV 传输通道与推送/拉取编排（只有判据这一层）。
 - **P3-5.4 平板双栏**：沿用已有能力，不重做。
   **已实现（2026-12-01）**：`NoteWorkspaceScreen` 按**可用宽度**切换，不用设备类别——
   分屏与折叠都会改变宽度。门槛 680dp = 列表窗格 320 + 正文最小 360，与桌面
