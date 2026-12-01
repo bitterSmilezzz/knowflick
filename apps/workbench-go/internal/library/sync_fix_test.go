@@ -331,3 +331,202 @@ func itoaForTest(n int) string {
 	}
 	return out
 }
+
+// 远端分片比自己已对齐的版本更旧时，绝不能覆盖本端更新的内容。
+//
+// 场景真实存在：A 推过 r2，B 拉过一次（synced=2），A 之后又推 r5；
+// 但如果 B 先删掉了本地对齐记录、或远端残留旧分片先被列举到，
+// 旧分片就会被当成「远端的新版本」写进来——用户的改动被回滚。
+func TestSyncPullIgnoresOlderShardThanAligned(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	_ = aDir
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newMemAdapter()
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatalf("补同步状态: %v", err)
+		}
+	}
+	// A 改到 r2 推上去，B 拉取并对齐到 r2。
+	noteA, err := a.get(ctx, "note-active")
+	if err != nil || noteA == nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "旧版", Body: "旧正文"}, noteA.Revision, 200); err != nil {
+		t.Fatalf("A 改: %v", err)
+	}
+	if _, err := a.Push(ctx, adapter, 0, 300); err != nil {
+		t.Fatalf("A 推: %v", err)
+	}
+	if _, err := b.Pull(ctx, adapter, 400); err != nil {
+		t.Fatalf("B 拉: %v", err)
+	}
+	// B 自己再改一版（本端比远端新），并把已对齐版本记到高于旧分片。
+	noteB, err := b.get(ctx, "note-active")
+	if err != nil || noteB == nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Upsert(ctx, Note{ID: "note-active", Title: "B 的新内容", Body: "B 的新正文"}, noteB.Revision, 500); err != nil {
+		t.Fatalf("B 改: %v", err)
+	}
+	// 模拟「远端只剩旧分片」：把 A 推上去的那份换成更旧版本号的内容。
+	var oldestName string
+	var oldestRev int64 = 1 << 30
+	for name := range adapter.objects {
+		kind, id, rev, ok := ParseShardName(name)
+		if ok && kind == "note" && id == "note-active" && rev < oldestRev {
+			oldestRev = rev
+			oldestName = name
+		}
+	}
+	if oldestName == "" {
+		t.Fatal("前置没满足：远端应有该笔记的分片")
+	}
+	// 只留最旧那一份，制造「远端只有旧版本」。
+	oldest := adapter.objects[oldestName]
+	for name := range adapter.objects {
+		kind, id, _, ok := ParseShardName(name)
+		if ok && kind == "note" && id == "note-active" && name != oldestName {
+			delete(adapter.objects, name)
+		}
+	}
+	adapter.objects[oldestName] = oldest
+	// B 再拉一次：远端只剩旧分片，B 的新内容不许被覆盖。
+	if _, err := b.Pull(ctx, adapter, 600); err != nil {
+		t.Fatalf("B 再拉: %v", err)
+	}
+	got, err := b.get(ctx, "note-active")
+	if err != nil || got == nil {
+		t.Fatal(err)
+	}
+	if got.Title != "B 的新内容" {
+		t.Fatalf("远端只剩更旧的版本，本端新内容被回滚了：得到 %q", got.Title)
+	}
+}
+
+// 远端分片若**不比已对齐的版本新**，就不该制造冲突。
+//
+// 上一条只保证「内容没被覆盖」，但走的是冲突分支——那会在界面上给用户
+// 凭空多出一条「两端都改过」的待办，其实远端那份他早就同步过了。
+// 判据：body.Revision <= synced_revision 时直接跳过。
+func TestSyncPullDoesNotManufactureConflictForAlreadyAppliedShard(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newMemAdapter()
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatalf("补同步状态: %v", err)
+		}
+	}
+	noteA, err := a.get(ctx, "note-active")
+	if err != nil || noteA == nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "A 的第一版", Body: "正文一"}, noteA.Revision, 200); err != nil {
+		t.Fatalf("A 改: %v", err)
+	}
+	if _, err := a.Push(ctx, adapter, 0, 300); err != nil {
+		t.Fatalf("A 推: %v", err)
+	}
+	if _, err := b.Pull(ctx, adapter, 400); err != nil {
+		t.Fatalf("B 拉: %v", err)
+	}
+	// B 改自己的（本端变脏），此时远端没有新东西。
+	noteB, err := b.get(ctx, "note-active")
+	if err != nil || noteB == nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Upsert(ctx, Note{ID: "note-active", Title: "B 的改动", Body: "B 的正文"}, noteB.Revision, 500); err != nil {
+		t.Fatalf("B 改: %v", err)
+	}
+	// 远端仍是 B 已经同步过的那一版（A 没再改）。
+	pull, err := b.Pull(ctx, adapter, 600)
+	if err != nil {
+		t.Fatalf("B 再拉: %v", err)
+	}
+	var conflicts int
+	if err := b.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sync_conflicts WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&conflicts); err != nil {
+		t.Fatal(err)
+	}
+	if conflicts != 0 {
+		t.Fatalf("远端没有新版本，不该凭空造出冲突，得到 %d 条（回执 %+v）", conflicts, pull)
+	}
+	if got, _ := b.get(ctx, "note-active"); got == nil || got.Title != "B 的改动" {
+		t.Fatalf("本端改动不该被覆盖，得到 %v", got)
+	}
+}
+
+// 拉取落库后，笔记自己的修订号必须等于远端 payload 里的那一版。
+//
+// 分片名里的 revision 是**同步自己的计数器**，笔记的 current_revision 是
+// **笔记内容的修订号**（docs/NOTES_MODEL.md 契约：与 note_revisions 对齐）。
+// 两者不是一回事：一篇本地改过很多次、之后才首次同步的笔记，
+// 同步计数可能只有 1，而内容已到第 11 版。把同步计数写进 current_revision，
+// 本端就会声称「这篇是第 1 版，内容是第 11 版的」——历史表、备份校验与
+// 编辑时的 CAS 全部跟着错位，另一台再恢复备份时会被判成「历史分歧」。
+func TestSyncPullKeepsNoteOwnRevision(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(aDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(aDir, "media/ink/note.json"), []byte("{}"))
+	// 先多次编辑，再首次同步：让「笔记修订号」远大于「同步计数」。
+	for i := 1; i <= 5; i++ {
+		note, err := a.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "第" + itoaForTest(i) + "版", Body: "正文" + itoaForTest(i)}, note.Revision, int64(100+i)); err != nil {
+			t.Fatalf("第 %d 次写: %v", i, err)
+		}
+	}
+	before, err := a.get(ctx, "note-active")
+	if err != nil || before == nil {
+		t.Fatal(err)
+	}
+	adapter := newMemAdapter()
+	if _, err := a.BackfillSyncState(ctx, 200); err != nil {
+		t.Fatalf("补状态: %v", err)
+	}
+	var syncRev int64
+	if err := a.db.QueryRowContext(ctx,
+		"SELECT revision FROM sync_state WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&syncRev); err != nil {
+		t.Fatal(err)
+	}
+	if syncRev == before.Revision {
+		t.Fatalf("前置没满足：同步计数与笔记修订号相同（都是 %d），测不出两者的差异", syncRev)
+	}
+	if _, err := a.Push(ctx, adapter, 0, 300); err != nil {
+		t.Fatalf("A 推: %v", err)
+	}
+	b, bDir := emptyTargetLibrary(t)
+	writeFixtureFile(t, filepath.Join(bDir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(bDir, "media/ink/note.json"), []byte("{}"))
+	if _, err := b.Pull(ctx, adapter, 400); err != nil {
+		t.Fatalf("B 拉: %v", err)
+	}
+	got, err := b.get(ctx, "note-active")
+	if err != nil || got == nil {
+		t.Fatal(err)
+	}
+	if got.Revision != before.Revision {
+		t.Fatalf("B 的笔记修订号应是远端内容那一版 %d（同步计数是 %d），得到 %d",
+			before.Revision, syncRev, got.Revision)
+	}
+	if got.Title != before.Title || got.Body != before.Body {
+		t.Fatalf("B 的内容与远端不一致：%q / %q", got.Title, got.Body)
+	}
+}

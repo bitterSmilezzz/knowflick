@@ -121,6 +121,15 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
 > 另一条必须记住的：`BackfillSyncState`（老库补状态）**不能**把实体记成「脏」。
 > 补状态是记账不是用户改动；记成脏会让首次同步之后每台机器都以为本端有未同步改动，
 > 于是把对端的正常改动一律判成冲突。
+>
+> 同一轮还修掉三处会让「同步」看起来在跑、实际在改坏数据的缺陷（都有一条对应用例，
+> 且都做了退化验证）：
+>
+> | 缺陷 | 后果 | 用例 |
+> | --- | --- | --- |
+> | `Pull` 沿用适配器返回顺序（按**名字**排序） | 两位数修订时 `…-r10` < `…-r9`，旧分片最后被应用 → **内容回滚到旧版** | `TestSyncPullDoesNotRollBackWithTwoDigitRevisions` |
+> | 不比 `synced_revision` 新的远端分片没被跳过 | 每次同步凭空造一条「两端都改过」的冲突待办，而远端根本没有新内容 | `TestSyncPullDoesNotManufactureConflictForAlreadyAppliedShard` |
+> | 落库用了分片名里的 revision（同步自己的计数器）当 `notes.current_revision` | 笔记声称「第 1 版内容是第 11 版的」，历史表、备份校验、编辑 CAS 全部错位 | `TestSyncPullKeepsNoteOwnRevision` |
 
 - **主流程**：任何写操作（`Upsert`/`Delete`/`SetNoteTags`/`CreateNoteProperty`…）在同一事务里
   把该实体的 `sync_state.revision` 加一，并写 `origin_device`。

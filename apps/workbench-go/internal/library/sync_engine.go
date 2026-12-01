@@ -449,6 +449,14 @@ func (l *Library) applyShard(ctx context.Context, device string, body syncShardB
 	if err != nil {
 		return false, false, errtext.Wrap("读取本端同步状态失败", err)
 	}
+	// 远端这一版**不比已对齐的版本新** → 早就处理过，直接跳过。
+	// 少了这一支，每次同步都会把远端那份「本端已经同步过、之后本端又改过」的
+	// 旧分片当成新版本，凭空造出一条「两端都改过」的冲突待办——
+	// 用户看到的是同一件事反复让他合并，而远端根本没有新内容。
+	// 只比 synced_revision（不含 revision）：后者是本端自己的计数，两者不可比。
+	if syncedRev.Valid && body.Revision <= syncedRev.Int64 {
+		return false, false, nil
+	}
 	// 态 2：内容与远端一致 → 早就同步过。用内容而不是修订号判，
 	// 这样「本端推上去的分片被自己再拉回来」也能正确跳过。
 	if localJSON, err := l.shardPayload(ctx, SyncState{EntityKind: body.Kind, EntityID: body.ID, Revision: localRev}); err == nil {
@@ -763,7 +771,17 @@ func (l *Library) applyShardPayload(ctx context.Context, body syncShardBody) err
 		// 恢复/同步走普通编辑路径会把版本语义糟蹋掉。
 		// 另外旧写法还把 body.Revision 当成 now 传进 Upsert，updated_at 会被写成
 		// 修订号量级的时间戳（例如 2），用户看到的是「1970 年」。
-		return l.applyRemoteNote(ctx, note, body.Revision)
+		//
+		// 落库用的修订号必须是**笔记自己的**（payload 里的 CurrentRevision），
+		// 不是分片名里的那个：分片名的 revision 是同步自己的计数器，
+		// 一篇本地改过很多次之后才首次同步的笔记，两者会差出好几版。
+		// 写错会让历史表、备份校验与编辑时的 CAS 全部错位（见
+		// TestSyncPullKeepsNoteOwnRevision）。
+		revision := note.CurrentRevision
+		if revision < 1 {
+			revision = body.Revision
+		}
+		return l.applyRemoteNote(ctx, note, revision)
 	case "material":
 		var item backupMaterial
 		if err := json.Unmarshal(body.Payload, &item); err != nil {
