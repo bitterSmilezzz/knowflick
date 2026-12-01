@@ -14,7 +14,7 @@ import (
 // memAdapter 是进程内的同步后端，用来把引擎的上传/下载跑成真闭环。
 // 不 mock 引擎，只 mock 传输——这与 syncback 那边「mock 服务端不 mock 适配器」同一思路。
 type memAdapter struct {
-	objects map[string][]byte
+	objects  map[string][]byte
 	failNext error
 }
 

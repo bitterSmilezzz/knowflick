@@ -34,12 +34,12 @@ type DatabaseBackupSnapshot struct {
 	NotePropertiesError *string               `json:"notePropertiesError"`
 	// NoteMeta 是标签/别名/视图/类型/核实记录（P2-3~P2-7）：都是用户亲手建的，
 	// 与属性一样属于「读不出来就不能假装没有」的数据，所以另带一条错误字段。
-	NoteMeta      json.RawMessage `json:"noteMeta"`
-	NoteMetaError *string         `json:"noteMetaError"`
-	DeletedRecords      json.RawMessage       `json:"deletedRecords"`
-	DeletedRecordsError *string               `json:"deletedRecordsError"`
-	R4                  json.RawMessage       `json:"r4"`
-	R4Error             *string               `json:"r4Error"`
+	NoteMeta            json.RawMessage `json:"noteMeta"`
+	NoteMetaError       *string         `json:"noteMetaError"`
+	DeletedRecords      json.RawMessage `json:"deletedRecords"`
+	DeletedRecordsError *string         `json:"deletedRecordsError"`
+	R4                  json.RawMessage `json:"r4"`
+	R4Error             *string         `json:"r4Error"`
 }
 
 // CaptureDatabaseSnapshot 在只读事务里采集与 Rust capture_database 同一份数据。

@@ -185,6 +185,7 @@ func TestPullAbortsWhenSnapshotFails(t *testing.T) {
 		t.Fatalf("快照失败时不该应用任何远端变更，但 note 已被写入")
 	}
 }
+
 // 回退改的是本库内容：必须标脏，否则下一次 Push 不会把这些行推出去，
 // 另一台设备会一直显示合并后的内容——「我回退了但对面没变」。
 func TestRestoreMergeSnapshotMarksEntitiesDirty(t *testing.T) {

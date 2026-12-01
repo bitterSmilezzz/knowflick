@@ -84,7 +84,7 @@ func TestCLIUnknownWriteCommandsRejected(t *testing.T) {
 		err := Run(context.Background(), []string{command, "-library", path}, &stdout, &stderr)
 		if err == nil {
 			t.Fatalf("%q 应被拒绝，却返回成功", command)
-			}
+		}
 		if stdout.Len() != 0 {
 			t.Fatalf("%q 被拒时不该有输出，得到 %s", command, stdout.String())
 		}
