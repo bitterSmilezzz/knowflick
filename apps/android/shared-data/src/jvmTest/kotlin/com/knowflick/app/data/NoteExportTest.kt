@@ -66,16 +66,18 @@ class NoteExportTest {
     }
 
     /**
-     * 有笔记缺少当前修订的历史行时必须警告：
-     * 桌面 validateNoteRevisions 会因此拒绝整包，让用户在导出时就知道比到桌面才发现好。
+     * 缺当前修订那一版的历史行**不该**报警。
+     *
+     * 这条是对一次判断错误的纠正：我曾以为桌面 validateNoteRevisions 要求当前修订必须有
+     * 历史行，用桌面真实校验试过才发现它只在遇到那一行时才比内容。报警会逼用户
+     * 为一个不存在的错误去重存一遍。谁若把 warning 改回「缺当前版就报」，这条会红。
      */
     @Test
-    fun missingCurrentRevisionHistoryIsWarned() {
+    fun missingCurrentRevisionHistoryIsNotWarned() {
         val notes = listOf(note("n1", revision = 3), note("n2", revision = 1))
         val revisions = listOf(revision("n2", 1))
         val bundle = NoteExport.encode(notes, revisions)
-        assertNotNull("缺当前修订的历史行必须警告", bundle.warning)
-        assertTrue("警告应指出是哪一篇", bundle.warning!!.contains("n1"))
+        assertNull("缺当前版历史行不会被桌面拒绝，不该报警", bundle.warning)
     }
 
     /** 空库导出空数组而不是崩溃：新装机的用户第一次点导出不该报错。 */

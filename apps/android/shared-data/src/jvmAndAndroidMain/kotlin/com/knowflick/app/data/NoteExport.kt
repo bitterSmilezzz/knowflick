@@ -50,23 +50,20 @@ object NoteExport {
         val revisionsArray: JsonArray = buildJsonArray {
             sortedRevisions.forEach { add(NoteJson.encodeRevision(it)) }
         }
-        val missing = sortedNotes.filter { note ->
-            sortedRevisions.none { it.noteId == note.id && it.revision == note.currentRevision }
-        }
-        val warning = if (missing.isEmpty()) {
-            null
-        } else {
-            val names = missing.take(3).joinToString("、") { it.id }
-            val suffix = if (missing.size > 3) " 等" else ""
-            "有 " + missing.size + " 篇笔记缺少当前修订的历史行（" + names + suffix +
-                "）：桌面会因为这些条目拒绝恢复，建议先在安卓上重新保存一次。"
-        }
+        // 这里**不再**检查「当前修订那一版是否有历史行」。
+        //
+        // 我曾按「桌面 validateNoteRevisions 要求当前修订必须有历史行」的前提加过 warning，
+        // 后来用桌面真实校验逐条试过：它只校验**存在的那一行**与当前态是否一致
+        // （revision == currentRevision 时才比 title/bodyMd），没遇到那一行就不检查。
+        // Go 侧 validateRevisions 同一规则。也就是说缺当前版历史行**不会**导致拒绝，
+        // 让它报警只会逼用户为一个不存在的错误去重存一遍。
+        // 真正会被拒的是「同一版号内容对不上」，那已在编码前不可能发生（本机数据自洽）。
         return Bundle(
             notesJson = Json.encodeToString(JsonArray.serializer(), notesArray),
             revisionsJson = Json.encodeToString(JsonArray.serializer(), revisionsArray),
             noteCount = sortedNotes.size,
             revisionCount = sortedRevisions.size,
-            warning = warning,
+            warning = null,
         )
     }
 }
