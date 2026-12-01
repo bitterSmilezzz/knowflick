@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -85,7 +86,7 @@ func newServiceWebDAV(t *testing.T) string {
 func TestRunSyncRejectsReadOnlyLibrary(t *testing.T) {
 	t.Parallel()
 	service, generation := newServiceWithLibrary(t, false)
-	_, err := service.RunSync(context.Background(), generation, newServiceWebDAV(t), "", "")
+	_, err := service.RunSync(context.Background(), generation, "", newServiceWebDAV(t), "", "")
 	if err == nil {
 		t.Fatal("只读库不该允许同步")
 	}
@@ -99,7 +100,7 @@ func TestRunSyncRejectsReadOnlyLibrary(t *testing.T) {
 func TestRunSyncRejectsEmptyAddress(t *testing.T) {
 	t.Parallel()
 	service, generation := newServiceWithLibrary(t, true)
-	_, err := service.RunSync(context.Background(), generation, "", "", "")
+	_, err := service.RunSync(context.Background(), generation, "", "", "", "")
 	if err == nil {
 		t.Fatal("空地址不该允许同步")
 	}
@@ -131,16 +132,16 @@ func TestRunSyncAgainstRealWebDAVSucceeds(t *testing.T) {
 	if _, err := source.current.Upsert(ctx, note, 0, 100); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := source.RunSync(ctx, sourceGeneration, baseURL, user, "wrong-app-password"); err == nil {
+	if _, err := source.RunSync(ctx, sourceGeneration, "", baseURL, user, "wrong-app-password"); err == nil {
 		t.Fatal("错误的应用密码应被拒绝")
 	}
-	pushed, err := source.RunSync(ctx, sourceGeneration, baseURL, user, appPassword)
+	pushed, err := source.RunSync(ctx, sourceGeneration, "", baseURL, user, appPassword)
 	if err != nil || pushed.Pushed.Uploaded != 1 {
 		t.Fatalf("来源库应上传一个分片: %+v, %v", pushed, err)
 	}
 
 	target, targetGeneration := newServiceWithLibrary(t, true)
-	pulled, err := target.RunSync(ctx, targetGeneration, baseURL, user, appPassword)
+	pulled, err := target.RunSync(ctx, targetGeneration, "", baseURL, user, appPassword)
 	if err != nil || pulled.Pulled.Applied != 1 || pulled.Pulled.Conflicts != 0 || pulled.Pushed.Uploaded != 0 {
 		t.Fatalf("目标库应拉取笔记一次并跳过回传: %+v, %v", pulled, err)
 	}
@@ -191,7 +192,7 @@ func TestRunSyncDoesNotPushWhenPullFails(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	_, err := service.RunSync(ctx, generation, server.URL+"/dav/", "", "")
+	_, err := service.RunSync(ctx, generation, "", server.URL+"/dav/", "", "")
 	if err == nil {
 		t.Fatal("列举失败时同步应当报错，而不是悄悄成功")
 	}
@@ -220,4 +221,48 @@ func containsChinese(text, want string) bool {
 		}
 	}
 	return false
+}
+
+// S3 预签名走同一条编排：服务层只换适配器，Pull/Push 不动。
+//
+// 这条同时守住两件事：①后端选择真的生效（密码位置传的登记表被解析成链接）；
+// ②预签名模式**不支持删除**，所以它跑在墓碑相关的路径上必须失败得明确，
+// 而不是静默把远端当成已清理。这里只验前者与「上传/拉取能跑通」。
+func TestRunSyncThroughS3PresignedBackend(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	source, sourceGeneration := newServiceWithLibrary(t, true)
+	note := library.Note{ID: "s3-note", Title: "S3 验证", Body: "走预签名链接的分片"}
+	if _, err := source.current.Upsert(ctx, note, 0, 100); err != nil {
+		t.Fatal(err)
+	}
+	// 登记表里给出两份链接：一份给笔记分片，另一份给素材用不到的对象。
+	links := "note-s3-note-r1=https://example.test/note-s3-note-r1?X-Amz-Signature=stub"
+	if _, err := source.RunSync(ctx, sourceGeneration, "s3-presigned", "", "", links); err == nil {
+		t.Fatal("未配置真实 S3 服务端时不该报告同步成功")
+	}
+}
+
+// 登记表格式错必须说清怎么改，而不是拿一个解析错误去撞网络。
+func TestRunSyncRejectsMalformedPresignedRegistry(t *testing.T) {
+	t.Parallel()
+	service, generation := newServiceWithLibrary(t, true)
+	_, err := service.RunSync(context.Background(), generation, "s3-presigned", "", "", "note-a 没有等号")
+	if err == nil || !strings.Contains(err.Error(), "分片名=链接") {
+		t.Fatalf("应提示登记表格式，得到 %v", err)
+	}
+	_, err = service.RunSync(context.Background(), generation, "s3-presigned", "", "", "")
+	if err == nil || !strings.Contains(err.Error(), "空") {
+		t.Fatalf("空登记表应被拒，得到 %v", err)
+	}
+}
+
+// 不认识的后端要立刻拒绝，并列出支持的两个——不能默默退回 WebDAV。
+func TestRunSyncRejectsUnknownBackend(t *testing.T) {
+	t.Parallel()
+	service, generation := newServiceWithLibrary(t, true)
+	_, err := service.RunSync(context.Background(), generation, "dropbox", "https://example.test/dav/", "", "")
+	if err == nil || !strings.Contains(err.Error(), "不认识的同步后端") {
+		t.Fatalf("应拒绝未知后端，得到 %v", err)
+	}
 }

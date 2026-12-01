@@ -72,7 +72,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "snapshot_media_paths": {"service": "PreviewService","method": "SnapshotMediaPaths","args": ["generation"]},
   "backup_restore_properties": {"service": "PreviewService","method": "RestorePropertyBackup","args": ["generation","snapshot"]},
   "backup_restore_note_meta": {"service": "PreviewService","method": "RestoreNoteMeta","args": ["generation","snapshot"]},
-  "sync_run": {"service": "PreviewService","method": "RunSync","args": ["generation","baseURL","username","secret"]},
+  "sync_run": {"service": "PreviewService","method": "RunSync","args": ["generation","backend","baseURL","username","secret"]},
   "sync_list_devices": {"service": "PreviewService","method": "ListSyncDevices","args": ["generation"]},
   "sync_revoke_device": {"service": "PreviewService","method": "RevokeSyncDevice","args": ["generation","id"]},
   "sync_list_conflicts": {"service": "PreviewService","method": "ListSyncConflicts","args": ["generation"]},

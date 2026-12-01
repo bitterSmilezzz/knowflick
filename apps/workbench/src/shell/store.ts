@@ -1082,8 +1082,8 @@ export interface SyncRunReceipt {
 }
 
 /** 跑一次同步：补状态 → 拉取 → 推送（顺序在服务层固定）。 */
-export function syncRun(baseURL: string, username: string, secret: string, dir?: string): Promise<SyncRunReceipt> {
-  return invoke("sync_run", { baseURL, username, secret, dir: dir ?? null });
+export function syncRun(baseURL: string, username: string, secret: string, dir?: string, backend = ""): Promise<SyncRunReceipt> {
+  return invoke("sync_run", { backend, baseURL, username, secret, dir: dir ?? null });
 }
 
 export function syncListDevices(dir?: string): Promise<SyncDeviceInfo[]> {

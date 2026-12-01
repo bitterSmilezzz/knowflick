@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"knowflick.local/workbench-go/internal/library"
@@ -18,6 +19,54 @@ import (
 type SyncAccount struct {
 	BaseURL  string `json:"baseUrl"`
 	Username string `json:"username"`
+}
+
+// syncAdapterFor 按后端类型构造适配器。
+//
+// 引擎不知道后端差异：适配器契约就是「列举/下载/上传/删除」四件事，
+// 新增后端只在这里加一支，不改 Pull/Push。
+//
+// 目前两支：
+//   - "" 或 "webdav"（默认）：WebDAV 双向，填地址 + 账号 + 应用密码；
+//   - "s3-presigned"：S3 兼容的**降级模式**，只支持预签名 URL（不支持列举增量与删除），
+//     secret 位置传「分片名=URL，分片名=URL」的登记表。
+func syncAdapterFor(backend, baseURL, username, secret string) (syncback.Adapter, error) {
+	switch backend {
+	case "", "webdav":
+		return syncback.WebDAV{BaseURL: baseURL, Username: username, Secret: secret}, nil
+	case "s3-presigned":
+		links, err := parsePresignedLinks(secret)
+		if err != nil {
+			return nil, err
+		}
+		return syncback.S3Presigned{Prefix: baseURL, ObjectURLs: links}, nil
+	default:
+		return nil, errors.New("不认识的同步后端：" + backend + "；目前支持 WebDAV 与 S3 预签名两种")
+	}
+}
+
+// parsePresignedLinks 解析「分片名=URL」的登记表，一行一条，也接受逗号分隔。
+func parsePresignedLinks(raw string) (map[string]string, error) {
+	links := map[string]string{}
+	for _, line := range strings.Split(strings.ReplaceAll(raw, ",", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		name, link, ok := strings.Cut(line, "=")
+		if !ok {
+			return nil, errors.New("预签名登记表格式不对：应为「分片名=链接」，一行一条")
+		}
+		name, link = strings.TrimSpace(name), strings.TrimSpace(link)
+		if name == "" || link == "" {
+			return nil, errors.New("预签名登记表里有空的名称或链接")
+		}
+		links[name] = link
+	}
+	if len(links) == 0 {
+		return nil, errors.New("预签名登记表是空的：S3 预签名模式需要先登记每个分片的链接")
+	}
+	return links, nil
 }
 
 // SyncRunResult 是一次同步（先拉后推）的回执。
@@ -35,7 +84,7 @@ type SyncRunResult struct {
 //
 // 顺序不能反：见 SyncRunResult 的注释。
 // 快照在 Pull 内部写（应用远端变更之前），回执里带路径方便用户知道能回退到哪。
-func (s *PreviewService) RunSync(ctx context.Context, generation int, baseURL, username, secret string) (SyncRunResult, error) {
+func (s *PreviewService) RunSync(ctx context.Context, generation int, backend, baseURL, username, secret string) (SyncRunResult, error) {
 	var result SyncRunResult
 	s.mu.RLock()
 	lib := s.current
@@ -48,10 +97,15 @@ func (s *PreviewService) RunSync(ctx context.Context, generation int, baseURL, u
 	if !writable {
 		return result, errors.New("同步需要可写资料库，请先启用编辑")
 	}
-	if baseURL == "" {
+	// 地址是否必需取决于后端：WebDAV 没有地址就无从请求；
+	// S3 预签名模式把链接全放在登记表里，地址只是可选的前缀。
+	if baseURL == "" && backend != "s3-presigned" {
 		return result, errors.New("请先填写同步服务器地址")
 	}
-	adapter := syncback.WebDAV{BaseURL: baseURL, Username: username, Secret: secret}
+	adapter, err := syncAdapterFor(backend, baseURL, username, secret)
+	if err != nil {
+		return result, err
+	}
 	now := time.Now().UnixMilli()
 
 	// 首次同步前补状态：老库的实体是直接插入的，没走过写入路径，

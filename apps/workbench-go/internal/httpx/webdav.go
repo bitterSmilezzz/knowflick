@@ -82,3 +82,49 @@ func WebDAVMkcol(ctx context.Context, raw, username, password string) (int, []by
 	status, body, _, err := webdavDo(ctx, "MKCOL", raw, username, password, "", nil, "")
 	return status, body, err
 }
+
+// PresignedGet 用预签名链接取字节。
+//
+// 与 WebDAV 的方法分开：预签名链接**自带鉴权**，不能再塞 Basic 头
+// （多塞一个 Authorization 会让签名对不上，服务端直接 403）。
+// 地址校验、超时与上限与其它请求同一口径。
+func PresignedGet(ctx context.Context, raw string) (int, []byte, error) {
+	return presignedDo(ctx, http.MethodGet, raw, nil, "")
+}
+
+// PresignedPut 用预签名链接写字节。同上，不带任何额外鉴权头。
+func PresignedPut(ctx context.Context, raw string, body []byte, contentType string) (int, []byte, error) {
+	return presignedDo(ctx, http.MethodPut, raw, body, contentType)
+}
+
+func presignedDo(ctx context.Context, method, raw string, body []byte, contentType string) (int, []byte, error) {
+	target, err := ValidateURL(raw)
+	if err != nil {
+		return 0, nil, err
+	}
+	var reader *strings.Reader
+	if body != nil {
+		reader = strings.NewReader(string(body))
+	} else {
+		reader = strings.NewReader("")
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), reader)
+	if err != nil {
+		return 0, nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	client := NewClient(target, 120*time.Second)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, errtext.Wrap(method+" 请求失败", err)
+	}
+	defer resp.Body.Close()
+	payload, readErr := readCapped(resp.Body, MaxSyncObjectBytes)
+	if readErr != nil {
+		return resp.StatusCode, nil, readErr
+	}
+	return resp.StatusCode, payload, nil
+}
