@@ -113,17 +113,13 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	// 远端这一版若**本端写过**（内容在本端历史里出现过），说明已经越过它，跳过。
 	//
 	// 为什么必须有这一支：内容寻址之后远端永久保留历史版本，本端推 r2 之后
-	// 再拉仍会看到 r1；而 r1 是共同祖先，不是对端的改动（实测：
-	// A 推完 r2 再拉，会与 r1 判冲突）。回执帮不上忙——A 从没处理过 r1，
-	// 它只是「A 推送 r2 时已经包含的内容」。
+	// 再拉仍会看到 r1，而 r1 是共同祖先、不是对端的改动。回执帮不上忙——
+	// A 从没处理过 r1，它只是「A 推送 r2 时已经包含的内容」。
 	//
-	// 判据必须是内容、且**墓碑优先**：
-	//   · 用修订号会吞掉独立分支的低版本改动（它可能是一份本端没见过的新内容）；
-	//   · 删除只改 is_deleted、正文不变，不先挡墓碑就会把删除当成「写过」而吞掉。
-	// 删除**与恢复**都要先看状态，不能只看内容：两者都只改 is_deleted，
-	// 正文与历史里某一版完全相同。先看内容会把它们当成「写过」而吞掉
-	// （实测：A 恢复后同步，B 拉取仍停在删除态）。
-	// 判据：远端这一版比本端已对齐的版本新、且删除态与本端不同 → 一定是状态变更，必须应用。
+	// **但状态变更优先**：删除与恢复都只改 is_deleted、正文与历史里某一版完全相同，
+	// 只看内容会把它们当成「写过」而吞掉（实测：A 恢复后同步，B 拉取仍停在删除态）。
+	// 所以先判「远端比本端已对齐的版本新、且删除态不同」，那种一定是状态变更，直接应用。
+	// 判据不能换用修订号：两台设备可各自独立推进，数值不可比，会吞掉独立分支的低版本改动。
 	var localDeleted bool
 	var localVersion sql.NullInt64
 	if err := tx.QueryRowContext(ctx,
@@ -223,18 +219,11 @@ const SeenShardsRetention = 20000
 // 试过用内容（会吞掉墓碑，因为删除不改正文）和修订号（会吞掉独立分支的低版本改动）
 // 来代替它，两种都会误伤——回执是唯一不依赖猜测的判据。
 func rememberShard(ctx context.Context, tx *sql.Tx, name string) error {
+	// 只写入，不裁剪：裁剪由 pruneSeenShards 在**一次拉取结束时**做一次。
+	// 这里原本还留着一份「每写一条就 DELETE 一次」的实现，与 pruneSeenShards 重复，
+	// 等于优化没生效——一次同步几十上百条分片，就会跑几十上百次大表 DELETE。
 	_, err := tx.ExecContext(ctx, "INSERT INTO sync_seen_shards (name) VALUES (?) ON CONFLICT DO NOTHING", name)
-	if err != nil {
-		return errtext.Wrap("记录同步分片回执失败", err)
-	}
-	// 按写入顺序裁剪：rowid 是自增的，最老是 rowid 最小的一批。
-	// 用 LIMIT 子查询而不是 OFFSET——大表上 OFFSET 要扫过前 N 行。
-	_, err = tx.ExecContext(ctx, `
-		DELETE FROM sync_seen_shards WHERE rowid IN (
-			SELECT rowid FROM sync_seen_shards
-			ORDER BY rowid DESC LIMIT -1 OFFSET ?
-		)`, SeenShardsRetention)
-	return errtext.Wrap("裁剪同步分片回执失败", err)
+	return errtext.Wrap("记录同步分片回执失败", err)
 }
 
 func recordShardConflict(ctx context.Context, tx *sql.Tx, name string, body syncShardBody, local []byte, now int64) error {

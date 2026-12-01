@@ -1365,3 +1365,64 @@ func TestListDisplacedRevisionsExposesOverwrittenContent(t *testing.T) {
 		t.Fatalf("当前内容应是远端那份: %+v, %v", after, err)
 	}
 }
+
+// 裁剪只在一次拉取结束时做一次：写入路径不该自己跑 DELETE。
+//
+// 这条守的是一处真实退化：pruneSeenShards 已经接进 Pull，但 rememberShard 里
+// 还留着一份「每写一条就 DELETE 一次」的重复实现——优化等于没生效，
+// 又能过所有现有用例（因为裁剪结果一样，只是代价不同）。
+// 所以这里断言的是**写入路径不裁剪**这个可观察行为。
+func TestRememberShardDoesNotPruneOnEveryWrite(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lib, _ := newDocumentLibrary(t)
+	if _, err := lib.db.ExecContext(ctx, "DELETE FROM sync_seen_shards"); err != nil {
+		t.Fatal(err)
+	}
+	// 先塞满到超过上限，再让写入路径只加一条：
+	// 若 rememberShard 还带裁剪，条数会立刻掉回上限；不带裁剪则应是 上限+1 条。
+	tx, err := lib.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stmt, err := tx.PrepareContext(ctx, "INSERT INTO sync_seen_shards (name) VALUES (?)")
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	for i := 0; i <= SeenShardsRetention; i++ {
+		if _, err := stmt.ExecContext(ctx, "seed-"+itoaForTest(i)); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("第 %d 条: %v", i, err)
+		}
+	}
+	stmt.Close()
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var before int
+	if err := lib.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_seen_shards").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if before <= SeenShardsRetention {
+		t.Fatalf("前置没满足：应先超过上限，实际 %d", before)
+	}
+	writeTx, err := lib.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rememberShard(ctx, writeTx, "one-more"); err != nil {
+		_ = writeTx.Rollback()
+		t.Fatal(err)
+	}
+	if err := writeTx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var after int
+	if err := lib.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_seen_shards").Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != before+1 {
+		t.Fatalf("写入路径不该自己裁剪：%d → %d（期望 +1）", before, after)
+	}
+}
