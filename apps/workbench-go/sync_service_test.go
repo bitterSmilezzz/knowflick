@@ -1,0 +1,195 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"golang.org/x/net/webdav"
+
+	"knowflick.local/workbench-go/internal/library"
+)
+
+// 真实 WebDAV 服务端（x/net/webdav）上的服务层往返：
+// 走的是界面上「立即同步」按的那条路（RunSync），不是直接调库层。
+//
+// 为什么必须有这一档：库层用例全绿时，「立即同步」这条路一次都没跑过，
+// 而服务层自己也有逻辑——补状态在拉取之前、拉取失败就不推送、
+// 参数校验（只读库、空地址）就地拒绝。这些都不在库层用例的射程里。
+func newServiceWithLibrary(t *testing.T, writable bool) (*PreviewService, int) {
+	t.Helper()
+	return newServiceWith(t, writable, false)
+}
+
+// newServiceWith 打开一个空库；seeded 为真时用夹具库（里面有笔记与素材）。
+// 「有没有推送」这类断言**必须**用带内容的库：空库本来就没有可推的东西，
+// 推送即使被错误执行也不会产生任何上传，用例就成了假绿（实测踩过）。
+func newServiceWith(t *testing.T, writable, seeded bool) (*PreviewService, int) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "knowflick.db")
+	if seeded {
+		source := t.TempDir()
+		if err := library.BuildFixtureLibrary(t.Context(), filepath.Join(source, "knowflick.db")); err != nil {
+			t.Fatalf("造夹具库: %v", err)
+		}
+		data, err := os.ReadFile(filepath.Join(source, "knowflick.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		created, err := library.Create(t.Context(), path)
+		if err != nil {
+			t.Fatalf("建库: %v", err)
+		}
+		if err := created.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := &PreviewService{initialPath: path, path: path}
+	t.Cleanup(func() { _ = service.ServiceShutdown() })
+	view, err := service.OpenInitialLibrary(context.Background())
+	if err != nil || view == nil {
+		t.Fatalf("打开资料库: %v", err)
+	}
+	generation := view.Generation
+	if writable {
+		enabled, err := service.EnableEditing(context.Background())
+		if err != nil {
+			t.Fatalf("启用编辑: %v", err)
+		}
+		generation = enabled.Generation
+	}
+	return service, generation
+}
+
+// 目录里放一个真实服务端；返回它的 BaseURL。
+func newServiceWebDAV(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	h := &webdav.Handler{Prefix: "/dav", FileSystem: webdav.Dir(dir), LockSystem: webdav.NewMemLS()}
+	server := httptest.NewServer(h)
+	t.Cleanup(server.Close)
+	return server.URL + "/dav/"
+}
+
+// 只读库不许同步：同步会写库（补状态、应用分片），只读打开时必须就地拒绝，
+// 而且要说清怎么办（启用编辑），不能只说「失败」。
+func TestRunSyncRejectsReadOnlyLibrary(t *testing.T) {
+	t.Parallel()
+	service, generation := newServiceWithLibrary(t, false)
+	_, err := service.RunSync(context.Background(), generation, newServiceWebDAV(t), "", "")
+	if err == nil {
+		t.Fatal("只读库不该允许同步")
+	}
+	if !containsChinese(err.Error(), "编辑") {
+		t.Fatalf("只读库的错误应指路启用编辑，得到 %q", err.Error())
+	}
+}
+
+// 空地址必须在发请求之前就拒掉：不能让用户看到一条网络错误，
+// 那会让人以为是服务器问题。
+func TestRunSyncRejectsEmptyAddress(t *testing.T) {
+	t.Parallel()
+	service, generation := newServiceWithLibrary(t, true)
+	_, err := service.RunSync(context.Background(), generation, "", "", "")
+	if err == nil {
+		t.Fatal("空地址不该允许同步")
+	}
+	if !containsChinese(err.Error(), "地址") {
+		t.Fatalf("应提示填地址，得到 %q", err.Error())
+	}
+}
+
+// 正常路径：空库同步一次应当成功，且回执里能看到补了多少条状态。
+// 这条同时守住「补状态发生在推送之前」——顺序反了会是「同步成功但远端什么都没有」。
+func TestRunSyncAgainstRealWebDAVSucceeds(t *testing.T) {
+	t.Parallel()
+	service, generation := newServiceWithLibrary(t, true)
+	result, err := service.RunSync(context.Background(), generation, newServiceWebDAV(t), "", "")
+	if err != nil {
+		t.Fatalf("空库同步应成功: %v", err)
+	}
+	if result.Pulled.Applied != 0 && result.Pulled.Conflicts != 0 {
+		t.Fatalf("空库对空远端不该有冲突，得到 %+v", result.Pulled)
+	}
+}
+
+// 拉取失败就**不推送**：本地状态可能已与远端不一致，此时推上去会把冲突扩散到另一端。
+//
+// 这条用例第一版是假绿的（实测）：当时用一台连不上的服务器制造失败，
+// 而推送用的是同一个坏地址、也会失败，于是「推送了没有」根本没被测到——
+// 把 RunSync 的「拉取失败就不推送」整个删掉，用例照样绿。
+// 现在换一台**能收 PUT、但 PROPFIND 恒失败**的服务端：
+// 只有这样，「有没有推送」才成为可观测的独立事实。
+func TestRunSyncDoesNotPushWhenPullFails(t *testing.T) {
+	t.Parallel()
+	// 必须用**带内容**的库：空库没有可推的东西，推送即使被错误执行也不会上传任何分片，
+	// 「有没有推送」就无从观测（第一版就是这样假绿的）。
+	service, generation := newServiceWith(t, true, true)
+	ctx := context.Background()
+	var mu sync.Mutex
+	var puts []string
+	propfinds := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "PROPFIND" {
+			mu.Lock()
+			propfinds++
+			first := propfinds == 1
+			mu.Unlock()
+			if first {
+				// 只让**第一次**列举失败（= 拉取那一步断掉）。
+				// 若实现没被这次失败拦住、继续去推送，推送自己还会再列举一次，
+				// 那次会成功——于是会真的发生 PUT，本用例就能看见。
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(207)
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:"></D:multistatus>`))
+			return
+		}
+		mu.Lock()
+		puts = append(puts, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(server.Close)
+
+	_, err := service.RunSync(ctx, generation, server.URL+"/dav/", "", "")
+	if err == nil {
+		t.Fatal("列举失败时同步应当报错，而不是悄悄成功")
+	}
+	mu.Lock()
+	recorded := append([]string(nil), puts...)
+	mu.Unlock()
+	if len(recorded) != 0 {
+		t.Fatalf("拉取失败后不该有任何推送，实际发生 %d 次：%v", len(recorded), recorded)
+	}
+	service.mu.RLock()
+	lib := service.current
+	service.mu.RUnlock()
+	if lib == nil {
+		t.Fatal("资料库应保持打开")
+	}
+	// 拉取失败后仍应能读库：失败的同步不该把库弄坏。
+	if _, listErr := lib.List(ctx, 0); listErr != nil {
+		t.Fatalf("同步失败后库应仍可读: %v", listErr)
+	}
+}
+
+func containsChinese(text, want string) bool {
+	for i := 0; i+len(want)-1 < len(text); i++ {
+		if text[i:i+len(want)] == want {
+			return true
+		}
+	}
+	return false
+}

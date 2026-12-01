@@ -18,16 +18,25 @@ import (
 
 // SyncState 是一个实体的同步版本。
 //
-// 两个数字分工不同，别混用：
-//   - Revision：该实体自己的版本，用来判断「两边是不是同一个版本」（冲突判定）；
+// 分工不同，别混用：
+//   - Revision：**本端**每实体递增的计数。它是本机的计数器，**不能**拿去和对端的
+//     revision 比大小判新旧——两台机器都从 1 起步，数值相同不代表内容相同。
 //   - LocalSeq：全局单调序号，用来判断「自上次游标以来变了什么」（增量集合）。
+//   - SyncedRevision：上次与远端对齐时的版本（NULL=从未对齐）；
+//   - LocalDirty：本端自上次对齐后是否改过。
 //
-// 只有前者时单个游标表达不出增量集合；只有后者时判断不出冲突。
+// 冲突判定用的是后两个（见 sync_engine.go 的 applyShard）：
+// 「本端没改过 → 应用远端的；本端也改过 → 才记冲突」。
+// 早期实现只凭 Revision 数值不等就判冲突，结果连「A 改、B 没改」都传不过去。
 type SyncState struct {
-	EntityKind   string `json:"entityKind"`
-	EntityID     string `json:"entityId"`
-	Revision     int64  `json:"revision"`
-	LocalSeq     int64  `json:"localSeq"`
+	EntityKind string `json:"entityKind"`
+	EntityID   string `json:"entityId"`
+	Revision   int64  `json:"revision"`
+	LocalSeq   int64  `json:"localSeq"`
+	// SyncedRevision 为 nil 表示从未与远端对齐过：此时任何远端版本都算新的。
+	SyncedRevision *int64 `json:"syncedRevision"`
+	// LocalDirty 表示本端自上次对齐后有未同步的改动。
+	LocalDirty   int    `json:"localDirty"`
 	DeletedAt    *int64 `json:"deletedAt"`
 	OriginDevice string `json:"originDevice"`
 	UpdatedAt    int64  `json:"updatedAt"`

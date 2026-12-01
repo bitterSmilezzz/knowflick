@@ -307,8 +307,9 @@ type SyncPullResult struct {
 
 // Pull 从适配器拉取远端分片并落库。
 //
-// 冲突判定用**每实体 revision**（不是全局序号）：远端该实体版本与本端不同、且两边都非空，
-// 就是冲突，落 sync_conflicts 等人工合并——**不静默选一边**。
+// 冲突判定**不用修订号比大小**（每台机器的计数器不可比），而是看
+// 「本端自上次对齐后改过没有」：没改过就应用，改过才记冲突，
+// 落 sync_conflicts 等人工合并——**不静默选一边**。判据与四种态见 applyShard。
 // 这是同步与备份策略的关键差别：备份冲突保本库值，同步两边都是活数据。
 //
 // 会先写一份合并前快照（P3-1.5）：快照写不出来就**中止合并**，
@@ -337,7 +338,32 @@ func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64)
 			return result, err
 		}
 	}
+	// **必须按修订号数值排序**，不能沿用适配器返回的顺序。
+	// 适配器按名字排序（WebDAV 亦是），而名字是字符串：同一实体到两位数修订时
+	// "note-x-r10" < "note-x-r9"，旧版会被排在**后面**再应用一次，
+	// 结果是远端明明有最新的 r10，本端却落在 r9——用户刚写的内容被回滚。
+	// 这条路径需要「远端同时留有 r9 与 r10」才走得到（分两次推送），
+	// 已由 TestSyncPullDoesNotRollBackWithTwoDigitRevisions 钉住。
+	ordered := make([]syncback.ObjectRef, 0, len(page.Objects))
 	for _, ref := range page.Objects {
+		ordered = append(ordered, ref)
+	}
+	sort.SliceStable(ordered, func(i, j int) bool {
+		ki, ii, ri, oki := ParseShardName(ordered[i].Name)
+		kj, ij, rj, okj := ParseShardName(ordered[j].Name)
+		if !oki || !okj {
+			// 解析不出来的排在前面（它们只会被跳过），不影响有效分片的先后。
+			return !oki && okj
+		}
+		if ki != kj {
+			return ki < kj
+		}
+		if ii != ij {
+			return ii < ij
+		}
+		return ri < rj
+	})
+	for _, ref := range ordered {
 		kind, id, revision, ok := ParseShardName(ref.Name)
 		if !ok {
 			result.Skipped++

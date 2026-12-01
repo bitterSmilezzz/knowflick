@@ -176,3 +176,158 @@ func TestSyncAppliesRemoteChangeWhenLocalUntouched(t *testing.T) {
 		t.Fatalf("B 没改过就不该产生冲突，得到 %d 条", conflicts)
 	}
 }
+
+// 顺序编辑：A 改推一版 → B 拉取后自己也改一版推上去 → A 再拉，A 应当拿到 B 的改动。
+//
+// 这条守的是「推送之后本端就不再是脏的」。Push 只写游标、不清 local_dirty 时，
+// A 会在自己推完之后仍然被记成「本端有未同步改动」，于是 B 的下一版推上来时
+// A 一律判冲突——同步变成单向的：只有最后动手的那台机器能改。
+func TestSyncSequentialEditsRoundTrip(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newMemAdapter()
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatalf("补同步状态: %v", err)
+		}
+	}
+	// 第一轮：A 改 → 推 → B 拉。
+	noteA, err := a.get(ctx, "note-active")
+	if err != nil || noteA == nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "A1", Body: "正文 A1"}, noteA.Revision, 200); err != nil {
+		t.Fatalf("A 第一次改: %v", err)
+	}
+	if _, err := a.Push(ctx, adapter, 0, 300); err != nil {
+		t.Fatalf("A 第一次推: %v", err)
+	}
+	if _, err := b.Pull(ctx, adapter, 400); err != nil {
+		t.Fatalf("B 第一次拉: %v", err)
+	}
+	if got, _ := b.get(ctx, "note-active"); got == nil || got.Title != "A1" {
+		t.Fatalf("B 第一次拉取应拿到 A1，得到 %v", got)
+	}
+	// 第二轮：B 改 → 推 → A 拉。A 此时不该因为「自己推过一版」而被判冲突。
+	noteB, err := b.get(ctx, "note-active")
+	if err != nil || noteB == nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Upsert(ctx, Note{ID: "note-active", Title: "B1", Body: "正文 B1"}, noteB.Revision, 500); err != nil {
+		t.Fatalf("B 改: %v", err)
+	}
+	if _, err := b.Push(ctx, adapter, 0, 600); err != nil {
+		t.Fatalf("B 推: %v", err)
+	}
+	pullA, err := a.Pull(ctx, adapter, 700)
+	if err != nil {
+		t.Fatalf("A 第二次拉: %v", err)
+	}
+	var conflicts int
+	if err := a.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sync_conflicts WHERE entity_kind = 'note' AND entity_id = 'note-active'").Scan(&conflicts); err != nil {
+		t.Fatal(err)
+	}
+	if conflicts != 0 {
+		t.Fatalf("顺序编辑不该产生冲突（A 推过一版但已对齐），得到 %d 条（回执 %+v）", conflicts, pullA)
+	}
+	got, err := a.get(ctx, "note-active")
+	if err != nil || got == nil {
+		t.Fatal(err)
+	}
+	if got.Title != "B1" {
+		t.Fatalf("A 应拿到 B 的改动；A 里仍是 %q（回执 %+v）", got.Title, pullA)
+	}
+}
+
+// 修订号到两位数时，分片名按字典序排序会把 r10 排在 r9 前面（"r10" < "r9"）。
+// 拉取必须按**修订号数值**而不是名字字典序决定新旧，否则旧版会被当成新版应用，
+// 等于把用户刚写的内容回滚。
+func TestSyncPullDoesNotRollBackWithTwoDigitRevisions(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newMemAdapter()
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatalf("补同步状态: %v", err)
+		}
+	}
+	// 必须**分两次推**才走得到这条路径：sync_state 每实体只有一行，
+	// 一次 Push 只会推最新那一版。回滚发生在「远端同时存在 r9 与 r10」时——
+	// 按名字字典序 "…-r10" < "…-r9"，旧的那版会被排在后面**再应用一次**。
+	for i := 1; i <= 8; i++ {
+		note, err := a.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "第" + itoaForTest(i) + "版", Body: "正文" + itoaForTest(i)}, note.Revision, int64(200+i)); err != nil {
+			t.Fatalf("第 %d 次写: %v", i, err)
+		}
+	}
+	// 先推到 r9 并留在远端（这一步让 r9 成为远端已有的分片）。
+	if _, err := a.Push(ctx, adapter, 0, 400); err != nil {
+		t.Fatalf("A 先推 r9: %v", err)
+	}
+	note9, err := a.get(ctx, "note-active")
+	if err != nil || note9 == nil {
+		t.Fatal(err)
+	}
+	if note9.Revision != 9 {
+		t.Fatalf("前置没满足：先推的那版应是 r9，得到 %d", note9.Revision)
+	}
+	// 再改一版并推：远端这时同时有 r9 与 r10。
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "最新版", Body: "最新正文"}, note9.Revision, 500); err != nil {
+		t.Fatalf("A 改到 r10: %v", err)
+	}
+	final, err := a.get(ctx, "note-active")
+	if err != nil || final == nil {
+		t.Fatal(err)
+	}
+	if final.Revision != 10 {
+		t.Fatalf("前置没满足：应是 r10，得到 %d", final.Revision)
+	}
+	push, err := a.Push(ctx, adapter, 0, 600)
+	if err != nil {
+		t.Fatalf("A 推 r10: %v", err)
+	}
+	if push.Uploaded == 0 {
+		t.Fatalf("第二次推送应上传 r10，得到 %+v", push)
+	}
+	if _, err := b.Pull(ctx, adapter, 500); err != nil {
+		t.Fatalf("B 拉取: %v", err)
+	}
+	got, err := b.get(ctx, "note-active")
+	if err != nil || got == nil {
+		t.Fatal(err)
+	}
+	if got.Revision != final.Revision {
+		t.Fatalf("B 应落在最新修订 %d，实际 %d——旧版被当成新版应用了（回滚）", final.Revision, got.Revision)
+	}
+	if got.Title != final.Title {
+		t.Fatalf("B 应拿到最新内容 %q，得到 %q（回滚）", final.Title, got.Title)
+	}
+}
+
+func itoaForTest(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	out := ""
+	for n > 0 {
+		out = string(rune('0'+n%10)) + out
+		n /= 10
+	}
+	return out
+}
