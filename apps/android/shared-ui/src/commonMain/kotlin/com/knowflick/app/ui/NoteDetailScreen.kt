@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,28 +17,42 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.knowflick.app.domain.NoteEditing
 import com.knowflick.app.domain.NoteReferenceTargets
+import com.knowflick.app.domain.NoteSaveOutcome
 import com.knowflick.app.domain.NoteView
 import com.knowflick.app.ui.common.MarkdownText
 import com.knowflick.app.ui.common.PlatformBackHandler
+import kotlinx.coroutines.launch
 
 /**
- * 笔记详情（P3-5.1 的「正文」与「块引用跳转」）。
+ * 笔记详情（P3-5.1 的「正文 / 块引用跳转」+ P3-5.2 的「编辑与修订」）。
  *
- * 只读：没有编辑入口。P3-5.2 可编辑需要修订写入协议，给半个编辑会让用户
- * 遇到「有时能改有时不能」。
+ * 编辑入口就在这一屏：点「编辑」把标题与正文换成输入框，保存走宿主注入的 [onSave]。
+ * 为什么保存是 **suspend 且返回结果**而不是一个 fire-and-forget 回调：
+ * 保存要么推进修订、要么被冲突拒绝、要么写盘失败——三种结局界面处置不同
+ * （退出编辑 / 保留草稿并提示）。没有返回值就只能乐观地当作成功，
+ * 用户会在「其实没保存」的情况下看到编辑框关掉。
  *
- * 块引用为什么要单独列出来：正文渲染出来是纯文本，`[[n2#b7]]` 在文本里点不到。
- * 所以在正文下面给一组可点的引用，点了跳到目标笔记。跳不了的要说明原因——
- * 静默不显示会让用户以为「我没写过引用」。
+ * [onSave] 为 null 时这一屏是只读的（桌面骨架与渲染测试仍按旧签名调用）。
+ *
+ * 修订号显示在标题下方：用户能看见「现在是第几版」，才敢相信历史里有东西可退。
  */
 @Composable
 fun NoteDetailScreen(
@@ -45,8 +60,75 @@ fun NoteDetailScreen(
     allNotes: List<NoteView>,
     onOpenNote: (NoteView) -> Unit,
     onClose: () -> Unit,
+    onSave: (suspend (baseRevision: Long, title: String, bodyMd: String) -> NoteSaveOutcome)? = null,
 ) {
-    PlatformBackHandler(enabled = true) { onClose() }
+    val scope = rememberCoroutineScope()
+    var editing by remember(note.id) { mutableStateOf(false) }
+    var draftTitle by remember(note.id) { mutableStateOf(note.title) }
+    var draftBody by remember(note.id) { mutableStateOf(note.bodyMd) }
+    // 进入编辑那一刻的修订号。保存时带着它——期间若别处已经改过（当前修订前进），
+    // 这次提交会被拒绝，而不是把对方的改动冲掉。
+    var baseRevision by remember(note.id) { mutableStateOf(note.currentRevision) }
+    var notice by remember(note.id) { mutableStateOf<String?>(null) }
+    var noticeIsError by remember(note.id) { mutableStateOf(false) }
+    var saving by remember(note.id) { mutableStateOf(false) }
+
+    fun startEditing() {
+        draftTitle = note.title
+        draftBody = note.bodyMd
+        baseRevision = note.currentRevision
+        notice = null
+        noticeIsError = false
+        editing = true
+    }
+
+    /** 取消只丢草稿，不动笔记——用户点「取消」就是不想让这次改动发生。 */
+    fun cancelEditing() {
+        draftTitle = note.title
+        draftBody = note.bodyMd
+        editing = false
+    }
+
+    fun save() {
+        val saveAction = onSave ?: return
+        if (saving) return
+        saving = true
+        scope.launch {
+            val outcome = saveAction(baseRevision, draftTitle, draftBody)
+            saving = false
+            when (outcome) {
+                is NoteSaveOutcome.Saved -> {
+                    editing = false
+                    noticeIsError = false
+                    notice = "已保存（修订 " + outcome.note.currentRevision + "）"
+                }
+                NoteSaveOutcome.Unchanged -> {
+                    // 内容一个字都没改：不写盘、不推进修订，但也不算失败。
+                    editing = false
+                    noticeIsError = false
+                    notice = "内容没有变化，未新增修订。"
+                }
+                is NoteSaveOutcome.Conflict -> {
+                    // 保留草稿：用户还得把自己的字抄出来，直接清掉等于让他重写。
+                    noticeIsError = true
+                    notice = NoteEditing.conflictMessage(outcome.currentRevision)
+                }
+                is NoteSaveOutcome.Failed -> {
+                    noticeIsError = true
+                    notice = "保存失败：" + outcome.message
+                }
+                is NoteSaveOutcome.Missing -> {
+                    noticeIsError = true
+                    notice = "这篇笔记在本地已不存在，改动没有保存。"
+                }
+            }
+        }
+    }
+
+    // 返回键：编辑中先退回只读，不直接关掉详情——一步退两级会连草稿一起丢。
+    PlatformBackHandler(enabled = true) {
+        if (editing && !saving) cancelEditing() else onClose()
+    }
     val jumps = NoteReferenceTargets.resolveAll(note.bodyMd, allNotes)
     Column(
         modifier = Modifier
@@ -60,20 +142,45 @@ fun NoteDetailScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                note.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = "关闭笔记详情")
+            if (editing) {
+                Text(
+                    "编辑笔记",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { cancelEditing() }, enabled = !saving) {
+                    Text("取消")
+                }
+                TextButton(onClick = { save() }, enabled = !saving) {
+                    Text(if (saving) "保存中…" else "保存")
+                }
+            } else {
+                Text(
+                    note.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onSave != null) {
+                    OutlinedButton(
+                        onClick = { startEditing() },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) { Text("编辑") }
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Filled.Close, contentDescription = "关闭笔记详情")
+                }
             }
         }
         Text(
-            "只读 · 修订 " + note.currentRevision.toString(),
+            if (editing) {
+                "编辑中 · 基于修订 " + baseRevision
+            } else {
+                "修订 " + note.currentRevision + (if (onSave != null) " · 本机可编辑" else " · 只读")
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -85,11 +192,48 @@ fun NoteDetailScreen(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        // 正文用共享渲染器：与桌面一致的行内样式，不再自己写一套。
-        MarkdownText(
-            markdown = note.bodyMd,
-            modifier = Modifier.padding(top = 12.dp),
-        )
+        notice?.let { message ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (noticeIsError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (editing) {
+            OutlinedTextField(
+                value = draftTitle,
+                onValueChange = { draftTitle = it },
+                label = { Text("标题") },
+                singleLine = true,
+                enabled = !saving,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
+            OutlinedTextField(
+                value = draftBody,
+                onValueChange = { draftBody = it },
+                label = { Text("正文（Markdown）") },
+                enabled = !saving,
+                // 正文可能很长：给一个下限而不是固定高度，长文能在滚动容器里继续长。
+                modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).padding(top = 8.dp),
+            )
+            Text(
+                "保存会新增一版修订；标题与正文都没改时不会推进修订号。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        } else {
+            // 正文用共享渲染器：与桌面一致的行内样式，不再自己写一套。
+            MarkdownText(
+                markdown = note.bodyMd,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
         if (jumps.isNotEmpty()) {
             Text(
                 "引用与嵌入（" + jumps.size.toString() + "）",

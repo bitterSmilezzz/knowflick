@@ -4,11 +4,6 @@ import com.knowflick.app.domain.NoteView
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.boolean
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 
 /**
  * 读桌面导出的 `notes.json`（P3-5.1 的接线）。
@@ -54,36 +49,12 @@ object NoteFileIO {
     /**
      * 解一条笔记。id 与标题缺失视为坏条目（没有 id 就无法跳转，没有标题列表里没法认）。
      * 其余字段给默认值：旧库可能没有后来新增的字段，缺字段不该让整条作废。
+     *
+     * 具体字段映射在 [NoteJson]：本机存储（P3-5.2）读的是同一份结构，
+     * 两处各写一份解码器迟早会漂移，漂移的表现是「导入能读、重启打不开」。
      */
-    private fun decodeOne(element: kotlinx.serialization.json.JsonElement): NoteView? {
-        val obj = element as? JsonObject ?: return null
-        val id = obj.stringOrNull("id") ?: return null
-        val title = obj.stringOrNull("title") ?: return null
-        val bodyMd = obj.stringOrNull("bodyMd") ?: ""
-        return NoteView(
-            id = id,
-            title = title,
-            bodyMd = bodyMd,
-            notebook = obj.stringOrNull("notebook"),
-            tags = (obj["tags"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNullSafe() } ?: emptyList(),
-            isPinned = obj["isPinned"]?.jsonPrimitive?.booleanOrNull ?: false,
-            isFavorite = obj["isFavorite"]?.jsonPrimitive?.booleanOrNull ?: false,
-            archivedAt = obj["archivedAt"]?.jsonPrimitive?.longOrNull,
-            sourceMaterialId = obj.stringOrNull("sourceMaterialId"),
-            currentRevision = obj["currentRevision"]?.jsonPrimitive?.longOrNull ?: 1,
-            createdAt = obj["createdAt"]?.jsonPrimitive?.longOrNull ?: 0,
-            updatedAt = obj["updatedAt"]?.jsonPrimitive?.longOrNull ?: 0,
-            isDeleted = obj["isDeleted"]?.jsonPrimitive?.booleanOrNull ?: false,
-            deletedAt = obj["deletedAt"]?.jsonPrimitive?.longOrNull,
-            excludeFromProfile = obj["excludeFromProfile"]?.jsonPrimitive?.booleanOrNull ?: false,
-        )
-    }
-
-    private fun JsonObject.stringOrNull(key: String): String? =
-        (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNullSafe()
-
-    private fun kotlinx.serialization.json.JsonPrimitive.contentOrNullSafe(): String? =
-        if (this is kotlinx.serialization.json.JsonNull) null else content
+    private fun decodeOne(element: kotlinx.serialization.json.JsonElement): NoteView? =
+        NoteJson.decodeNote(element)
 }
 
 // 列表筛选在 :domain 的 NoteList（显示规则不该让界面依赖存储层）。

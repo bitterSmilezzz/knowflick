@@ -55,10 +55,15 @@ class MainActivity : ComponentActivity() {
     private var detailCardId by mutableStateOf<String?>(null)
     private var detailReturnScreen by mutableStateOf(Screen.DECK)
 
-    /** 笔记只读列表入口：打开列表并立刻让用户选文件。 */
+    /**
+     * 笔记入口：直接打开列表。
+     *
+     * 以前这里会顺手拉起文件选择器——那时笔记只在内存里，不选文件列表就是空的。
+     * P3-5.2 之后导入的笔记存在本机，打开列表应当先看到自己已有的笔记；
+     * 导入入口留在列表屏的「选择 notes.json」按钮上，路径没变。
+     */
     private fun openNoteList() {
         viewModel.openNoteList()
-        noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
     }
 
     /** 笔记导入：读入文本后交给共享面板解析，不在这里写库。 */
@@ -583,11 +588,13 @@ class MainActivity : ComponentActivity() {
                                 allNotes = viewModel.noteList,
                                 onOpenNote = viewModel::openNoteDetail,
                                 onClose = viewModel::backToNoteList,
+                                onSave = viewModel::saveNote,
                             )
                         } else {
                             com.knowflick.app.ui.NoteListScreen(
                                 notes = viewModel.noteList,
                                 skippedOnImport = viewModel.noteListSkipped,
+                                importNotice = viewModel.noteImportNotice,
                                 onOpen = viewModel::openNoteDetail,
                                 onPickFile = {
                                     noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))

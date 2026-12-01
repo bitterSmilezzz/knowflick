@@ -1,0 +1,237 @@
+package com.knowflick.app.data
+
+import com.knowflick.app.domain.NoteEditPlan
+import com.knowflick.app.domain.NoteEditing
+import com.knowflick.app.domain.NoteMerge
+import com.knowflick.app.domain.NoteMergePlan
+import com.knowflick.app.domain.NoteRevision
+import com.knowflick.app.domain.NoteSaveOutcome
+import com.knowflick.app.domain.NoteView
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * 笔记的本地存储（P3-5.2）：`notes.local.json` 一个文件装**当前态 + 全部修订**。
+ *
+ * 为什么是一个文件而不是两个：契约要求「当前修订与历史同原子提交」——
+ * 当前态写成功、修订没写进去（或反过来）会留下无法解释的状态：
+ * 修订号推进了但历史里查不到那一版，用户点「恢复」时看到的版本对不上。
+ * 一个文件 + 一次原子替换（临时文件 + fsync + ATOMIC_MOVE）就是最小的事务边界，
+ * 不引入数据库、也不新增依赖。
+ *
+ * 目录由宿主注入（与 [CardStorage] 同一个 `filesDir/store`），本类只做纯 JVM 文件 IO，
+ * 因此能在没有 Android 运行时的机器上直接跑 JVM 测试。
+ *
+ * 损坏处理是**保守**的：文件存在却解析不了（含某一条解不出来）时，
+ * 只报错、**不做任何写入**——原文件留在盘上等人工处理。
+ * 静默用空库覆盖，等于把用户唯一的一份笔记删掉。
+ */
+class NoteStorage(private val baseDir: File) {
+
+    init {
+        baseDir.mkdirs()
+    }
+
+    /** 载入结果。error 非空表示读失败，界面要显示它而不是显示空列表。 */
+    data class Snapshot(
+        val notes: List<NoteView> = emptyList(),
+        val revisions: List<NoteRevision> = emptyList(),
+        val error: String? = null,
+    )
+
+    /** 导入回执：三类计数都要带出去，界面才能说清「哪几篇没进来、为什么」。 */
+    data class ImportResult(
+        val added: Int = 0,
+        val unchanged: Int = 0,
+        val keptLocal: Int = 0,
+        val error: String? = null,
+    )
+
+    /** 文件存在但解析不了时置位；置位期间拒绝一切写入，避免覆盖掉唯一一份数据。 */
+    @Volatile
+    private var corruptionDetected = false
+
+    private val file: File get() = File(baseDir, FILE_NAME)
+
+    /** 读全部笔记与修订。读失败时返回带 error 的快照，不抛异常。 */
+    @Synchronized
+    fun snapshot(): Snapshot {
+        val loaded = read() ?: return Snapshot(error = CORRUPT_MESSAGE)
+        return Snapshot(notes = loaded.notes, revisions = loaded.revisions)
+    }
+
+    /**
+     * 应用一次编辑（`note_upsert` 的本地版）：校验基修订号 → 追加修订 → 更新当前态，
+     * 两件事在**一次原子写**里完成。
+     *
+     * 失败分三类，界面处置不同：冲突要提示「已在别处更新」并保留草稿；
+     * 写盘失败要保留草稿；本地没这篇说明列表过期了。
+     */
+    @Synchronized
+    fun applyEdit(
+        noteId: String,
+        baseRevision: Long,
+        title: String,
+        bodyMd: String,
+        now: Long,
+    ): NoteSaveOutcome {
+        if (corruptionDetected) return NoteSaveOutcome.Failed(CORRUPT_MESSAGE)
+        val loaded = read() ?: return NoteSaveOutcome.Failed(CORRUPT_MESSAGE)
+        val current = loaded.notes.firstOrNull { it.id == noteId }
+            ?: return NoteSaveOutcome.Missing(noteId)
+        return when (val plan = NoteEditing.plan(current, baseRevision, title, bodyMd, now)) {
+            NoteEditPlan.Unchanged -> NoteSaveOutcome.Unchanged
+            is NoteEditPlan.Conflict -> NoteSaveOutcome.Conflict(plan.currentRevision)
+            is NoteEditPlan.Append -> {
+                val notes = loaded.notes.map { if (it.id == noteId) plan.note else it }
+                val revisions = loaded.revisions + plan.revision
+                val error = write(notes, revisions)
+                if (error == null) NoteSaveOutcome.Saved(plan.note) else NoteSaveOutcome.Failed(error)
+            }
+        }
+    }
+
+    /**
+     * 导入一批笔记：只插入本地没有的 id，已有的一律**保留本地**（见 [NoteMerge]）。
+     * 一条都没新增时不写盘——重复导入不该产生多余的写入，也不该推进任何修订。
+     */
+    @Synchronized
+    fun importNotes(imported: List<NoteView>, now: Long): ImportResult {
+        if (imported.isEmpty()) return ImportResult()
+        if (corruptionDetected) return ImportResult(error = CORRUPT_MESSAGE)
+        val loaded = read() ?: return ImportResult(error = CORRUPT_MESSAGE)
+        val notes = loaded.notes.toMutableList()
+        val revisions = loaded.revisions.toMutableList()
+        var added = 0
+        var unchanged = 0
+        var keptLocal = 0
+        // 逐条累积进 notes：同一份文件里出现重复 id 时，第二条也会走「本地已有」的判断，
+        // 否则同一批导入能把同一篇插两次。
+        imported.forEach { incoming ->
+            when (val plan = NoteMerge.plan(notes, incoming, now)) {
+                is NoteMergePlan.Insert -> {
+                    notes += plan.note
+                    revisions += plan.baseline
+                    added++
+                }
+                NoteMergePlan.Unchanged -> unchanged++
+                is NoteMergePlan.KeptLocal -> keptLocal++
+            }
+        }
+        if (added == 0) return ImportResult(unchanged = unchanged, keptLocal = keptLocal)
+        val error = write(notes, revisions)
+        return if (error == null) {
+            ImportResult(added = added, unchanged = unchanged, keptLocal = keptLocal)
+        } else {
+            // 写失败 = 一条都没进去，计数如实归零，错误原样带出。
+            ImportResult(error = error)
+        }
+    }
+
+    // ---------- 文件读写 ----------
+
+    private class Loaded(val notes: List<NoteView>, val revisions: List<NoteRevision>)
+
+    /**
+     * 读文件；null 表示「文件在，但读不出来」。
+     *
+     * 条目级失败也按整份损坏处理（不像导入那样逐条挽救）：这是本机的**权威副本**，
+     * 跳过坏条目再写回，等于把那一篇永久删掉。
+     */
+    private fun read(): Loaded? {
+        if (!file.exists()) return Loaded(emptyList(), emptyList())
+        val bytes = try {
+            if (file.isFile) file.readBytes() else null
+        } catch (_: Exception) {
+            null
+        } ?: return markCorrupt()
+        val root = runCatching { Json.parseToJsonElement(bytes.decodeToString()) }.getOrNull()
+        val obj = root as? JsonObject ?: return markCorrupt()
+        val notesArray = obj["notes"] as? JsonArray ?: return markCorrupt()
+        val revisionsArray = obj["revisions"] as? JsonArray ?: return markCorrupt()
+        val notes = ArrayList<NoteView>(notesArray.size)
+        notesArray.forEach { element ->
+            notes += NoteJson.decodeNote(element) ?: return markCorrupt()
+        }
+        val revisions = ArrayList<NoteRevision>(revisionsArray.size)
+        revisionsArray.forEach { element ->
+            revisions += NoteJson.decodeRevision(element) ?: return markCorrupt()
+        }
+        return Loaded(notes, revisions)
+    }
+
+    private fun markCorrupt(): Loaded? {
+        corruptionDetected = true
+        return null
+    }
+
+    /** 整库原子写。返回 null 表示成功，否则是可展示的失败原因。 */
+    private fun write(notes: List<NoteView>, revisions: List<NoteRevision>): String? {
+        val root = buildJsonObject {
+            put("schema", SCHEMA)
+            put("notes", buildJsonArray { notes.forEach { add(NoteJson.encodeNote(it)) } })
+            put("revisions", buildJsonArray { revisions.forEach { add(NoteJson.encodeRevision(it)) } })
+        }
+        val bytes = try {
+            Json.encodeToString(JsonElement.serializer(), root).toByteArray(Charsets.UTF_8)
+        } catch (e: Exception) {
+            return "笔记编码失败：${e.message}"
+        }
+        return atomicWrite(file, bytes)
+    }
+
+    /**
+     * 同目录临时文件 + fsync + 原子替换。
+     *
+     * 与 [CardStorage] 的写入手法一致（那边是私有方法，抽公共函数会动到已验收的卡库写入路径，
+     * 超出本次笔记改动的范围）；取舍也一致：rename 之后不对父目录 fsync，
+     * 极端掉电可能退回上一版，但不会出现「当前态与历史不一致」的半截文件。
+     */
+    private fun atomicWrite(target: File, data: ByteArray): String? {
+        if (!baseDir.exists() && !baseDir.mkdirs()) return "无法创建存储目录"
+        val temp = File(baseDir, ".${target.name}.${java.util.UUID.randomUUID()}.tmp")
+        return try {
+            FileOutputStream(temp).use { stream ->
+                stream.write(data)
+                stream.flush()
+                stream.fd.sync()
+            }
+            try {
+                Files.move(
+                    temp.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            null
+        } catch (e: Exception) {
+            e.message ?: "未知写入失败"
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+    }
+
+    companion object {
+        /** 本机笔记文件；与卡库同目录，但**不与 cards.json 合并**——两者的修订语义完全不同。 */
+        const val FILE_NAME = "notes.local.json"
+
+        /** 文件结构版本，留给以后的迁移（当前只认 1）。 */
+        const val SCHEMA = 1
+
+        const val CORRUPT_MESSAGE =
+            "本地笔记文件无法解析。已保留原文件、未做任何写入；请先备份该文件再处理。"
+    }
+}

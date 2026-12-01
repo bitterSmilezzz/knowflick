@@ -768,9 +768,16 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         notesFileText = text
     }
 
-    // ---------- 笔记只读列表（P3-5.1）----------
-    // 与上面的「笔记导入」是**两条路径**：那边把内容拆成卡片，这边保留原文。
+    // ---------- 笔记（P3-5.1 读 + P3-5.2 本地编辑）----------
+    // 与上面的「笔记导入」是**两条路径**：那边把内容拆成卡片，这边保留原文并可续写。
     // 混用会让用户写的东西被当成学习条目，所以分开两个状态。
+
+    /**
+     * 笔记的本机存储：与卡库同一个 store 目录，但**单独一个文件**。
+     * 笔记与卡片的修订语义完全不同（卡片按 FSRS 演进，笔记按修订号追加），
+     * 合进 cards.json 会让两边的写入互相牵制。
+     */
+    private val noteStorage = com.knowflick.app.data.NoteStorage(File(application.filesDir, "store"))
 
     var showNoteList by mutableStateOf(false)
         private set
@@ -782,12 +789,17 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     var noteListError by mutableStateOf<String?>(null)
         private set
 
+    /** 上一次导入的回执（新导入 / 保留本地 / 已在本地各多少篇）。null = 本次会话还没导入过。 */
+    var noteImportNotice by mutableStateOf<String?>(null)
+        private set
+
     /** 当前打开的详情笔记（null = 停在列表）。 */
     var openNote by mutableStateOf<com.knowflick.app.domain.NoteView?>(null)
         private set
 
     fun openNoteList() {
         showNoteList = true
+        reloadNotes()
     }
 
     fun openNoteDetail(note: com.knowflick.app.domain.NoteView) {
@@ -802,23 +814,94 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         showNoteList = false
         openNote = null
         noteListError = null
+        noteImportNotice = null
     }
 
     /**
-     * 载入 notes.json。
+     * 从本机存储重读笔记列表。
      *
-     * 三条口径：
-     * - 不是笔记文件就报错而不是显示空列表——空列表会让用户以为「导进来了但没有内容」；
-     * - 能解出 0 条也如实说，不假装成功；
-     * - skipped 计数一路带到界面。
+     * 放在 IO 线程：一篇正文可能几十万字，主线程读会卡首帧。
+     * 读失败时把原因放进 [noteListError]——界面显示它，而不是显示一个空列表
+     * （空列表会让用户以为笔记丢了）。
+     */
+    private fun reloadNotes() {
+        viewModelScope.launch {
+            val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
+            noteList = snapshot.notes
+            noteListError = snapshot.error
+        }
+    }
+
+    /**
+     * 导入 notes.json：解析 → 合并进本机存储 → 重读列表。
+     *
+     * 与 P3-5.1 的区别是**落盘**：以前只把解析结果放进内存，重启就没了。
+     * 合并规则见 NoteMerge：本地已有且内容不同的笔记一律保留本地，
+     * 不静默覆盖用户已经改过的字。
      */
     fun acceptNoteFile(name: String, text: String) {
         // 判断逻辑抽到 NoteListLoader（纯函数、可单测）；ViewModel 只负责搬运状态。
         val outcome = com.knowflick.app.data.NoteListLoader.load(name, text)
-        noteList = outcome.notes
         noteListSkipped = outcome.skipped
-        noteListError = outcome.error
-        showNoteList = true
+        if (outcome.notes.isEmpty()) {
+            // 解析失败 / 空文件：如实报错，不写库。
+            noteListError = outcome.error
+            showNoteList = true
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                noteStorage.importNotes(outcome.notes, System.currentTimeMillis())
+            }
+            val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
+            noteList = snapshot.notes
+            noteListError = result.error ?: snapshot.error
+            noteImportNotice = describeNoteImport(result)
+            showNoteList = true
+        }
+    }
+
+    /** 导入回执文案：三类计数分开说，用户才知道「哪几篇没进来」。 */
+    private fun describeNoteImport(
+        result: com.knowflick.app.data.NoteStorage.ImportResult,
+    ): String {
+        result.error?.let { return it }
+        val parts = mutableListOf("新导入 " + result.added + " 篇")
+        if (result.keptLocal > 0) parts += "保留本地改动 " + result.keptLocal + " 篇"
+        if (result.unchanged > 0) parts += "已在本地 " + result.unchanged + " 篇"
+        return parts.joinToString("，") + "。"
+    }
+
+    /**
+     * 保存正在编辑的笔记（P3-5.2）。
+     *
+     * 与桌面同一条修订语义：基修订号必须等于当前修订号，否则拒绝并带回当前值——
+     * 旧草稿绝不静默覆盖。成功后刷新列表与打开的详情：两者都是 Compose 状态，
+     * 必须在主线程写（[withContext] 返回后即回到调用方的主线程上下文）。
+     */
+    suspend fun saveNote(
+        baseRevision: Long,
+        title: String,
+        bodyMd: String,
+    ): com.knowflick.app.domain.NoteSaveOutcome {
+        val current = openNote ?: return com.knowflick.app.domain.NoteSaveOutcome.Missing("")
+        val outcome = withContext(Dispatchers.IO) {
+            noteStorage.applyEdit(
+                noteId = current.id,
+                baseRevision = baseRevision,
+                title = title,
+                bodyMd = bodyMd,
+                now = System.currentTimeMillis(),
+            )
+        }
+        if (outcome is com.knowflick.app.domain.NoteSaveOutcome.Saved) {
+            val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
+            noteList = snapshot.notes
+            // 详情换成落盘后的那一份：修订号与 updatedAt 都变了，
+            // 继续用旧对象会让界面显示「修订 N」而库里已经是 N+1。
+            openNote = snapshot.notes.firstOrNull { it.id == current.id } ?: outcome.note
+        }
+        return outcome
     }
 
     fun openHelp() {

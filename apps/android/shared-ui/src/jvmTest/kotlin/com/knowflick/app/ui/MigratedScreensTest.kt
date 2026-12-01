@@ -14,6 +14,8 @@ import com.knowflick.app.domain.ArchiveExportFormat
 import com.knowflick.app.domain.ArchiveExportScope
 import com.knowflick.app.domain.CardSource
 import com.knowflick.app.domain.KnowledgeCard
+import com.knowflick.app.domain.NoteSaveOutcome
+import com.knowflick.app.domain.NoteView
 import com.knowflick.app.ui.common.ArchiveExporter
 import com.knowflick.app.ui.common.LocalArchiveExporter
 import com.knowflick.app.ui.common.MarkdownText
@@ -223,6 +225,49 @@ class MigratedScreensTest {
         }
         onNodeWithText("快捷键").assertExists()
         onNodeWithText("导入笔记为卡片…").assertExists()
+    }
+
+    /**
+     * 笔记详情（P3-5.2）：有宿主保存入口时才出现「编辑」，点开是标题 + 正文两个输入框。
+     *
+     * 只读态与可编辑态必须**看得出来**：旧版这一屏永远显示「只读」，
+     * 用户会以为手机上没法改自己写的东西。
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun noteDetailShowsEditOnlyWhenHostCanSave() = runComposeUiTest {
+        val note = NoteView(id = "n1", title = "桌面标题", bodyMd = "正文第一段", currentRevision = 3)
+        setContent {
+            KnowFlickTheme(paperTheme = PaperTheme.RICE_PAPER) {
+                NoteDetailScreen(
+                    note = note,
+                    allNotes = listOf(note),
+                    onOpenNote = {},
+                    onClose = {},
+                )
+            }
+        }
+        onAllNodesWithText("编辑").assertCountEquals(0)
+        onNodeWithText("修订 3 · 只读").assertExists()
+
+        setContent {
+            KnowFlickTheme(paperTheme = PaperTheme.RICE_PAPER) {
+                NoteDetailScreen(
+                    note = note,
+                    allNotes = listOf(note),
+                    onOpenNote = {},
+                    onClose = {},
+                    onSave = { _, _, _ -> NoteSaveOutcome.Unchanged },
+                )
+            }
+        }
+        onNodeWithText("编辑").assertExists()
+        onNodeWithText("编辑").performClick()
+        // 进入编辑：标题与正文换成输入框，保存/取消可见，正文的只读渲染让位。
+        onNodeWithText("标题").assertExists()
+        onNodeWithText("正文（Markdown）").assertExists()
+        onNodeWithText("保存").assertExists()
+        onNodeWithText("取消").assertExists()
     }
 
     /** AppIcons（669 行手写矢量图标）在桌面可解析为 ImageVector。 */

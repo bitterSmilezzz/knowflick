@@ -35,8 +35,8 @@ import com.knowflick.app.ui.common.PlatformBackHandler
  * 为什么单独一屏而不是塞进卡片列表：笔记与卡片是两个模型（一篇可续写的文档 vs
  * 一条可复习的知识）。混在一处，用户分不清「我写的那篇东西」去哪了。
  *
- * 只读：P3-5.2 可编辑需要修订号的写入协议，尚未落地。所以这一屏没有编辑入口——
- * 给半个编辑会让用户遇到「有时能改有时不能」。
+ * 读与写都从这一屏进：列表里点一篇进详情（P3-5.1），详情里可编辑并保存（P3-5.2）。
+ * 导入的笔记落在本机，所以「打开笔记」不再等于「再选一次文件」。
  *
  * 数据由宿主注入（与其它页面同一模式）：这一屏不读库、不读文件，只负责显示。
  */
@@ -48,6 +48,8 @@ fun NoteListScreen(
     onClose: () -> Unit,
     /** 导入时被跳过的条数：读不出来时必须说清「丢了什么」，不能静默。 */
     skippedOnImport: Int = 0,
+    /** 上一次导入的回执（新导入 / 保留本地 / 已在本地各多少篇）。 */
+    importNotice: String? = null,
 ) {
     // 返回键在本屏内部处理，不外移到宿主（本仓踩过「返回语义拆在两个文件里」的坑）。
     PlatformBackHandler(enabled = true) { onClose() }
@@ -64,10 +66,18 @@ fun NoteListScreen(
             }
         }
         Text(
-            "这里是桌面端导出的笔记原文，只读。可编辑需要修订协议，目前还没有。",
+            "导入的笔记保存在本机，点开就能改标题与正文；每次保存新增一版修订。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        importNotice?.let { message ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         if (skippedOnImport > 0) {
             // 跳过条数必须显示：静默丢弃会让用户以为「全都导进来了」。
             Text(
@@ -81,7 +91,7 @@ fun NoteListScreen(
         }
         if (visible.isEmpty()) {
             Text(
-                "还没有笔记。选择桌面端导出的 notes.json 就能在这里看到原文。",
+                "还没有笔记。选择桌面端导出的 notes.json，导入后会保存在本机，可以继续编辑。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp),
