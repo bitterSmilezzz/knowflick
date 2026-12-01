@@ -88,17 +88,8 @@ object NoteFileIO {
         if (this is kotlinx.serialization.json.JsonNull) null else content
 }
 
-/** 列表里要显示的笔记：回收站与归档都不该混进主列表（与桌面的过滤口径一致）。 */
-object NoteList {
-    /** 主列表：只看未删除、未归档的。 */
-    fun visible(notes: List<NoteView>): List<NoteView> =
-        notes.filter { it.isLive && it.archivedAt == null }
-            .sortedWith(compareByDescending<NoteView> { it.isPinned }.thenByDescending { it.updatedAt })
-
-    /** 回收站里的：能看见、能恢复，但不参与正常浏览。 */
-    fun trashed(notes: List<NoteView>): List<NoteView> =
-        notes.filter { !it.isLive }.sortedByDescending { it.deletedAt ?: 0 }
-}
+// 列表筛选（NoteList）放在 :domain：那是显示规则，界面不该为排个序去依赖存储层。
+// 这里只留解码与引用解析。
 
 /** 一条块引用的解析结果 + 它指向的目标在不在（判断交给调用方，见 NoteBlocks 注释）。 */
 data class ResolvedBlockReference(

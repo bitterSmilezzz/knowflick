@@ -100,20 +100,8 @@ class NoteFileIOTest {
         }
     }
 
-    /** 主列表排除回收站与归档；置顶优先、其余按更新时间倒序。 */
-    @Test
-    fun visibleListExcludesTrashedAndArchived() {
-        val notes = listOf(
-            NoteView(id = "a", title = "A", bodyMd = "", updatedAt = 100),
-            NoteView(id = "b", title = "B", bodyMd = "", isPinned = true, updatedAt = 50),
-            NoteView(id = "c", title = "C", bodyMd = "", archivedAt = 10),
-            NoteView(id = "d", title = "D", bodyMd = "", isDeleted = true, deletedAt = 20),
-            NoteView(id = "e", title = "E", bodyMd = "", updatedAt = 300),
-        )
-        val visible = NoteList.visible(notes)
-        assertEquals(listOf("b", "e", "a"), visible.map { it.id })
-        assertEquals(listOf("d"), NoteList.trashed(notes).map { it.id })
-    }
+    // 列表筛选与排序的用例在 :domain 的 NoteListTest —— 那边才是它现在住的地方。
+    // 规则随 NoteList 一起搬到 :domain（显示规则不该让界面依赖存储层）。
 
     /** 块引用解析到目标：指向存在的笔记为 true，指向不存在为 false，但都要保留。 */
     @Test
