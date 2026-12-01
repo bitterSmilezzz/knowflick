@@ -1,0 +1,45 @@
+[
+  {
+    "name": "普通目录列举",
+    "xml": "\u003c?xml version=\"1.0\" encoding=\"utf-8\"?\u003e\u003cD:multistatus xmlns:D=\"DAV:\"\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/\u003c/D:href\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/note-a-r1.abc\u003c/D:href\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/note-b-r2.def\u003c/D:href\u003e\u003c/D:response\u003e\u003c/D:multistatus\u003e",
+    "expect": [
+      "note-a-r1.abc",
+      "note-b-r2.def"
+    ]
+  },
+  {
+    "name": "服务端自带前缀",
+    "xml": "\u003c?xml version=\"1.0\" encoding=\"utf-8\"?\u003e\u003cD:multistatus xmlns:D=\"DAV:\"\u003e\u003cD:response\u003e\u003cD:href\u003e/remote.php/dav/files/alice/KnowFlick%20Sync/\u003c/D:href\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/remote.php/dav/files/alice/KnowFlick%20Sync/note-x-r3.ghi\u003c/D:href\u003e\u003c/D:response\u003e\u003c/D:multistatus\u003e",
+    "expect": [
+      "note-x-r3.ghi"
+    ]
+  },
+  {
+    "name": "带 contentlength 的 propstat",
+    "xml": "\u003c?xml version=\"1.0\" encoding=\"utf-8\"?\u003e\u003cD:multistatus xmlns:D=\"DAV:\"\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/\u003c/D:href\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/material-m-r1.jkl\u003c/D:href\u003e\u003cD:propstat\u003e\u003cD:prop\u003e\u003cD:getcontentlength\u003e42\u003c/D:getcontentlength\u003e\u003c/D:prop\u003e\u003c/D:propstat\u003e\u003c/D:response\u003e\u003c/D:multistatus\u003e",
+    "expect": [
+      "material-m-r1.jkl"
+    ]
+  },
+  {
+    "name": "重复名字只留一条",
+    "xml": "\u003c?xml version=\"1.0\" encoding=\"utf-8\"?\u003e\u003cD:multistatus xmlns:D=\"DAV:\"\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/note-dup-r1.aaa\u003c/D:href\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/other/note-dup-r1.aaa\u003c/D:href\u003e\u003c/D:response\u003e\u003c/D:multistatus\u003e",
+    "expect": [
+      "note-dup-r1.aaa"
+    ]
+  },
+  {
+    "name": "百分号转义的名字要解码回来",
+    "xml": "\u003c?xml version=\"1.0\" encoding=\"utf-8\"?\u003e\u003cD:multistatus xmlns:D=\"DAV:\"\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/note%20with%20space-r1.mmm\u003c/D:href\u003e\u003c/D:response\u003e\u003c/D:multistatus\u003e",
+    "expect": [
+      "note with space-r1.mmm"
+    ]
+  },
+  {
+    "name": "没有 href 的响应要跳过",
+    "xml": "\u003c?xml version=\"1.0\" encoding=\"utf-8\"?\u003e\u003cD:multistatus xmlns:D=\"DAV:\"\u003e\u003cD:response\u003e\u003cD:propstat\u003e\u003cD:prop\u003e\u003cD:getcontentlength\u003e1\u003c/D:getcontentlength\u003e\u003c/D:prop\u003e\u003c/D:propstat\u003e\u003c/D:response\u003e\u003cD:response\u003e\u003cD:href\u003e/dav/only-r1.nnn\u003c/D:href\u003e\u003c/D:response\u003e\u003c/D:multistatus\u003e",
+    "expect": [
+      "only-r1.nnn"
+    ]
+  }
+]
