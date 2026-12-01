@@ -472,7 +472,39 @@ type Adapter interface {
   用户不看见这句就等于被默认同意了一件隐私上不该默认的事。
   本地保存现在**一律标脏**（此前只在离线时记，联网状态下的改动永远推不出去）。
   5 条配置用例；工作台门禁 EXIT 0、Android 五模块全绿。
-  **仍未做**：删除态在两端的传递（墓碑目前只走桌面引擎），以及真机/真实 Nextcloud 验收。
+  **删除态已能在两端传递（2026-12-01）**：`NoteStorage.deleteNote/restoreNote` 是墓碑的产生点，
+  与桌面 `Library.Delete` / `Restore` 同一口径——**不推进 `currentRevision`、不动历史行**
+  （桌面也只写 `is_deleted` / `deleted_at`；安卓若在这里 +1，同一笔记的 payload 在两端字节不同，
+  内容寻址的分片名随之不同）。宿主 `deleteOpenNote` / `restoreNote` 用**同一个 now** 同时写
+  内容侧的删除态与同步状态里的墓碑（只做前者的话删除永远推不出去，这正是 P3-1.4 记的坑）。
+  三条端到端用例走真实入口：`tombstoneTravelsToTheOtherEnd`（A 删 → B 拉 → B 进回收站）、
+  `tombstoneSuppressesResurrection`（重放不复活）、`restoreClearsTombstoneOnTheOtherEnd`
+  （A 恢复 → B 拉 → B 回主列表、墓碑清空）。4 条 `NoteStorage` 用例钉住「修订号不动」。
+  **拉取侧同时修掉三处真缺陷**（不是「未做」，是「会丢数据」）：
+  ①拉取后不写同步状态——桌面 `applyShard` 会写 `revision=MAX` / `synced_revision` /
+  `base_fingerprint` / `local_dirty=0` / `deleted_at`，安卓只记回执，于是本端一直算脏、
+  下一轮重复判定；现在 apply 与 acknowledge 两条分支都调 `state.acknowledge`。
+  ②一条冲突让整批拉取中断——`applySyncedNoteOutcome` 分 Applied / Conflict / Failed 三类，
+  Conflict 只记不中断（桌面是记冲突并继续），Failed 才让整次同步失败；冲突副本落进
+  `SyncConflictStore`（`store/sync-conflicts.json`），只加计数等于静默选边。
+  ③同步状态只在循环外读一次——同一实体的后续分片对着过期基线判定，可能把墓碑复活；
+  现在状态与本端内容**每片重读**。
+  **墓碑更新用显式三态 `TombstoneUpdate.KEEP / SET(v)`，不用裸 null**：null 既可能表示
+  「远端没有墓碑」也可能表示「这次不碰墓碑」，两条路含义相反——推送后确认用 KEEP
+  （本机刚删的不能被自己抹掉墓碑），拉取用 SET。
+  **跨端内容寻址修掉一处致命缺陷**：`SyncEngine.toShardEntity()` 原先漏传
+  `notebook` / `archivedAt` / `sourceMaterialId`，而这三个字段进 payload 字节、进而进分片名——
+  真实笔记一旦带笔记本，两端算出不同名字，同一篇笔记在两台机器上互相看不见。
+  黄金向量原先只覆盖三者为 null 的笔记，所以一直没暴露；现已补一条「带笔记本与归档的笔记」
+  实体级向量，并新增一条**走生产路径**的用例（`pushEncodesEveryFieldDesktopEncodes`：
+  用 `SyncEngine.push` 推出的分片 payload 与桌面黄金向量逐字节比对，退化即红）。
+  **同一处还抓到 JsonNull 泄漏**：kotlinx 的 `JsonNull` 也是 `JsonPrimitive`，
+  `jsonPrimitive.content` 返回字面量字符串 `"null"`。`SyncEngine.toNoteView()` 因此把 JSON null
+  读成字符串 `"null"`，payload 里出现 `"notebook":"null"`，分片名再次与桌面不同。
+  修法是可为空字段一律走 null 安全读取（`nullString` / `nullLong`）。
+  这条是被 `restoreClearsTombstoneOnTheOtherEnd` 抓出来的（修复前该用例红）。
+  **仍未做**：真机 / 真实 Nextcloud 验收；安卓侧冲突**处理**界面（目前只落盘留证，
+  桌面有「保留本地 / 采用远端 / 已人工合并」三条按钮，安卓还没有）。
 - **P3-5.4 平板双栏**：沿用已有能力，不重做。
   **已实现（2026-12-01）**：`NoteWorkspaceScreen` 按**可用宽度**切换，不用设备类别——
   分屏与折叠都会改变宽度。门槛 680dp = 列表窗格 320 + 正文最小 360，与桌面
@@ -548,9 +580,18 @@ P3-5 Android 与 P3-6 CLI 不依赖 P3-1，可并行
 7. **合并前快照**：同步目录里存在一份能被读回的 `.kfbackup` 快照；
 8. **撤销设备**：撤销另一台后，它再同步被拒且给中文原因。
 
-**安卓侧另有单独清单**（不在这 8 条里）：安卓尚未接入 P3 同步引擎，本节第 1–8 条**不覆盖安卓**。
-安卓的 5.3 过渡只能按 §5 的口径验收：断网改 → 列表出现待回传提示 → 导出成功 → 提示与队列文件消失；
-若有人拿本节第 1 条去验安卓，会得到一个假的「通过」——安卓根本没有推拉通道。
+**安卓侧另有单独清单**（不在这 8 条里）。**2026-12-01 更正**：原文写「安卓尚未接入 P3 同步引擎」，
+该结论**已过期**——安卓已有 WebDAV 传输、判据、分片协议与推拉编排（P3-5.3），
+也有删除/恢复产生的墓碑。但本节第 1–8 条仍然**不能直接套用到安卓**，原因是验收手段不同：
+这 8 条靠 `sqlite3` 查 `sync_state` / `sync_conflicts` 表，而安卓**没有数据库**，
+同步状态与冲突副本分别是 `store/sync-state.json` 与 `store/sync-conflicts.json`。
+拿第 4 条去验安卓会查不到表，误判成「没生效」。
+安卓的自动化侧已由 JVM 用例覆盖（`SyncEngineTest` 15 条，含三条墓碑端到端、
+两条冲突不中断整批、基线写回；`SyncJudgementParityTest` / `SyncShardProtocolParityTest`
+回放桌面黄金向量）。**真机仍未经人点过**：本机无 Android 设备，
+这一条与桌面侧的真机验收同样挂着。
+安卓 5.3 的过渡路径（断网改 → 列表提示待回传 → 导出成功 → 提示与队列文件消失）仍然有效，
+它覆盖的是「同步通道没配好」的情形，与上面的推拉通道并不冲突。
 
 **桌面壳构建（2026-12-01）**：`./tools/build_workbench_go.sh` 在 macOS 本机**成功**，产出
 `apps/workbench-go/bin/knowflick`（24 MB，Mach-O arm64）；脚本顺带重新生成 Wails 绑定，
