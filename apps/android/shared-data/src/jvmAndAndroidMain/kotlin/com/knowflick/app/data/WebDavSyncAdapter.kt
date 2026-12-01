@@ -125,9 +125,17 @@ class WebDavSyncAdapter(
         val payload = when {
             body != null -> body.toRequestBody(contentType?.toMediaType())
             method == "PROPFIND" -> propfindBody.toRequestBody("application/xml; charset=utf-8".toMediaType())
+            // GET / DELETE **不能**带请求体：okhttp 直接拒绝（实测报
+            // "method GET must not have a request body"）。
+            // 桌面那边用 strings.Reader 传空串，行为一样——这里是真实客户端才暴露的问题。
+            method == "GET" || method == "DELETE" -> null
             else -> ByteArray(0).toRequestBody(null)
         }
-        builder.method(method, payload)
+        if (payload == null) {
+            builder.method(method, null)
+        } else {
+            builder.method(method, payload)
+        }
         return try {
             client.newCall(builder.build()).execute().use { response ->
                 RawResponse(response.code, response.body?.bytes() ?: ByteArray(0))

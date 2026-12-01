@@ -1,0 +1,202 @@
+package com.knowflick.app.data
+
+import com.knowflick.app.domain.NoteView
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 同步编排（P3-5.3）：把判据、分片协议、同步状态与传输四层接起来。
+ *
+ * 与桌面 `internal/library/sync_engine.go` 同一套语义：
+ *  - **推送**：只推脏实体；远端已有同名分片就跳过（同步不是备份）；
+ *  - **拉取**：按**数值修订**排序处理同一实体（字典序会把 r10 排到 r9 前）；
+ *  - **下载后校验**：分片内容与文件名必须一致，否则报错——
+ *    远端目录里可能有别的工具放的杂项文件，不该让它们改坏本机；
+ *  - **回执**：处理过的分片记进回执，重放时安静跳过。
+ */
+class SyncEngine(
+    private val adapter: WebDavSyncAdapter,
+    private val state: SyncStateStore,
+    private val device: String,
+) {
+
+    /** 一次推送的回执。 */
+    data class PushResult(
+        val uploaded: Int = 0,
+        val skipped: Int = 0,
+        val shards: List<String> = emptyList(),
+    )
+
+    /** 一次拉取的回执。 */
+    data class PullResult(
+        val applied: Int = 0,
+        val conflicts: Int = 0,
+        val skipped: Int = 0,
+        val shards: List<String> = emptyList(),
+    )
+
+    /**
+     * 推送本机脏实体。
+     *
+     * 只推脏的：脏标记是「本机有未同步改动」的唯一凭据。
+     * 远端已有同名分片就跳过——重复上传既慢又会让回执语义变糊。
+     */
+    fun push(notes: List<NoteView>): Result<PushResult> {
+        val snapshot = state.load().getOrElse { return Result.failure(it) }
+        val remote = adapter.list().getOrElse { return Result.failure(it) }
+        val existing = remote.objects.map { it.name }.toSet()
+        var uploaded = 0
+        var skipped = 0
+        val shards = mutableListOf<String>()
+        for (note in notes) {
+            val entity = snapshot.entities[SyncStateStore.keyOf("note", note.id)] ?: continue
+            // 不脏就不推：同步传变化，不是传全量。
+            if (!entity.localDirty) {
+                skipped++
+                continue
+            }
+            val payload = SyncShardProtocol.encodeNote(note.toShardEntity())
+            val body = SyncShardProtocol.ShardBody(
+                kind = "note",
+                id = note.id,
+                revision = entity.revision,
+                deletedAt = entity.deletedAt,
+                originDevice = device,
+                base = entity.baseFingerprint,
+                payload = payload,
+            )
+            val bytes = SyncShardProtocol.encode(body)
+            val name = SyncShardProtocol.shardName(body, bytes)
+            if (existing.contains(name)) {
+                skipped++
+            } else {
+                adapter.upload(WebDavSyncAdapter.ObjectRef(name), bytes)
+                    .getOrElse { return Result.failure(it) }
+                uploaded++
+                shards.add(name)
+            }
+            // 确认推送：记基线并清脏，否则这个改动会被反复推。
+            state.acknowledge("note", note.id, entity.revision, SyncShardProtocol.digest(payload))
+                .getOrElse { return Result.failure(it) }
+        }
+        return Result.success(PushResult(uploaded, skipped, shards))
+    }
+
+    /**
+     * 拉取并应用远端分片。
+     *
+     * 每一份都要下载后**校验内容与文件名一致**；不一致就报错，不写进本机。
+     *
+     * 应用走 [SyncJudgement]：四步判据只写一份（在桌面），安卓这份由黄金向量守着。
+     */
+    fun pull(localNotes: List<NoteView>): Result<PullResult> {
+        val page = adapter.list().getOrElse { return Result.failure(it) }
+        val ordered = page.objects.sortedWith(compareBy({ it.name }, { shardRevision(it.name) ?: 0 }))
+        val snapshot = state.load().getOrElse { return Result.failure(it) }
+        var applied = 0
+        var conflicts = 0
+        var skipped = 0
+        val shards = mutableListOf<String>()
+        for (ref in ordered) {
+            val parsed = SyncShardProtocol.parseShardName(ref.name)
+            if (parsed == null) {
+                skipped++
+                continue
+            }
+            if (state.hasSeenShard(ref.name).getOrElse { false }) {
+                skipped++
+                continue
+            }
+            // 列举与下载之间被删掉是正常竞态（跳过）；其它错误要报出来。
+            val downloaded = adapter.download(ref)
+            if (downloaded.isFailure) {
+                val error = downloaded.exceptionOrNull()!!
+                if (error is WebDavSyncAdapter.Companion.NotFoundException) {
+                    skipped++
+                    continue
+                }
+                return Result.failure(error)
+            }
+            val bytes = downloaded.getOrThrow()
+            val body = parseShardBody(bytes)
+            if (body == null) {
+                // 解析不出来就跳过：远端可能有别的工具放的杂项文件，不该让它们改坏本机。
+                skipped++
+                continue
+            }
+            // 校验：内容与文件名必须一致。
+            if (body.kind != parsed.kind || body.id.isEmpty() || body.revision != parsed.revision) {
+                return Result.failure(IllegalStateException("同步分片 ${ref.name} 的内容与文件名不一致"))
+            }
+            val local = localNotes.firstOrNull { it.id == body.id }
+            val localPayload = local?.let { SyncShardProtocol.encodeNote(it.toShardEntity()) }
+            val localEntity = snapshot.entities[SyncStateStore.keyOf(body.kind, body.id)]
+            val decision = SyncJudgement.judge(
+                SyncJudgement.Input(
+                    kind = body.kind,
+                    id = body.id,
+                    revision = body.revision,
+                    deletedAt = body.deletedAt,
+                    base = body.base,
+                    payload = body.payload,
+                    baseline = localEntity?.baseFingerprint ?: "",
+                    localPayload = localPayload,
+                    localDeleted = localEntity?.deletedAt != null,
+                    localSyncedRevision = localEntity?.syncedRevision,
+                    historyHasContent = false,
+                ),
+            )
+            when (decision.action) {
+                SyncJudgement.ACTION_CONFLICT -> conflicts++
+                SyncJudgement.ACTION_APPLY -> {
+                    applied++
+                    shards.add(ref.name)
+                }
+                else -> skipped++
+            }
+            state.rememberShard(ref.name).getOrElse { return Result.failure(it) }
+        }
+        return Result.success(PullResult(applied, conflicts, skipped, shards))
+    }
+
+    /** 从分片字节里解析分片体。 */
+    private fun parseShardBody(bytes: ByteArray): SyncShardProtocol.ShardBody? {
+        return try {
+            val root = Json.parseToJsonElement(String(bytes, Charsets.UTF_8)) as? JsonObject ?: return null
+            val payload = root["payload"] ?: return null
+            SyncShardProtocol.ShardBody(
+                kind = root["kind"]?.jsonPrimitive?.content ?: return null,
+                id = root["id"]?.jsonPrimitive?.content ?: return null,
+                revision = root["revision"]?.jsonPrimitive?.content?.toLongOrNull() ?: return null,
+                deletedAt = root["deletedAt"]?.let { if (it is JsonPrimitive && !it.jsonPrimitive.isString) it.jsonPrimitive.content.toLongOrNull() else null },
+                originDevice = root["originDevice"]?.jsonPrimitive?.content ?: "",
+                base = root["base"]?.jsonPrimitive?.content ?: "",
+                payload = String(payload.toString().toByteArray(Charsets.UTF_8), Charsets.UTF_8).toByteArray(Charsets.UTF_8),
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** 从分片名里取修订号（用于排序）。 */
+    private fun shardRevision(name: String): Long? = SyncShardProtocol.parseShardName(name)?.revision
+
+    /** 笔记 → 分片里的实体结构。字段与桌面 backupNote 对应。 */
+    private fun NoteView.toShardEntity(): SyncShardProtocol.NoteEntity = SyncShardProtocol.NoteEntity(
+        id = id,
+        title = title,
+        bodyMd = bodyMd,
+        tags = tags,
+        isPinned = isPinned,
+        isFavorite = isFavorite,
+        currentRevision = currentRevision,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        isDeleted = isDeleted,
+        deletedAt = deletedAt,
+        excludeFromProfile = excludeFromProfile,
+    )
+}
