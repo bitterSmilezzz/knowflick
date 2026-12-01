@@ -40,7 +40,10 @@ type SystemBackup struct {
 	OCRCorrections json.RawMessage
 	NoteProperties json.RawMessage
 	NoteMeta       json.RawMessage
-	Media          map[string][]byte
+	// DisplacedRevisions 是被「采用远端」覆盖掉的本地历史（P3-1.3）——
+	// 用户真正丢掉的那一版，不带走就永久丢失。
+	DisplacedRevisions json.RawMessage
+	Media              map[string][]byte
 }
 
 type backupManifest struct {
@@ -97,9 +100,10 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	// （内容等同于 v4），桌面 12 从来没有存在过——放行它只会掩盖 profile 字段损坏。
 	isBrowserV12 := manifest.SchemaVersion == 12 && isBrowser
 	desktopVersion := !isBrowser && (manifest.SchemaVersion >= 1 && manifest.SchemaVersion <= 11 ||
-		manifest.SchemaVersion == 13 || manifest.SchemaVersion == 14 || manifest.SchemaVersion == 15)
+		manifest.SchemaVersion == 13 || manifest.SchemaVersion == 14 || manifest.SchemaVersion == 15 ||
+		manifest.SchemaVersion == 16)
 	if !desktopVersion && !isBrowserV12 {
-		return backup, fmt.Errorf("不支持的备份包版本 %d（本应用支持 v1 到 v11、v13、v14、v15 和浏览器 v12）", manifest.SchemaVersion)
+		return backup, fmt.Errorf("不支持的备份包版本 %d（本应用支持 v1 到 v11、v13 到 v16 和浏览器 v12）", manifest.SchemaVersion)
 	}
 	contentVersion := manifest.SchemaVersion
 	if isBrowserV12 {
@@ -119,7 +123,7 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 	for _, threshold := range []struct {
 		version int
 		name    string
-	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}, {13, "ocr_corrections.json"}, {14, "note_properties.json"}, {15, "note_meta.json"}} {
+	}{{5, "r4.json"}, {6, "note_revisions.json"}, {7, "subscriptions.json"}, {8, "mail.json"}, {9, "review_history.json"}, {10, "search_history.json"}, {11, "deleted_records.json"}, {13, "snapshots.json"}, {13, "ocr_corrections.json"}, {14, "note_properties.json"}, {15, "note_meta.json"}, {16, "sync_displaced_revisions.json"}} {
 		if contentVersion < threshold.version || (threshold.version == 10 && legacyMissingSearch) {
 			continue
 		}
@@ -223,6 +227,8 @@ func ReadSystemBackup(data []byte) (SystemBackup, error) {
 			backup.NoteProperties = body
 		case "note_meta.json":
 			backup.NoteMeta = body
+		case "sync_displaced_revisions.json":
+			backup.DisplacedRevisions = body
 		default:
 			if systemMediaName.MatchString(name) {
 				backup.Media[name] = body
@@ -339,6 +345,16 @@ func checkSystemStats(backup *SystemBackup, stats map[string]any) error {
 		rows := len(props.Properties) + len(props.Values)
 		if rows == 0 || stats["noteProperties"] != float64(rows) {
 			problems = append(problems, "笔记属性数量与包内实际不一致")
+		}
+	}
+	// v16：被覆盖的本地历史（P3-1.3）。清单声明了条数就必须带、条数要一致。
+	if declared, present := stats["displacedRevisions"]; present {
+		var payload []json.RawMessage
+		if json.Unmarshal(backup.DisplacedRevisions, &payload) != nil {
+			return errors.New("sync_displaced_revisions.json 无效，无法恢复")
+		}
+		if value, ok := declared.(float64); !ok || int(value) != len(payload) {
+			problems = append(problems, "被覆盖的笔记修订数量与包内实际不一致")
 		}
 	}
 	// v15：标签/别名/视图/类型/核实记录。清单声明了就必须带、条数要一致。

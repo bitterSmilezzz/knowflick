@@ -90,15 +90,18 @@ type backupDatabase struct {
 	propertiesErr     error
 	noteMeta          *noteMetaBackup
 	noteMetaErr       error
-	artifacts         []backupArtifact
-	notes             []backupNote
-	noteRevisions     []backupNoteRevision
-	subscriptions     backupSubscriptions
-	mail              backupMailSnapshot
-	reviewHistory     json.RawMessage
-	deletedRecords    deletedRecordsSnapshot
-	r4                json.RawMessage
-	knowledgeBases    KnowledgeBaseSnapshot
+	// displacedRevisions 是被「采用远端」覆盖掉的本地历史（P3-1.3）：用户真正丢掉的那一版。
+	displacedRevisions json.RawMessage
+	displacedErr       error
+	artifacts          []backupArtifact
+	notes              []backupNote
+	noteRevisions      []backupNoteRevision
+	subscriptions      backupSubscriptions
+	mail               backupMailSnapshot
+	reviewHistory      json.RawMessage
+	deletedRecords     deletedRecordsSnapshot
+	r4                 json.RawMessage
+	knowledgeBases     KnowledgeBaseSnapshot
 }
 
 var noteAttachment = regexp.MustCompile(`!\[[^\]]*\]\((media/(?:audio|image|ink|document)/[A-Za-z0-9._-]+)\)`)
@@ -123,6 +126,9 @@ func (l *Library) WriteSystemBackupV4(ctx context.Context, dst io.Writer, dir st
 		return errtext.Wrap("读取备份笔记属性失败", database.propertiesErr)
 	}
 	// 标签/别名/视图/类型/核实记录同样是用户亲手建的：读不出来就中止导出。
+	if database.displacedErr != nil {
+		return errtext.Wrap("读取被覆盖的笔记修订失败", database.displacedErr)
+	}
 	if database.noteMetaErr != nil {
 		return errtext.Wrap("读取备份笔记结构数据失败", database.noteMetaErr)
 	}
@@ -139,6 +145,7 @@ func (l *Library) WriteSystemBackupV4(ctx context.Context, dst io.Writer, dir st
 		{database.ocrCorrections, &snapshot.OCRCorrections},
 		{database.properties, &snapshot.NoteProperties},
 		{database.noteMeta, &snapshot.NoteMeta},
+		{database.displacedRevisions, &snapshot.DisplacedRevisions},
 		{database.knowledgeBases, &snapshot.KnowledgeBases},
 		{database.noteRevisions, &snapshot.NoteRevisions},
 		{database.r4, &snapshot.R4},
@@ -240,26 +247,29 @@ func (l *Library) captureBackupDatabase(ctx context.Context) (backupDatabase, er
 	ocrCorrections, ocrCorrectionsErr := readBackupOCRCorrections(ctx, tx)
 	properties, propertiesErr := readBackupProperties(ctx, tx)
 	noteMeta, noteMetaErr := readBackupNoteMeta(ctx, tx)
+	displaced, displacedErr := captureDisplacedRevisions(ctx, tx)
 	if err := tx.Commit(); err != nil {
 		return backupDatabase{}, errtext.Wrap("读取备份快照失败", err)
 	}
 	return backupDatabase{
 		cards: activeCards, materials: materials, artifacts: artifacts, notes: notes,
-		noteRevisions:     revisions,
-		subscriptions:     subscriptions,
-		mail:              mailSnapshot,
-		reviewHistory:     reviewJSON,
-		deletedRecords:    deletedRecords,
-		r4:                r4,
-		knowledgeBases:    knowledgeBases,
-		snapshots:         snapshots,
-		snapshotsErr:      snapshotsErr,
-		ocrCorrections:    ocrCorrections,
-		ocrCorrectionsErr: ocrCorrectionsErr,
-		properties:        properties,
-		propertiesErr:     propertiesErr,
-		noteMeta:          noteMeta,
-		noteMetaErr:       noteMetaErr,
+		noteRevisions:      revisions,
+		subscriptions:      subscriptions,
+		mail:               mailSnapshot,
+		reviewHistory:      reviewJSON,
+		deletedRecords:     deletedRecords,
+		r4:                 r4,
+		knowledgeBases:     knowledgeBases,
+		snapshots:          snapshots,
+		snapshotsErr:       snapshotsErr,
+		ocrCorrections:     ocrCorrections,
+		ocrCorrectionsErr:  ocrCorrectionsErr,
+		properties:         properties,
+		propertiesErr:      propertiesErr,
+		noteMeta:           noteMeta,
+		noteMetaErr:        noteMetaErr,
+		displacedRevisions: displaced,
+		displacedErr:       displacedErr,
 	}, nil
 }
 

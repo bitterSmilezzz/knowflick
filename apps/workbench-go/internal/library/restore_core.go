@@ -253,6 +253,31 @@ func (l *Library) RestoreCoreBackup(ctx context.Context, backup archive.SystemBa
 		}
 		counts.NoteMeta = meta
 	}
+	// v16：被「采用远端」覆盖掉的本地历史。写回 sync_displaced_revisions——
+	// 备份带了却不写回去，等于承诺了「带走丢失的版本」却没兑现。
+	if len(backup.DisplacedRevisions) > 0 {
+		var items []struct {
+			NoteID   string `json:"noteId"`
+			Revision int64  `json:"revision"`
+			Title    string `json:"title"`
+			BodyMD   string `json:"bodyMd"`
+			SavedAt  int64  `json:"savedAt"`
+		}
+		if err := json.Unmarshal(backup.DisplacedRevisions, &items); err != nil {
+			return counts, errors.New("sync_displaced_revisions.json 必须是有效的 JSON 数组")
+		}
+		for _, item := range items {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO sync_displaced_revisions (note_id, revision, title, body_md, saved_at)
+				VALUES (?,?,?,?,?) ON CONFLICT (note_id, revision) DO NOTHING`,
+				item.NoteID, item.Revision, item.Title, item.BodyMD, item.SavedAt); err != nil {
+				// 旧库可能没有这张表（早期侧车表结构不同）：那是附加数据，不该让整次恢复失败。
+				if !strings.Contains(err.Error(), "no such table") && !strings.Contains(err.Error(), "no such column") {
+					return counts, errtext.Wrap("恢复被覆盖的笔记修订失败", err)
+				}
+			}
+		}
+	}
 	if len(backup.NoteProperties) > 0 {
 		properties, err := parseBackupProperties(backup.NoteProperties)
 		if err != nil {

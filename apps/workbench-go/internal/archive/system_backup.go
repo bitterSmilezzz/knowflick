@@ -44,7 +44,10 @@ type SystemSnapshotV4 struct {
 	// NoteMeta 是标签/别名/视图/类型/核实记录（P2-3~P2-7）：都是用户亲手建的，
 	// 打包成一个 note_meta.json——分成五个文件要五套版本门槛，收益不成比例。
 	NoteMeta json.RawMessage
-	Media    map[string][]byte
+	// DisplacedRevisions 是被「采用远端」覆盖掉的本地历史（P3-1.3）：
+	// 用户真正丢掉的那一版内容，不带走就永久丢失。
+	DisplacedRevisions json.RawMessage
+	Media              map[string][]byte
 }
 
 type systemManifest struct {
@@ -350,6 +353,19 @@ func WriteSystemBackupV4(dst io.Writer, snapshot SystemSnapshotV4, exportedAt ti
 			manifest.Stats["noteMeta"] = rows
 			entries = append(entries, systemEntry{"note_meta.json", snapshot.NoteMeta})
 		}
+	}
+	// v16：被覆盖的本地历史（P3-1.3）。同一条规则：空表不升版本。
+	// 注意：nil 的 RawMessage 经共用赋值循环会被 Marshal 成 "null"（4 字节），
+	// 所以这里不能只看 len > 0——必须同时排除 "null"，否则空库也会被判成
+	// 「有被覆盖历史」，然后解析出 0 条并报结构无效（实测让三处既有备份用例同时变红）。
+	if len(snapshot.DisplacedRevisions) > 0 && string(snapshot.DisplacedRevisions) != "null" {
+		var payload []json.RawMessage
+		if json.Unmarshal(snapshot.DisplacedRevisions, &payload) != nil || len(payload) == 0 {
+			return fmt.Errorf("sync_displaced_revisions.json 的结构无效")
+		}
+		manifest.SchemaVersion = 16
+		manifest.Stats["displacedRevisions"] = len(payload)
+		entries = append(entries, systemEntry{"sync_displaced_revisions.json", snapshot.DisplacedRevisions})
 	}
 	paths := make([]string, 0, len(snapshot.Media))
 	for relative := range snapshot.Media {
