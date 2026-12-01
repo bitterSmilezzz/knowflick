@@ -59,6 +59,25 @@ func (l *Library) acknowledgePush(ctx context.Context, seq int64, name string, b
 	return tx.Commit()
 }
 
+// noteContentInLocalHistory 判断这份远端笔记内容是否本端写过。
+// 非笔记一律 false：素材没有历史表，走后面的内容比对即可。
+func noteContentInLocalHistory(ctx context.Context, tx *sql.Tx, body syncShardBody) (bool, error) {
+	if body.Kind != "note" {
+		return false, nil
+	}
+	var incoming backupNote
+	if err := json.Unmarshal(body.Payload, &incoming); err != nil {
+		return false, errtext.Wrap("解析远端笔记失败", err)
+	}
+	var count int
+	if err := tx.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM note_revisions WHERE note_id = ? AND title = ? AND body_md = ?",
+		body.ID, incoming.Title, incoming.BodyMD).Scan(&count); err != nil {
+		return false, errtext.Wrap("检查本地笔记历史失败", err)
+	}
+	return count > 0, nil
+}
+
 // applyShard compares the incoming edit's base with the current local content.
 // Two edits starting from the same revision number can still have different payloads.
 func (l *Library) applyShard(ctx context.Context, name string, body syncShardBody, now int64) (bool, bool, error) {
@@ -87,6 +106,40 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 			return false, false, err
 		}
 		return false, false, tx.Commit()
+	}
+	// 远端这一版若**本端写过**（内容在本端历史里出现过），说明已经越过它，跳过。
+	//
+	// 为什么必须有这一支：内容寻址之后远端永久保留历史版本，本端推 r2 之后
+	// 再拉仍会看到 r1；而 r1 是共同祖先，不是对端的改动（实测：
+	// A 推完 r2 再拉，会与 r1 判冲突）。回执帮不上忙——A 从没处理过 r1，
+	// 它只是「A 推送 r2 时已经包含的内容」。
+	//
+	// 判据必须是内容、且**墓碑优先**：
+	//   · 用修订号会吞掉独立分支的低版本改动（它可能是一份本端没见过的新内容）；
+	//   · 删除只改 is_deleted、正文不变，不先挡墓碑就会把删除当成「写过」而吞掉。
+	// 删除**与恢复**都要先看状态，不能只看内容：两者都只改 is_deleted，
+	// 正文与历史里某一版完全相同。先看内容会把它们当成「写过」而吞掉
+	// （实测：A 恢复后同步，B 拉取仍停在删除态）。
+	// 判据：远端这一版比本端已对齐的版本新、且删除态与本端不同 → 一定是状态变更，必须应用。
+	var localDeleted bool
+	var localVersion sql.NullInt64
+	if err := tx.QueryRowContext(ctx,
+		"SELECT deleted_at IS NOT NULL, synced_revision FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
+		body.Kind, body.ID).Scan(&localDeleted, &localVersion); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, false, err
+	}
+	remoteDeleted := body.DeletedAt != nil
+	if remoteDeleted != localDeleted && (!localVersion.Valid || body.Revision > localVersion.Int64) {
+		// 状态变更优先：落到下面正常应用。
+	} else if body.DeletedAt == nil {
+		if known, err := noteContentInLocalHistory(ctx, tx, body); err != nil {
+			return false, false, err
+		} else if known {
+			if err := rememberShard(ctx, tx, name); err != nil {
+				return false, false, err
+			}
+			return false, false, tx.Commit()
+		}
 	}
 	same := bytes.Equal(local, body.Payload)
 	apply := !same && (local == nil || body.Base == shardDigest(local))
@@ -160,6 +213,12 @@ func pruneSeenShards(ctx context.Context, tx *sql.Tx) error {
 // 内容寻址之后每个版本都各有一个分片，长期同步下来这张表只会越来越大。
 const SeenShardsRetention = 20000
 
+// rememberShard 记下「这份分片本端处理过」。
+//
+// 这张表就是「旧副本」的唯一可信来源：内容寻址之后远端永久保留历史版本，
+// 本端再次看到同一份分片时，靠名字就能认出「我处理过」，不必再猜内容或修订号。
+// 试过用内容（会吞掉墓碑，因为删除不改正文）和修订号（会吞掉独立分支的低版本改动）
+// 来代替它，两种都会误伤——回执是唯一不依赖猜测的判据。
 func rememberShard(ctx context.Context, tx *sql.Tx, name string) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO sync_seen_shards (name) VALUES (?) ON CONFLICT DO NOTHING", name)
 	if err != nil {
@@ -176,6 +235,16 @@ func rememberShard(ctx context.Context, tx *sql.Tx, name string) error {
 }
 
 func recordShardConflict(ctx context.Context, tx *sql.Tx, name string, body syncShardBody, local []byte, now int64) error {
+	// 同一实体只保留一条待处理冲突：旧那条指向的是已被超越的版本，
+	// 既没法有意义地「采纳」，又会让用户反复处理同一件事。
+	// 这段与 RecordSyncConflict 里的同款清理是必须的**两处**：
+	// 冲突有两条写入路径（拉取的 applyShard 与历史遗留的 recordConflict），
+	// 只在其中一处清理，另一处照样会堆（实测就是这么漏的）。
+	if _, err := tx.ExecContext(ctx,
+		"DELETE FROM sync_conflicts WHERE entity_kind = ? AND entity_id = ? AND resolved_at IS NULL",
+		body.Kind, body.ID); err != nil {
+		return errtext.Wrap("清理旧的同步冲突失败", err)
+	}
 	remote, err := json.Marshal(body)
 	if err != nil {
 		return err

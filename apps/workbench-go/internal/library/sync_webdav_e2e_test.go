@@ -268,3 +268,136 @@ func TestResolveConflictThroughRealWebDAV(t *testing.T) {
 		t.Fatalf("处理完应不再有待处理冲突: %+v", remaining)
 	}
 }
+
+// 两台设备各自改**不同内容**，双向同步后两边都要有对方的改动。
+// 这是 P3 验收定义（§9）里「两边都保留改动」的无冲突那一半。
+func TestSyncBothDevicesKeepTheirOwnChangesThroughRealWebDAV(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newRealWebDAV(t)
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A 改既有笔记；B 新建一篇（不同实体，互不冲突）。
+	noteA, err := a.get(ctx, "note-active")
+	if err != nil || noteA == nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "A 改过的", Body: "A 的正文"}, noteA.Revision, 200); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Upsert(ctx, Note{ID: "note-from-b", Title: "B 新建的", Body: "B 的正文"}, 0, 200); err != nil {
+		t.Fatal(err)
+	}
+	// 双向：各自推，再各自拉。
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.Push(ctx, adapter, 0, 300); err != nil {
+			t.Fatalf("推送: %v", err)
+		}
+	}
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.Pull(ctx, adapter, 400); err != nil {
+			t.Fatalf("拉取: %v", err)
+		}
+	}
+	// 两边都必须同时具备两份改动，且零冲突。
+	for name, lib := range map[string]*Library{"A": a, "B": b} {
+		edited, err := lib.get(ctx, "note-active")
+		if err != nil || edited == nil || edited.Title != "A 改过的" {
+			t.Fatalf("%s 应有 A 的改动: %+v, %v", name, edited, err)
+		}
+		created, err := lib.get(ctx, "note-from-b")
+		if err != nil || created == nil || created.Title != "B 新建的" {
+			t.Fatalf("%s 应有 B 新建的笔记: %+v, %v", name, created, err)
+		}
+		conflicts, err := lib.ListSyncConflicts(ctx)
+		if err != nil || len(conflicts) != 0 {
+			t.Fatalf("%s 不该有冲突: %+v, %v", name, conflicts, err)
+		}
+	}
+}
+
+// 同一篇两端各改：两边都要保留自己的内容，并各自看到冲突（§9 的冲突那一半）。
+// 一端合并并推上去之后，另一端再拉，**不应**堆出第二条指向旧版本的冲突。
+func TestSyncSameNoteConflictDoesNotAccumulateThroughRealWebDAV(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newRealWebDAV(t)
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, pair := range []struct {
+		lib   *Library
+		title string
+	}{{a, "A 的写法"}, {b, "B 的写法"}} {
+		note, err := pair.lib.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatal(err)
+		}
+		if _, err := pair.lib.Upsert(ctx, Note{ID: "note-active", Title: pair.title, Body: pair.title}, note.Revision, 200); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pair.lib.Push(ctx, adapter, 0, 300); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// B 拉：看到 A 的版本，本端不被覆盖，记一条冲突。
+	if _, err := b.Pull(ctx, adapter, 400); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := b.get(ctx, "note-active"); got == nil || got.Title != "B 的写法" {
+		t.Fatalf("冲突时本端不许被覆盖，得到 %v", got)
+	}
+	first, err := b.ListSyncConflicts(ctx)
+	if err != nil || len(first) != 1 {
+		t.Fatalf("B 应有 1 条冲突: %+v, %v", first, err)
+	}
+	// A 用「已人工合并」写一份合并结果并推上去。
+	conflictsA, err := a.ListSyncConflicts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Pull(ctx, adapter, 500); err != nil {
+		t.Fatal(err)
+	}
+	conflictsA, err = a.ListSyncConflicts(ctx)
+	if err != nil || len(conflictsA) != 1 {
+		t.Fatalf("A 也应看到 1 条冲突: %+v, %v", conflictsA, err)
+	}
+	if err := a.ResolveSyncConflictWithBody(ctx, conflictsA[0].ID, "merged", "合并后的标题", "A 与 B 的合并正文", 600); err != nil {
+		t.Fatalf("合并: %v", err)
+	}
+	if _, err := a.Push(ctx, adapter, 0, 700); err != nil {
+		t.Fatalf("A 推合并结果: %v", err)
+	}
+	// B 再拉：仍然是 1 条待处理冲突（指向最新的远端），不是 2 条。
+	if _, err := b.Pull(ctx, adapter, 800); err != nil {
+		t.Fatal(err)
+	}
+	second, err := b.ListSyncConflicts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second) != 1 {
+		t.Fatalf("同一篇的冲突应只有 1 条待处理，得到 %d 条——旧版本那条已经没有意义，会让人重复处理", len(second))
+	}
+	if second[0].RemoteRev <= first[0].RemoteRev {
+		t.Fatalf("保留的应是更新的那一版远端：%d → %d", first[0].RemoteRev, second[0].RemoteRev)
+	}
+}

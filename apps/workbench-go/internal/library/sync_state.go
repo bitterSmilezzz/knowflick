@@ -434,6 +434,17 @@ func (l *Library) RecordSyncConflict(ctx context.Context, item SyncConflict) err
 	if !l.writable {
 		return ErrReadOnly
 	}
+	// 同一实体只保留**一条**待处理冲突。
+	//
+	// 不这样做的话，同一篇每次拉到一个新的远端版本就多一条：旧那条指向的是
+	// 早就被超越的版本，既没法有意义地「采纳」，又会让用户反复处理同一件事
+	// （实测：A 合并推上去之后，B 那边堆出两条，其中一条指向合并前的版本）。
+	// 冲突列表本来就是按实体展示的，一个实体一条才与界面语义一致。
+	if _, err := l.db.ExecContext(ctx,
+		"DELETE FROM sync_conflicts WHERE entity_kind = ? AND entity_id = ? AND resolved_at IS NULL",
+		item.EntityKind, item.EntityID); err != nil {
+		return errtext.Wrap("清理旧的同步冲突失败", err)
+	}
 	_, err := l.db.ExecContext(ctx, `
 		INSERT INTO sync_conflicts (id, entity_kind, entity_id, local_json, remote_json, local_rev, remote_rev, detected_at)
 		VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,
