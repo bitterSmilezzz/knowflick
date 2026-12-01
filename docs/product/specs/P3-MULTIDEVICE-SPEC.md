@@ -527,6 +527,12 @@ type Adapter interface {
   桌面为这件事专门加过带 body 的重载，安卓照同一口径，并且**拒绝空合并**
   （只给一句「已合并」不给内容）。5 条用例覆盖三种方式 + 拒绝空合并 + 不许把修订号改小；
   退化验证：把「采用远端」改成只标记不落内容 → 2 条红。
+  **2026-12-02 修掉一处字节保真缺陷**：冲突记录存的是**整份分片原始字节**，
+  但 `SyncConflictResolver.parseShardBody` 原先解析成 `JsonObject` 再 `toString()` 重序列化，
+  把桌面编的 `\u003c` / `\u003e` / `\u0026` 还原成裸字符——payload 字节一变，
+  「采用远端」后写下的 `base_fingerprint` 就与桌面不同，下一轮拉取会重复处理同一份内容。
+  改成复用 `SyncShardProtocol.extractPayloadBytes` 从原始字节里切出 payload 子串。
+  用例先红后绿：期望原始 payload 指纹 `b06e38…`、实际重序列化指纹 `d46f70…`，修完两者一致。
   面板本体在 `:app`（`NoteConflictPanel`），`shared-ui` 只提供 `conflictPanel` 插槽——
   与 `syncPanel` 同一做法，避免让只依赖 `:domain` 的界面层反过来依赖 `:shared-data`。
   面板**同时显示两份内容**：只显示「有冲突」而不显示两边各是什么，用户没法判断该留哪份。

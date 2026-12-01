@@ -88,6 +88,44 @@ class SyncConflictResolverTest {
         assertEquals(0, conflicts.load().getOrThrow().size)
     }
 
+    /**
+     * 采用远端后写的基线必须是**原始 payload 字节**的指纹。
+     *
+     * 冲突记录里存的是分片体原始字节；Go 编 payload 时把 `<` `>` `&` 转成
+     * \u003c / \u003e / \u0026。若用 kotlinx 解析再 toString() 重序列化，
+     * 这些转义会被还原成裸字符，指纹就与桌面算的不同——
+     * 结果是「采纳了远端」之后本端基线对不上，下一轮拉取又把它当一次新改动。
+     */
+    @Test
+    fun keepRemoteUsesOriginalPayloadBytesForBaseline() {
+        storage.importNotes(listOf(localNote()), now = 1)
+        val entity = SyncShardProtocol.NoteEntity(
+            id = "n1", title = "a<b>&c", bodyMd = "正文", tags = emptyList(),
+            currentRevision = 2, createdAt = 50, updatedAt = 200,
+        )
+        val originalPayload = SyncShardProtocol.encodeNote(entity)
+        val body = SyncShardProtocol.ShardBody(
+            kind = "note", id = "n1", revision = 2, deletedAt = null,
+            originDevice = "device-a", base = "", payload = originalPayload,
+        )
+        val conflict = SyncConflictStore.Conflict(
+            kind = "note", id = "n1",
+            localJson = "",
+            remoteJson = String(SyncShardProtocol.encode(body), Charsets.UTF_8),
+            localRevision = 1, remoteRevision = 2, detectedAt = 500,
+        )
+        conflicts.record(conflict).getOrThrow()
+
+        assertNull(resolver.resolve(conflict, SyncConflictResolver.Resolution.KEEP_REMOTE, now = 900))
+        val stateEntity = state.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+        assertEquals(
+            SyncShardProtocol.digest(originalPayload),
+            stateEntity.baseFingerprint,
+            "基线必须是原始 payload 字节的指纹，不是重新序列化后的"
+                + "（当前值 ${stateEntity.baseFingerprint.take(12)}）",
+        )
+    }
+
     /** 采用远端时不许把本端修订号改小。 */
     @Test
     fun keepRemoteNeverLowersRevision() {

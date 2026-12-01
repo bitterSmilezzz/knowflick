@@ -108,11 +108,19 @@ class SyncConflictResolver(
         return null
     }
 
-    /** 从冲突里存的整份分片字节解析出分片体。 */
+    /**
+     * 从冲突里存的整份分片字节解析出分片体。
+     *
+     * payload 必须**从原始字节里切出**，不能解析成 JsonObject 再 toString()：
+     * 桌面编 payload 时把 `<` `>` `&` 转成 \u003c / \u003e / \u0026，
+     * kotlinx 解析后再序列化会把它们还原成裸字符，字节一变指纹就变——
+     * 「采用远端」之后本端基线就与桌面不同，下一轮拉取会重复处理同一份内容。
+     */
     private fun parseShardBody(raw: String): SyncShardProtocol.ShardBody? {
         return try {
             val root = Json.parseToJsonElement(raw) as? JsonObject ?: return null
-            val payload = root["payload"] ?: return null
+            val payloadBytes = SyncShardProtocol.extractPayloadBytes(raw.toByteArray(Charsets.UTF_8))
+            if (payloadBytes.isEmpty()) return null
             SyncShardProtocol.ShardBody(
                 kind = root["kind"]?.jsonPrimitive?.content ?: return null,
                 id = root["id"]?.jsonPrimitive?.content ?: return null,
@@ -120,7 +128,7 @@ class SyncConflictResolver(
                 deletedAt = root["deletedAt"].nullLong(),
                 originDevice = root["originDevice"]?.jsonPrimitive?.content ?: "",
                 base = root["base"]?.jsonPrimitive?.content ?: "",
-                payload = payload.toString().toByteArray(Charsets.UTF_8),
+                payload = payloadBytes,
             )
         } catch (_: Exception) {
             null
