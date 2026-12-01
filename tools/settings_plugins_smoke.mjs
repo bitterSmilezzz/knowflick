@@ -371,6 +371,9 @@ try {
       if(command==='project_list') return [{id:'p1',name:'项目 A',description:'',createdAt:1,updatedAt:1,archivedAt:null}];
       if(command==='mcp_server_paths') return {scriptPath:'/test/tools/mcp-server.mjs',libraryDir:'/test/library',scriptExists:true};
       if(command==='mcp_grant_create'){const grant={id:'g1',...args.request,createdAt:1,revokedAt:null,policyVersion:1};grants.push(grant);return {grant,token};}
+      // 新增审计读取：面板会与授权列表并发拉取，未模拟会让整页加载失败。
+      if(command==='mcp_audit_list') return [];
+      if(command==='sync_list_snapshots') return [];
       if(command==='mcp_grant_revoke'){const grant=grants.find(g=>g.id===args.id);if(grant)grant.revokedAt=2;return !!grant;}
       throw new Error('unexpected command');
     }};
