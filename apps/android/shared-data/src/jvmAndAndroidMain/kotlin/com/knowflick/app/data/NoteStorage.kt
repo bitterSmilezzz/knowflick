@@ -114,20 +114,55 @@ class NoteStorage(private val baseDir: File) {
      */
     @Synchronized
     fun applySyncedNote(remote: NoteView, now: Long): String? {
-        if (corruptionDetected) return CORRUPT_MESSAGE
-        val loaded = read() ?: return CORRUPT_MESSAGE
+        return when (val outcome = applySyncedNoteOutcome(remote, now)) {
+            NoteSyncOutcome.Applied -> null
+            is NoteSyncOutcome.Conflict -> outcome.message
+            is NoteSyncOutcome.Failed -> outcome.message
+        }
+    }
+
+    /**
+     * 同步写入的结果。
+     *
+     * 为什么分三类：上层要能区分「这是冲突，留着等人处理」与「这是真出错，整次同步该失败」。
+     * 桌面那边两者是分开的——`errStaleShard` 与 `errShardHistoryDiverged` 都归为冲突，
+     * 其余才是错误。安卓早先把两者都当成错误，一篇笔记冲突就会让**整批**拉取中断，
+     * 同一批里其它笔记的改动全丢了。
+     */
+    sealed class NoteSyncOutcome {
+        /** 写进去了。 */
+        object Applied : NoteSyncOutcome()
+
+        /** 与本机分叉：两份内容都要留着等人处理，不能静默选边。 */
+        data class Conflict(val message: String) : NoteSyncOutcome()
+
+        /** 真出错（文件损坏、写盘失败）：这次同步不算成功。 */
+        data class Failed(val message: String) : NoteSyncOutcome()
+    }
+
+    /**
+     * 写入远端同步过来的一版笔记，并说明是成功、冲突还是失败。
+     *
+     * 与 [applySyncedNote] 同一套语义，区别只是把结果分成三类，
+     * 好让调用方能「记冲突并继续」而不是「整批失败」。
+     */
+    @Synchronized
+    fun applySyncedNoteOutcome(remote: NoteView, now: Long): NoteSyncOutcome {
+        if (corruptionDetected) return NoteSyncOutcome.Failed(CORRUPT_MESSAGE)
+        val loaded = read() ?: return NoteSyncOutcome.Failed(CORRUPT_MESSAGE)
         val current = loaded.notes.firstOrNull { it.id == remote.id }
         val notes = if (current == null) {
             loaded.notes + remote
         } else {
             if (current.currentRevision > remote.currentRevision) {
                 // 远端这一版比本端旧：不覆盖。桌面那边也禁止把修订号改小。
-                return "远端这一版比本端旧，已保留本机内容"
+                // 这算冲突而不是错误——桌面那边把 errStaleShard 也归到冲突。
+                return NoteSyncOutcome.Conflict("远端这一版比本端旧，已保留本机内容")
             }
             if (current.currentRevision == remote.currentRevision &&
                 (current.title != remote.title || current.bodyMd != remote.bodyMd)) {
                 // 同版号内容不同：这是冲突，上层会记冲突，不在这里静默选边。
-                return "同一修订号内容不同，需要人工合并"
+                return NoteSyncOutcome.Conflict("同一修订号内容不同，需要人工合并")
             }
             loaded.notes.map { if (it.id == remote.id) remote else it }
         }
@@ -138,8 +173,10 @@ class NoteStorage(private val baseDir: File) {
             bodyMd = remote.bodyMd,
             savedAt = now,
         )
-        return write(notes, revisions)
+        val error = write(notes, revisions)
+        return if (error == null) NoteSyncOutcome.Applied else NoteSyncOutcome.Failed(error)
     }
+
     /**
      * 导入一批笔记：只插入本地没有的 id，已有的一律**保留本地**（见 [NoteMerge]）。
      * 一条都没新增时不写盘——重复导入不该产生多余的写入，也不该推进任何修订。

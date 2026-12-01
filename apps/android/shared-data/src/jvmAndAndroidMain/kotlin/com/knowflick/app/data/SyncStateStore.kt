@@ -109,10 +109,20 @@ class SyncStateStore(private val baseDir: File) {
     }
 
     /**
-     * 确认某个实体已与远端对齐：写回 syncedRevision 与基线，并清脏。
+     * 确认某个实体已与远端对齐：写回版本、基线、删除态，并清脏。
      *
      * 只清脏不记基线时，下次拉取认不出「本端已越过的那一版」——
      * 桌面 JudgeShard 第 1 步就靠这个基线。
+     *
+     * 与桌面 applyShard 的 sync_state upsert 一一对应：
+     *  - revision = MAX(本端版本, 远端版本)：版本只增不减；
+     *  - synced_revision = 远端版本；
+     *  - base_fingerprint = 远端内容的指纹；
+     *  - deleted_at = 远端删除态（墓碑必须一起落地，否则另一端会再删一次）；
+     *  - local_dirty = 0。
+     *
+     * [deletedAt] 不传时按「远端没有墓碑」处理，清空本端记录——
+     * 桌面写入的也是 excluded.deleted_at，语义一致。
      */
     @Synchronized
     fun acknowledge(
@@ -120,21 +130,58 @@ class SyncStateStore(private val baseDir: File) {
         id: String,
         syncedRevision: Long,
         baseFingerprint: String,
-    ): Result<Unit> {
+        /**
+         * 远端的删除态。
+         *
+         * null 有两种含义，必须分开：
+         *  - `KEEP`：**保持本端现有墓碑不变**（推送后确认时用——本机刚删的笔记不能被自己抹掉墓碑）；
+         *  - `SET(null)`：明确写入「没有墓碑」（拉到远端的恢复时用——另一端恢复了，本机也得跟着恢复）。
+         * 所以这里不用裸 null，而是用一个显式类型。
+         */
+        deletedAt: TombstoneUpdate = TombstoneUpdate.KEEP,
+    ): Result<Entity> {
         val snapshot = load().getOrElse { return Result.failure(it) }
         val key = keyOf(kind, id)
         val existing = snapshot.entities[key]
         val next = if (existing == null) {
             // 远端先到、本端从未写过：仍要落一行，否则下一次推送不知道基线在哪。
             Entity(kind, id, revision = syncedRevision, syncedRevision = syncedRevision,
-                baseFingerprint = baseFingerprint, localDirty = false, deletedAt = null)
+                baseFingerprint = baseFingerprint, localDirty = false,
+                deletedAt = deletedAt.resolve(existing?.deletedAt))
         } else {
-            existing.copy(syncedRevision = syncedRevision, baseFingerprint = baseFingerprint, localDirty = false)
+            existing.copy(
+                revision = maxOf(existing.revision, syncedRevision),
+                syncedRevision = syncedRevision,
+                baseFingerprint = baseFingerprint,
+                localDirty = false,
+                deletedAt = deletedAt.resolve(existing.deletedAt),
+            )
         }
         if (!write(snapshot.entities + (key to next), snapshot.seenShards)) {
             return Result.failure(IllegalStateException(WRITE_MESSAGE))
         }
-        return Result.success(Unit)
+        return Result.success(next)
+    }
+
+    /**
+     * 墓碑的更新方式：保持现状、明确置空、明确写入时间。
+     *
+     * 为什么不用裸 null：null 既可能表示「远端没有墓碑」，也可能表示「这次不碰墓碑」，
+     * 两者在推送与拉取两条路上含义相反——混用会在拉取后把本机的墓碑悄悄抹掉，
+     * 于是删除不传播、笔记又冒出来。
+     */
+    sealed class TombstoneUpdate {
+        /** 保持本端现有墓碑不变。 */
+        object KEEP : TombstoneUpdate()
+
+        /** 明确写入某个删除时间；null 表示「明确没有墓碑」。 */
+        data class SET(val value: Long?) : TombstoneUpdate()
+
+        /** 按当前值算出新值。 */
+        fun resolve(current: Long?): Long? = when (this) {
+            is KEEP -> current
+            is SET -> value
+        }
     }
 
     /** 回执：这份分片本端处理过（重放保护）。 */

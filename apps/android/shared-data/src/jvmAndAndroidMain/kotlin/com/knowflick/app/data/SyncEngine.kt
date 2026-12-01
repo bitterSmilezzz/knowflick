@@ -23,6 +23,8 @@ class SyncEngine(
     private val device: String,
     /** 落盘用；应用远端内容时写进本机的权威副本。 */
     private val storage: NoteStorage? = null,
+    /** 冲突副本的落盘处；没有它时冲突只计数不留内容。 */
+    private val conflictStore: SyncConflictStore? = null,
 ) {
 
     /** 一次推送的回执。 */
@@ -81,8 +83,12 @@ class SyncEngine(
                 shards.add(name)
             }
             // 确认推送：记基线并清脏，否则这个改动会被反复推。
-            state.acknowledge("note", note.id, entity.revision, SyncShardProtocol.digest(payload))
-                .getOrElse { return Result.failure(it) }
+            // 墓碑**保持不变**：本机刚删的笔记不能被自己确认动作抹掉墓碑，
+            // 否则下一轮拉取时本端会以为「这篇还活着」。
+            state.acknowledge(
+                "note", note.id, entity.revision, SyncShardProtocol.digest(payload),
+                SyncStateStore.TombstoneUpdate.KEEP,
+            ).getOrElse { return Result.failure(it) }
         }
         return Result.success(PushResult(uploaded, skipped, shards))
     }
@@ -97,9 +103,8 @@ class SyncEngine(
     fun pull(localNotes: List<NoteView>, now: Long = System.currentTimeMillis()): Result<PullResult> {
         val page = adapter.list().getOrElse { return Result.failure(it) }
         val ordered = page.objects.sortedWith(compareBy({ it.name }, { shardRevision(it.name) ?: 0 }))
-        val snapshot = state.load().getOrElse { return Result.failure(it) }
         var applied = 0
-        var conflicts = 0
+        var conflictCount = 0
         var skipped = 0
         val shards = mutableListOf<String>()
         for (ref in ordered) {
@@ -135,7 +140,11 @@ class SyncEngine(
             }
             val local = localNotes.firstOrNull { it.id == body.id }
             val localPayload = local?.let { SyncShardProtocol.encodeNote(it.toShardEntity()) }
-            val localEntity = snapshot.entities[SyncStateStore.keyOf(body.kind, body.id)]
+            // 状态**每片重读**：同一实体的后续分片要对着刚写下的基线判定。
+            // 早先只在循环外读一次，于是第二片还在用过期基线——
+            // 远端先来一份墓碑、随后又来一份旧内容，本机就会被旧内容复活。
+            val localEntity = state.load().getOrElse { return Result.failure(it) }
+                .entities[SyncStateStore.keyOf(body.kind, body.id)]
             val decision = SyncJudgement.judge(
                 SyncJudgement.Input(
                     kind = body.kind,
@@ -148,26 +157,101 @@ class SyncEngine(
                     localPayload = localPayload,
                     localDeleted = localEntity?.deletedAt != null,
                     localSyncedRevision = localEntity?.syncedRevision,
-                    historyHasContent = false,
+                    historyHasContent = historyHasContent(body),
                 ),
             )
             when (decision.action) {
-                SyncJudgement.ACTION_CONFLICT -> conflicts++
+                SyncJudgement.ACTION_CONFLICT -> {
+                    conflictCount++
+                    // 冲突要**留住远端那份内容**：只加计数的话它就没人要了，
+                    // 表现是「同步说成功，另一台的改动悄悄没了」——正是规格禁止的静默选边。
+                    conflictStore?.record(
+                        SyncConflictStore.Conflict(
+                            kind = body.kind,
+                            id = body.id,
+                            localJson = localPayload?.let { String(it, Charsets.UTF_8) } ?: "",
+                            remoteJson = String(body.payload, Charsets.UTF_8),
+                            localRevision = local?.currentRevision ?: 0,
+                            remoteRevision = body.revision,
+                            detectedAt = now,
+                        ),
+                    )?.getOrElse { return Result.failure(it) }
+                }
                 SyncJudgement.ACTION_APPLY -> {
-                    applied++
-                    shards.add(ref.name)
                     val remoteNote = body.payload.toNoteView()
                     if (remoteNote != null) {
-                        storage?.applySyncedNote(remoteNote, now)?.let { error ->
-                            return Result.failure(IllegalStateException(error))
+                        when (val outcome = storage?.applySyncedNoteOutcome(remoteNote, now)) {
+                            null, NoteStorage.NoteSyncOutcome.Applied -> Unit
+                            is NoteStorage.NoteSyncOutcome.Conflict -> {
+                                // 冲突：记下来并继续处理后面的分片，
+                                // 不能因为一篇冲突就把整批拉取中断。
+                                conflictCount++
+                                conflictStore?.record(
+                                    SyncConflictStore.Conflict(
+                                        kind = body.kind,
+                                        id = body.id,
+                                        localJson = localPayload?.let { String(it, Charsets.UTF_8) } ?: "",
+                                        remoteJson = String(body.payload, Charsets.UTF_8),
+                                        localRevision = local?.currentRevision ?: 0,
+                                        remoteRevision = body.revision,
+                                        detectedAt = now,
+                                    ),
+                                )?.getOrElse { return Result.failure(it) }
+                                state.rememberShard(ref.name).getOrElse { return Result.failure(it) }
+                                continue
+                            }
+                            is NoteStorage.NoteSyncOutcome.Failed -> {
+                                return Result.failure(IllegalStateException(outcome.message))
+                            }
                         }
                     }
+                    applied++
+                    shards.add(ref.name)
+                    // 应用之后必须写回同步状态：基线、已对齐版本、删除态都要落。
+                    // 不写的话本端仍然算「脏的」，下一轮又把这份内容判一次。
+                    state.acknowledge(
+                        body.kind,
+                        body.id,
+                        body.revision,
+                        SyncShardProtocol.digest(body.payload),
+                        SyncStateStore.TombstoneUpdate.SET(body.deletedAt),
+                    ).getOrElse { return Result.failure(it) }
+                }
+                SyncJudgement.ACTION_ACKNOWLEDGE -> {
+                    // 内容相同：确认基线，让下一轮能认出「这一版本端已越过」。
+                    state.acknowledge(
+                        body.kind,
+                        body.id,
+                        body.revision,
+                        SyncShardProtocol.digest(body.payload),
+                        SyncStateStore.TombstoneUpdate.SET(body.deletedAt),
+                    ).getOrElse { return Result.failure(it) }
+                    skipped++
                 }
                 else -> skipped++
             }
             state.rememberShard(ref.name).getOrElse { return Result.failure(it) }
         }
-        return Result.success(PullResult(applied, conflicts, skipped, shards))
+        return Result.success(PullResult(applied, conflictCount, skipped, shards))
+    }
+
+    /**
+     * 远端这份内容是否在本机历史里出现过。
+     *
+     * 与桌面 `noteContentInLocalHistory` 同一口径：同一条笔记、同样的标题与正文
+     *曾经写过，就算「共同祖先」，本端已经越过这一版，不必再应用。
+     *
+     * 没有存储层（纯状态测试）时一律 false——那表示「查不了历史」，
+     * 判据会退回到基线比对这一步，仍然是安全的一侧。
+     */
+    private fun historyHasContent(body: SyncShardProtocol.ShardBody): Boolean {
+        if (body.kind != "note") return false
+        val store = storage ?: return false
+        val remote = body.payload.toNoteView() ?: return false
+        val revisions = store.snapshot().revisions
+        return revisions.any {
+            it.noteId == body.id && it.title == remote.title && it.bodyMd == remote.bodyMd
+        }
     }
 
     /** 把远端分片的 payload 字节解成本机笔记。 */

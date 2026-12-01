@@ -52,6 +52,47 @@ class SyncStateStoreTest {
         assertFalse(entity.localDirty)
     }
 
+    /**
+     * KEEP 必须保住本端墓碑：推送后确认时若把墓碑抹掉，
+     * 本机删掉的笔记下一轮拉取会被远端「还活着」的内容复活。
+     */
+    @Test
+    fun acknowledgeKeepPreservesTombstone() {
+        val store = SyncStateStore(tempDir())
+        store.touch("note", "n1", deletedAt = 999).getOrThrow()
+        store.acknowledge(
+            "note", "n1", syncedRevision = 1, baseFingerprint = "abc",
+            deletedAt = SyncStateStore.TombstoneUpdate.KEEP,
+        ).getOrThrow()
+        val entity = store.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+        assertEquals("KEEP 不该动墓碑", 999L, entity.deletedAt)
+    }
+
+    /** SET(null) 是「明确没有墓碑」：另一端恢复到主列表时本机也要跟着恢复。 */
+    @Test
+    fun acknowledgeSetNullClearsTombstone() {
+        val store = SyncStateStore(tempDir())
+        store.touch("note", "n1", deletedAt = 999).getOrThrow()
+        store.acknowledge(
+            "note", "n1", syncedRevision = 2, baseFingerprint = "abc",
+            deletedAt = SyncStateStore.TombstoneUpdate.SET(null),
+        ).getOrThrow()
+        val entity = store.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+        assertEquals("SET(null) 要清墓碑", null, entity.deletedAt)
+    }
+
+    /** 确认对齐时版本取最大值：版本只增不减。 */
+    @Test
+    fun acknowledgeKeepsTheHigherRevision() {
+        val store = SyncStateStore(tempDir())
+        store.touch("note", "n1").getOrThrow()
+        store.touch("note", "n1").getOrThrow()
+        store.touch("note", "n1").getOrThrow()
+        store.acknowledge("note", "n1", syncedRevision = 1, baseFingerprint = "abc").getOrThrow()
+        val entity = store.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+        assertEquals("远端版本更低时不该把本端版本改小", 3L, entity.revision)
+    }
+
     @Test
     fun seenShardsAccumulateAndDedupe() {
         val store = SyncStateStore(tempDir())

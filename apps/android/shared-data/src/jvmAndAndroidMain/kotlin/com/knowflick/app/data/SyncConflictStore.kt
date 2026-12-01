@@ -1,0 +1,128 @@
+package com.knowflick.app.data
+
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 同步冲突的本地副本（P3-5.3），对应桌面 `sync_conflicts` 表。
+ *
+ * 为什么必须落盘：判据说「记冲突」时**不应用**远端内容，
+ * 只在计数里加一的话，那份远端内容就没人要了——
+ * 表现为「同步说成功，但另一台的改动悄悄没了」，也就是规格里禁止的「静默选一边」。
+ * 桌面把它落进 `sync_conflicts` 表并留给人处理；安卓这一层先把它留住，
+ * 让人至少能在文件里看到两份内容各是什么。
+ *
+ * 一条实体只留一条未解决的冲突：旧那条指向的版本已被超越，
+ * 既没法有意义地「采纳」，又会让用户反复处理同一件事（与桌面同一口径）。
+ */
+class SyncConflictStore(private val baseDir: File) {
+
+    init {
+        baseDir.mkdirs()
+    }
+
+    /** 一条未解决的冲突。 */
+    data class Conflict(
+        val kind: String,
+        val id: String,
+        /** 本机这一版的 JSON（原始字节的文本形式）。 */
+        val localJson: String,
+        /** 远端这一版的 JSON。 */
+        val remoteJson: String,
+        val localRevision: Long,
+        val remoteRevision: Long,
+        val detectedAt: Long,
+    )
+
+    private val file: File get() = File(baseDir, FILE_NAME)
+
+    /** 读全部未解决的冲突；损坏返回失败而不是空表。 */
+    fun load(): Result<List<Conflict>> {
+        if (!file.exists()) return Result.success(emptyList())
+        return try {
+            val root = Json.parseToJsonElement(file.readText())
+            val list = root as? JsonArray ?: return Result.failure(IllegalStateException(CORRUPT_MESSAGE))
+            val items = mutableListOf<Conflict>()
+            list.forEach { element ->
+                val obj = element as? JsonObject ?: return Result.failure(IllegalStateException(CORRUPT_MESSAGE))
+                items += Conflict(
+                    kind = obj["kind"]?.jsonPrimitive?.content ?: return Result.failure(IllegalStateException(CORRUPT_MESSAGE)),
+                    id = obj["id"]?.jsonPrimitive?.content ?: return Result.failure(IllegalStateException(CORRUPT_MESSAGE)),
+                    localJson = obj["localJson"]?.jsonPrimitive?.content ?: "",
+                    remoteJson = obj["remoteJson"]?.jsonPrimitive?.content ?: "",
+                    localRevision = obj["localRevision"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
+                    remoteRevision = obj["remoteRevision"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
+                    detectedAt = obj["detectedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
+                )
+            }
+            Result.success(items)
+        } catch (_: Exception) {
+            Result.failure(IllegalStateException(CORRUPT_MESSAGE))
+        }
+    }
+
+    /**
+     * 记一条冲突（同一实体只留最新一条）。
+     *
+     * 写失败要报错：冲突没留住 = 远端那份内容丢了 = 静默选边。
+     */
+    @Synchronized
+    fun record(conflict: Conflict): Result<Unit> {
+        val existing = load().getOrElse { return Result.failure(it) }
+        val kept = existing.filter { !(it.kind == conflict.kind && it.id == conflict.id) } + conflict
+        return write(kept)
+    }
+
+    /** 解决一条冲突（人工处理完）。 */
+    @Synchronized
+    fun resolve(kind: String, id: String): Result<Unit> {
+        val existing = load().getOrElse { return Result.failure(it) }
+        return write(existing.filter { !(it.kind == kind && it.id == id) })
+    }
+
+    /** 未解决的冲突条数；读失败返回 -1，界面据此显示「读不出来」而不是「没有冲突」。 */
+    fun countOrError(): Int {
+        val loaded = load()
+        return loaded.getOrElse { return -1 }.size
+    }
+
+    private fun write(items: List<Conflict>): Result<Unit> {
+        val payload = buildJsonArray {
+            items.forEach { conflict ->
+                add(buildJsonObject {
+                    put("kind", JsonPrimitive(conflict.kind))
+                    put("id", JsonPrimitive(conflict.id))
+                    put("localJson", JsonPrimitive(conflict.localJson))
+                    put("remoteJson", JsonPrimitive(conflict.remoteJson))
+                    put("localRevision", JsonPrimitive(conflict.localRevision))
+                    put("remoteRevision", JsonPrimitive(conflict.remoteRevision))
+                    put("detectedAt", JsonPrimitive(conflict.detectedAt))
+                })
+            }
+        }
+        val temp = File(baseDir, FILE_NAME + ".tmp")
+        return try {
+            temp.writeText(payload.toString())
+            if (!temp.renameTo(file)) {
+                temp.delete()
+                return Result.failure(IllegalStateException(WRITE_MESSAGE))
+            }
+            Result.success(Unit)
+        } catch (_: Exception) {
+            temp.delete()
+            Result.failure(IllegalStateException(WRITE_MESSAGE))
+        }
+    }
+
+    companion object {
+        const val FILE_NAME = "sync-conflicts.json"
+        const val CORRUPT_MESSAGE = "同步冲突文件损坏，已停止读写；请检查 store/sync-conflicts.json。"
+        const val WRITE_MESSAGE = "同步冲突写入失败；远端那份内容可能没留住。"
+    }
+}

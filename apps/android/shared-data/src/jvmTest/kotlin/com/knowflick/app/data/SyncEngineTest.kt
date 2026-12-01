@@ -215,6 +215,144 @@ class SyncEngineTest {
         }
     }
 
+    /**
+     * 拉到远端内容后必须写回同步基线与已对齐版本。
+     *
+     * 不写的后果：本端仍算「脏的」，下一轮又把同一份内容判一次；
+     * 而且基线为空时判据第 1 步（「与上次共同内容一致，本端已越过这一版」）
+     * 永远不会触发——远端发一份旧版本过来，本机就会把它当成新改动应用上去。
+     */
+    @Test
+    fun pullRecordsBaselineAfterApplying() {
+        val server = MiniWebDavServer()
+        try {
+            val source = SyncStateStore(tempDir())
+            source.touch("note", "n1").getOrThrow()
+            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
+                .push(listOf(note("n1", "远端标题", "远端正文"))).getOrThrow()
+
+            val state = SyncStateStore(tempDir())
+            val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b")
+            engine.pull(emptyList()).getOrThrow()
+
+            val entity = state.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+            assertEquals("已对齐版本要记下来", 1L, entity.syncedRevision)
+            assertTrue("基线要记下来，否则认不出已越过的版本", entity.baseFingerprint.isNotEmpty())
+            assertTrue("应用远端内容后本端不该再是脏的", !entity.localDirty)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * 冲突不能把整批拉取中断。
+     *
+     * 早先一篇冲突笔记会让 [com.knowflick.app.data.SyncEngine.pull] 整条返回失败，
+     * 同一批里其它笔记的改动全丢了——用户看到的是「同步失败」，却不知道自己丢了什么。
+     */
+    @Test
+    fun conflictDoesNotAbortTheWholeBatch() {
+        val server = MiniWebDavServer()
+        try {
+            val source = SyncStateStore(tempDir())
+            source.touch("note", "n1").getOrThrow()
+            source.touch("note", "n2").getOrThrow()
+            val remote = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
+            remote.push(listOf(note("n1", "远端标题", "远端正文"), note("n2", "远端标题二", "远端正文二")))
+                .getOrThrow()
+
+            val state = SyncStateStore(tempDir())
+            // n1 本机有独立改动 → 冲突；n2 本机没有 → 正常应用。
+            state.touch("note", "n1").getOrThrow()
+            val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b")
+            val pull = engine.pull(listOf(note("n1", "本地标题", "本地正文")))
+            assertTrue("不该整批失败：${pull.exceptionOrNull()?.message}", pull.isSuccess)
+            assertEquals(1, pull.getOrThrow().conflicts)
+            // n2 本机没有 → 正常应用；冲突的 n1 不算进去。
+            assertEquals("冲突的那篇不该被应用，其余的照常应用", 1, pull.getOrThrow().applied)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * 判据说「应用」、但写入时才发现同修订号内容不同——这条路也不能中断整批。
+     *
+     * 与上一条的区别在**冲突从哪冒出来**：那条是判据第 4 步就判成冲突，
+     * 这条是判据放行、写库时才发现「同一修订号在库里已有不同内容」
+     * （桌面那边叫 errShardHistoryDiverged）。
+     *
+     * 构造用的是**调用方列表过期**这个真实情形：拉取的入参是本机笔记列表，
+     * 它可能比盘上旧（同步过程中被别的路径改过）。判据据此以为本端没有这篇，
+     * 放行写入；写库时才发现盘上同修订号的内容不一样。
+     *
+     * 这条用例是补出来的：把冲突还原成「整批失败」时上一条**照样绿**，
+     * 因为它根本没走到写入那一步——不补就等于这道分支没有守卫。
+     */
+    @Test
+    fun sameRevisionDivergenceDoesNotAbortTheBatch() {
+        val server = MiniWebDavServer()
+        try {
+            val source = SyncStateStore(tempDir())
+            source.touch("note", "n1").getOrThrow()
+            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
+                .push(listOf(note("n1", "远端标题", "远端正文"))).getOrThrow()
+
+            val dir = tempDir()
+            val storage = NoteStorage(dir)
+            // 盘上先有同 id、同修订号（1）但内容不同的一篇。
+            storage.importNotes(listOf(note("n1", "本地标题", "本地正文")), now = 1)
+            val state = SyncStateStore(dir)
+            val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b", storage)
+            // 入参给空列表 = 调用方以为本端没有这篇（列表过期）。
+            val pull = engine.pull(emptyList())
+            assertTrue("不该整批失败：${pull.exceptionOrNull()?.message}", pull.isSuccess)
+            assertEquals("同修订号内容不同要记成冲突", 1, pull.getOrThrow().conflicts)
+            assertEquals("冲突的那篇不该被写进去", 0, pull.getOrThrow().applied)
+            // 本地内容必须原样保留：静默选边是规格禁止的。
+            val local = storage.snapshot().notes.first { it.id == "n1" }
+            assertEquals("本地标题", local.title)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * 冲突必须**留住远端那份内容**。
+     *
+     * 只加计数的话，那份内容就没人要了：表现是「同步说成功，另一台的改动悄悄没了」，
+     * 正是规格里明令禁止的「静默选一边」。
+     */
+    @Test
+    fun conflictKeepsRemoteContentOnDisk() {
+        val server = MiniWebDavServer()
+        try {
+            val source = SyncStateStore(tempDir())
+            source.touch("note", "n1").getOrThrow()
+            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
+                .push(listOf(note("n1", "远端标题", "远端正文"))).getOrThrow()
+
+            val state = SyncStateStore(tempDir())
+            state.touch("note", "n1").getOrThrow()
+            val store = SyncConflictStore(tempDir())
+            val engine = SyncEngine(
+                WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b", null, store,
+            )
+            engine.pull(listOf(note("n1", "本地标题", "本地正文"))).getOrThrow()
+
+            val conflicts = store.load().getOrThrow()
+            assertEquals("冲突要留一条", 1, conflicts.size)
+            assertEquals("note", conflicts[0].kind)
+            assertEquals("n1", conflicts[0].id)
+            assertTrue(
+                "远端那份内容必须留在冲突记录里",
+                conflicts[0].remoteJson.contains("远端标题"),
+            )
+        } finally {
+            server.stop()
+        }
+    }
+
     // 鉴权头缺失时服务端要拒：说明安卓确实带上了 Basic 鉴权。
     @Test
     fun basicAuthIsSent() {
