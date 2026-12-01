@@ -76,6 +76,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "sync_list_devices": {"service": "PreviewService","method": "ListSyncDevices","args": ["generation"]},
   "sync_revoke_device": {"service": "PreviewService","method": "RevokeSyncDevice","args": ["generation","id"]},
   "sync_list_conflicts": {"service": "PreviewService","method": "ListSyncConflicts","args": ["generation"]},
+  "sync_list_displaced_revisions": {"service": "PreviewService","method": "ListDisplacedRevisions","args": ["generation","before","limit"]},
   "sync_resolve_conflict_with_body": {"service": "PreviewService","method": "ResolveSyncConflictWithBody","args": ["generation","id","resolution","title","bodyMd"]},
   "sync_list_snapshots": {"service": "PreviewService","method": "ListMergeSnapshots","args": ["generation"]},
   "graph_neighbors": {"service": "PreviewService","method": "GraphNeighbors","args": ["generation","noteID","limit"]},

@@ -23,6 +23,7 @@ import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
 import { syncListConflicts, syncListDevices, syncListSnapshots, syncResolveConflictWithBody, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
+import { DisplacedRevisionsPanel } from "./DisplacedRevisionsPanel";
 import { conflictPair } from "./syncConflictSummary";
 import { userError } from "./userError";
 import { webdavBackupReceipt } from "./backupCollect";
@@ -854,6 +855,7 @@ export function WorkspaceSettings({
                       ))}
                     </div>
                   ) : null}
+                  {inShell() ? <DisplacedRevisionsPanel key={dir} dir={dir} /> : null}
                   {syncSnapshots.length > 0 ? (
                     <p className="ws-hint" style={{ margin: 0 }}>
                       可回退的合并前快照 {syncSnapshots.length} 份（最新在前）：{syncSnapshots[0]}

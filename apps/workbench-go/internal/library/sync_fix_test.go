@@ -1211,3 +1211,157 @@ func TestDisplacedRevisionKeepsOnlyFirstPerVersion(t *testing.T) {
 		t.Fatalf("留下的应是第一次丢掉的那份，得到 %q", title)
 	}
 }
+
+// 祖先跳过用的是「标题+正文在历史里出现过」，它有个已知误伤面：
+// 对端**独立改出**与本端某一版完全相同的文字时，会被当成祖先跳过。
+// 这里如实钉住当前行为，免得以后有人以为它能区分「同一份内容的不同来源」。
+//
+// 为什么接受这个误伤：没有来源信息时，两段文字完全相同的内容无法区分
+// 「我写过」与「他也写成了这样」；而跳过它不会丢内容（本端已经有同样的文字），
+// 代价是那条改动不会出现在冲突列表里。
+func TestSyncSkipsIdenticalTextFromPeerEvenIfIndependent(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newRealWebDAV(t)
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 两端各自独立改成**完全相同**的文字。
+	for _, lib := range []*Library{a, b} {
+		note, err := lib.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatal(err)
+		}
+		if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "同一句话", Body: "同一段正文"}, note.Revision, 200); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := lib.Push(ctx, adapter, 0, 300); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// B 拉 A 的那份：内容完全相同，因此跳过、不记冲突（内容不会丢）。
+	pull, err := b.Pull(ctx, adapter, 400)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pull.Conflicts != 0 {
+		t.Fatalf("两端文字完全相同时不该记冲突，得到 %+v", pull)
+	}
+	if got, _ := b.get(ctx, "note-active"); got == nil || got.Body != "同一段正文" {
+		t.Fatalf("内容应当完好，得到 %v", got)
+	}
+}
+
+// 素材没有历史表，靠「与 base_fingerprint 比对」认旧版。
+// 回执丢失之后远端残留的旧素材分片仍然会被跳过，而不是变成假冲突——
+// 这一条把当前行为钉住，免得以后有人以为「回执一丢就会满屏冲突」。
+func TestSyncMaterialShardStaysQuietAfterReceiptLoss(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newRealWebDAV(t)
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.Push(ctx, adapter, 0, 200); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Pull(ctx, adapter, 300); err != nil {
+		t.Fatal(err)
+	}
+	// 回执全丢（换设备、或裁剪到极限）：这是最容易出问题的状态。
+	if _, err := b.db.ExecContext(ctx, "DELETE FROM sync_seen_shards"); err != nil {
+		t.Fatal(err)
+	}
+	// 没有任何本地改动时再拉：重复的旧分片必须被安静跳过，不能制造冲突。
+	pull, err := b.Pull(ctx, adapter, 400)
+	if err != nil {
+		t.Fatalf("拉取不该失败: %v", err)
+	}
+	if pull.Conflicts != 0 || pull.Applied != 0 {
+		t.Fatalf("回执丢失但内容没变，应全部跳过，得到 %+v", pull)
+	}
+	var conflicts int
+	if err := b.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sync_conflicts").Scan(&conflicts); err != nil {
+		t.Fatal(err)
+	}
+	if conflicts != 0 {
+		t.Fatalf("不该凭空造冲突，得到 %d 条", conflicts)
+	}
+}
+
+// 被「采用远端」覆盖掉的本地历史必须能被用户取回。
+// 只留在表里而没有任何入口，「我们替你留着」就是句空话。
+func TestListDisplacedRevisionsExposesOverwrittenContent(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lib, dir := newDocumentLibrary(t)
+	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	note, err := lib.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.Upsert(ctx, Note{ID: "note-active", Title: "我写的那一版", Body: "我写的正文"}, note.Revision, 150); err != nil {
+		t.Fatal(err)
+	}
+	// 早期库没有唯一约束，重复打开也不会重建这张表。
+	if _, err := lib.db.ExecContext(ctx, "DROP TABLE sync_displaced_revisions; CREATE TABLE sync_displaced_revisions (note_id TEXT NOT NULL, revision INTEGER NOT NULL, title TEXT NOT NULL, body_md TEXT NOT NULL, saved_at INTEGER NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := lib.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyRemoteNoteForce(ctx, tx, backupNote{ID: "note-active", Title: "远端标题", BodyMD: "远端正文", CurrentRevision: 2}, 2, true); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("采用远端: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	items, err := lib.ListDisplacedRevisions(ctx, 0, 0)
+	if err != nil {
+		t.Fatalf("读被覆盖的修订: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("应有 1 条被覆盖的修订，得到 %d 条", len(items))
+	}
+	if items[0].Title != "我写的那一版" || items[0].BodyMD != "我写的正文" {
+		t.Fatalf("被覆盖的内容应原样可读，得到 %q / %q", items[0].Title, items[0].BodyMD)
+	}
+	if _, err := lib.db.ExecContext(ctx, "INSERT INTO sync_displaced_revisions (note_id, revision, title, body_md, saved_at) VALUES (?, ?, ?, ?, ?)", "older-note", 1, "后记录的旧稿", "还有一份正文", 10); err != nil {
+		t.Fatal(err)
+	}
+	first, err := lib.ListDisplacedRevisions(ctx, 0, 1)
+	if err != nil || len(first) != 1 || first[0].NoteID != "older-note" {
+		t.Fatalf("第一页应按保留顺序返回最近写入的版本: %+v, %v", first, err)
+	}
+	next, err := lib.ListDisplacedRevisions(ctx, first[0].ID, 1)
+	if err != nil || len(next) != 1 || next[0] != items[0] {
+		t.Fatalf("下一页应取回前一条而无重复: %+v, %v", next, err)
+	}
+	// 当前内容仍应是远端那份。
+	after, err := lib.get(ctx, "note-active")
+	if err != nil || after == nil || after.Body != "远端正文" {
+		t.Fatalf("当前内容应是远端那份: %+v, %v", after, err)
+	}
+}

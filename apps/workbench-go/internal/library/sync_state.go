@@ -593,6 +593,46 @@ func (l *Library) resolveSyncConflict(ctx context.Context, id, resolution, merge
 	return nil
 }
 
+// DisplacedRevision 是用户采用远端时保留的本地版本。
+type DisplacedRevision struct {
+	ID       int64  `json:"id"`
+	NoteID   string `json:"noteId"`
+	Revision int64  `json:"revision"`
+	Title    string `json:"title"`
+	BodyMD   string `json:"bodyMd"`
+	SavedAt  int64  `json:"savedAt"`
+}
+
+// ListDisplacedRevisions 按保留次序倒序分页。before 为 0 时读取第一页。
+func (l *Library) ListDisplacedRevisions(ctx context.Context, before, limit int64) ([]DisplacedRevision, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 21
+	}
+	items := make([]DisplacedRevision, 0)
+	if !l.writable {
+		var exists bool
+		err := l.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sync_displaced_revisions')").Scan(&exists)
+		if err != nil || !exists {
+			return items, errtext.Wrap("检查被覆盖的笔记修订表失败", err)
+		}
+	}
+	rows, err := l.db.QueryContext(ctx, `
+		SELECT rowid, note_id, revision, title, body_md, saved_at FROM sync_displaced_revisions
+		WHERE (?1 = 0 OR rowid < ?1) ORDER BY rowid DESC LIMIT ?2`, before, limit)
+	if err != nil {
+		return nil, errtext.Wrap("读取被覆盖的笔记修订失败", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item DisplacedRevision
+		if err := rows.Scan(&item.ID, &item.NoteID, &item.Revision, &item.Title, &item.BodyMD, &item.SavedAt); err != nil {
+			return nil, errtext.Wrap("读取被覆盖的笔记修订失败", err)
+		}
+		items = append(items, item)
+	}
+	return items, errtext.Wrap("读取被覆盖的笔记修订失败", rows.Err())
+}
+
 // syncConflictPayload 是冲突里两份内容的形状：引擎只比较、不解释字段语义。
 type syncConflictPayload struct {
 	Kind string          `json:"kind"`

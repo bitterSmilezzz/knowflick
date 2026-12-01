@@ -1099,6 +1099,16 @@ export function syncListConflicts(dir?: string): Promise<SyncConflictInfo[]> {
 }
 
 /**
+ * 被「采用远端」覆盖掉的本地历史（最新在前）。
+ *
+ * 只在库里可查：这些内容**不在备份包里**。给出口是为了让用户真能取回自己写过的东西，
+ * 而不是只有一句「我们替你留着」。
+ */
+export function syncListDisplacedRevisions(dir: string, before: number, limit: number): Promise<Array<{ id: number; noteId: string; revision: number; title: string; bodyMd: string; savedAt: number }>> {
+  return invoke("sync_list_displaced_revisions", { before, limit, dir });
+}
+
+/**
  * 处理一条冲突并**把结果写进本库**。
  *
  * 这是唯一入口：早先还有个只写 `resolved_at` 的 `sync_resolve_conflict`，

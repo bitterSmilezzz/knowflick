@@ -150,6 +150,18 @@ func (s *PreviewService) ResolveSyncConflictWithBody(ctx context.Context, genera
 	return s.current.ResolveSyncConflictWithBody(ctx, id, resolution, title, bodyMd, time.Now().UnixMilli())
 }
 
+// ListDisplacedRevisions 返回被「采用远端」覆盖掉的本地历史。
+//
+// 必须如实说明边界：这些内容**不在备份包里**，只是还能从库里取回。
+func (s *PreviewService) ListDisplacedRevisions(ctx context.Context, generation int, before, limit int64) ([]library.DisplacedRevision, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.ListDisplacedRevisions(ctx, before, limit)
+}
+
 // ListMergeSnapshots 返回可回退的合并前快照（最新在前）。
 func (s *PreviewService) ListMergeSnapshots(ctx context.Context, generation int) ([]string, error) {
 	s.mu.RLock()

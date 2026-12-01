@@ -530,9 +530,9 @@ func applyRemoteNoteForce(ctx context.Context, tx *sql.Tx, note backupNote, revi
 		// 拉取路径本来就会被 errShardHistoryDiverged 挡住，到不了这里。
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO sync_displaced_revisions (note_id, revision, title, body_md, saved_at)
-			SELECT note_id, revision, title, body_md, saved_at FROM note_revisions
-			WHERE note_id = ? AND revision = ? AND (title <> ? OR body_md <> ?)
-			ON CONFLICT (note_id, revision) DO NOTHING`,
+			SELECT h.note_id, h.revision, h.title, h.body_md, h.saved_at FROM note_revisions h
+			WHERE h.note_id = ? AND h.revision = ? AND (h.title <> ? OR h.body_md <> ?)
+			AND NOT EXISTS (SELECT 1 FROM sync_displaced_revisions d WHERE d.note_id = h.note_id AND d.revision = h.revision)`,
 			note.ID, revision, note.Title, note.BodyMD); err != nil {
 			return errtext.Wrap("移出被覆盖的笔记修订失败", err)
 		}

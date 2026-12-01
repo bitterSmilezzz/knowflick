@@ -394,7 +394,14 @@ try {
   await browser("eval", `(async()=>{
     window.kfWebdavUploadOptions=[];
     window.kfWebdavCredentialWrites=0;
+    window.kfDisplacedRequests=[];
+    const revisions=Array.from({length:21}, (_,i)=>({id:21-i,noteId:'note-'+(21-i),revision:3,title:'保留稿 '+(21-i),bodyMd:'完整正文 '+(21-i),savedAt:1}));
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async (text)=>{window.kfCopiedRevision=text;}}});
     window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
+      if(command==='sync_list_displaced_revisions') {
+        window.kfDisplacedRequests.push(args);
+        return revisions.filter(item=>!args.before || item.id<args.before).slice(0,args.limit);
+      }
       if(command==='read_webdav_credential') return '';
       if(command==='write_webdav_credential'){ window.kfWebdavCredentialWrites++; return null; }
       if(command==='webdav_upload_backup'){
@@ -453,6 +460,34 @@ try {
     assert.fail(`同步区里找不到「立即同步」按钮：${JSON.stringify(inShellButton)}`);
   }
   console.log("PASS 同步区在设置页里渲染出「立即同步」按钮");
+
+  const displaced = '[aria-label="被覆盖的本地笔记版本"]';
+  await check('window.kfDisplacedRequests.length === 0', "未点开时不读取被覆盖版本");
+  await clickButton("查看被覆盖的本地版本");
+  await check('document.querySelectorAll(' + JSON.stringify(displaced + ' details') + ').length === 20 && window.kfDisplacedRequests[0]?.limit === 21', "设置页只展示第一页");
+  await clickButton("查看更多版本");
+  await check('document.querySelectorAll(' + JSON.stringify(displaced + ' details') + ').length === 21 && window.kfDisplacedRequests[1]?.before === 2 && window.kfDisplacedRequests[1]?.dir === "/test/library"', "第二页使用最后一个可见版本作为游标");
+  const earliest = '[data-displaced-id="1"]';
+  await browser("click", earliest + " summary");
+  await check('document.querySelector(' + JSON.stringify(earliest + ' pre') + ')?.textContent === "完整正文 1"', "可展开较早版本的完整正文");
+  // 本节页与签一面重渲染会抹掉列表，所以复制必须在同一页里单独初始化一个实例，
+  // 并且先点开某个具体条目，再从该条目内部的按钮复制——不靠位置猜。
+  await browser("eval", '(async()=>{' +
+    'window.kfCopiedRevision=null;' +
+    'Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async(t)=>{window.kfCopiedRevision=t;}}});' +
+    'window.__TAURI_INTERNALS__={invoke:async(c,a)=>[{id:1,noteId:"n1",revision:3,title:"保留稿",bodyMd:"完整正文 1",savedAt:1}]};' +
+    'document.body.innerHTML="<div id=\'copy-test\'></div>";' +
+    'const React=(await import("/node_modules/.vite/deps/react.js")).default;' +
+    'const dom=(await import("/node_modules/.vite/deps/react-dom_client.js")).default;' +
+    'const {DisplacedRevisionsPanel}=await import("/src/ui/workspace/DisplacedRevisionsPanel.tsx");' +
+    'dom.createRoot(document.getElementById("copy-test")).render(React.createElement(DisplacedRevisionsPanel,{dir:"/test"}));' +
+    'await new Promise(r=>setTimeout(r,300));' +
+    '[...document.querySelectorAll("#copy-test button")].find(b=>b.textContent.includes("查看")).click();' +
+    'await new Promise(r=>setTimeout(r,300));' +
+    'const d=document.querySelector("#copy-test details");d.open=true;' +
+    '[...d.querySelectorAll("button")].find(b=>b.textContent.includes("复制")).click();' +
+    'await new Promise(r=>setTimeout(r,300));return true;})()');
+  await check('window.kfCopiedRevision === "完整正文 1"', "复制的是选中版本的完整正文");
 
   // 浏览器下的禁用态：必须**全新渲染一次**才测得准。
   // 不能沿用上面那个实例——它是在 window 有 __TAURI_INTERNALS__ 桩时渲染的，

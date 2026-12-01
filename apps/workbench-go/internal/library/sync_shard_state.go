@@ -94,8 +94,11 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	if err != nil {
 		return false, false, err
 	}
-	// 仅凭修订号无法认出旧版：两台设备可独立推进。精确匹配
-	// 本端保存的上次共同内容，才能把未登记过的分片视为旧版重放。
+	// 与「上次共同内容」精确匹配 → 是本端已越过的那一版，跳过。
+	// 这条对素材尤其重要：素材没有历史表，回执一丢就只能靠它认旧版
+	// （用例 TestSyncMaterialShardStaysQuietAfterReceiptLoss）。
+	//
+	// 修订号在这里帮不上忙：两台设备可各自独立推进，数值不可比。
 	var baseline string
 	err = tx.QueryRowContext(ctx, "SELECT base_fingerprint FROM sync_state WHERE entity_kind = ? AND entity_id = ?", body.Kind, body.ID).Scan(&baseline)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
