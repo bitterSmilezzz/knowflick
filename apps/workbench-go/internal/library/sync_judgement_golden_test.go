@@ -23,6 +23,12 @@ import (
 // 改了 Go 侧判据 → 重新生成 → Kotlin 测试若不跟着改就会红。
 //
 // 夹具放哪：apps/android/shared-data/src/jvmTest/resources/sync-judgement-vectors.json
+//
+// 注意这是一条**跨模块依赖**：Go 测试会读安卓测试资源目录里的文件。
+// 常规 go test 会校验「夹具与判据逐字节一致」，所以改了判据却没重新生成向量时
+// 这里会直接红——这是有意的，防的是「两边悄悄漂移」。
+// CI 用完整 checkout（workbench.yml 没有 sparse-checkout），夹具已入库，
+// 因此不会出现「文件不在、测试莫名失败」。
 const goldenVectorsPath = "../../../../apps/android/shared-data/src/jvmTest/resources/sync-judgement-vectors.json"
 
 // writeGolden 由测试标志控制：默认不写文件，避免普通跑测试时改动仓库。

@@ -436,7 +436,12 @@ type Adapter interface {
   所以导出器补了**实体级向量**（给原始字段、要安卓自己编出 payload），
   安卓 `encodeNote` 复刻 `backupNote` 的字段顺序与转义。
   退化验证：去掉 `goJsonString` 里的 `<` 转义 → **3 条断言红**（含实体级那条）。
-  **仍未做**：安卓的 WebDAV 传输通道与推送/拉取编排（判据与分片协议这两层已对齐）。
+  **安卓同步状态已落（2026-12-01）**：`SyncStateStore` 用单个 `store/sync-state.json` 存
+  每实体的 revision / syncedRevision / baseFingerprint / localDirty / deletedAt 与分片回执，
+  对应桌面 `sync_state` 与 `sync_seen_shards`。语义照桌面：**本端写一律置脏**、
+  **版本只增不减**、**确认对齐时同时写基线与回执**（只清脏不记基线，下次拉取认不出已越过的版本）。
+  8 条 JVM 用例；退化验证：把「确认时写基线」改成写空串 → `acknowledgeRecordsBaselineAndClearsDirty` 立刻红。
+  **仍未做**：安卓的 WebDAV 传输通道与推送/拉取编排（判据、分片协议、同步状态这三层已对齐）。
 - **P3-5.4 平板双栏**：沿用已有能力，不重做。
   **已实现（2026-12-01）**：`NoteWorkspaceScreen` 按**可用宽度**切换，不用设备类别——
   分屏与折叠都会改变宽度。门槛 680dp = 列表窗格 320 + 正文最小 360，与桌面

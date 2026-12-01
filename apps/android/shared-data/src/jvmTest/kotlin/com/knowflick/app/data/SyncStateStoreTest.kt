@@ -1,0 +1,97 @@
+package com.knowflick.app.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class SyncStateStoreTest {
+
+    private fun tempDir(): File = File.createTempFile("sync-state", "").apply { delete(); mkdirs() }
+
+    @Test
+    fun firstTouchStartsAtOneAndMarksDirty() {
+        val store = SyncStateStore(tempDir())
+        val revision = store.touch("note", "n1").getOrThrow()
+        assertEquals(1, revision)
+        val entity = store.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+        assertTrue("本端写必须置脏，否则推送收不到", entity.localDirty)
+        assertEquals(null, entity.syncedRevision)
+    }
+
+    // 修订号只增不减：回退会让历史与基线全部错位。
+    @Test
+    fun touchAlwaysAdvancesRevision() {
+        val store = SyncStateStore(tempDir())
+        store.touch("note", "n1").getOrThrow()
+        assertEquals(2, store.touch("note", "n1").getOrThrow())
+        assertEquals(3, store.touch("note", "n1").getOrThrow())
+    }
+
+    // 只清脏不记基线时，下次拉取认不出「本端已越过的那一版」。
+    @Test
+    fun acknowledgeRecordsBaselineAndClearsDirty() {
+        val store = SyncStateStore(tempDir())
+        store.touch("note", "n1").getOrThrow()
+        store.acknowledge("note", "n1", syncedRevision = 2, baseFingerprint = "abc123").getOrThrow()
+        val entity = store.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+        assertEquals(2L, entity.syncedRevision)
+        assertEquals("abc123", entity.baseFingerprint)
+        assertFalse("确认对齐后应清脏", entity.localDirty)
+    }
+
+    // 远端先到、本端从未写过：仍要落一行，否则下一次推送不知道基线在哪。
+    @Test
+    fun acknowledgeCreatesRowWhenNeverWrittenLocally() {
+        val store = SyncStateStore(tempDir())
+        store.acknowledge("note", "n2", syncedRevision = 5, baseFingerprint = "def456").getOrThrow()
+        val entity = store.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n2"))
+        assertEquals(5L, entity.revision)
+        assertEquals(5L, entity.syncedRevision)
+        assertFalse(entity.localDirty)
+    }
+
+    @Test
+    fun seenShardsAccumulateAndDedupe() {
+        val store = SyncStateStore(tempDir())
+        store.rememberShard("note-n1-r1.abc").getOrThrow()
+        store.rememberShard("note-n1-r1.abc").getOrThrow()
+        store.rememberShard("note-n1-r2.def").getOrThrow()
+        assertTrue(store.hasSeenShard("note-n1-r1.abc").getOrThrow())
+        assertTrue(store.hasSeenShard("note-n1-r2.def").getOrThrow())
+        assertFalse(store.hasSeenShard("note-n1-r9.ghi").getOrThrow())
+        assertEquals(2, store.load().getOrThrow().seenShards.size)
+    }
+
+    // 回执与实体存在同一个文件里，但必须互不干扰：
+    // 实体键是 kind/id，回执是分片名，两者不能串味。
+    @Test
+    fun shardReceiptsDoNotDisturbEntities() {
+        val store = SyncStateStore(tempDir())
+        store.touch("note", "n1").getOrThrow()
+        store.rememberShard("note/n1").getOrThrow()
+        val snapshot = store.load().getOrThrow()
+        assertEquals(1, snapshot.entities.size)
+        assertEquals(listOf("note/n1"), snapshot.seenShards)
+    }
+
+    // 损坏文件不能被当成「什么都没改过」：那会让同步漏推全部本地内容。
+    @Test
+    fun corruptFileReportsErrorInsteadOfEmptyState() {
+        val dir = tempDir()
+        File(dir, SyncStateStore.FILE_NAME).writeText("{ 不是对象 }")
+        val store = SyncStateStore(dir)
+        assertTrue("损坏必须报错", store.load().isFailure)
+        assertTrue("损坏时不该写入", store.touch("note", "n1").isFailure)
+        assertTrue(store.rememberShard("x").isFailure)
+    }
+
+    @Test
+    fun survivesReload() {
+        val dir = tempDir()
+        SyncStateStore(dir).touch("note", "n1").getOrThrow()
+        val reopened = SyncStateStore(dir).load().getOrThrow()
+        assertTrue(reopened.entities.containsKey(SyncStateStore.keyOf("note", "n1")))
+    }
+}
