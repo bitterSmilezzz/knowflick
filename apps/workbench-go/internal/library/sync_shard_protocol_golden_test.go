@@ -45,6 +45,9 @@ type noteEntityVector struct {
 	Revision         int64    `json:"currentRevision"`
 	CreatedAt        int64    `json:"createdAt"`
 	UpdatedAt        int64    `json:"updatedAt"`
+	// 删除态也参与内容寻址：墓碑的 payload 与正文版不同，两端字节必须一致。
+	IsDeleted bool   `json:"isDeleted"`
+	DeletedAt *int64 `json:"deletedAt"`
 	// NoteCreatedAt 等缺失时用到的零值字段也在结构里，保持与 backupNote 一致。
 	ExpectedPayload []byte `json:"expectedPayload"`
 }
@@ -134,6 +137,14 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 				Tags: []string{"x&y"}, CurrentRevision: 3, CreatedAt: 100, UpdatedAt: 300},
 		},
 		{
+			// 删除态笔记（墓碑）：同步刚打通的是这条路径，
+			// 但此前实体级向量里一条删除态都没有——两端墓碑 payload 的字节一致性从未被钉住。
+			name: "删除态笔记（墓碑）",
+			note: backupNote{ID: "n9", Title: "已删除的笔记", BodyMD: "正文",
+				Tags: []string{}, IsDeleted: true, DeletedAt: &deletedAt,
+				CurrentRevision: 3, CreatedAt: 100, UpdatedAt: 300},
+		},
+		{
 			// 笔记本 / 归档 / 来源素材这三个字段**参与内容寻址**：
 			// 安卓原先编 payload 时漏了它们，两端会算出不同的分片名，
 			// 于是同一篇笔记在两台上互相看不见。这条向量就是钉住它们的。
@@ -156,6 +167,7 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 			Tags:     item.note.Tags, IsPinned: item.note.IsPinned, IsFavorite: item.note.IsFavorite,
 			ArchivedAt: item.note.ArchivedAt, SourceMaterialID: item.note.SourceMaterialID,
 			Revision: item.note.CurrentRevision, CreatedAt: item.note.CreatedAt, UpdatedAt: item.note.UpdatedAt,
+			IsDeleted: item.note.IsDeleted, DeletedAt: item.note.DeletedAt,
 			ExpectedPayload: encoded,
 		})
 	}

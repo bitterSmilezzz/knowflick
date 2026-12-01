@@ -427,6 +427,11 @@ type Adapter interface {
   内容寻址意味着**名字由内容决定**，两端字节不同就互相看不见对方的分片。
   安卓 `SyncShardProtocol` 复刻编码与命名，用桌面生成的 5 条分片向量回放
   （`sync-shard-vectors.json`，`SyncShardProtocolParityTest`）。
+  **2026-12-02 补删除态实体向量**：实体级向量原有「普通 / 含 HTML / 带笔记本」三条，
+  **没有一条删除态**——而墓碑正是刚打通、最脆弱的那条路径。
+  补一条 `isDeleted=true` + `deletedAt=1700000000000` 的笔记向量，
+  导出器与安卓 `parseNoteVectors` 都补上这两个字段，把两端墓碑 payload 的字节一致性钉住。
+  退化验证：把安卓 `encodeNote` 的 `isDeleted` 恒写成 false → 对拍立刻红 1 条。
   **踩到的坑（结论已于当日纠正）**：Go 的 `encoding/json` 默认把 `<` `>` `&` 转成
   `\u003c`/`\u003e`/`\u0026`，kotlinx 不转。
   我最初以为「嵌 `json.RawMessage` 时不二次转义」——**实测推翻**：用原始字节做对照实验，

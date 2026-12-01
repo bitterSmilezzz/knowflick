@@ -106,6 +106,8 @@
       "currentRevision": 1,
       "createdAt": 100,
       "updatedAt": 200,
+      "isDeleted": false,
+      "deletedAt": null,
       "expectedPayload": "eyJpZCI6Im42IiwidGl0bGUiOiLmoIfpopgiLCJib2R5TWQiOiLmraPmlociLCJub3RlYm9vayI6bnVsbCwidGFncyI6W10sImlzUGlubmVkIjpmYWxzZSwiaXNGYXZvcml0ZSI6ZmFsc2UsImFyY2hpdmVkQXQiOm51bGwsInNvdXJjZU1hdGVyaWFsSWQiOm51bGwsImN1cnJlbnRSZXZpc2lvbiI6MSwiY3JlYXRlZEF0IjoxMDAsInVwZGF0ZWRBdCI6MjAwLCJpc0RlbGV0ZWQiOmZhbHNlLCJkZWxldGVkQXQiOm51bGwsImV4Y2x1ZGVGcm9tUHJvZmlsZSI6ZmFsc2V9"
     },
     {
@@ -124,7 +126,27 @@
       "currentRevision": 3,
       "createdAt": 100,
       "updatedAt": 300,
+      "isDeleted": false,
+      "deletedAt": null,
       "expectedPayload": "eyJpZCI6Im43IiwidGl0bGUiOiJhXHUwMDNjYlx1MDAzZVx1MDAyNmNcImQiLCJib2R5TWQiOiLooYwxXG7ooYwyXHTliLbooagiLCJub3RlYm9vayI6bnVsbCwidGFncyI6WyJ4XHUwMDI2eSJdLCJpc1Bpbm5lZCI6ZmFsc2UsImlzRmF2b3JpdGUiOmZhbHNlLCJhcmNoaXZlZEF0IjpudWxsLCJzb3VyY2VNYXRlcmlhbElkIjpudWxsLCJjdXJyZW50UmV2aXNpb24iOjMsImNyZWF0ZWRBdCI6MTAwLCJ1cGRhdGVkQXQiOjMwMCwiaXNEZWxldGVkIjpmYWxzZSwiZGVsZXRlZEF0IjpudWxsLCJleGNsdWRlRnJvbVByb2ZpbGUiOmZhbHNlfQ=="
+    },
+    {
+      "name": "删除态笔记（墓碑）",
+      "id": "n9",
+      "title": "已删除的笔记",
+      "bodyMd": "正文",
+      "notebook": null,
+      "tags": [],
+      "isPinned": false,
+      "isFavorite": false,
+      "archivedAt": null,
+      "sourceMaterialId": null,
+      "currentRevision": 3,
+      "createdAt": 100,
+      "updatedAt": 300,
+      "isDeleted": true,
+      "deletedAt": 1700000000000,
+      "expectedPayload": "eyJpZCI6Im45IiwidGl0bGUiOiLlt7LliKDpmaTnmoTnrJTorrAiLCJib2R5TWQiOiLmraPmlociLCJub3RlYm9vayI6bnVsbCwidGFncyI6W10sImlzUGlubmVkIjpmYWxzZSwiaXNGYXZvcml0ZSI6ZmFsc2UsImFyY2hpdmVkQXQiOm51bGwsInNvdXJjZU1hdGVyaWFsSWQiOm51bGwsImN1cnJlbnRSZXZpc2lvbiI6MywiY3JlYXRlZEF0IjoxMDAsInVwZGF0ZWRBdCI6MzAwLCJpc0RlbGV0ZWQiOnRydWUsImRlbGV0ZWRBdCI6MTcwMDAwMDAwMDAwMCwiZXhjbHVkZUZyb21Qcm9maWxlIjpmYWxzZX0="
     },
     {
       "name": "带笔记本与归档的笔记",
@@ -142,6 +164,8 @@
       "currentRevision": 4,
       "createdAt": 100,
       "updatedAt": 400,
+      "isDeleted": false,
+      "deletedAt": null,
       "expectedPayload": "eyJpZCI6Im44IiwidGl0bGUiOiLluKbnrJTorrDmnKwiLCJib2R5TWQiOiLmraPmlociLCJub3RlYm9vayI6IuW3peS9nCIsInRhZ3MiOlsidDEiXSwiaXNQaW5uZWQiOmZhbHNlLCJpc0Zhdm9yaXRlIjpmYWxzZSwiYXJjaGl2ZWRBdCI6MTcwMDAwMDAwMTExMSwic291cmNlTWF0ZXJpYWxJZCI6Im0tMSIsImN1cnJlbnRSZXZpc2lvbiI6NCwiY3JlYXRlZEF0IjoxMDAsInVwZGF0ZWRBdCI6NDAwLCJpc0RlbGV0ZWQiOmZhbHNlLCJkZWxldGVkQXQiOm51bGwsImV4Y2x1ZGVGcm9tUHJvZmlsZSI6ZmFsc2V9"
     }
   ]

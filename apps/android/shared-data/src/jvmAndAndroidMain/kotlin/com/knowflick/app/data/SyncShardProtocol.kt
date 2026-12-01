@@ -337,6 +337,9 @@ object SyncShardProtocol {
                     currentRevision = obj["currentRevision"]!!.jsonPrimitive.content.toLong(),
                     createdAt = obj["createdAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
                     updatedAt = obj["updatedAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
+                    // 删除态也进 payload 字节：墓碑向量缺了这两项就测不到删除的编码。
+                    isDeleted = obj["isDeleted"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                    deletedAt = obj["deletedAt"].longOrNull(),
                 ),
                 expectedPayload = Base64.getDecoder().decode(obj["expectedPayload"]!!.jsonPrimitive.content),
             )
