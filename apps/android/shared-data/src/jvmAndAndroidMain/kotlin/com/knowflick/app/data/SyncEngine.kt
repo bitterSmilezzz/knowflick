@@ -21,6 +21,8 @@ class SyncEngine(
     private val adapter: WebDavSyncAdapter,
     private val state: SyncStateStore,
     private val device: String,
+    /** 落盘用；应用远端内容时写进本机的权威副本。 */
+    private val storage: NoteStorage? = null,
 ) {
 
     /** 一次推送的回执。 */
@@ -92,7 +94,7 @@ class SyncEngine(
      *
      * 应用走 [SyncJudgement]：四步判据只写一份（在桌面），安卓这份由黄金向量守着。
      */
-    fun pull(localNotes: List<NoteView>): Result<PullResult> {
+    fun pull(localNotes: List<NoteView>, now: Long = System.currentTimeMillis()): Result<PullResult> {
         val page = adapter.list().getOrElse { return Result.failure(it) }
         val ordered = page.objects.sortedWith(compareBy({ it.name }, { shardRevision(it.name) ?: 0 }))
         val snapshot = state.load().getOrElse { return Result.failure(it) }
@@ -154,12 +156,44 @@ class SyncEngine(
                 SyncJudgement.ACTION_APPLY -> {
                     applied++
                     shards.add(ref.name)
+                    val remoteNote = body.payload.toNoteView()
+                    if (remoteNote != null) {
+                        storage?.applySyncedNote(remoteNote, now)?.let { error ->
+                            return Result.failure(IllegalStateException(error))
+                        }
+                    }
                 }
                 else -> skipped++
             }
             state.rememberShard(ref.name).getOrElse { return Result.failure(it) }
         }
         return Result.success(PullResult(applied, conflicts, skipped, shards))
+    }
+
+    /** 把远端分片的 payload 字节解成本机笔记。 */
+    private fun ByteArray.toNoteView(): NoteView? {
+        return try {
+            val root = Json.parseToJsonElement(String(this, Charsets.UTF_8)) as? JsonObject ?: return null
+            val id = root["id"]?.jsonPrimitive?.content ?: return null
+            val tags = (root["tags"] as? kotlinx.serialization.json.JsonArray)
+                ?.map { it.jsonPrimitive.content } ?: emptyList()
+            NoteView(
+                id = id,
+                title = root["title"]?.jsonPrimitive?.content ?: "",
+                bodyMd = root["bodyMd"]?.jsonPrimitive?.content ?: "",
+                notebook = root["notebook"]?.jsonPrimitive?.content,
+                tags = tags,
+                isPinned = root["isPinned"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                isFavorite = root["isFavorite"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                currentRevision = root["currentRevision"]?.jsonPrimitive?.content?.toLongOrNull() ?: 1,
+                createdAt = root["createdAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
+                updatedAt = root["updatedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
+                isDeleted = root["isDeleted"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                deletedAt = root["deletedAt"]?.jsonPrimitive?.content?.toLongOrNull(),
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** 从分片字节里解析分片体。 */

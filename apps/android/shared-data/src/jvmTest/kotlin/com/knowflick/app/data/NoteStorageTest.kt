@@ -204,6 +204,53 @@ class NoteStorageTest {
         assertTrue(outcome is NoteSaveOutcome.Failed)
     }
 
+    // ---------- 同步写入（P3-5.3） ----------
+
+    /**
+     * 同步写入**不推进本端修订号**：远端那版自带修订号，本端自己加一的话，
+     * 两端版本永远对不上（桌面 applyRemoteNoteForce 同一口径）。
+     */
+    @Test
+    fun syncedWriteDoesNotAdvanceLocalRevision() {
+        val local = imported()
+        storage.importNotes(listOf(local), now = 1)
+        val remote = local.copy(title = "远端标题", bodyMd = "远端正文", currentRevision = 9)
+        val error = storage.applySyncedNote(remote, now = 2)
+        assertNull(error, "同步写入不该失败：$error")
+        val snapshot = storage.snapshot()
+        val applied = snapshot.notes.first { it.id == local.id }
+        assertEquals(applied.title, "远端标题")
+        assertEquals(applied.bodyMd, "远端正文")
+        assertEquals(applied.currentRevision, 9L)
+        assertTrue(snapshot.revisions.any { it.noteId == local.id && it.revision == 9L }, "历史里也要留这一版")
+    }
+
+    /** 同修订号内容不同：那是冲突，必须拒绝而不是静默选边。 */
+    @Test
+    fun syncedWriteRejectsSameRevisionWithDifferentContent() {
+        val local = imported()
+        storage.importNotes(listOf(local), now = 1)
+        val remote = local.copy(title = "另一份标题")
+        val error = storage.applySyncedNote(remote, now = 2)
+        assertNotNull(error, "同修订号内容不同必须拒绝")
+        val applied = storage.snapshot().notes.first { it.id == local.id }
+        assertEquals(applied.title, local.title, "拒绝后本地内容不能变")
+    }
+
+    /** 远端比本端旧：不覆盖（修订号只增不减）。 */
+    @Test
+    fun syncedWriteKeepsNewerLocalContent() {
+        val local = imported()
+        storage.importNotes(listOf(local), now = 1)
+        val newer = local.copy(title = "本机更新的标题", currentRevision = local.currentRevision + 1)
+        storage.applySyncedNote(newer, now = 2)
+        val remote = local.copy(title = "远端旧标题", currentRevision = 1)
+        val error = storage.applySyncedNote(remote, now = 3)
+        assertNotNull(error, "远端更旧必须被拒")
+        val applied = storage.snapshot().notes.first { it.id == local.id }
+        assertEquals(applied.title, "本机更新的标题")
+    }
+
     /** 空目录：能正常读成空集，不算错误（第一次打开应用就是这种状态）。 */
     @Test
     fun missingFileIsEmptyNotError() {

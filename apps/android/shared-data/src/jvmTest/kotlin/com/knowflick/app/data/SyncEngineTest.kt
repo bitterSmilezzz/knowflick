@@ -136,6 +136,36 @@ class SyncEngineTest {
         }
     }
 
+    // 判据说「应用」就得真的写进本机的权威副本：
+    // 只更新同步状态而没落盘，等于用户那边什么也没变——回执却会说「已应用」。
+    @Test
+    fun pullWritesRemoteContentIntoLocalNotes() {
+        val server = MiniWebDavServer()
+        try {
+            val source = SyncStateStore(tempDir())
+            source.touch("note", "n1").getOrThrow()
+            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
+                .push(listOf(note("n1", "远端标题", "远端正文"))).getOrThrow()
+
+            val dir = tempDir()
+            val storage = NoteStorage(dir)
+            val state = SyncStateStore(dir)
+            val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b", storage)
+            val pull = engine.pull(emptyList()).getOrThrow()
+            assertEquals(1, pull.applied)
+
+            val local = storage.snapshot()
+            assertTrue("读取本机笔记不该失败", local.error == null)
+            val applied = local.notes.firstOrNull { it.id == "n1" }
+            assertNotNull("远端那篇必须真的落进本机笔记", applied)
+            assertEquals("远端标题", applied!!.title)
+            assertEquals("远端正文", applied.bodyMd)
+            assertTrue("历史里也要留这一版", local.revisions.any { it.noteId == "n1" })
+        } finally {
+            server.stop()
+        }
+    }
+
     // 鉴权头缺失时服务端要拒：说明安卓确实带上了 Basic 鉴权。
     @Test
     fun basicAuthIsSent() {

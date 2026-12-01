@@ -102,6 +102,45 @@ class NoteStorage(private val baseDir: File) {
     }
 
     /**
+     * 写入远端同步过来的一版笔记（P3-5.3）。
+     *
+     * 与 [applyEdit] 的差别正是同步与「用户编辑」的区别：
+     *  - **不推进本端修订号**：远端那版自带修订号，本端不能自己加一，
+     *    否则两端版本永远对不上（桌面 applyRemoteNoteForce 同一口径）；
+     *  - **历史行只追加不删**：note_revisions 是 append-only；
+     *  - 同版号内容不同时**拒绝**：那正是冲突，交给上层记冲突而不是静默改写。
+     *
+     * 返回 null 表示成功，否则是可展示的失败原因。
+     */
+    @Synchronized
+    fun applySyncedNote(remote: NoteView, now: Long): String? {
+        if (corruptionDetected) return CORRUPT_MESSAGE
+        val loaded = read() ?: return CORRUPT_MESSAGE
+        val current = loaded.notes.firstOrNull { it.id == remote.id }
+        val notes = if (current == null) {
+            loaded.notes + remote
+        } else {
+            if (current.currentRevision > remote.currentRevision) {
+                // 远端这一版比本端旧：不覆盖。桌面那边也禁止把修订号改小。
+                return "远端这一版比本端旧，已保留本机内容"
+            }
+            if (current.currentRevision == remote.currentRevision &&
+                (current.title != remote.title || current.bodyMd != remote.bodyMd)) {
+                // 同版号内容不同：这是冲突，上层会记冲突，不在这里静默选边。
+                return "同一修订号内容不同，需要人工合并"
+            }
+            loaded.notes.map { if (it.id == remote.id) remote else it }
+        }
+        val revisions = loaded.revisions + NoteRevision(
+            noteId = remote.id,
+            revision = remote.currentRevision,
+            title = remote.title,
+            bodyMd = remote.bodyMd,
+            savedAt = now,
+        )
+        return write(notes, revisions)
+    }
+    /**
      * 导入一批笔记：只插入本地没有的 id，已有的一律**保留本地**（见 [NoteMerge]）。
      * 一条都没新增时不写盘——重复导入不该产生多余的写入，也不该推进任何修订。
      */
