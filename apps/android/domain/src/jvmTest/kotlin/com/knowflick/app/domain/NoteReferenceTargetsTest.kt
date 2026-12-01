@@ -8,58 +8,79 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 块引用跳转（P3-5.1）。
+ * 引用目标三态（P3-5.1）：ok / modified / missing，与桌面 blockReference.ts 同口径。
  *
- * 三种状态必须分清：能跳、目标在回收站、目标不存在。
- * 后两种给用户的下一步不同（恢复 vs 去找那份导出），合成一句「打不开」等于没说。
+ * 早先只有「能跳 / 回收站 / 不存在」，把「源块被删」与「源块被改」混成一条——
+ * 而这两者给用户的下一步不同：改写可以重绑，删除只能看摘录快照。
  */
 class NoteReferenceTargetsTest {
-    private val live = NoteView(id = "n2", title = "活着的", bodyMd = "")
-    private val trashed = NoteView(id = "n3", title = "回收站里的", bodyMd = "", isDeleted = true, deletedAt = 10)
+    private fun ref(noteId: String, excerpt: String, bfp: String? = null, embed: Boolean = false) =
+        NoteReference(
+            noteId = noteId,
+            title = "源笔记",
+            excerpt = excerpt,
+            kind = ReferenceKind.NOTE,
+            fingerprint = null,
+            blockFingerprint = bfp,
+            embed = embed,
+        )
 
     @Test
-    fun resolvesToLiveNote() {
-        val jump = NoteReferenceTargets.resolve(BlockReference("n2", "b7", embed = false), listOf(live, trashed))
+    fun resolvesOkWhenBlockFingerprintMatches() {
+        val body = "这是原来的结论。"
+        val notes = listOf(NoteView(id = "n1", title = "源", bodyMd = body))
+        val jump = NoteReferenceTargets.resolve(ref("n1", "这是原来的结论。", BlockIdentity.blockFingerprint(body)), notes)
+        assertEquals(NoteReferenceTargets.Status.OK, jump.status)
         assertTrue(jump.canJump)
-        assertNotNull(jump.target)
-        assertEquals("n2", jump.target!!.id)
         assertNull(jump.reason)
     }
 
-    /** 回收站里的不给跳：点进去看到一篇已删除的东西会让人困惑，但要说明原因。 */
+ /** 源块被改写（覆盖率过半）应判 MODIFIED 并可重绑；不是「失效」。 */
     @Test
-    fun refusesTrashedTargetWithReason() {
-        val jump = NoteReferenceTargets.resolve(BlockReference("n3", "b8", embed = true), listOf(live, trashed))
-        assertFalse(jump.canJump)
-        assertNull(jump.target)
+    fun marksModifiedWhenBlockRewritten() {
+        val body = "这是原来的结论，只是多了半句。"
+        val notes = listOf(NoteView(id = "n1", title = "源", bodyMd = body))
+        // 用一个真实存在但已不匹配的指纹，逼出走覆盖率路径。
+        val stale = BlockIdentity.blockFingerprint("原来的旧内容")
+        val jump = NoteReferenceTargets.resolve(ref("n1", "这是原来的结论", stale), notes)
+        assertEquals(NoteReferenceTargets.Status.MODIFIED, jump.status)
+        assertTrue(jump.canJump, "改写仍可打开与重绑")
+    }
+
+    /** 源块被删除应判 MISSING，并说清「只能看摘录」。 */
+    @Test
+    fun marksMissingWhenBlockDeleted() {
+        val body = "完全无关的另一段内容。"
+        val notes = listOf(NoteView(id = "n1", title = "源", bodyMd = body))
+        val stale = BlockIdentity.blockFingerprint("被删掉的那段")
+        val jump = NoteReferenceTargets.resolve(ref("n1", "被删掉的那段原文", stale), notes)
+        assertEquals(NoteReferenceTargets.Status.MISSING, jump.status)
         assertNotNull(jump.reason)
-        assertTrue(jump.reason!!.contains("回收站"), "应说明在回收站")
     }
 
-    /** 目标不存在：原因要与「在回收站」不同，用户下一步不一样。 */
+    /** 目标笔记不在导出里：MISSING 且不可跳。 */
     @Test
-    fun refusesMissingTargetWithDifferentReason() {
-        val jump = NoteReferenceTargets.resolve(BlockReference("n9", "b9", embed = false), listOf(live, trashed))
+    fun marksMissingWhenNoteAbsent() {
+        val jump = NoteReferenceTargets.resolve(ref("n9", "摘录"), emptyList())
+        assertEquals(NoteReferenceTargets.Status.MISSING, jump.status)
         assertFalse(jump.canJump)
-        assertNotNull(jump.reason)
-        assertFalse(jump.reason!!.contains("回收站"), "不存在的目标不该说成回收站")
     }
 
-    /** 批量解析要保留顺序与条数：正文里有几条引用就列几条，漏掉等于假装用户没写过。 */
+    /** 目标在回收站：同样不可跳，原因要说清是回收站。 */
     @Test
-    fun resolveAllKeepsEveryReference() {
-        val body = "[[n2#b1]] 与 [[n9#b2]] 与 ![[n3#b3]]"
-        val jumps = NoteReferenceTargets.resolveAll(body, listOf(live, trashed))
-        assertEquals(3, jumps.size)
-        assertTrue(jumps[0].canJump)
-        assertFalse(jumps[1].canJump)
-        assertFalse(jumps[2].canJump)
-        // 嵌入标记要保留下来，界面据它区分显示。
-        assertTrue(jumps[2].reference.embed)
+    fun refusesTrashedTarget() {
+        val notes = listOf(NoteView(id = "n2", title = "回收站", bodyMd = "", isDeleted = true, deletedAt = 10))
+        val jump = NoteReferenceTargets.resolve(ref("n2", "摘录"), notes)
+        assertFalse(jump.canJump)
+        assertTrue(jump.reason!!.contains("回收站"))
     }
 
+    /** 整篇引用（无 bfp）：能跳到笔记即 OK，与桌面 referenceStatus 同口径。 */
     @Test
-    fun noReferencesYieldsEmpty() {
-        assertEquals(0, NoteReferenceTargets.resolveAll("没有引用的正文", listOf(live)).size)
+    fun wholeNoteReferenceIsOkWhenTargetLive() {
+        val notes = listOf(NoteView(id = "n1", title = "源", bodyMd = "内容"))
+        val jump = NoteReferenceTargets.resolve(ref("n1", "摘录"), notes)
+        assertEquals(NoteReferenceTargets.Status.OK, jump.status)
+        assertTrue(jump.canJump)
     }
 }

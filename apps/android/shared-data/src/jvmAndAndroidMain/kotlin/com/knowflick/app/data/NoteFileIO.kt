@@ -1,7 +1,5 @@
 package com.knowflick.app.data
 
-import com.knowflick.app.domain.BlockReference
-import com.knowflick.app.domain.NoteBlocks
 import com.knowflick.app.domain.NoteView
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -88,26 +86,6 @@ object NoteFileIO {
         if (this is kotlinx.serialization.json.JsonNull) null else content
 }
 
-// 列表筛选（NoteList）放在 :domain：那是显示规则，界面不该为排个序去依赖存储层。
-// 这里只留解码与引用解析。
-
-/** 一条块引用的解析结果 + 它指向的目标在不在（判断交给调用方，见 NoteBlocks 注释）。 */
-data class ResolvedBlockReference(
-    val reference: BlockReference,
-    val exists: Boolean,
-)
-
-/**
- * 把正文里的块引用对到当前笔记集合上。
- *
- * 与 [NoteBlocks] 的分工：那边只解析语法，这边负责「目标在不在」。
- * 分开是为了让语法解析可以脱离数据单测。
- */
-object NoteReferences {
-    fun resolve(bodyMd: String, notes: List<NoteView>): List<ResolvedBlockReference> {
-        val byId = notes.associateBy { it.id }
-        return NoteBlocks.extract(bodyMd).map { ref ->
-            ResolvedBlockReference(reference = ref, exists = byId.containsKey(ref.noteId))
-        }
-    }
-}
+// 列表筛选在 :domain 的 NoteList（显示规则不该让界面依赖存储层）。
+// 引用解析在 :domain 的 NoteReferences / NoteReferenceTargets。
+// 这里**曾经**也有一个 NoteReferences，与 domain 那个同名——两套并行必然漂移，已删掉。

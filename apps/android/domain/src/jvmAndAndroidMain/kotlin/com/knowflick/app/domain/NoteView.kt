@@ -36,39 +36,6 @@ data class NoteView(
     val isLive: Boolean get() = !isDeleted
 }
 
-/**
- * 块引用（P1-4 的桌面实现是 `blockReference.ts`）。
- *
- * 语法：`![[笔记 id#块 id]]`（嵌入）与 `[[笔记 id#块 id]]`（引用）。只解析不渲染——
- * 渲染依赖桌面端的 Markdown 管线，安卓这边只负责「点了能跳到对的地方」。
- */
-data class BlockReference(
-    val noteId: String,
-    val blockId: String,
-    /** true = 嵌入（展开内容），false = 引用（只给跳转）。 */
-    val embed: Boolean,
-)
-
-object NoteBlocks {
-    // 允许 `!` 前缀；id 段限定为常见字符，避免把正文里的方括号误判成引用。
-    private val reference = Regex("""(!?)\[\[([A-Za-z0-9._-]+)#([A-Za-z0-9._-]+)]]""")
-
-    /**
-     * 从正文里提取块引用。
-     *
-     * 不做的事：不改写正文、不展开被引用的内容、不判断目标是否存在。
-     * 「目标是否存在」要看当前的笔记集合，那是调用方的事——把判断塞进解析器会让它
-     * 依赖外部状态，从而无法单测。
-     */
-    fun extract(bodyMd: String): List<BlockReference> =
-        reference.findAll(bodyMd).map { match ->
-            BlockReference(
-                noteId = match.groupValues[2],
-                blockId = match.groupValues[3],
-                embed = match.groupValues[1] == "!",
-            )
-        }.toList()
-
-    /** 去掉引用语法，留标题给「已失效引用」的占位文案用。 */
-    fun stripAll(bodyMd: String): String = reference.replace(bodyMd, "")
-}
+// 块引用的**真实**契约在 NoteReferences.kt / NoteReferenceTargets.kt。
+// 这里曾经有一套 `[[noteId#blockId]]` 的自造语法——桌面根本不产出它，
+// 对真实导出数据一条都认不出，已删除，避免两套并行。

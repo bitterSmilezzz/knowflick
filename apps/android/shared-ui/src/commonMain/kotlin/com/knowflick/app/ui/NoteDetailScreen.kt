@@ -107,8 +107,11 @@ fun NoteDetailScreen(
                         .clickable(enabled = jump.canJump) { jump.target?.let(onOpenNote) }
                         .padding(10.dp),
                 ) {
+                    // 显示真实引用内容：桌面的引用块第一行就是「《标题》：摘录」。
+                    // 早先这里显示 `noteId#blockId`，那是自造语法的残留，对真实数据是空的。
                     Text(
-                        (if (jump.reference.embed) "[嵌入] " else "[引用] ") + jump.reference.noteId + "#" + jump.reference.blockId,
+                        (if (jump.reference.embed) "[嵌入] " else "[引用] ") +
+                            "《" + jump.reference.title + "》：" + jump.reference.excerpt,
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (jump.canJump) {
                             MaterialTheme.colorScheme.onSurface
@@ -116,6 +119,8 @@ fun NoteDetailScreen(
                             // 跳不了的要明显不同：否则用户会以为「点了没反应是我手滑」。
                             MaterialTheme.colorScheme.error
                         },
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     jump.reason?.let { reason ->
                         Text(

@@ -103,15 +103,6 @@ class NoteFileIOTest {
     // 列表筛选与排序的用例在 :domain 的 NoteListTest —— 那边才是它现在住的地方。
     // 规则随 NoteList 一起搬到 :domain（显示规则不该让界面依赖存储层）。
 
-    /** 块引用解析到目标：指向存在的笔记为 true，指向不存在为 false，但都要保留。 */
-    @Test
-    fun resolvesReferencesAgainstNoteSet() {
-        val notes = listOf(NoteView(id = "n2", title = "存在", bodyMd = ""))
-        val items = NoteReferences.resolve("[[n2#b7]] 与 [[n9#b8]] 与 ![[n3#b9]]", notes)
-        assertEquals(3, items.size)
-        assertTrue(items[0].exists)
-        assertFalse(items[1].exists)
-        assertFalse(items[2].exists)
-        assertTrue(items[2].reference.embed)
-    }
+    // 引用解析的用例在 :domain 的 NoteReferencesParityTest —— 
+    // 那边用 TS 生成的真实引用文本对拍，比这里自造字符串可靠。
 }
