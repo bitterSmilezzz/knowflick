@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -266,6 +267,88 @@ func TestResolveConflictThroughRealWebDAV(t *testing.T) {
 	}
 	if remaining, _ := target.ListSyncConflicts(ctx); len(remaining) != 0 {
 		t.Fatalf("处理完应不再有待处理冲突: %+v", remaining)
+	}
+}
+
+
+// 同一篇笔记、两端改**不同段落**：当前引擎不会自动合并，而是两边各留本地版本
+// 并各产生一条冲突（人工处理）。这条用例把「实际行为」钉住，免得规格里
+// 「两边都保留改动」被读成「自动合并不同段落」。
+func TestSyncSameNoteDifferentParagraphsBecomesConflictThroughRealWebDAV(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newRealWebDAV(t)
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := a.get(ctx, "note-active")
+	if err != nil || base == nil {
+		t.Fatal(err)
+	}
+	// 两端从**同一修订**出发，各改一段。
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: base.Title, Body: "第一段改过\n第二段"}, base.Revision, 200); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Upsert(ctx, Note{ID: "note-active", Title: base.Title, Body: "第一段\n第二段改过"}, base.Revision, 210); err != nil {
+		t.Fatal(err)
+	}
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.Push(ctx, adapter, 0, 300); err != nil {
+			t.Fatalf("推送: %v", err)
+		}
+	}
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.Pull(ctx, adapter, 400); err != nil {
+			t.Fatalf("拉取: %v", err)
+		}
+	}
+	// 不静默选边：两边都保留自己的正文，并各自有冲突待处理。
+	for name, lib := range map[string]*Library{"A": a, "B": b} {
+		note, err := lib.get(ctx, "note-active")
+		if err != nil || note == nil {
+			t.Fatalf("%s 读笔记: %v", name, err)
+		}
+		want := "第一段改过\n第二段"
+		if name == "B" {
+			want = "第一段\n第二段改过"
+		}
+		if note.Body != want {
+			t.Fatalf("%s 不该被对端覆盖：得到 %q，应为 %q", name, note.Body, want)
+		}
+		conflicts, err := lib.ListSyncConflicts(ctx)
+		if err != nil || len(conflicts) != 1 {
+			t.Fatalf("%s 应有一条待处理冲突（当前引擎不自动合并不同段落）: %+v, %v", name, conflicts, err)
+		}
+		// 冲突里必须能看到**对方的正文**：这正是用户人工合并的依据。
+		// 少了它，冲突面板只剩一条「有冲突」的记录，没有可合并的内容。
+		wantRemote := "第一段\n第二段改过"
+		if name == "B" {
+			wantRemote = "第一段改过\n第二段"
+		}
+		if conflicts[0].EntityID != "note-active" {
+			t.Fatalf("%s 冲突应指向 note-active，得到 %q", name, conflicts[0].EntityID)
+		}
+		// 比对解析后的正文而不是原始 JSON：JSON 里换行是 \n 转义，
+		// 直接子串匹配会假红/假绿（实测踩过）。
+		var payload struct {
+			Payload struct {
+				BodyMD string `json:"bodyMd"`
+			} `json:"payload"`
+		}
+		if err := json.Unmarshal([]byte(conflicts[0].RemoteJSON), &payload); err != nil {
+			t.Fatalf("%s 冲突里的远端内容解析失败: %v", name, err)
+		}
+		if payload.Payload.BodyMD != wantRemote {
+			t.Fatalf("%s 冲突里应带上对方正文 %q，得到 %q", name, wantRemote, payload.Payload.BodyMD)
+		}
 	}
 }
 
