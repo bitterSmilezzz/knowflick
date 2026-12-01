@@ -140,6 +140,8 @@ fun DeckScreen(
     /** 网页剪藏：粘链接或从浏览器分享进来 */
     onOpenClip: () -> Unit = {},
     onOpenNotesImport: () -> Unit = {},
+    /** 笔记只读列表（P3-5.1）：读取桌面导出的 notes.json 原文，不拆成卡片。 */
+    onOpenNoteList: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onOpenQuiz: () -> Unit = {},
     onGenerateRequest: () -> Unit = {},
@@ -435,6 +437,12 @@ fun DeckScreen(
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("导入笔记…", fontSize = 13.sp) },
                                 onClick = { showMore = false; onOpenNotesImport() },
+                            )
+                            // 与上面那条是两件事：上面把内容拆成卡片，这条保留原文。
+                            // 文案里把区别写出来，否则用户会以为它们只是两种入口。
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("查看笔记原文…", fontSize = 13.sp) },
+                                onClick = { showMore = false; onOpenNoteList() },
                             )
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("快捷键", fontSize = 13.sp) },

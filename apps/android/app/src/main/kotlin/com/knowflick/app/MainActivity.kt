@@ -55,6 +55,12 @@ class MainActivity : ComponentActivity() {
     private var detailCardId by mutableStateOf<String?>(null)
     private var detailReturnScreen by mutableStateOf(Screen.DECK)
 
+    /** 笔记只读列表入口：打开列表并立刻让用户选文件。 */
+    private fun openNoteList() {
+        viewModel.openNoteList()
+        noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
+    }
+
     /** 笔记导入：读入文本后交给共享面板解析，不在这里写库。 */
     private val notesFilePicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -85,6 +91,46 @@ class MainActivity : ComponentActivity() {
                 onSuccess = { (name, text) -> viewModel.acceptNotesFile(name, text) },
                 onFailure = { error ->
                     android.widget.Toast.makeText(this@MainActivity, error.message ?: "读取文件失败", android.widget.Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+    }
+
+    /**
+     * 笔记只读列表的文件选择（P3-5.1）。
+     *
+     * 与上面的 notesFilePicker 分开：那个把内容交给卡片导入面板，
+     * 这个保留原文给笔记列表。共用一个选择器会让用户分不清自己选了哪条路径。
+     */
+    private val noteFilePicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val loaded = runCatching {
+                withContext(Dispatchers.IO) {
+                    val name = uri.lastPathSegment ?: "notes.json"
+                    val text = contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        val max = com.knowflick.app.data.NoteFileIO.MAX_IMPORT_BYTES
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > max) error("笔记文件过大，当前最多支持 ${max / 1024 / 1024} MB。")
+                            out.write(buffer, 0, read)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    } ?: error("无法读取文件")
+                    name to text
+                }
+            }
+            loaded.fold(
+                onSuccess = { (name, text) -> viewModel.acceptNoteFile(name, text) },
+                onFailure = { error ->
+                    android.widget.Toast.makeText(this@MainActivity, error.message ?: "读取笔记失败", android.widget.Toast.LENGTH_SHORT).show()
                 },
             )
         }
@@ -155,6 +201,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenMap = { screen = Screen.MAP },
                                 onOpenClip = { viewModel.openClipSheet() },
                                 onOpenNotesImport = { viewModel.openNotesImport() },
+                                onOpenNoteList = { openNoteList() },
                                 onOpenHelp = { viewModel.openHelp() },
                                 studyScopeLabel = viewModel.studyScope.describe(),
                                 onOpenSync = { viewModel.openSyncSheet() },
@@ -522,6 +569,19 @@ class MainActivity : ComponentActivity() {
                                 notesFilePicker.launch(arrayOf("text/*", "application/json", "*/*"))
                             },
                             onClose = viewModel::closeNotesImport,
+                        )
+                    }
+                    // 笔记只读列表（P3-5.1）。放在这里而不是塞进卡片链路：
+                    // 它是另一条路径，读的是原文而非拆成卡片。
+                    if (viewModel.showNoteList) {
+                        com.knowflick.app.ui.NoteListScreen(
+                            notes = viewModel.noteList,
+                            skippedOnImport = viewModel.noteListSkipped,
+                            onOpen = { /* P3-5.2 可编辑未落地，详情页暂不打开 */ },
+                            onPickFile = {
+                                noteFilePicker.launch(arrayOf("application/json", "text/*", "*/*"))
+                            },
+                            onClose = viewModel::closeNoteList,
                         )
                     }
                     if (viewModel.showHelp) {

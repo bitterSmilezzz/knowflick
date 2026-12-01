@@ -768,6 +768,46 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         notesFileText = text
     }
 
+    // ---------- 笔记只读列表（P3-5.1）----------
+    // 与上面的「笔记导入」是**两条路径**：那边把内容拆成卡片，这边保留原文。
+    // 混用会让用户写的东西被当成学习条目，所以分开两个状态。
+
+    var showNoteList by mutableStateOf(false)
+        private set
+    var noteList by mutableStateOf<List<com.knowflick.app.domain.NoteView>>(emptyList())
+        private set
+    /** 本次导入无法解析的条数：界面必须显示，不能静默丢弃。 */
+    var noteListSkipped by mutableStateOf(0)
+        private set
+    var noteListError by mutableStateOf<String?>(null)
+        private set
+
+    fun openNoteList() {
+        showNoteList = true
+    }
+
+    fun closeNoteList() {
+        showNoteList = false
+        noteListError = null
+    }
+
+    /**
+     * 载入 notes.json。
+     *
+     * 三条口径：
+     * - 不是笔记文件就报错而不是显示空列表——空列表会让用户以为「导进来了但没有内容」；
+     * - 能解出 0 条也如实说，不假装成功；
+     * - skipped 计数一路带到界面。
+     */
+    fun acceptNoteFile(name: String, text: String) {
+        // 判断逻辑抽到 NoteListLoader（纯函数、可单测）；ViewModel 只负责搬运状态。
+        val outcome = com.knowflick.app.data.NoteListLoader.load(name, text)
+        noteList = outcome.notes
+        noteListSkipped = outcome.skipped
+        noteListError = outcome.error
+        showNoteList = true
+    }
+
     fun openHelp() {
         showHelp = true
     }
