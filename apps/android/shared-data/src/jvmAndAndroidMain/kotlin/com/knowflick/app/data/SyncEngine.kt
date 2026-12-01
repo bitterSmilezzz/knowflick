@@ -223,9 +223,14 @@ class SyncEngine(
         id = id,
         title = title,
         bodyMd = bodyMd,
+        // notebook / archivedAt / sourceMaterialId 必须一起带：
+        // payload 字节决定分片名，少了这三个字段两端就互相看不见对方的分片。
+        notebook = notebook,
         tags = tags,
         isPinned = isPinned,
         isFavorite = isFavorite,
+        archivedAt = archivedAt,
+        sourceMaterialId = sourceMaterialId,
         currentRevision = currentRevision,
         createdAt = createdAt,
         updatedAt = updatedAt,

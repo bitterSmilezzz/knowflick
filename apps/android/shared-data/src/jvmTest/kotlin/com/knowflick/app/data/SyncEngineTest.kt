@@ -166,6 +166,55 @@ class SyncEngineTest {
         }
     }
 
+    /**
+     * 生产路径必须把**全部**字段编进 payload。
+     *
+     * toShardEntity 原先漏掉 notebook / archivedAt / sourceMaterialId，
+     * 而这三个字段进 payload 字节、进而进分片名：真实笔记一旦带笔记本，
+     * 两端算出不同名字，同一篇笔记在两台机器上互相看不见。
+     *
+     * 期望值取自桌面黄金向量（同一串字段由 Go json.Marshal 产出），
+     * 所以这是「生产路径 → 桌面字节」的闭环，不是自己跟自己比。
+     */
+    @Test
+    fun pushEncodesEveryFieldDesktopEncodes() {
+        val server = MiniWebDavServer()
+        try {
+            val vectorText = javaClass.getResource("/sync-shard-vectors.json")!!.readText()
+            val vector = SyncShardProtocol.parseNoteVectors(vectorText)
+                .first { it.name == "带笔记本与归档的笔记" }
+            val entity = vector.entity
+            val view = NoteView(
+                id = entity.id,
+                title = entity.title,
+                bodyMd = entity.bodyMd,
+                notebook = entity.notebook,
+                tags = entity.tags,
+                isPinned = entity.isPinned,
+                isFavorite = entity.isFavorite,
+                archivedAt = entity.archivedAt,
+                sourceMaterialId = entity.sourceMaterialId,
+                currentRevision = entity.currentRevision,
+                createdAt = entity.createdAt,
+                updatedAt = entity.updatedAt,
+            )
+            val state = SyncStateStore(tempDir())
+            state.touch("note", entity.id).getOrThrow()
+            val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-a")
+            engine.push(listOf(view)).getOrThrow()
+
+            val uploaded = server.objectBytes(server.objectNames().first())!!
+            val payload = SyncShardProtocol.extractPayloadBytes(uploaded)
+            assertEquals(
+                "推出的 payload 必须与桌面逐字节相同（少一个字段就会分片名不同）",
+                String(vector.expectedPayload, Charsets.UTF_8),
+                String(payload, Charsets.UTF_8),
+            )
+        } finally {
+            server.stop()
+        }
+    }
+
     // 鉴权头缺失时服务端要拒：说明安卓确实带上了 Basic 鉴权。
     @Test
     fun basicAuthIsSent() {

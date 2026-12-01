@@ -13,10 +13,12 @@ import (
 // 两类向量：
 //  1. **分片体级**：给定分片体（含已编码 payload），核对整份字节与分片名；
 //  2. **实体级**：给一篇笔记的原始字段，核对安卓能否自己编出与桌面**逐字节相同**的 payload。
+//
 // 第二类才是真缺口：第一类可以从桌面字节里切 payload，绕过了编码能力。
 //
 // 用法：
-//   go test ./internal/library -run TestGenerateShardProtocolVectors -write-shard-golden
+//
+//	go test ./internal/library -run TestGenerateShardProtocolVectors -write-shard-golden
 const shardGoldenPath = "../../../../apps/android/shared-data/src/jvmTest/resources/sync-shard-vectors.json"
 
 var writeShardGolden = flag.Bool("write-shard-golden", false, "写出分片协议黄金向量")
@@ -30,16 +32,19 @@ type shardVector struct {
 
 // noteEntityVector 是「实体级」向量：给原始字段，核对编出的 payload 字节。
 type noteEntityVector struct {
-	Name        string   `json:"name"`
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	BodyMD      string   `json:"bodyMd"`
-	Tags        []string `json:"tags"`
-	IsPinned    bool     `json:"isPinned"`
-	IsFavorite  bool     `json:"isFavorite"`
-	Revision    int64    `json:"currentRevision"`
-	CreatedAt   int64    `json:"createdAt"`
-	UpdatedAt   int64    `json:"updatedAt"`
+	Name             string   `json:"name"`
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	BodyMD           string   `json:"bodyMd"`
+	Notebook         *string  `json:"notebook"`
+	Tags             []string `json:"tags"`
+	IsPinned         bool     `json:"isPinned"`
+	IsFavorite       bool     `json:"isFavorite"`
+	ArchivedAt       *int64   `json:"archivedAt"`
+	SourceMaterialID *string  `json:"sourceMaterialId"`
+	Revision         int64    `json:"currentRevision"`
+	CreatedAt        int64    `json:"createdAt"`
+	UpdatedAt        int64    `json:"updatedAt"`
 	// NoteCreatedAt 等缺失时用到的零值字段也在结构里，保持与 backupNote 一致。
 	ExpectedPayload []byte `json:"expectedPayload"`
 }
@@ -86,14 +91,14 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 			body: syncShardBody{
 				Kind: "note", ID: "id<a>&b", Revision: 1,
 				OriginDevice: "dev<ice>",
-				Payload: json.RawMessage(`{"id":"n4","title":"普通标题","bodyMd":"正文"}`),
+				Payload:      json.RawMessage(`{"id":"n4","title":"普通标题","bodyMd":"正文"}`),
 			},
 		},
 		{
 			name: "净化 id 超长截断补短哈希",
 			body: syncShardBody{
-				Kind: "note",
-				ID:   "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
+				Kind:     "note",
+				ID:       "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
 				Revision: 1, OriginDevice: "device-abc", Payload: payload,
 			},
 		},
@@ -111,9 +116,12 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 	}
 
 	// 实体级：桌面真实链路先 Marshal 实体，安卓要能独立编出同一串。
+	notebook := "工作"
+	archivedAt := int64(1700000001111)
+	sourceMaterial := "m-1"
 	noteCases := []struct {
-		name  string
-		note  backupNote
+		name string
+		note backupNote
 	}{
 		{
 			name: "普通笔记",
@@ -125,6 +133,16 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 			note: backupNote{ID: "n7", Title: "a<b>&c\"d", BodyMD: "行1\n行2\t制表",
 				Tags: []string{"x&y"}, CurrentRevision: 3, CreatedAt: 100, UpdatedAt: 300},
 		},
+		{
+			// 笔记本 / 归档 / 来源素材这三个字段**参与内容寻址**：
+			// 安卓原先编 payload 时漏了它们，两端会算出不同的分片名，
+			// 于是同一篇笔记在两台上互相看不见。这条向量就是钉住它们的。
+			name: "带笔记本与归档的笔记",
+			note: backupNote{ID: "n8", Title: "带笔记本", BodyMD: "正文",
+				Notebook: &notebook, Tags: []string{"t1"},
+				ArchivedAt: &archivedAt, SourceMaterialID: &sourceMaterial,
+				CurrentRevision: 4, CreatedAt: 100, UpdatedAt: 400},
+		},
 	}
 	noteVectors := make([]noteEntityVector, 0, len(noteCases))
 	for _, item := range noteCases {
@@ -134,7 +152,9 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 		}
 		noteVectors = append(noteVectors, noteEntityVector{
 			Name: item.name, ID: item.note.ID, Title: item.note.Title, BodyMD: item.note.BodyMD,
-			Tags: item.note.Tags, IsPinned: item.note.IsPinned, IsFavorite: item.note.IsFavorite,
+			Notebook: item.note.Notebook,
+			Tags:     item.note.Tags, IsPinned: item.note.IsPinned, IsFavorite: item.note.IsFavorite,
+			ArchivedAt: item.note.ArchivedAt, SourceMaterialID: item.note.SourceMaterialID,
 			Revision: item.note.CurrentRevision, CreatedAt: item.note.CreatedAt, UpdatedAt: item.note.UpdatedAt,
 			ExpectedPayload: encoded,
 		})

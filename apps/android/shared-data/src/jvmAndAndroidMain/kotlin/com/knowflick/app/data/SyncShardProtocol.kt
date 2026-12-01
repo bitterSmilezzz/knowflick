@@ -326,9 +326,14 @@ object SyncShardProtocol {
                     id = obj["id"]!!.jsonPrimitive.content,
                     title = obj["title"]!!.jsonPrimitive.content,
                     bodyMd = obj["bodyMd"]!!.jsonPrimitive.content,
+                    // 这三个字段参与内容寻址（分片名由 payload 字节决定），
+                    // 读不进来就等于这条向量测不到它们的编码。
+                    notebook = obj["notebook"].stringOrNull(),
                     tags = tags,
                     isPinned = obj["isPinned"]?.jsonPrimitive?.content?.toBoolean() ?: false,
                     isFavorite = obj["isFavorite"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                    archivedAt = obj["archivedAt"].longOrNull(),
+                    sourceMaterialId = obj["sourceMaterialId"].stringOrNull(),
                     currentRevision = obj["currentRevision"]!!.jsonPrimitive.content.toLong(),
                     createdAt = obj["createdAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
                     updatedAt = obj["updatedAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
@@ -349,5 +354,17 @@ object SyncShardProtocol {
     private fun JsonElement?.longOrNull(): Long? {
         if (this == null || this.toString() == "null") return null
         return this.jsonPrimitive.content.toLong()
+    }
+
+    /**
+     * 读可为空的字符串字段（JSON null 传回 null）。
+     *
+     * 不能直接用 jsonPrimitive.content：JsonNull 也是 JsonPrimitive，
+     * 它的 content 是字面量 "null"，会被当成一个叫 "null" 的笔记本名写进 payload，
+     * 于是分片名与桌面不同。
+     */
+    private fun JsonElement?.stringOrNull(): String? {
+        if (this == null || this.toString() == "null") return null
+        return this.jsonPrimitive.content
     }
 }
