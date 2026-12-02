@@ -2,7 +2,7 @@
 /**
  * 核心用户旅程易用性走查（Usability Journey Smoke）。
  *
- * 走查 16 个关键交互节点，覆盖从初次使用到录入、搜索、设置、键盘可达的完整链路：
+ * 走查 17 个关键交互节点，覆盖从初次使用到录入、搜索、设置、键盘可达与对比度的完整链路：
  *  1. 空库首屏有明确引导
  *  2. Cmd/Ctrl+N 快捷呼出录入
  *  3. 焦点自动落在正文
@@ -18,7 +18,8 @@
  * 13. Tab 能到达导入/导出/搜索与侧栏分组开关（P2-4 键盘可达）
  * 14. 每个可见按钮都有可访问名（VoiceOver 读得出）
  * 15. 键盘能完整走到知识测验（展开分组 → Tab → Enter）
- * 16. 空库时每个页面都说明自己是什么（空白页是最差的空态）
+ * 16. 深色主题正文对比度达 WCAG AA（走真实主题切换，不能人工改 DOM 属性）
+ * 17. 空库时每个页面都说明自己是什么（空白页是最差的空态）
  *
  * 需要运行中的 Vite（KNOWFLICK_UI_URL，默认 http://localhost:1420）与 agent-browser。
  * 自带独立会话，只清该会话的存储。
@@ -244,7 +245,55 @@ try {
   assert.equal(inQuiz, true, "按 Enter 应能进入知识测验页");
   pass(15, "键盘可完整走到知识测验");
 
-  // 16. 空库时每个页面都要说清「这是什么、接下来做什么」——空白页是最差的空态
+  // 16. 文字对比度要达 WCAG AA（正文 4.5:1，大字 3:1）。
+  //     必须走**真实主题切换**：先通过设置页选 DARK 并保存，重载后让 React 自己重渲染，
+  //     再量计算样式。不要只在 DOM 上临时改 data-appearance——那样 CSS 变量不会跟着切，
+  //     量出来的「白底浅字」是假象（实测过：真路径 0 处违规，人工注入却有 5 处）。
+  await browser(
+    "eval",
+    "(()=>{const b=[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes('设置'));if(b)b.click();return !!b})()",
+  );
+  await new Promise((r) => setTimeout(r, 600));
+  await browser(
+    "eval",
+    "(()=>{const s=[...document.querySelectorAll('select')].find(x=>[...x.options].some(o=>o.value==='DARK'));" +
+      "if(s){s.value='DARK';s.dispatchEvent(new Event('change',{bubbles:true}))}return !!s})()",
+  );
+  await browser("click", ".ws-settings-foot button[type=submit]");
+  await new Promise((r) => setTimeout(r, 600));
+  await browser("open", url);
+  await new Promise((r) => setTimeout(r, 1200));
+  const theme = await evaluate(
+    "document.querySelector('[data-appearance]')?.getAttribute('data-appearance')||null",
+  );
+  assert.equal(theme, "dark", "主题应已切到深色");
+  const lowContrast = await evaluate(`(()=>{
+    const lum=(c)=>{const s=c.map(v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)});
+      return 0.2126*s[0]+0.7152*s[1]+0.0722*s[2]};
+    const parse=(s)=>{const m=s.match(/rgba?\\(([^)]+)\\)/);if(!m)return null;
+      const p=m[1].split(",").map(x=>parseFloat(x.trim()));return (p.length>3&&p[3]===0)?null:p.slice(0,3)};
+    const bgOf=(el)=>{let n=el;while(n&&n!==document.documentElement){
+      const c=parse(getComputedStyle(n).backgroundColor);if(c)return c;n=n.parentElement}return [255,255,255]};
+    const ratio=(a,b)=>{const l1=lum(a),l2=lum(b);
+      return (Math.max(l1,l2)+0.05)/(Math.min(l1,l2)+0.05)};
+    const bad=[];
+    for(const el of document.querySelectorAll("body *")){
+      const st=getComputedStyle(el);
+      if(st.display==="none"||st.visibility==="hidden"||!el.getClientRects().length)continue;
+      const txt=[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join("");
+      if(!txt)continue;
+      const fg=parse(st.color);if(!fg)continue;
+      const size=parseFloat(st.fontSize),bold=parseInt(st.fontWeight,10)>=700;
+      const need=(size>=24||(size>=18.66&&bold))?3:4.5;
+      const r=ratio(fg,bgOf(el));
+      if(r<need)bad.push({txt:txt.slice(0,12),r:Math.round(r*100)/100,need});
+    }
+    return bad.slice(0,8);
+  })()`);
+  assert.deepEqual(lowContrast, [], `深色主题下有对比度不足的文字：${lowContrast}`);
+  pass(16, "深色主题正文对比度达 WCAG AA");
+
+  // 17. 空库时每个页面都要说清「这是什么、接下来做什么」——空白页是最差的空态
   await browser("eval", "(()=>{localStorage.clear();sessionStorage.clear();return 1})()");
   await browser("open", url);
   await new Promise((r) => setTimeout(r, 1200));
@@ -254,9 +303,9 @@ try {
     const text = await evaluate("document.body.innerText");
     assert.ok(text.includes(keyword), `${nav} 空库时应说明自己是什么（期望出现「${keyword}」）`);
   }
-  pass(16, "空库时各页面都有说明而不是空白");
+  pass(17, "空库时各页面都有说明而不是空白");
 
-  console.log("\nUsability journey smoke: 16 checks passed.");
+  console.log("\nUsability journey smoke: 17 checks passed.");
 } finally {
   await browser("close").catch(() => {});
 }
