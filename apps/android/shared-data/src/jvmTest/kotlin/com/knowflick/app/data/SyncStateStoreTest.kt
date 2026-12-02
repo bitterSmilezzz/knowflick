@@ -2,6 +2,7 @@ package com.knowflick.app.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -56,10 +57,37 @@ class SyncStateStoreTest {
      * KEEP 必须保住本端墓碑：推送后确认时若把墓碑抹掉，
      * 本机删掉的笔记下一轮拉取会被远端「还活着」的内容复活。
      */
+    /**
+     * 普通内容编辑**不能**抹掉墓碑。
+     *
+     * 墓碑是「跨设备声明这篇已不存在」，笔记内容与删除态是两个独立事实。
+     * 编辑只改内容、不改删除态，所以同步状态里的 deleted_at 也要留着——
+     * 抹掉的话推出去的分片不再带删除标记，另一端会当成普通编辑，
+     * **删除就永远传不过去**。
+     */
+    @Test
+    fun touchKeepsTombstoneOnOrdinaryEdit() {
+        val store = SyncStateStore(tempDir())
+        store.touch("note", "n1", SyncStateStore.TombstoneUpdate.SET(200)).getOrThrow()
+        store.touch("note", "n1").getOrThrow()
+        val entity = store.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+        assertEquals("编辑不该抹掉墓碑", 200L, entity.deletedAt)
+    }
+
+    /** 恢复要明确清掉墓碑。 */
+    @Test
+    fun touchClearRemovesTombstone() {
+        val store = SyncStateStore(tempDir())
+        store.touch("note", "n1", SyncStateStore.TombstoneUpdate.SET(200)).getOrThrow()
+        store.touch("note", "n1", SyncStateStore.TombstoneUpdate.CLEAR).getOrThrow()
+        val entity = store.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+        assertNull("恢复要清掉墓碑", entity.deletedAt)
+    }
+
     @Test
     fun acknowledgeKeepPreservesTombstone() {
         val store = SyncStateStore(tempDir())
-        store.touch("note", "n1", deletedAt = 999).getOrThrow()
+        store.touch("note", "n1", SyncStateStore.TombstoneUpdate.SET(999)).getOrThrow()
         store.acknowledge(
             "note", "n1", syncedRevision = 1, baseFingerprint = "abc",
             deletedAt = SyncStateStore.TombstoneUpdate.KEEP,
@@ -72,7 +100,7 @@ class SyncStateStoreTest {
     @Test
     fun acknowledgeSetNullClearsTombstone() {
         val store = SyncStateStore(tempDir())
-        store.touch("note", "n1", deletedAt = 999).getOrThrow()
+        store.touch("note", "n1", SyncStateStore.TombstoneUpdate.SET(999)).getOrThrow()
         store.acknowledge(
             "note", "n1", syncedRevision = 2, baseFingerprint = "abc",
             deletedAt = SyncStateStore.TombstoneUpdate.SET(null),

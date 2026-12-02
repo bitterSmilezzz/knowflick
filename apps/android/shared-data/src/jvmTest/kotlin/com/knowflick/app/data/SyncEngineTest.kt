@@ -393,7 +393,7 @@ class SyncEngineTest {
             val storageA = NoteStorage(dirA)
             storageA.importNotes(listOf(note("n1", "标题", "正文")), now = 1)
             val stateA = SyncStateStore(dirA)
-            stateA.touch("note", "n1", deletedAt = 200).getOrThrow()
+            stateA.touch("note", "n1", SyncStateStore.TombstoneUpdate.SET(200)).getOrThrow()
             storageA.deleteNote("n1", now = 200).let { assertEquals(null, it) }
             val engineA = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a", storageA)
             val push = engineA.push(storageA.snapshot().notes).getOrThrow()
@@ -431,7 +431,7 @@ class SyncEngineTest {
             val storageA = NoteStorage(dirA)
             storageA.importNotes(listOf(note("n1", "标题", "正文")), now = 1)
             val stateA = SyncStateStore(dirA)
-            stateA.touch("note", "n1", deletedAt = 200).getOrThrow()
+            stateA.touch("note", "n1", SyncStateStore.TombstoneUpdate.SET(200)).getOrThrow()
             storageA.deleteNote("n1", now = 200).let { assertEquals(null, it) }
             SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a", storageA)
                 .push(storageA.snapshot().notes).getOrThrow()
@@ -470,7 +470,7 @@ class SyncEngineTest {
             storageA.importNotes(listOf(note("n1", "标题", "正文")), now = 1)
             val stateA = SyncStateStore(dirA)
             // 删掉并同步一次。
-            stateA.touch("note", "n1", deletedAt = 200).getOrThrow()
+            stateA.touch("note", "n1", SyncStateStore.TombstoneUpdate.SET(200)).getOrThrow()
             storageA.deleteNote("n1", now = 200).let { assertEquals(null, it) }
             val engineA = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a", storageA)
             engineA.push(storageA.snapshot().notes).getOrThrow()
@@ -484,7 +484,8 @@ class SyncEngineTest {
 
             // A 端恢复并再同步一次。
             storageA.restoreNote("n1", now = 300).let { assertEquals(null, it) }
-            stateA.touch("note", "n1").getOrThrow()
+            // 恢复要**明确清掉**墓碑（普通编辑是 KEEP，两者语义不同）。
+            stateA.touch("note", "n1", SyncStateStore.TombstoneUpdate.CLEAR).getOrThrow()
             val secondPush = engineA.push(storageA.snapshot().notes).getOrThrow()
             assertEquals("恢复也要推出去", 1, secondPush.uploaded)
 

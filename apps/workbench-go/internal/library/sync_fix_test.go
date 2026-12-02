@@ -125,6 +125,46 @@ func TestDeleteAdvancesSyncStateWithTombstone(t *testing.T) {
 	}
 }
 
+// 编辑一篇仍在回收站的笔记，**不能**把同步状态里的墓碑抹掉。
+//
+// 为什么：墓碑是「跨设备声明这篇已不存在」，笔记内容与删除态是两个独立事实。
+// 普通编辑（Upsert）只改内容，不改 is_deleted —— 桌面 UPDATE 语句里也确实没有
+// is_deleted/deleted_at 两列。但同步状态里的 deleted_at 若被写成 NULL，
+// 推出去的分片就不再带删除标记（分片的 deletedAt 取自 sync_state），
+// 另一端会把它当成一次普通编辑，删除就传播不过去了。
+func TestEditingDeletedNoteKeepsTombstone(t *testing.T) {
+	ctx := context.Background()
+	a, _ := newDocumentLibrary(t)
+	if _, err := a.BackfillSyncState(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	if deleted, err := a.Delete(ctx, "note-active", 200); err != nil || !deleted {
+		t.Fatalf("删除: %v %v", deleted, err)
+	}
+	note, err := a.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	// 编辑这篇仍被标记为已删除的笔记。
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "编辑后的标题", Body: "正文"}, note.Revision, 300); err != nil {
+		t.Fatalf("编辑: %v", err)
+	}
+	var deletedAt interface{}
+	var noteDeleted bool
+	if err := a.db.QueryRowContext(ctx, "SELECT deleted_at FROM sync_state WHERE entity_kind='note' AND entity_id='note-active'").Scan(&deletedAt); err != nil {
+		t.Fatalf("读同步状态: %v", err)
+	}
+	if err := a.db.QueryRowContext(ctx, "SELECT is_deleted FROM notes WHERE id='note-active'").Scan(&noteDeleted); err != nil {
+		t.Fatalf("读笔记: %v", err)
+	}
+	if !noteDeleted {
+		t.Fatal("笔记应仍在回收站：编辑不改删除态")
+	}
+	if deletedAt == nil {
+		t.Fatal("编辑不该抹掉同步状态里的墓碑：删了却推不出去，删除在另一端不会生效")
+	}
+}
+
 // 对端从未改过时，A 的改动必须能传过去（P3-1.2）。
 //
 // 这条用例是针对修复前最严重的一处缺陷写的：两台机器都先 backfill（本地 revision 都是 1），

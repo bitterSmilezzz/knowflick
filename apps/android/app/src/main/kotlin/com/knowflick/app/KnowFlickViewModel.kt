@@ -1138,7 +1138,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         if (outcome is com.knowflick.app.domain.NoteSaveOutcome.Saved) {
             // 本地改动一律标脏：同步推送靠的是这个标记，不看网络状态。
             // （只看离线的话，联网状态下保存的改动永远不会被推出去。）
-            withContext(Dispatchers.IO) { syncStateStore.touch("note", current.id) }
+            withContext(Dispatchers.IO) { syncStateStore.touch("note", current.id, com.knowflick.app.data.SyncStateStore.TombstoneUpdate.KEEP) }
             if (!noteReachability.isOnline()) {
                 // 离线时另记一条「待导出」：同步通道还没配好时，用户靠导出回传。
                 val queued = withContext(Dispatchers.IO) { noteOfflineOutbox.markDirty(current.id) }
@@ -1170,7 +1170,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         val now = System.currentTimeMillis()
         val error = withContext(Dispatchers.IO) {
             noteStorage.deleteNote(current.id, now)?.let { return@withContext it }
-            syncStateStore.touch("note", current.id, deletedAt = now).exceptionOrNull()
+            syncStateStore.touch("note", current.id, com.knowflick.app.data.SyncStateStore.TombstoneUpdate.SET(now)).exceptionOrNull()
                 ?.let { "笔记已进回收站，但同步状态没写上：${it.message}" }
         }
         if (error != null) return error
@@ -1189,7 +1189,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         val now = System.currentTimeMillis()
         val error = withContext(Dispatchers.IO) {
             noteStorage.restoreNote(noteId, now)?.let { return@withContext it }
-            syncStateStore.touch("note", noteId).exceptionOrNull()
+            syncStateStore.touch("note", noteId, com.knowflick.app.data.SyncStateStore.TombstoneUpdate.CLEAR).exceptionOrNull()
                 ?.let { "笔记已恢复，但同步状态没写上：${it.message}" }
         }
         if (error != null) return error

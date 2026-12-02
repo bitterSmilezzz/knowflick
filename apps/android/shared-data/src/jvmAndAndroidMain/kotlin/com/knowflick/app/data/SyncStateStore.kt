@@ -94,14 +94,14 @@ class SyncStateStore(private val baseDir: File) {
      * 首次出现从 1 开始，与桌面 ensureSyncState「无行即 rev=1」一致。
      */
     @Synchronized
-    fun touch(kind: String, id: String, deletedAt: Long? = null): Result<Long> {
+    fun touch(kind: String, id: String, tombstone: TombstoneUpdate = TombstoneUpdate.KEEP): Result<Long> {
         val snapshot = load().getOrElse { return Result.failure(it) }
         val key = keyOf(kind, id)
         val existing = snapshot.entities[key]
         val next = if (existing == null) {
-            Entity(kind, id, revision = 1, syncedRevision = null, baseFingerprint = "", localDirty = true, deletedAt = deletedAt)
+            Entity(kind, id, revision = 1, syncedRevision = null, baseFingerprint = "", localDirty = true, deletedAt = tombstone.resolve(null))
         } else {
-            existing.copy(revision = existing.revision + 1, localDirty = true, deletedAt = deletedAt)
+            existing.copy(revision = existing.revision + 1, localDirty = true, deletedAt = tombstone.resolve(existing.deletedAt))
         }
         val entities = snapshot.entities + (key to next)
         if (!write(entities, snapshot.seenShards)) return Result.failure(IllegalStateException(WRITE_MESSAGE))
@@ -171,16 +171,20 @@ class SyncStateStore(private val baseDir: File) {
      * 于是删除不传播、笔记又冒出来。
      */
     sealed class TombstoneUpdate {
-        /** 保持本端现有墓碑不变。 */
+        /** 保持本端现有墓碑不变（普通内容编辑）。 */
         object KEEP : TombstoneUpdate()
 
         /** 明确写入某个删除时间；null 表示「明确没有墓碑」。 */
         data class SET(val value: Long?) : TombstoneUpdate()
 
+        /** 明确清空墓碑（回收站恢复）。 */
+        object CLEAR : TombstoneUpdate()
+
         /** 按当前值算出新值。 */
         fun resolve(current: Long?): Long? = when (this) {
             is KEEP -> current
             is SET -> value
+            is CLEAR -> null
         }
     }
 

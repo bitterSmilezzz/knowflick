@@ -47,19 +47,20 @@ var ErrDeviceRevoked = errors.New("这台设备已被撤销，不能再同步；
 //
 // **本端写一律把 local_dirty 置 1**：这是「本端有未同步改动」的唯一凭据。
 // 没有它，本端改过与对端改过在数值上分不开，拉取只能一律判冲突。
-func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, now int64, deletedAt *int64) (int64, error) {
+func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, now int64, tombstone TombstoneUpdate) (int64, error) {
 	var revision int64
 	var syncedRevision sql.NullInt64
 	var base string
+	var existingDeleted sql.NullInt64
 	err := tx.QueryRowContext(ctx,
-		"SELECT revision, synced_revision, base_fingerprint FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
-		kind, id).Scan(&revision, &syncedRevision, &base)
+		"SELECT revision, synced_revision, base_fingerprint, deleted_at FROM sync_state WHERE entity_kind = ? AND entity_id = ?",
+		kind, id).Scan(&revision, &syncedRevision, &base, &existingDeleted)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		revision = 1
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, local_dirty, deleted_at, origin_device, updated_at)
-			VALUES (?,?,?,NULL,1,?,?,?)`, kind, id, revision, deletedAt, device, now); err != nil {
+			VALUES (?,?,?,NULL,1,?,?,?)`, kind, id, revision, tombstone.resolve(sql.NullInt64{}), device, now); err != nil {
 			return 0, errtext.Wrap("写入同步状态失败", err)
 		}
 		return revision, nil
@@ -77,7 +78,7 @@ func ensureSyncState(ctx context.Context, tx *sql.Tx, kind, id, device string, n
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO sync_state (entity_kind, entity_id, revision, synced_revision, local_dirty, deleted_at, origin_device, updated_at, base_fingerprint)
-		VALUES (?,?,?,?,1,?,?,?,?)`, kind, id, revision, syncedRevision, deletedAt, device, now, base); err != nil {
+		VALUES (?,?,?,?,1,?,?,?,?)`, kind, id, revision, syncedRevision, tombstone.resolve(existingDeleted), device, now, base); err != nil {
 		return 0, errtext.Wrap("更新同步状态失败", err)
 	}
 	return revision, nil
@@ -118,7 +119,7 @@ func touchSyncStateTx(ctx context.Context, tx *sql.Tx, kind, id string, now int6
 		// 这不是「没同步过」，只是「本机身份还没初始化」——同步入口会先确保它存在。
 		device = ""
 	}
-	_, err = ensureSyncState(ctx, tx, kind, id, device, now, nil)
+	_, err = ensureSyncState(ctx, tx, kind, id, device, now, TombstoneKeep)
 	return err
 }
 
@@ -140,7 +141,7 @@ func (l *Library) TouchSyncState(ctx context.Context, kind, id string, now int64
 		return 0, errtext.Wrap("无法开始推进同步状态", err)
 	}
 	defer tx.Rollback()
-	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, nil)
+	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, TombstoneKeep)
 	if err != nil {
 		return 0, err
 	}
@@ -165,7 +166,7 @@ func (l *Library) MarkSyncDeleted(ctx context.Context, kind, id string, now int6
 		return 0, errtext.Wrap("无法开始写墓碑", err)
 	}
 	defer tx.Rollback()
-	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, &now)
+	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, TombstoneSet(now))
 	if err != nil {
 		return 0, err
 	}
@@ -190,7 +191,7 @@ func (l *Library) ClearSyncDeleted(ctx context.Context, kind, id string, now int
 		return 0, errtext.Wrap("无法开始撤销墓碑", err)
 	}
 	defer tx.Rollback()
-	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, nil)
+	revision, err := ensureSyncState(ctx, tx, kind, id, device, now, TombstoneClear)
 	if err != nil {
 		return 0, err
 	}

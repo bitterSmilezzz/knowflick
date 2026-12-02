@@ -545,6 +545,20 @@ type Adapter interface {
   退化验证：把展示字段改成不填 → 真实流程那条用例立刻红 1 条。
   顺带修掉一个隐患：「按远端正文合并」原先用的是**截断过的预览**，
   合并结果会缺内容；现在用 `remoteBody` 全文。
+  **2026-12-02 修掉两端同源的一处墓碑缺陷**：**编辑一篇仍在回收站的笔记**
+  原先会把同步状态里的墓碑抹掉。
+  根因是「删除态怎么处置」在两处都用 `nil` 表达，而 `nil` 同时意味着
+  「普通写，别动删除态」与「恢复，明确清空」——两种相反含义。
+  后果很具体：笔记本身仍是删除态（`is_deleted=1`），但推出去的分片不再带 `deletedAt`，
+  另一端会把它当成一次普通编辑——**删除永远传不过去**。
+  修法：把删除态处置显式化成三态——桌面 `TombstoneUpdate`（`TombstoneKeep` / `TombstoneSet` / `TombstoneClear`），
+  安卓 `SyncStateStore.TombstoneUpdate`（`KEEP` / `SET` / `CLEAR`）。
+  三条路径各自明确：普通内容编辑 **Keep**（保留现有墓碑）、删除 **Set**（写入删除时间）、
+  回收站恢复 **Clear**（明确清空）。
+  两侧各一条回归用例（桌面 `TestEditingDeletedNoteKeepsTombstone`、
+  安卓 `touchKeepsTombstoneOnOrdinaryEdit`），退化验证都先红后绿。
+  附带发现并修掉一处安卓测试的语义漂移：恢复用例原先调无参 `touch` 依赖旧语义「无参=清空」，
+  改成三态后它必须显式写 `CLEAR`——这也说明旧 API 的含义本身就不清楚。
   **仍未做**：真机 / 真实 Nextcloud 验收。
 - **P3-5.4 平板双栏**：沿用已有能力，不重做。
   **已实现（2026-12-01）**：`NoteWorkspaceScreen` 按**可用宽度**切换，不用设备类别——
