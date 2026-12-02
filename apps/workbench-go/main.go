@@ -16,6 +16,7 @@ import (
 	"knowflick.local/workbench-go/internal/cli"
 	"knowflick.local/workbench-go/internal/dataroot"
 	"knowflick.local/workbench-go/internal/library"
+	"knowflick.local/workbench-go/internal/singleinstance"
 )
 
 //go:embed all:assets
@@ -38,6 +39,18 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	// GUI 单实例：CLI 只读入口在上面已返回，不取锁（它可以和 GUI 并存）。
+	// 两个 GUI 实例写同一个库会互相覆盖内存态，必须互斥；锁放在数据根目录，
+	// 进程退出（含 SIGKILL）由内核释放，不会留下僵尸锁。
+	guard, err := singleinstance.Acquire(dataroot.Dir(), "instance.lock")
+	if err != nil {
+		if errors.Is(err, singleinstance.ErrAlreadyRunning) {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		log.Fatalf("获取实例锁失败：%v", err)
+	}
+	defer guard.Close()
 	// 首次启动与 Rust 时代同语义：默认库在 <data_root>/store/knowflick.db，
 	// 不存在就先建库再只读打开。Rust 移除后 Go 是唯一建库方（ADR-0042）。
 	initialPath := *path
