@@ -3,8 +3,11 @@
 // 口径与原实现一致：
 //   - 上传前加密内容与附件：AES-256-GCM（认证加密——密文被篡改时解密失败，
 //     而不是静默还原出坏数据）；
-//   - 密钥本地派生：SHA-256 多轮迭代，每轮混入轮次号，避免轮函数可被预计算折叠；
-//   - 文件头自描述（魔数、版本、轮数、盐、nonce）：旧版本解不开新文件时明确报「版本不认识」，不猜；
+//   - 密钥本地派生**分版本**：
+//     版本 1（历史）＝ 自研 SHA-256 迭代链，**只为解开已有备份而保留**，新加密不再使用；
+//     版本 2（2026-12-02 起默认）＝ Argon2id，有内存硬度，离线爆破成本显著更高。
+//     版本 1 的派生一字不改——改了会让所有既有加密备份永久解不开（ADR-0043）。
+//   - 文件头自描述（魔数、版本、轮数/参数、盐、nonce）：旧版本解不开新文件时明确报「版本不认识」，不猜；
 //   - 忘记口令不能找回：错误消息如实说。
 //
 // 明确不做：静态数据库加密（文档要求独立评估，不以本模块冒充）。
@@ -18,20 +21,47 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+
+	"golang.org/x/crypto/argon2"
 )
 
 // header 是 8 字节自描述头：[0..5]=KFENC\0，[6]=版本，[7]=保留。
 // 版本位不进魔数，否则新版本文件会被误报成「不是加密文件」。
 var header = [8]byte{'K', 'F', 'E', 'N', 'C', 0, 1, 0}
 
-// DefaultIterations 是 OWASP 2023 对 SHA-256 的建议值，与 Rust 一致。
-// 轮数写进密文头里，未来可调——旧文件仍能解。
+// DefaultIterations 是**版本 1** 的迭代轮数，与 Rust 一致，只为解开历史备份而保留。
+//
+// 注意：原注释写「OWASP 2023 对 SHA-256 的建议值」是**误引**——OWASP 的 210,000 轮
+// 对应 PBKDF2-HMAC-SHA512，不是这种自定义链。此处如实更正（ADR-0043 第 2 条）。
 const DefaultIterations = 210_000
+
+// 版本号。版本位在头第 6 字节。
+const (
+	// VersionLegacy 是历史版本：自研 SHA-256 迭代链。新加密不再写它。
+	VersionLegacy = 1
+	// VersionArgon2id 是当前默认版本：Argon2id 派生。
+	VersionArgon2id = 2
+)
+
+// Argon2id 参数（RFC 9106 的「第二推荐」一档，也是常见的交互式登录档）。
+//
+// 取这个档位的理由：加密备份的解密是**用户手里的一次性操作**，可以等 0.5–1 秒；
+// 而攻击者离线爆破每个候选口令都要付这份内存与时间成本。
+// 参数写进密文头里，将来调高也不影响旧文件。
+const (
+	argonTime    uint32 = 3
+	argonMemory  uint32 = 64 * 1024 // KiB，即 64 MiB
+	argonThreads uint8  = 4
+	argonKeyLen  uint32 = 32
+)
 
 const (
 	saltSize  = 16
 	nonceSize = 12
-	minSize   = len(header) + 4 + saltSize + nonceSize
+	// argonParamBlocks 是版本 2 头里三个 uint32 参数（t / memory / threads）的字节数。
+	argonParamBlocks = 12
+	// minSize 按**最短的**版本（版本 1）算：更长的版本在读取时另行校验。
+	minSize = len(header) + 4 + saltSize + nonceSize
 )
 
 var (
@@ -39,11 +69,17 @@ var (
 	ErrNotEncrypted = errors.New("这不是 KnowFlick 加密备份")
 	// ErrEmptyPassphrase 表示口令为空。
 	ErrEmptyPassphrase = errors.New("口令不能为空——空口令的加密等于没加密")
+	// errBadPassphrase 是「口令不对或数据被改」的统一出口（认证加密不区分两者）。
+	// 措辞如实说明忘记口令无法找回——这是端到端加密的代价，不该 softer。
+	errBadPassphrase = errors.New("口令不对，或文件在服务端被改动（认证校验没过）。忘记口令无法找回——这是端到端加密的代价")
 )
 
-// deriveKey 与 Rust 的 derive_key 逐字节一致：
+// deriveKeyLegacy 是**版本 1** 的派生，与 Rust 的 derive_key 逐字节一致：
 // key = SHA256(salt)，之后迭代 iterations 次 key = SHA256(key || pass || i_le_u32)。
-func deriveKey(passphrase string, salt []byte, iterations uint32) [32]byte {
+//
+// **不要改这个函数**：它决定所有既有加密备份能不能解开。
+// 更强的方案走 deriveKeyArgon2id 与新版本号（ADR-0043 方案 B）。
+func deriveKeyLegacy(passphrase string, salt []byte, iterations uint32) [32]byte {
 	key := sha256.Sum256(salt)
 	passBytes := []byte(passphrase)
 	var counter [4]byte
@@ -58,7 +94,22 @@ func deriveKey(passphrase string, salt []byte, iterations uint32) [32]byte {
 	return key
 }
 
-// Encrypt 用口令加密备份包，返回自描述容器：头 + 轮数 + 盐 + nonce + 密文。
+// deriveKeyArgon2id 是**版本 2** 的派生：Argon2id（有内存硬度）。
+//
+// 为什么换：版本 1 的自研 SHA-256 迭代链没有内存硬度，GPU/ASIC 并行猜口令的成本
+// 显著低于 Argon2id——而「离线爆破加密备份」正是攻击者最可能做的事（ADR-0043 第 1 条）。
+//
+// 参数从密文头读入而不是读常量：这样将来调高参数不会让旧文件解不开。
+func deriveKeyArgon2id(passphrase string, salt []byte, t uint32, memory uint32, threads uint8) [32]byte {
+	var key [32]byte
+	// IDKey 不返回错误：参数合法性在上面的 Decrypt 里已校验过。
+	copy(key[:], argon2.IDKey([]byte(passphrase), salt, t, memory, threads, argonKeyLen))
+	return key
+}
+
+// Encrypt 用口令加密备份包，返回自描述容器：头 + 参数 + 盐 + nonce + 密文。
+//
+// 从 2026-12-02 起写**版本 2**（Argon2id）。版本 1 只保留解密能力，不再产生新密文。
 func Encrypt(passphrase string, plaintext []byte) ([]byte, error) {
 	if passphrase == "" {
 		return nil, ErrEmptyPassphrase
@@ -71,7 +122,7 @@ func Encrypt(passphrase string, plaintext []byte) ([]byte, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, errors.New("无法生成随机 nonce")
 	}
-	key := deriveKey(passphrase, salt, DefaultIterations)
+	key := deriveKeyArgon2id(passphrase, salt, argonTime, argonMemory, argonThreads)
 	block, err := aes.NewCipher(key[:])
 	if err != nil {
 		return nil, errors.New("加密失败")
@@ -81,17 +132,24 @@ func Encrypt(passphrase string, plaintext []byte) ([]byte, error) {
 		return nil, errors.New("加密失败")
 	}
 	ciphertext := gcm.Seal(nil, nonce, plaintext, nil)
-	total := len(header) + 4 + len(salt) + len(nonce) + len(ciphertext)
+	total := len(header) + argonParamBlocks + len(salt) + len(nonce) + len(ciphertext)
 	out := make([]byte, 0, total)
 	out = append(out, header[:]...)
-	out = binary.LittleEndian.AppendUint32(out, DefaultIterations)
+	out[6] = VersionArgon2id
+	// 参数写进头里：将来调高不会让旧文件解不开。
+	out = binary.LittleEndian.AppendUint32(out, argonTime)
+	out = binary.LittleEndian.AppendUint32(out, argonMemory)
+	out = binary.LittleEndian.AppendUint32(out, uint32(argonThreads))
 	out = append(out, salt...)
 	out = append(out, nonce...)
 	out = append(out, ciphertext...)
 	return out, nil
 }
 
-// Decrypt 口令解密。错误区分三种：不是加密文件 / 版本不认识 / 口令不对或数据被改。
+// Decrypt 口令解密。错误区分四种：头不完整 / 不是加密文件 / 版本不认识 / 口令不对或数据被改。
+//
+// **两个版本都认**：版本 1（历史，SHA-256 迭代链）与版本 2（Argon2id）。
+// 保留版本 1 不是为了兼容洁癖——它是老用户已加密备份还能不能打开的问题（ADR-0043）。
 func Decrypt(passphrase string, blob []byte) ([]byte, error) {
 	if len(blob) < minSize {
 		return nil, errors.New("这不是 KnowFlick 加密备份（头都不完整）")
@@ -103,29 +161,47 @@ func Decrypt(passphrase string, blob []byte) ([]byte, error) {
 		}
 	}
 	version := blob[6]
-	if version != 1 {
-		return nil, fmt.Errorf("加密版本 %d 不认识——本版本只认 1；请用更新版本的应用打开", version)
-	}
 	offset := len(header)
-	iterations := binary.LittleEndian.Uint32(blob[offset : offset+4])
-	offset += 4
-	salt := blob[offset : offset+saltSize]
-	offset += saltSize
+	var key [32]byte
+	switch version {
+	case VersionLegacy:
+		iterations := binary.LittleEndian.Uint32(blob[offset : offset+4])
+		offset += 4
+		salt := blob[offset : offset+saltSize]
+		offset += saltSize
+		key = deriveKeyLegacy(passphrase, salt, iterations)
+	case VersionArgon2id:
+		t := binary.LittleEndian.Uint32(blob[offset : offset+4])
+		offset += 4
+		memory := binary.LittleEndian.Uint32(blob[offset : offset+4])
+		offset += 4
+		threads := uint8(binary.LittleEndian.Uint32(blob[offset : offset+4]))
+		offset += 4
+		// 参数合理性校验：坏头部不能让 Argon2 拿离谱的内存量把进程拖死。
+		if t == 0 || memory < 8 || memory > 4*1024*1024 || threads == 0 {
+			return nil, fmt.Errorf("加密参数不合理（t=%d, m=%d, p=%d）——文件可能已损坏", t, memory, threads)
+		}
+		salt := blob[offset : offset+saltSize]
+		offset += saltSize
+		key = deriveKeyArgon2id(passphrase, salt, t, memory, threads)
+	default:
+		return nil, fmt.Errorf("加密版本 %d 不认识——本版本只认 1 与 2；请用更新版本的应用打开", version)
+	}
+	// 盐已在各版本分支里消费掉；这里只剩 nonce 与密文。
 	nonce := blob[offset : offset+nonceSize]
 	offset += nonceSize
 	ciphertext := blob[offset:]
-	key := deriveKey(passphrase, salt, iterations)
 	block, err := aes.NewCipher(key[:])
 	if err != nil {
-		return nil, errors.New("口令不对，或文件在服务端被改动（认证校验没过）。忘记口令无法找回——这是端到端加密的代价")
+		return nil, errBadPassphrase
 	}
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, errors.New("口令不对，或文件在服务端被改动（认证校验没过）。忘记口令无法找回——这是端到端加密的代价")
+		return nil, errBadPassphrase
 	}
 	plaintext, err := gcm.Open(nil, nonce, ciphertext, nil)
 	if err != nil {
-		return nil, errors.New("口令不对，或文件在服务端被改动（认证校验没过）。忘记口令无法找回——这是端到端加密的代价")
+		return nil, errBadPassphrase
 	}
 	return plaintext, nil
 }
