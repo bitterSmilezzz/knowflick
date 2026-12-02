@@ -828,8 +828,11 @@ export function Workspace() {
       if (typing || mod || e.altKey || !isCollection) return;
       if (e.key === "/") { e.preventDefault(); focusSearch(); return; }
       const inReader = !!target?.closest('[data-workspace-pane="inspector"]');
+      // summary（侧栏分组开关）必须排除在外：它靠浏览器默认行为展开/收起，
+      // 被这里 preventDefault 掉的话，键盘用户就再也打不开「应用」「筛选」这些分组，
+      // 组内的「知识测验」「统计」等入口也就永远 Tab 不到。
       if (e.key === "Enter" && selected && !inReader &&
-          (!target?.closest("button, a, [role=separator]") || target.closest(".ws-entry"))) {
+          (!target?.closest("button, a, summary, [role=separator]") || target.closest(".ws-entry"))) {
         e.preventDefault();
         layout.showCompactReader();
         requestAnimationFrame(() => readerRef.current?.focus());

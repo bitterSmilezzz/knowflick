@@ -2,7 +2,7 @@
 /**
  * 核心用户旅程易用性走查（Usability Journey Smoke）。
  *
- * 走查 12 个关键交互节点，覆盖从初次使用到录入、搜索、设置的完整链路：
+ * 走查 16 个关键交互节点，覆盖从初次使用到录入、搜索、设置、键盘可达的完整链路：
  *  1. 空库首屏有明确引导
  *  2. Cmd/Ctrl+N 快捷呼出录入
  *  3. 焦点自动落在正文
@@ -15,6 +15,10 @@
  * 10. 真实键盘退格清空后列表恢复
  * 11. 设置修改给出明确成功反馈
  * 12. 离开设置后顺利返回主界面
+ * 13. Tab 能到达导入/导出/搜索与侧栏分组开关（P2-4 键盘可达）
+ * 14. 每个可见按钮都有可访问名（VoiceOver 读得出）
+ * 15. 键盘能完整走到知识测验（展开分组 → Tab → Enter）
+ * 16. 空库时每个页面都说明自己是什么（空白页是最差的空态）
  *
  * 需要运行中的 Vite（KNOWFLICK_UI_URL，默认 http://localhost:1420）与 agent-browser。
  * 自带独立会话，只清该会话的存储。
@@ -156,7 +160,91 @@ try {
   assert.equal(inSettings, false, "返回按钮应回到知识库主页");
   pass(12, "离开设置页顺利返回");
 
-  // 13. 空库时每个页面都要说清「这是什么、接下来做什么」——空白页是最差的空态
+  // 13. 键盘可达：导入 → 测验 → 导出三个入口都能用 Tab 走到。
+  //     这是 P2-4 的验收点之一（「键盘可完成导入→测验→导出」）。
+  //     用 focusin 事件一次性记录焦点序列，而不是每按一次 Tab 就问一次浏览器：
+  //     后者要多几十次进程启动，慢到不像是冒烟该有的开销（实测 30 次 Tab 约 5 秒）。
+  await browser(
+    "eval",
+    "(()=>{if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();" +
+      "window.__kfFocus=[];" +
+      "document.addEventListener('focusin',(e)=>{const t=e.target;" +
+      "window.__kfFocus.push({tag:t.tagName,label:t.getAttribute('aria-label')||''," +
+      "text:(t.textContent||'').trim().slice(0,24),cls:String(t.className||'').slice(0,48)})},true);return 1})()",
+  );
+  for (let i = 0; i < 30; i++) await browser("press", "Tab");
+  const focusSeq = await evaluate("window.__kfFocus");
+  assert.ok(
+    focusSeq.some((x) => x.cls.includes("ws-nav-action") && x.text.includes("导入")),
+    "Tab 应能到达「导入文件」入口",
+  );
+  // 「知识测验」默认收在折叠的「应用」分组里（侧栏空间不够时不展开），
+  // 键盘路径是「Tab 到分组标题 → Enter 展开 → Tab 到知识测验」，
+  // 完整路径在第 15 项断言；这里只保证**分组开关本身**能走到。
+  assert.ok(
+    focusSeq.some((x) => x.tag === "SUMMARY"),
+    "Tab 应能到达侧栏分组开关（展开后才能到组内的入口）",
+  );
+  assert.ok(focusSeq.some((x) => x.label === "导出备份"), "Tab 应能到达「导出备份」");
+  assert.ok(focusSeq.some((x) => x.label === "搜索知识库"), "Tab 应能到达搜索框");
+  pass(13, "Tab 能到达导入/测验/导出主链路", `${focusSeq.length} 个焦点`);
+
+  // 14. 每个可见按钮都要有可访问名：只有图标没有名字的按钮，VoiceOver 只会念「按钮」。
+  const unnamed = await evaluate(`(()=>{
+    const nameOf=(el)=>((el.getAttribute('aria-label')||el.getAttribute('title')||(el.textContent||'').trim()));
+    return [...document.querySelectorAll('button')]
+      .filter((b)=>b.getClientRects().length>0 && !nameOf(b))
+      .map((b)=>String(b.className||'').slice(0,60));
+  })()`);
+  assert.deepEqual(unnamed, [], `这些可见按钮没有可访问名：${JSON.stringify(unnamed)}`);
+  pass(14, "可见按钮都有可访问名");
+
+  // 15. 键盘完整走到「知识测验」：先展开「应用」分组，再 Tab 到那一行按 Enter。
+  //     断言的是**真实路径**（分组是折叠的），不是假装那一行一直可见。
+  await browser(
+    "eval",
+    "(()=>{const s=[...document.querySelectorAll('.ws-nav-summary')].find(x=>x.textContent.includes('应用'));if(s)s.focus();return !!s})()",
+  );
+  await browser("press", "Enter");
+  await new Promise((r) => setTimeout(r, 400));
+  // 键盘必须真的把分组展开——否则下面 Tab 到的就不是「组内的入口」。
+  const groupOpen = await evaluate(
+    "(()=>{const s=[...document.querySelectorAll('.ws-nav-summary')].find(x=>x.textContent.includes('应用'));return !!(s&&s.closest('details').open)})()",
+  );
+  assert.equal(groupOpen, true, "在分组标题上按 Enter 应能展开「应用」分组");
+  // 记录器装上后**不要清焦点**：焦点此刻还在分组标题上，顺序焦点导航会从它继续，
+  // 正好走完组内那一串；一旦 blur 掉，浏览器把起点重置到文档开头，就走不到组内了。
+  // 展开之后「知识测验」就是文档里可聚焦的元素，于是按第 13 项的办法从文档开头
+  // 整体遍历一遍即可（30 次 Tab 足够走完一圈）。不依赖「焦点恰好停在分组标题上」
+  // 这种脆弱前提——浏览器的顺序焦点起点会随上一次交互漂移。
+  await browser(
+    "eval",
+    "(()=>{window.__kfFocus2=[];" +
+      "if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();" +
+      "document.addEventListener('focusin',(e)=>{const t=e.target;" +
+      "window.__kfFocus2.push({text:(t.textContent||'').trim().slice(0,24),cls:String(t.className||'').slice(0,40)})},true);return 1})()",
+  );
+  for (let i = 0; i < 30; i++) await browser("press", "Tab");
+  const focusSeq2 = await evaluate("window.__kfFocus2");
+  const quizReached = focusSeq2.some(
+    (x) => x.cls.includes("ws-nav-row") && x.text.includes("知识测验"),
+  );
+  assert.equal(
+    quizReached,
+    true,
+    `展开分组后 Tab 应能到达「知识测验」，实际焦点序列：${JSON.stringify(focusSeq2)}`,
+  );
+  await browser(
+    "eval",
+    "(()=>{const el=[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes('知识测验'));if(el)el.focus();return !!el})()",
+  );
+  await browser("press", "Enter");
+  await new Promise((r) => setTimeout(r, 700));
+  const inQuiz = await evaluate(`!!document.querySelector('[data-page="quiz"]')`);
+  assert.equal(inQuiz, true, "按 Enter 应能进入知识测验页");
+  pass(15, "键盘可完整走到知识测验");
+
+  // 16. 空库时每个页面都要说清「这是什么、接下来做什么」——空白页是最差的空态
   await browser("eval", "(()=>{localStorage.clear();sessionStorage.clear();return 1})()");
   await browser("open", url);
   await new Promise((r) => setTimeout(r, 1200));
@@ -166,9 +254,9 @@ try {
     const text = await evaluate("document.body.innerText");
     assert.ok(text.includes(keyword), `${nav} 空库时应说明自己是什么（期望出现「${keyword}」）`);
   }
-  pass(13, "空库时各页面都有说明而不是空白");
+  pass(16, "空库时各页面都有说明而不是空白");
 
-  console.log("\nUsability journey smoke: 13 checks passed.");
+  console.log("\nUsability journey smoke: 16 checks passed.");
 } finally {
   await browser("close").catch(() => {});
 }
