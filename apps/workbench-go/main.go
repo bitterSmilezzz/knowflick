@@ -16,7 +16,6 @@ import (
 	"knowflick.local/workbench-go/internal/cli"
 	"knowflick.local/workbench-go/internal/dataroot"
 	"knowflick.local/workbench-go/internal/library"
-	"knowflick.local/workbench-go/internal/singleinstance"
 )
 
 //go:embed all:assets
@@ -39,33 +38,13 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	// GUI 单实例：CLI 只读入口在上面已返回，不取锁（它可以和 GUI 并存）。
-	// 两个 GUI 实例写同一个库会互相覆盖内存态，必须互斥；锁放在数据根目录，
-	// 进程退出（含 SIGKILL）由内核释放，不会留下僵尸锁。
-	guard, err := singleinstance.Acquire(dataroot.Dir(), "instance.lock")
-	if err != nil {
-		if errors.Is(err, singleinstance.ErrAlreadyRunning) {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		log.Fatalf("获取实例锁失败：%v", err)
-	}
-	defer guard.Close()
-	// 首次启动与 Rust 时代同语义：默认库在 <data_root>/store/knowflick.db，
-	// 不存在就先建库再只读打开。Rust 移除后 Go 是唯一建库方（ADR-0042）。
+	// 首次启动与 Rust 时代同语义：默认库在 <data_root>/store/knowflick.db。
+	// 真正的建库动作放到单实例锁之后（见 application.New 之后），
+	// 否则两个实例同时首启会各自建一次库。Rust 移除后 Go 是唯一建库方（ADR-0042）。
 	initialPath := *path
-	if initialPath == "" {
+	defaultLibrary := initialPath == ""
+	if defaultLibrary {
 		initialPath = filepath.Join(dataroot.Dir(), "store", "knowflick.db")
-		if _, err := os.Stat(initialPath); errors.Is(err, os.ErrNotExist) {
-			created, err := library.Create(context.Background(), initialPath)
-			if err != nil {
-				log.Fatalf("首次启动创建资料库失败：%v", err)
-			}
-			if err := created.Close(); err != nil {
-				log.Printf("创建资料库后关闭失败：%v", err)
-			}
-			log.Printf("已创建资料库：%s", initialPath)
-		}
 	}
 	frontend, err := fs.Sub(assets, "assets/dist")
 	if err != nil {
@@ -79,11 +58,28 @@ func main() {
 	mailService := &MailService{preview: service}
 	// 订阅服务单独一个：列表只要求库已打开，写操作自己检查可写。
 	subscriptionService := &SubscriptionService{preview: service}
+	// GUI 单实例交给 Wails 内置实现：锁在 application.New 里取，第二个实例
+	// 通知第一个实例后直接退出，不会走到下面的建库。CLI 只读入口在上面已返回，
+	// 不参与这把锁，可以和 GUI 并存。
+	// window 在 New 之后才创建，回调里先判空（第二个实例只可能在窗口出现后到来）。
+	var window application.Window
 	app := application.New(application.Options{
 		Name:     "KnowFlick",
 		Services: []application.Service{application.NewService(service), application.NewService(mailService), application.NewService(subscriptionService)},
-		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(frontend)},
-		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "com.knowflick.workbench",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				if window == nil {
+					return
+				}
+				// 与 Wails 官方示例一致：还原最小化并前置已有窗口。
+				window.Restore()
+				window.Focus()
+				log.Printf("第二个实例已启动，已请求前置已有窗口")
+			},
+		},
+		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(frontend)},
+		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		OnShutdown: func() {
 			if err := service.ServiceShutdown(); err != nil {
 				log.Printf("关闭资料库失败：%v", err)
@@ -91,6 +87,19 @@ func main() {
 			mailService.StopMailAutoSync()
 		},
 	})
+	// 建库在单实例锁之后：两个实例同时首启时，只有拿到锁的那个会走到这里。
+	if defaultLibrary {
+		if _, err := os.Stat(initialPath); errors.Is(err, os.ErrNotExist) {
+			created, err := library.Create(context.Background(), initialPath)
+			if err != nil {
+				log.Fatalf("首次启动创建资料库失败：%v", err)
+			}
+			if err := created.Close(); err != nil {
+				log.Printf("创建资料库后关闭失败：%v", err)
+			}
+			log.Printf("已创建资料库：%s", initialPath)
+		}
+	}
 	service.onMailChanged = func(generation int) {
 		_ = app.Event.Emit("knowflick:library-changed", generation)
 	}
@@ -98,12 +107,13 @@ func main() {
 	mailService.StartBackgroundSync()
 
 	service.app = app
-	service.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "KnowFlick", Width: 1080, Height: 720, MinWidth: 380, MinHeight: 440, URL: "/",
 		// macOS 拖文件进窗口：原生层要显式开启，否则 WebView 收不到路径。
 		// 共享前端有 data-file-drop-target 标记与导入流程，打开后拖 .md/.kfbackup 即可用。
 		EnableFileDrop: true,
 	})
+	service.window = window
 	// macOS 应用菜单栏：中文菜单 + KnowFlick 自己的命令。菜单点击通过
 	// knowflick:menu 事件驱动前端，不在 Go 里复刻业务逻辑。
 	if menu := buildMacMenu(app, func(action string) {

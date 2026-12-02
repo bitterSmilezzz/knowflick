@@ -30,7 +30,7 @@ rc2 已经在真机上跑通核心闭环，但 macOS 端仍有若干**「在别�
 | 窗口位置/尺寸 | 每次启动固定 1080×720，不记忆上次位置 | `main.go:72` 无保存逻辑 |
 | 首次启动 | 只读打开，用户需手动点「启用编辑」 | `OpenInitialLibrary` → `open(..., false)` |
 | 通知 | 走 `osascript display notification`，非原生通知中心，无法带图标/分类/点击动作 | `notification_service.go` |
-| 单实例 | 未开；双击两次会起两个进程各开一个库 | `application.Options` 未设 `SingleInstance` |
+| 单实例 | 当时未开；双击两次会起两个进程各开一个库（**现已实现**：Wails 内置 `SingleInstance`，2026-12-02） | 当时 `application.Options` 未设 `SingleInstance` |
 | 菜单语言 | 默认菜单是英文（File/Edit/View…），应用内是中文 | 同上 AX 树 |
 | 日志 | 只进 stderr，没有可查看的日志文件 | 无 `log.SetOutput` |
 | 硬件加速/暗色 | 依赖 WebKit 默认；窗口背景未设主题跟随 | 无 `Mac.Appearance` 配置 |
@@ -74,9 +74,22 @@ rc2 已经在真机上跑通核心闭环，但 macOS 端仍有若干**「在别�
 改为：首次启动若库由本应用创建，直接以可写打开；打开「别人的库」仍保持只读（ADR-0009 边界不变）。
 - 验收：新库首启即可写入；外部库仍显示「只读」。
 
-**P1-2 单实例**
+**P1-2 单实例** ✅（单实例已验；窗口前置待真机确认）
 开启 `SingleInstance`，第二次启动时聚焦已有窗口而不是再开一个进程。
+- 实现：`main.go` 设 `SingleInstance: &application.SingleInstanceOptions{UniqueID: "com.knowflick.workbench"}`，
+  回调里 `window.Restore()` + `window.Focus()`；首次建库挪到 `application.New` 之后，
+  两个实例同时首启时只有拿到锁的那个会建库。
 - 验收：连点两次图标 → 只有一个进程、窗口被前置。
+- 可复跑：`./tools/verify_single_instance_macos.sh`（组装临时 `.app`，断言第二个实例退出码 0 且只剩一个进程；
+  去掉 `SingleInstance` 选项后该脚本会红，已实测）。
+- 证据（2026-12-02，macOS 27.2 arm64，手工组装的 `.app`）：第二个实例退出码 0，
+  `pgrep -x KnowFlick` 计数保持 1，第一个实例日志出现「第二个实例已启动，已请求前置已有窗口」。
+- **未完全验证**：自动化环境里 `frontmost` 仍停在别的应用。回调确实执行了 `Restore`/`Focus`，
+  但 macOS 14+ 已弃用 `activateIgnoringOtherApps:`，是否真把窗口提到最前，需在安装后的 `.app` 上人工确认一次。
+  正常「连点图标」由 LaunchServices 直接激活已有实例，不依赖这段代码。
+- **锁的范围**：Wails 把锁放在 `NSTemporaryDirectory()/com.knowflick.workbench.lock`，按 `UniqueID` 全局生效，
+  **不按数据根目录隔离**——同一用户下开发用的二进制与安装版会互相排斥，`KNOWFLICK_DEBUG_DATA_ROOT` 也挡不住。
+  验证脚本因此组装独立 `.app`，并显式给 `open` 传 `--env` 指向临时数据目录。
 
 **P1-3 快捷键全链路**
 在原生菜单上声明 ⌘N/⌘K/⌘,/⌥Space，使系统在应用未聚焦时也能响应「隐藏应用时按 ⌘N」的常见期待；
