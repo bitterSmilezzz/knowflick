@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { parseImportReport, reportLines, summarizeReport } from "../src/domain/importReport";
-import { BackfillMaterialFTS, BrowseCards, CaptureDatabaseSnapshot, CopyBackupToDirectory, GetShortcutStatus, LibrarySignature, ListNoteChunkTexts, ListStaleEmbeddingCardIDs, ListUnembeddedCardIDs, LocalEmbed, LocalEmbedStatus, LocalEmbedWarmUp, ReadAPIKey, PickDirectory, ReadImportReport, ReadSearchHistory, ReadSettings, RebuildHashEmbeddings, RequestEmbeddings, SaveCardEmbeddingsBatch, SaveNoteChunkEmbeddings, SaveSearchHistory, SaveSettings, ToggleCapsule, WriteAPIKey } from "./bindings/knowflick.local/workbench-go/previewservice";
+import { BackfillMaterialFTS, BrowseCards, CaptureDatabaseSnapshot, CopyBackupToDirectory, GetShortcutStatus, LatestLogLine, LibrarySignature, ListNoteChunkTexts, ListStaleEmbeddingCardIDs, ListUnembeddedCardIDs, LocalEmbed, LocalEmbedStatus, LocalEmbedWarmUp, OpenLogDirectory, ReadAPIKey, PickDirectory, ReadImportReport, ReadSearchHistory, ReadSettings, RebuildHashEmbeddings, RequestEmbeddings, SaveCardEmbeddingsBatch, SaveNoteChunkEmbeddings, SaveSearchHistory, SaveSettings, ToggleCapsule, WriteAPIKey } from "./bindings/knowflick.local/workbench-go/previewservice";
 
 import { HASH_IDENTITY, apiEmbeddingConfig, cardText } from "./embeddingConfig";
 
@@ -17,6 +17,22 @@ export function SettingsPanel({ generation, writable, busy, onBusy, reportRevisi
   const [settings, setSettings] = useState("");
   const [history, setHistory] = useState("");
   const [report, setReport] = useState<string | null>(null);
+  // 最近一条日志：服务方法是异步的，必须在 effect 里取，不能直接当同步值渲染。
+  const [latestLog, setLatestLog] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    // 用 async IIFE + await：$CancellablePromise 的 then 回调参数推断不出类型，
+    // 写成 .then((line) => ...) 会在 go-preview 的 tsconfig（noImplicitAny）下报 TS7006。
+    void (async () => {
+      try {
+        const line = await LatestLogLine();
+        if (!cancelled) setLatestLog(line);
+      } catch {
+        // 日志读不出来不该让设置页报错。
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [reportRevision]);
   const parsedReport = parseImportReport(report);
   const [apiKey, setApiKey] = useState("");
   const [keyDraft, setKeyDraft] = useState("");
@@ -214,9 +230,11 @@ export function SettingsPanel({ generation, writable, busy, onBusy, reportRevisi
         <button type="button" disabled={busy} onClick={() => void run(async () => { setSignature(await LibrarySignature(generation)); setNotice("签名已刷新"); })}>刷新签名</button>
         {writable && <button type="button" disabled={busy} onClick={() => void backfillMaterials()}>补全素材索引</button>}
         <button type="button" disabled={busy} onClick={() => void downloadSnapshot()}>导出备份快照</button>
+        <button type="button" disabled={busy} onClick={() => void run(async () => { const dir = await OpenLogDirectory(); setNotice(`日志目录已打开：${dir}`); })}>打开日志目录</button>
       </div>
       {error && <p className="preview-error" role="alert">{error}</p>}
       {notice && <p className="preview-notice" role="status">{notice}</p>}
+      <p className="preview-meta">日志按天写在数据根目录的 <code>logs/</code> 下，保留 7 天。最近一条：<code>{latestLog || "（还没有日志）"}</code></p>
       <label>设置（settings.json）
         <textarea value={settings} disabled={busy || !writable} onChange={(event) => setSettings(event.target.value)} placeholder="{}" />
       </label>

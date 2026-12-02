@@ -62,8 +62,8 @@ esac
 if command -v file >/dev/null 2>&1; then
   actual="$(file -b "$BIN" 2>/dev/null || true)"
   case "$ARCH_RAW" in
-    arm64) case "$actual" in *arm64*) ;; *) echo "::error::产物标 arm64 但二进制不是（$actual）" >&2; exit 1 ;; esac ;;
-    amd64) case "$actual" in *x86_64*) ;; *) echo "::error::产物标 x64 但二进制不是（$actual）" >&2; exit 1 ;; esac ;;
+    arm64) case "$actual" in *arm64*) ;; *) echo "::error::产物标 arm64 但二进制不是（${actual}）" >&2; exit 1 ;; esac ;;
+    amd64) case "$actual" in *x86_64*) ;; *) echo "::error::产物标 x64 但二进制不是（${actual}）" >&2; exit 1 ;; esac ;;
   esac
 fi
 

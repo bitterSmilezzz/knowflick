@@ -200,6 +200,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "webdav_upload_backup": {"service": "PreviewService","method": "UploadBackupToWebDAV","args": ["generation","baseURL","username","secret","remember","passphrase"]},
   "e2ee_encrypt": {"service": "PreviewService","method": "E2EEEncrypt","args": ["passphrase","dataB64"]},
   "e2ee_decrypt": {"service": "PreviewService","method": "E2EEDecrypt","args": ["passphrase","blobB64"]},
+  "open_log_directory": {"service": "PreviewService","method": "OpenLogDirectory","args": []},
+  "latest_log_line": {"service": "PreviewService","method": "LatestLogLine","args": []},
   "write_api_key": {"service": "PreviewService","method": "WriteAPIKey","args": ["generation","value"]},
   "write_text_file": {"service": "PreviewService","method": "WriteTextFile","args": ["path","contents"]},
   "write_webdav_credential": {"service": "PreviewService","method": "WriteWebDAVCredential","args": ["generation","value"]},

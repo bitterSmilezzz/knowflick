@@ -80,13 +80,13 @@ SECOND_EXIT=$?
 set -e
 
 if [[ "$SECOND_EXIT" -ne 0 ]]; then
-  echo "FAIL：第二个实例退出码 $SECOND_EXIT，期望 0" >&2
+  echo "FAIL：第二个实例退出码 ${SECOND_EXIT}，期望 0" >&2
   exit 1
 fi
 
 COUNT="$(pgrep -x KnowFlick | wc -l | tr -d ' ')"
 if [[ "$COUNT" -ne 1 ]]; then
-  echo "FAIL：进程数 $COUNT，期望 1" >&2
+  echo "FAIL：进程数 ${COUNT}，期望 1" >&2
   exit 1
 fi
 

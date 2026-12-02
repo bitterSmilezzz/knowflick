@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -25,6 +26,13 @@ func main() {
 	// CLI 只读入口（P3-6）必须在 GUI 之前拦截：它不启窗口、不写库，
 	// 而且很多自动化验证需要一条「打开真实库→出 JSON→退出」的通道。
 	// 用法：knowflick notes -library <db>
+	// 日志文件（P2-1）：CLI 只读入口也要有日志，所以放在拦截之前。
+	// 打不开就继续跑——日志写不了不该让应用起不来。
+	closeLog, err := setupLogging(logDir(), time.Now())
+	if err != nil {
+		log.Printf("日志文件不可用，只写 stderr：%v", err)
+	}
+	defer closeLog()
 	if len(os.Args) > 1 && cli.IsCommand(os.Args[1]) {
 		if err := cli.Run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, err)
