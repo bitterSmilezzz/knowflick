@@ -557,6 +557,124 @@ class SyncEngineTest {
         }
     }
 
+    /**
+     * 应用远端变更前必须留下回退点（对应桌面 §1.5 的合并前快照）。
+     *
+     * 为什么安卓也需要：`applySyncedNote` 会覆盖本机笔记内容，而同步是唯一
+     * 会「改坏已有数据」的功能——没有回退点，一次坏合并就是不可逆的。
+     */
+    @Test
+    fun pullWritesRollbackPointBeforeApplying() {
+        val server = MiniWebDavServer()
+        try {
+            val source = SyncStateStore(tempDir())
+            source.touch("note", "n1").getOrThrow()
+            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
+                .push(listOf(note("n1", "远端标题", "远端正文"))).getOrThrow()
+
+            val dir = tempDir()
+            val storage = NoteStorage(dir)
+            // 本机先有内容，回退点才有意义。
+            storage.importNotes(listOf(note("n0", "本机已有一篇", "正文")), now = 1)
+            val state = SyncStateStore(dir)
+            val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b", storage)
+            val pull = engine.pull(emptyList()).getOrThrow()
+            assertEquals("应先应用一份", 1, pull.applied)
+            assertEquals("应用后要留一个回退点", 1, storage.listSyncSnapshots().size)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * 空闲拉取（全都见过、什么都不应用）**不该**写回退点。
+     *
+     * 与桌面同一条理由：分片内容寻址、远端永不删除，按「有对象就写」会让
+     * 每次同步都留一份，5 份轮转很快被耗尽，真需要回退时已经没有可用的了。
+     */
+    @Test
+    fun idlePullDoesNotWriteRollbackPoint() {
+        val server = MiniWebDavServer()
+        try {
+            val source = SyncStateStore(tempDir())
+            source.touch("note", "n1").getOrThrow()
+            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
+                .push(listOf(note("n1", "远端标题", "远端正文"))).getOrThrow()
+
+            val dir = tempDir()
+            val storage = NoteStorage(dir)
+            storage.importNotes(listOf(note("n0", "本机已有一篇", "正文")), now = 1)
+            val state = SyncStateStore(dir)
+            val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b", storage)
+            engine.pull(emptyList()).getOrThrow()
+            assertEquals(1, storage.listSyncSnapshots().size)
+
+            // 再拉一次：分片都见过，什么都不应用 —— 不该再留回退点。
+            val again = engine.pull(emptyList(), now = System.currentTimeMillis() + 3_600_000).getOrThrow()
+            assertEquals("空闲拉取不该应用", 0, again.applied)
+            assertEquals("空闲拉取不该再写回退点", 1, storage.listSyncSnapshots().size)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * 一次拉取里应用多片，只留**一份**回退点。
+     *
+     * 回退点要的是「这次同步之前」的快照，不是「每处理一片之前」——
+     * 每片都留一份的话，一次同步处理几十片会瞬间把 5 份轮转占满。
+     *
+     * 如实说明：这条断言观察的是**文件份数**，而同一 `now` 下文件名本就相同、
+     * 重复写会互相覆盖，所以它并不能单独证明 `snapshotTaken` 那个守卫有效——
+     * 守卫的实际价值是省掉重复拷贝。真正被守住的是「只在 apply 分支里写」
+     * 这个位置，由 `idlePullDoesNotWriteRollbackPoint` 负责（把写入提到循环前
+     * 会让那条立刻红）。
+     */
+    @Test
+    fun onePullWithMultipleAppliesWritesOneRollbackPoint() {
+        val server = MiniWebDavServer()
+        try {
+            val source = SyncStateStore(tempDir())
+            source.touch("note", "n1").getOrThrow()
+            source.touch("note", "n2").getOrThrow()
+            SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), source, "device-a")
+                .push(listOf(note("n1", "远端一", "正文一"), note("n2", "远端二", "正文二"))).getOrThrow()
+
+            val dir = tempDir()
+            val storage = NoteStorage(dir)
+            storage.importNotes(listOf(note("n0", "本机已有一篇", "正文")), now = 1)
+            val state = SyncStateStore(dir)
+            val engine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), state, "device-b", storage)
+            val pull = engine.pull(emptyList()).getOrThrow()
+            assertEquals("两片都应应用", 2, pull.applied)
+            assertEquals("一次拉取只该留一份回退点", 1, storage.listSyncSnapshots().size)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /** 回退点按份数轮转：最多留 5 份，最新的不被删。 */
+    @Test
+    fun rollbackPointsRotateAtFive() {
+        val dir = tempDir()
+        val storage = NoteStorage(dir)
+        storage.importNotes(listOf(note("n0", "标题", "正文")), now = 1)
+        for (i in 1..8) {
+            storage.writeSyncSnapshot(now = 1_000L + i)
+        }
+        val names = storage.listSyncSnapshots()
+        assertEquals("最多保留 5 份", 5, names.size)
+        assertEquals("应留下最新的那份", "notes-1008.json", names.first())
+    }
+
+    /** 还没有笔记文件时不写回退点，也不报错。 */
+    @Test
+    fun noRollbackPointWithoutNotesFile() {
+        val storage = NoteStorage(tempDir())
+        assertEquals(null, storage.writeSyncSnapshot(now = 1))
+        assertEquals(0, storage.listSyncSnapshots().size)
+    }
+
     // 鉴权头缺失时服务端要拒：说明安卓确实带上了 Basic 鉴权。
     @Test
     fun basicAuthIsSent() {

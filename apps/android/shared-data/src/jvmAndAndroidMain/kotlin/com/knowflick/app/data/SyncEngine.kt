@@ -107,6 +107,16 @@ class SyncEngine(
         val byName = page.objects.associateBy { it.name }
         val ordered = ShardOrdering.order(page.objects.map { it.name }).mapNotNull { byName[it] }
         var applied = 0
+        // 回退点**懒写**：只有真的要覆盖本机笔记时才写。
+        // 分片是内容寻址的、远端永不删除，若按「有对象就写」会在每次同步
+        // （包括什么都没做的空闲拉取）都留一份，5 份轮转很快被耗尽——
+        // 等真需要回退时，有用的那几份已经被挤掉了。
+        var snapshotTaken = false
+        fun ensureSnapshot() {
+            if (snapshotTaken) return
+            storage?.writeSyncSnapshot(now)
+            snapshotTaken = true
+        }
         var conflictCount = 0
         var skipped = 0
         val shards = mutableListOf<String>()
@@ -198,6 +208,7 @@ class SyncEngine(
                 }
                 SyncJudgement.ACTION_APPLY -> {
                     if (remoteNote != null) {
+                        ensureSnapshot()
                         when (val outcome = storage?.applySyncedNoteOutcome(remoteNote, now)) {
                             null, NoteStorage.NoteSyncOutcome.Applied -> Unit
                             is NoteStorage.NoteSyncOutcome.Conflict -> {

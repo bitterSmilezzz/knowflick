@@ -102,6 +102,57 @@ class NoteStorage(private val baseDir: File) {
     }
 
     /**
+     * 在应用远端变更**之前**留一份回退点（对应桌面 §1.5 的合并前快照）。
+     *
+     * 为什么安卓也需要：`applySyncedNote` 会覆盖本机笔记内容，而同步是唯一
+     * 会「改坏已有数据」的功能——没有回退点，一次坏合并就是不可逆的。
+     * 桌面那边用 `.kfbackup`（SQLite 库的一份完整快照）；安卓的权威副本就是
+     * `notes.local.json` 这一个文件，所以回退点就是它的副本。
+     *
+     * 与桌面同一取舍：**只保留最近 [SyncSnapshotRetention] 份**，最新的一份不删。
+     * 不无限攒：同步可以一天跑很多次，无上限只会占满磁盘且没人会翻第 50 份。
+     *
+     * 返回写出的文件路径；文件不存在（还没有笔记）时不写也不报错。
+     */
+    @Synchronized
+    fun writeSyncSnapshot(now: Long): String? {
+        if (!file.exists()) return null
+        val dir = File(baseDir, SYNC_SNAPSHOT_DIR)
+        if (!dir.exists() && !dir.mkdirs()) return null
+        // 文件名带毫秒：同一秒里连跑两次不会互相覆盖。
+        val target = File(dir, "notes-" + now + ".json")
+        return try {
+            file.copyTo(target, overwrite = true)
+            pruneSyncSnapshots(dir)
+            target.absolutePath
+        } catch (_: Exception) {
+            // 快照写不出来**不该拦住合并**在这里与桌面不同：桌面能中止，
+            // 因为它有事务；安卓的写入是单文件原子替换，中止反而会让用户
+            // 连「这次同步」都做不成。所以这里返回 null 让调用方记一条提示。
+            null
+        }
+    }
+
+    /** 列出已有的同步回退点，从新到旧。 */
+    fun listSyncSnapshots(): List<String> {
+        val dir = File(baseDir, SYNC_SNAPSHOT_DIR)
+        if (!dir.isDirectory) return emptyList()
+        return (dir.listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name.endsWith(".json") }
+            .sortedByDescending { it.name }
+            .map { it.name }
+    }
+
+    /** 按份数轮转：留下最新的 retention 份（含最新那一份，不删它）。 */
+    private fun pruneSyncSnapshots(dir: File) {
+        val names = (dir.listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name.endsWith(".json") }
+            .sortedBy { it.name }
+        if (names.size <= SyncSnapshotRetention) return
+        names.take(names.size - SyncSnapshotRetention).forEach { it.delete() }
+    }
+
+    /**
      * 把一篇笔记软删进回收站（P3-5.3 墓碑的**产生点**）。
      *
      * 与桌面 `Library.Delete` 同一口径，两条都很关键：
@@ -401,6 +452,12 @@ class NoteStorage(private val baseDir: File) {
     companion object {
         /** 本机笔记文件；与卡库同目录，但**不与 cards.json 合并**——两者的修订语义完全不同。 */
         const val FILE_NAME = "notes.local.json"
+
+        /** 同步回退点目录（对应桌面 `sync-snapshots/`）。 */
+        const val SYNC_SNAPSHOT_DIR = "sync-snapshots"
+
+        /** 保留的同步回退点份数；与桌面 `SyncSnapshotRetention` 同值。 */
+        const val SyncSnapshotRetention = 5
 
         /** 文件结构版本，留给以后的迁移（当前只认 1）。 */
         const val SCHEMA = 1

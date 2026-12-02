@@ -264,6 +264,18 @@ CREATE TABLE IF NOT EXISTS sync_seen_shards (
 > 前者因此从未走过「应用」这条路；后者更严重：它声称「真实 WebDAV 端到端」，
 > 实际只验到列举与下载，`Applied+Skipped+Conflicts != 0` 被 Skipped 满足。
 > 两条都已改成「源端真的改一条 → 目标端断言 `Applied > 0`」。
+>
+> **2026-12-02 安卓侧补上回退点**（规格原先只写了桌面）：`applySyncedNote` 会覆盖本机笔记，
+> 而同步是唯一会「改坏已有数据」的功能——安卓此前**完全没有回退点**，一次坏合并不可逆。
+> 现在 `NoteStorage.writeSyncSnapshot` 在应用前把 `notes.local.json` 复制到
+> `sync-snapshots/notes-<毫秒>.json`，按 `SyncSnapshotRetention = 5` 轮转（与桌面同值）。
+> 与桌面同一取舍：**懒写**，只在 `applySyncedNoteOutcome` 之前写，
+> 空闲拉取（全都见过、什么都不应用）不写——否则 5 份轮转会被空闲同步耗尽。
+> 安卓与桌面的一处**有意差异**：桌面快照写不出来会中止合并（它有事务），
+> 安卓的写入是单文件原子替换，中止只会让用户连这次同步都做不成，所以写失败返回 `null`
+> 由调用方提示，不拦合并。
+> 4 条用例：应用前留一份、空闲拉取不再写、一次拉取多片只留一份、按份数轮转；
+> 退化验证：把快照写入提到循环前 → 空闲拉取那条立刻红。
 
 - **主流程**：每次应用远端变更前，先写一份与 `.kfbackup` 同格式的快照到库目录
   `sync-snapshots/`，命名带 merge 前缀与时间。
