@@ -79,7 +79,11 @@ func noteContentInLocalHistory(ctx context.Context, tx *sql.Tx, body syncShardBo
 
 // applyShard compares the incoming edit's base with the current local content.
 // Two edits starting from the same revision number can still have different payloads.
-func (l *Library) applyShard(ctx context.Context, name string, body syncShardBody, now int64) (bool, bool, error) {
+// applyShard 处理一份远端分片。
+//
+// beforeWrite 在**真的要写本库之前**调用一次（apply 或记冲突都会调），
+// 用来懒写合并前快照：空闲拉取只跳过、不改库，就不该产生快照。
+func (l *Library) applyShard(ctx context.Context, name string, body syncShardBody, now int64, beforeWrite func() error) (bool, bool, error) {
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, false, err
@@ -124,6 +128,9 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 	apply := decision.Action == ShardActionApply
 	conflict := decision.Action == ShardActionConflict
 	if apply {
+		if err := beforeWrite(); err != nil {
+			return false, false, err
+		}
 		err = applyShardPayload(ctx, tx, body)
 		switch {
 		case err == nil:
@@ -134,6 +141,9 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 		}
 	}
 	if conflict {
+		if err := beforeWrite(); err != nil {
+			return false, false, err
+		}
 		if err := recordShardConflict(ctx, tx, name, body, local, now); err != nil {
 			return false, false, err
 		}

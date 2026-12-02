@@ -40,6 +40,17 @@ func TestSyncThroughRealWebDAV(t *testing.T) {
 	if _, err := a.BackfillSyncState(ctx, 100); err != nil {
 		t.Fatalf("A 补状态: %v", err)
 	}
+	// 关键：A 必须真的改一条内容，B 拉取时才会走「应用」而不是一路 skip。
+	// 修正说明（2026-12-02）：原先这里没改内容，B 的回执一直是 Applied:0、Skipped:3——
+	// 那 `Applied+Skipped+Conflicts != 0` 被 Skipped 满足，快照断言又曾因**无条件**写快照而成立，
+	// 于是这条「真实 WebDAV 端到端」其实从没验过应用。
+	aNote, err := a.get(ctx, "note-active")
+	if err != nil || aNote == nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "A 改过的标题", Body: "A 改过的正文"}, aNote.Revision, 150); err != nil {
+		t.Fatalf("A 写笔记: %v", err)
+	}
 	pushA, err := a.Push(ctx, adapter, 0, 200)
 	if err != nil {
 		t.Fatalf("A 推送: %v", err)
@@ -57,8 +68,8 @@ func TestSyncThroughRealWebDAV(t *testing.T) {
 	if err != nil {
 		t.Fatalf("B 拉取（真实 WebDAV）: %v", err)
 	}
-	if pullB.Applied+pullB.Skipped+pullB.Conflicts == 0 {
-		t.Fatalf("B 应至少处理到分片，得到 %+v", pullB)
+	if pullB.Applied == 0 {
+		t.Fatalf("B 必须真的应用一次（否则这条用例没验到应用路径），得到 %+v", pullB)
 	}
 	// 关键：B 的库目录里必须留下了可回退的合并前快照（真实落盘）。
 	snaps, err := b.ListMergeSnapshots(bDir)

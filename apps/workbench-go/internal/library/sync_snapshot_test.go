@@ -132,13 +132,26 @@ func TestValidateMergeSnapshotPathRejectsOutsideDir(t *testing.T) {
 	}
 }
 
-// 有远端对象时必须先写快照再应用。
+// 真的会应用时才写快照——且必须写在应用**之前**。
+//
+// 修正说明（2026-12-02）：这条例程原先没有让 A 改内容，
+// 于是目标端拉到的是与本地相同的分片，判据一路 skip（Applied:0），
+// 从未真正走「应用」这条路；它能通过只是因为当时**无条件**写快照。
+// 现在快照改成懒写，用例必须真的构造出一次应用。
 func TestPullWritesSnapshotBeforeApplying(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	source, _ := newDocumentLibrary(t)
 	if _, err := source.BackfillSyncState(ctx, 50); err != nil {
 		t.Fatal(err)
+	}
+	// 关键：让源端内容与目标端不同，目标端拉取时才会真的应用。
+	note, err := source.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	if _, err := source.Upsert(ctx, Note{ID: "note-active", Title: "源端改过的标题", Body: "源端改过的正文"}, note.Revision, 60); err != nil {
+		t.Fatalf("源端写笔记: %v", err)
 	}
 	adapter := newMemAdapter()
 	if _, err := source.Push(ctx, adapter, 0, 100); err != nil {
@@ -147,15 +160,22 @@ func TestPullWritesSnapshotBeforeApplying(t *testing.T) {
 	target, dir := newDocumentLibrary(t)
 	writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
 	writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
-	if _, err := target.Pull(ctx, adapter, 200); err != nil {
+	if _, err := target.BackfillSyncState(ctx, 150); err != nil {
+		t.Fatal(err)
+	}
+	res, err := target.Pull(ctx, adapter, 200)
+	if err != nil {
 		t.Fatalf("拉取: %v", err)
+	}
+	if res.Applied == 0 {
+		t.Fatalf("这条例程必须真的应用一次，回执 %+v", res)
 	}
 	names, err := target.ListMergeSnapshots(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(names) == 0 {
-		t.Fatal("有远端对象时必须写合并前快照")
+		t.Fatal("真的应用时必须先写合并前快照")
 	}
 }
 

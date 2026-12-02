@@ -125,6 +125,64 @@ func TestDeleteAdvancesSyncStateWithTombstone(t *testing.T) {
 	}
 }
 
+// 空闲拉取（远端有分片、但没有需要应用的）不该写合并前快照。
+//
+// 为什么：分片是内容寻址的，远端**永不删除**——所以 `len(page.Objects) > 0`
+// 恒真。若按这个条件写快照，用户每次同步（甚至每次打开应用触发一次拉取）
+// 都会写一份，5 份轮转几分钟就被空闲同步耗尽；等真需要回退时，
+// 有用的那几份早被挤掉了——正好废掉这个功能存在的理由。
+func TestIdlePullDoesNotWriteMergeSnapshot(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a, aDir := newDocumentLibrary(t)
+	b, bDir := newDocumentLibrary(t)
+	for _, dir := range []string{aDir, bDir} {
+		writeFixtureFile(t, filepath.Join(dir, "media/image/material.png"), []byte{0x89, 0x50, 0x4e, 0x47, 0xff})
+		writeFixtureFile(t, filepath.Join(dir, "media/ink/note.json"), []byte("{}"))
+	}
+	adapter := newMemAdapter()
+	for _, lib := range []*Library{a, b} {
+		if _, err := lib.BackfillSyncState(ctx, 100); err != nil {
+			t.Fatalf("补同步状态: %v", err)
+		}
+	}
+	note, err := a.get(ctx, "note-active")
+	if err != nil || note == nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Upsert(ctx, Note{ID: "note-active", Title: "A 改的标题", Body: "A 改的正文"}, note.Revision, 200); err != nil {
+		t.Fatalf("A 写笔记: %v", err)
+	}
+	if _, err := a.Push(ctx, adapter, 0, 210); err != nil {
+		t.Fatalf("A 推送: %v", err)
+	}
+
+	// 第一次拉取：真的会应用，应该留一份回退点。
+	if _, err := b.Pull(ctx, adapter, 300); err != nil {
+		t.Fatalf("B 首次拉取: %v", err)
+	}
+	first, err := b.ListMergeSnapshots(bDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 1 {
+		t.Fatalf("首次拉取应留一份快照，得到 %d 份", len(first))
+	}
+
+	// 第二次拉取：分片都见过了，没有任何东西会被应用——不该再写。
+	// 时间戳错开一小时，避免同秒同名覆盖掩盖问题。
+	if _, err := b.Pull(ctx, adapter, 300+3600*1000); err != nil {
+		t.Fatalf("B 空闲拉取: %v", err)
+	}
+	second, err := b.ListMergeSnapshots(bDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second) != 1 {
+		t.Fatalf("空闲拉取不该写快照，现在有 %d 份——5 份轮转会被空闲同步耗尽", len(second))
+	}
+}
+
 // 编辑一篇仍在回收站的笔记，**不能**把同步状态里的墓碑抹掉。
 //
 // 为什么：墓碑是「跨设备声明这篇已不存在」，笔记内容与删除态是两个独立事实。

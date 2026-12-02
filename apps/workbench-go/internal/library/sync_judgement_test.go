@@ -25,7 +25,7 @@ func TestApplyShardPreservesLocalNoteOnDivergentTombstone(t *testing.T) {
 	}
 	body := syncShardBody{Kind: "note", ID: current.ID, Revision: 4, DeletedAt: &deletedAt,
 		OriginDevice: "device-peer", Base: shardDigest([]byte("双方分叉前的笔记")), Payload: payload}
-	applied, conflict, err := lib.applyShard(ctx, "divergent-tombstone", body, 300)
+	applied, conflict, err := lib.applyShard(ctx, "divergent-tombstone", body, 300, func() error { return nil })
 	if err != nil || applied || !conflict {
 		t.Fatalf("基线不符的删除应进入冲突：applied=%v conflict=%v err=%v", applied, conflict, err)
 	}
@@ -55,7 +55,7 @@ func TestApplyShardAcknowledgesUnseenMatchingMaterial(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := syncShardBody{Kind: "material", ID: id, Revision: 4, OriginDevice: "device-peer", Payload: payload}
-	applied, conflict, err := lib.applyShard(ctx, "matching-material", body, 300)
+	applied, conflict, err := lib.applyShard(ctx, "matching-material", body, 300, func() error { return nil })
 	if err != nil || applied || conflict {
 		t.Fatalf("内容相同应确认已同步：applied=%v conflict=%v err=%v", applied, conflict, err)
 	}

@@ -327,16 +327,26 @@ func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64)
 	if err != nil {
 		return result, errtext.Wrap("列举远端分片失败", err)
 	}
-	// 只在**真的会应用**东西时写快照：空拉取（远端没有新分片）不该产生快照，
-	// 否则同步空闲时也会一天轮转掉好几份，用户真想回退时发现有用的那份已经被挤掉了。
-	if len(page.Objects) > 0 {
-		if _, err := l.WriteMergeSnapshot(ctx, l.dir, now); err != nil {
-			// 写不出快照就中止合并：宁可这次不同步，也不让人在没有回退点的情况下继续。
-			return result, err
-		}
-	}
 	// WebDAV 的字典序会把 r10 排在 r9 前面。同一实体按数值从旧到新处理。
 	// 规则本体在 ShardNameLess（纯函数），安卓靠黄金向量回放同一套。
+	// 快照**懒写**：只有真的会改本地库（应用或记冲突）时才写。
+	//
+	// 早先的条件是 `len(page.Objects) > 0`，但分片是内容寻址的、远端永不删除，
+	// 这个条件恒真——每次同步（甚至每次打开应用触发的拉取）都会写一份，
+	// 5 份轮转几分钟就被空闲同步耗尽；等真需要回退时，有用的那几份早被挤掉了，
+	// 正好废掉这个功能存在的理由。
+	snapshotWritten := false
+	ensureSnapshot := func() error {
+		if snapshotWritten {
+			return nil
+		}
+		if _, err := l.WriteMergeSnapshot(ctx, l.dir, now); err != nil {
+			// 写不出快照就中止合并：宁可这次不同步，也不让人在没有回退点的情况下继续。
+			return err
+		}
+		snapshotWritten = true
+		return nil
+	}
 	ordered := append([]syncback.ObjectRef(nil), page.Objects...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		return ShardNameLess(ordered[i].Name, ordered[j].Name)
@@ -365,7 +375,7 @@ func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64)
 			(hasDigest && digest != shardDigest(data)) || (body.Base != "" && (!hasDigest || !isShardDigest(body.Base))) {
 			return result, fmt.Errorf("同步分片 %s 的内容与文件名不一致", ref.Name)
 		}
-		applied, conflict, err := l.applyShard(ctx, ref.Name, body, now)
+		applied, conflict, err := l.applyShard(ctx, ref.Name, body, now, ensureSnapshot)
 		if err != nil {
 			return result, err
 		}
