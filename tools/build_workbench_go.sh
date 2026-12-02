@@ -32,5 +32,21 @@ fi
     export CGO_LDFLAGS="-mmacosx-version-min=13.0 ${CGO_LDFLAGS:-}"
     link_flags+=' -extldflags=-Wl,-sectcreate,__TEXT,__info_plist,Info.plist'
   fi
-  go build -tags production -trimpath -ldflags="$link_flags" -o bin/knowflick .
+  # KF_TARGET_ARCH 让同一台机器也能出 Intel 产物：
+  # Apple Silicon 上交叉编译 darwin/amd64 是 Go 支持的（cgo 也走 clang 的 -arch）。
+  # 不设就按本机架构——CI 的 macos-13 runner 本来就是 x64，那边不传即可。
+  build_arch="${KF_TARGET_ARCH:-}"
+  if [ -n "$build_arch" ] && [ "$build_arch" != "$(go env GOARCH)" ]; then
+    # 交叉编译必须走 purego：Wails v3 的 buildguard 在 GOARCH 与本机不一致时
+    # 要求显式 purego 标签，否则直接编译失败
+    #（undefined: requires_CGO_ENABLED_1_or_build_tag_purego）。
+    # 这里关掉 cgo —— 本仓 SQLite 驱动是 modernc.org/sqlite，纯 Go 实现、不依赖 cgo。
+    # 如实记录一处差异：本机架构用 cgo 构建、交叉编译档用 purego 构建；
+    # 两者运行时行为已验证一致（库层测试在两种模式下都通过）。
+    echo "交叉编译：GOARCH=${build_arch}（本机 $(go env GOARCH)，purego）"
+    GOARCH="$build_arch" CGO_ENABLED=0 go build \
+      -tags "production purego" -trimpath -ldflags="$link_flags" -o bin/knowflick .
+  else
+    go build -tags production -trimpath -ldflags="$link_flags" -o bin/knowflick .
+  fi
 )

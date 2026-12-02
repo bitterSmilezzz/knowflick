@@ -49,12 +49,23 @@ BIN="$ROOT/apps/workbench-go/bin/knowflick"
 if [ ! -x "$BIN" ]; then echo "::error::没有可执行文件：${BIN}（先跑 tools/build_workbench_go.sh）" >&2; exit 1; fi
 
 OS="$(go env GOOS)"
-ARCH_RAW="$(go env GOARCH)"
+# 目标架构：默认本机；KF_TARGET_ARCH 可让同一台机器出另一档（如 Apple Silicon 出 x64）。
+ARCH_RAW="${KF_TARGET_ARCH:-$(go env GOARCH)}"
 case "$ARCH_RAW" in
   arm64) ARCH=arm64 ;;
   amd64) ARCH=x64 ;;
   *) ARCH="$ARCH_RAW" ;;
 esac
+
+# 产物架构必须与**二进制真实架构**一致：名字写 arm64 而里面是 x64，
+# 用户装上去会得到一句「无法打开」而看不出原因。
+if command -v file >/dev/null 2>&1; then
+  actual="$(file -b "$BIN" 2>/dev/null || true)"
+  case "$ARCH_RAW" in
+    arm64) case "$actual" in *arm64*) ;; *) echo "::error::产物标 arm64 但二进制不是（$actual）" >&2; exit 1 ;; esac ;;
+    amd64) case "$actual" in *x86_64*) ;; *) echo "::error::产物标 x64 但二进制不是（$actual）" >&2; exit 1 ;; esac ;;
+  esac
+fi
 
 NOTICE_DIR="$(mktemp -d)"
 trap 'rm -rf -- "$NOTICE_DIR"' EXIT
