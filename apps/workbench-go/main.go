@@ -64,6 +64,8 @@ func main() {
 	// 不参与这把锁，可以和 GUI 并存。
 	// window 在 New 之后才创建，回调里先判空（第二个实例只可能在窗口出现后到来）。
 	var window application.Window
+	// 退出时兜底保存窗口几何：移动/缩放的防抖计时器可能还没触发。
+	var flushWindowGeometry func()
 	app := application.New(application.Options{
 		Name:     "KnowFlick",
 		Services: []application.Service{application.NewService(service), application.NewService(mailService), application.NewService(subscriptionService)},
@@ -82,6 +84,9 @@ func main() {
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(frontend)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		OnShutdown: func() {
+			if flushWindowGeometry != nil {
+				flushWindowGeometry()
+			}
 			if err := service.ServiceShutdown(); err != nil {
 				log.Printf("关闭资料库失败：%v", err)
 			}
@@ -115,6 +120,8 @@ func main() {
 		EnableFileDrop: true,
 	})
 	service.window = window
+	// 窗口位置与尺寸记忆（P0-3）：存在资料库目录的 settings.json 里，不进库。
+	flushWindowGeometry = attachWindowGeometry(app, window, filepath.Dir(initialPath))
 	// macOS 应用菜单栏：中文菜单 + KnowFlick 自己的命令。菜单点击通过
 	// knowflick:menu 事件驱动前端，不在 Go 里复刻业务逻辑。
 	if menu := buildMacMenu(app, func(action string) {
