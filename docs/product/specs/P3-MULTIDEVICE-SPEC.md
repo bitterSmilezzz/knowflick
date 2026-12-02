@@ -300,6 +300,12 @@ type Adapter interface {
 - **验收**：`TestWebDAVAdapterRoundTrip`——上传、列举、下载、删除四步在一个 httptest 服务上闭环；
   另有**真实服务端**档：`TestSyncThroughRealWebDAV` 等三条用 `golang.org/x/net/webdav`
   起真 WebDAV 服务端跑「A 推 → B 拉 → 冲突落库 → 墓碑不复活」。
+  **2026-12-02 补注**：这一档此前名不副实——`TestSyncThroughRealWebDAV` 没有让 A 改内容，
+  B 的拉取回执一直是 `Applied:0 Skipped:3`，只验到列举与下载，
+  断言 `Applied+Skipped+Conflicts != 0` 被 Skipped 满足。
+  现在两条都改成「源端真的改一条 → 目标端断言 `Applied > 0`」，
+  所以上面这句「A 推 → B 拉」才是真的成立。
+  **引用这三条用例作为端到端证据时，请以 2026-12-02 之后的版本为准。**
   **为什么要两档**：自写的假服务端不校验请求报文，PROPFIND 的 body 曾写成
   `<getcontentlength</getcontentlength>`（少一个 `>`）这种无效 XML 都照样通过，
   而真实服务端直接回 400。**凡是我们自己生成的协议报文，假对端不校验就等于没测。**
