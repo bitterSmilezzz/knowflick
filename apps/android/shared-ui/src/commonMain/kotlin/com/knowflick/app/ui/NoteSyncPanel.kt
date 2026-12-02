@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,10 @@ fun NoteSyncPanel(
     onSaveConfig: (baseUrl: String, username: String, password: String) -> String?,
     /** 触发一次同步；返回 null 表示成功，否则是可展示的失败原因。 */
     onSync: () -> String?,
+    /** 可用的同步回退点（文件名，从新到旧）；空列表表示没有可回退的。 */
+    snapshots: List<String> = emptyList(),
+    /** 恢复某个回退点；返回 null 表示成功，否则是可展示的失败原因。 */
+    onRestoreSnapshot: (String) -> String? = { "本机暂不支持恢复回退点" },
     modifier: Modifier = Modifier,
 ) {
     var url by rememberSaveable(baseUrl) { mutableStateOf(baseUrl) }
@@ -90,6 +95,36 @@ fun NoteSyncPanel(
                 onClick = { localError = onSync() },
                 enabled = !busy && url.isNotBlank(),
             ) { Text(if (busy) "同步中…" else "立即同步") }
+        }
+        // 回退点：同步是唯一会改坏已有数据的功能，这里给用户一条回来的路。
+        if (snapshots.isNotEmpty()) {
+            Text(
+                "可回退的同步前状态（" + snapshots.size.toString() + "）",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                "回退会把笔记整体换回那一刻的样子，之后的本机改动会一起没了。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            snapshots.forEach { name ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(
+                        onClick = { localError = onRestoreSnapshot(name) },
+                        enabled = !busy,
+                    ) { Text("回退到这里") }
+                }
+            }
         }
         localError?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

@@ -695,6 +695,17 @@ class MainActivity : ComponentActivity() {
                                         }
                                         null
                                     },
+                                    // 回退点：同步是唯一会改坏已有数据的功能，
+                                    // 这里给用户一条回到同步前的路。
+                                    snapshots = viewModel.syncSnapshots,
+                                    onRestoreSnapshot = { name ->
+                                        lifecycleScope.launch {
+                                            viewModel.restoreSyncSnapshot(name)?.let {
+                                                viewModel.recordNoteNotice(it)
+                                            }
+                                        }
+                                        null
+                                    },
                                 )
                             },
                         )

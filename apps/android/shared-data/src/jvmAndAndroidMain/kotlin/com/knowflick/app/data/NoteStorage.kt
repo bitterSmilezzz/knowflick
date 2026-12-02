@@ -133,6 +133,47 @@ class NoteStorage(private val baseDir: File) {
         }
     }
 
+    /**
+     * 从某个同步回退点恢复（对应桌面 `RestoreMergeSnapshot`）。
+     *
+     * 三道检查，顺序不能换：
+     *  1. **名字必须是回退点目录里的一个普通文件名**——不接受路径分隔符，
+     *     否则 `../../notes.local.json` 之类能把库外的文件写进来；
+     *  2. **文件必须能解析**——坏文件一律拒绝，绝不拿它覆盖权威副本；
+     *  3. 覆盖用**原子替换**（同 [atomicWrite]），中途崩掉不会留下半截文件。
+     *
+     * 恢复是**整库回退**：它把回退点那一刻的笔记与历史整体换回来，
+     * 回退点之后本机做的改动会一起没了。所以它只能是用户明确选择的动作，
+     * 不能被同步流程自动触发。
+     *
+     * 返回 null 表示成功，否则是可展示的失败原因。
+     */
+    @Synchronized
+    fun restoreSyncSnapshot(name: String): String? {
+        if (name.isBlank()) return "未指定要恢复的备份"
+        if (name.contains("/") || name.contains("\\") || name.contains("..")) {
+            return "备份名不合法：只能选回退点目录里的文件"
+        }
+        val dir = File(baseDir, SYNC_SNAPSHOT_DIR)
+        val source = File(dir, name)
+        if (!source.isFile) return "找不到这个回退点：$name"
+        val bytes = try {
+            source.readBytes()
+        } catch (_: Exception) {
+            return "读取回退点失败：$name"
+        }
+        // 先确认它解析得了：坏文件绝不能覆盖权威副本。
+        val parsed = try {
+            Json.parseToJsonElement(bytes.decodeToString())
+        } catch (_: Exception) {
+            return "回退点内容无法解析，已放弃恢复：$name"
+        }
+        if (parsed !is JsonObject || parsed["notes"] !is JsonArray || parsed["revisions"] !is JsonArray) {
+            return "回退点内容不是完整的笔记备份，已放弃恢复：$name"
+        }
+        return atomicWrite(file, bytes)
+    }
+
     /** 列出已有的同步回退点，从新到旧。 */
     fun listSyncSnapshots(): List<String> {
         val dir = File(baseDir, SYNC_SNAPSHOT_DIR)

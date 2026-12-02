@@ -793,6 +793,10 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         com.knowflick.app.data.SyncConflictResolver(syncConflictStore, noteStorage, syncStateStore)
     }
 
+    /** 可用的同步回退点（文件名，从新到旧）；界面据此给用户「回到同步前」的入口。 */
+    var syncSnapshots by mutableStateOf<List<String>>(emptyList())
+        private set
+
     /** 待处理的冲突；界面据此显示条数与每条的三个按钮。 */
     var syncConflicts by mutableStateOf<List<com.knowflick.app.data.SyncConflictStore.Conflict>>(emptyList())
         private set
@@ -838,6 +842,8 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         // 每次打开列表都重读冲突：冲突可能在后台同步里新增，
         // 只在启动时读一次的话，用户会对着过期的「没有冲突」继续干活。
         refreshSyncConflicts()
+        // 回退点同理：同步一次就多一份，不重读就看不到最新的那份。
+        refreshSyncSnapshots()
         reloadNotes()
     }
 
@@ -1010,6 +1016,33 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
                 syncConflictsError = it.message
             },
         )
+    }
+
+    /** 刷新可用的同步回退点列表。 */
+    fun refreshSyncSnapshots() {
+        syncSnapshots = noteStorage.listSyncSnapshots()
+    }
+
+    /**
+     * 从某个同步回退点恢复笔记。
+     *
+     * 恢复是**整库回退**：它把回退点那一刻的笔记与历史整体换回来，
+     * 回退点之后本机做的改动会一起没了。所以只能由用户明确点，
+     * 同步流程绝不自动触发。
+     *
+     * 恢复完要重读列表与当前笔记，否则界面还显示旧内容。
+     */
+    suspend fun restoreSyncSnapshot(name: String): String? {
+        val error = withContext(Dispatchers.IO) { noteStorage.restoreSyncSnapshot(name) }
+        if (error != null) return error
+        refreshSyncSnapshots()
+        val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }
+        noteList = snapshot.notes
+        noteListError = snapshot.error
+        val openId = openNote?.id
+        openNote = if (openId == null) null else snapshot.notes.firstOrNull { it.id == openId }
+        noteExportNotice = "已回退到同步前的状态；回退点之后的本机改动已不在。"
+        return null
     }
 
     /**
