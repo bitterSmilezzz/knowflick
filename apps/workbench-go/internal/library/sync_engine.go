@@ -77,6 +77,38 @@ func ParseShardName(name string) (kind, id string, revision int64, ok bool) {
 	return kindAndID[:j], kindAndID[j+1:], revision, true
 }
 
+// ShardNameLess 是拉取顺序的比较规则（**纯函数**，两端必须一致）。
+//
+// 顺序：kind 升序 → 实体 id 升序 → 修订号**数值**升序；
+// 解析不出来的名字排在前面（它们只会被跳过，不影响有效分片的先后）。
+//
+// 为什么单独抽出来并配黄金向量：桌面原先在 Pull 里内联这段排序，安卓照抄时
+// 写成了「先按分片名、再按修订号」——而同一实体的分片名必然各不相同
+// （`…-r9.<摘要>` 与 `…-r10.<摘要>`），二级排序永远轮不到，
+// 字典序把 r10 排到 r9 前面，旧版被当成与本端分叉的旧版，白记一条假冲突。
+// 这条规则只写一份在这里，安卓回放 `sync-shard-order-vectors.json`。
+func ShardNameLess(a, b string) bool {
+	ka, ia, ra, oka := ParseShardName(a)
+	kb, ib, rb, okb := ParseShardName(b)
+	if !oka || !okb {
+		return !oka && okb
+	}
+	if ka != kb {
+		return ka < kb
+	}
+	if ia != ib {
+		return ia < ib
+	}
+	return ra < rb
+}
+
+// OrderShardNamesForPull 按拉取顺序排列分片名（向量导出与测试用）。
+func OrderShardNamesForPull(names []string) []string {
+	ordered := append([]string(nil), names...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ShardNameLess(ordered[i], ordered[j]) })
+	return ordered
+}
+
 func parseInt64(text string) (int64, error) {
 	return strconv.ParseInt(text, 10, 64)
 }
@@ -304,21 +336,10 @@ func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64)
 		}
 	}
 	// WebDAV 的字典序会把 r10 排在 r9 前面。同一实体按数值从旧到新处理。
+	// 规则本体在 ShardNameLess（纯函数），安卓靠黄金向量回放同一套。
 	ordered := append([]syncback.ObjectRef(nil), page.Objects...)
 	sort.SliceStable(ordered, func(i, j int) bool {
-		ki, ii, ri, oki := ParseShardName(ordered[i].Name)
-		kj, ij, rj, okj := ParseShardName(ordered[j].Name)
-		if !oki || !okj {
-			// 解析不出来的排在前面（它们只会被跳过），不影响有效分片的先后。
-			return !oki && okj
-		}
-		if ki != kj {
-			return ki < kj
-		}
-		if ii != ij {
-			return ii < ij
-		}
-		return ri < rj
+		return ShardNameLess(ordered[i].Name, ordered[j].Name)
 	})
 	for _, ref := range ordered {
 		kind, id, revision, ok := ParseShardName(ref.Name)

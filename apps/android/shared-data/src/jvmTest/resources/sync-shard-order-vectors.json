@@ -1,0 +1,54 @@
+[
+  {
+    "name": "两位数修订号按数值排（字典序会颠倒 r10 与 r9）",
+    "input": [
+      "note-n1-r10.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-n1-r9.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-n1-r11.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ],
+    "expect": [
+      "note-n1-r9.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-n1-r10.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-n1-r11.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ]
+  },
+  {
+    "name": "多个实体按 kind 再按 id",
+    "input": [
+      "note-b-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "material-a-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-a-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ],
+    "expect": [
+      "material-a-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-a-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-b-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ]
+  },
+  {
+    "name": "解析不出来的排在前面",
+    "input": [
+      "note-n1-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "other-tool-file.txt",
+      "note-abc-r0"
+    ],
+    "expect": [
+      "other-tool-file.txt",
+      "note-abc-r0",
+      "note-n1-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ]
+  },
+  {
+    "name": "同一实体的多版从旧到新",
+    "input": [
+      "note-n1-r3.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-n1-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-n1-r2.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ],
+    "expect": [
+      "note-n1-r1.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-n1-r2.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "note-n1-r3.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ]
+  }
+]

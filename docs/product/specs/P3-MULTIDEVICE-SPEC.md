@@ -479,6 +479,18 @@ type Adapter interface {
   顺带记下一个容易踩的事实：**分片修订号取自同步状态计数器**（`sync_state.revision`），
   与笔记内容修订号（`notes.current_revision`）是两套号——
   要让分片名出现两位数，得让同步状态推进到 9 而不是把笔记改到第 9 版。
+  **2026-12-02 补上流程语义的第一块跨端对拍**：此前只有**字节层**有黄金向量
+  （分片体、payload、PROPFIND），**流程语义**（排序、删除态处置、冲突分类）
+  一直靠人读两遍代码——本轮两条缺陷（拉取排序、编辑抹墓碑）都出在这个盲区里。
+  现在排序规则抽成桌面纯函数 `ShardNameLess`（`Pull` 实际调用它，
+  `OrderShardNamesForPull` 是同一份规则的向量入口），安卓 `ShardOrdering` 复刻，
+  用 `sync-shard-order-vectors.json` 四条向量回放（覆盖两位数修订号、多实体、
+  不可解析名字、同实体多版）。安卓另有两条独立断言，
+  其中 `twoDigitRevisionIsNumericNotLexicographic` 不依赖夹具，
+  防止「没人重跑导出器」时这层失守。
+  退化验证：把安卓 `order` 改回 `names.sorted()` → 对拍 **3 条全红**。
+  **仍未做**：删除态处置与冲突分类这两块流程语义还没有对拍机制，
+  目前只有两端各自的用例（`TombstoneUpdate` 三态 + 冲突三类结果）。
   端到端测试用**本地最小 WebDAV 服务端**（JDK HttpServer，会校验 PROPFIND 请求体、
   Basic 鉴权、PUT 内容、GET 404）——假适配器不会暴露请求体写错这类问题。
   **实测抓到一处真缺陷**：okhttp 拒绝带请求体的 GET/DELETE

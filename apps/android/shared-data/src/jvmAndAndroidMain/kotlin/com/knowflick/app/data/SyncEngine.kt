@@ -102,14 +102,10 @@ class SyncEngine(
      */
     fun pull(localNotes: List<NoteView>, now: Long = System.currentTimeMillis()): Result<PullResult> {
         val page = adapter.list().getOrElse { return Result.failure(it) }
-        // 排序必须按 **kind → 实体 id → 数值修订**，与桌面 `sync_engine.go` 同一口径。
-        //
-        // 不能直接按分片名排：同一实体的分片名里带修订号，字典序会把
-        // `r10` 排在 `r9` 前面（实测那样会让旧内容盖掉新内容）。
-        // 二级按修订号排也不行——同一实体的分片名各不相同，永远走不到二级比较。
-        val ordered = page.objects.sortedWith(
-            compareBy<WebDavSyncAdapter.ObjectRef>({ it.kindOf() }, { it.entityIdOf() }, { it.revisionOf() })
-        )
+        // 顺序规则在 [ShardOrdering]（纯函数，由黄金向量钉住与桌面一致）。
+        // 这里只负责把名字映射回 ObjectRef。
+        val byName = page.objects.associateBy { it.name }
+        val ordered = ShardOrdering.order(page.objects.map { it.name }).mapNotNull { byName[it] }
         var applied = 0
         var conflictCount = 0
         var skipped = 0
@@ -352,17 +348,7 @@ class SyncEngine(
         return primitive.content.toLongOrNull()
     }
 
-    /** 从分片名里取实体类型；解析不出来时用空串（排在有效分片后面）。 */
-    private fun WebDavSyncAdapter.ObjectRef.kindOf(): String =
-        SyncShardProtocol.parseShardName(name)?.kind ?: ""
 
-    /** 从分片名里取实体 id；解析不出来时用空串。 */
-    private fun WebDavSyncAdapter.ObjectRef.entityIdOf(): String =
-        SyncShardProtocol.parseShardName(name)?.id ?: ""
-
-    /** 从分片名里取修订号（数值）；解析不出来时按 0。 */
-    private fun WebDavSyncAdapter.ObjectRef.revisionOf(): Long =
-        SyncShardProtocol.parseShardName(name)?.revision ?: 0L
 
     /** 笔记 → 分片里的实体结构。字段与桌面 backupNote 对应。 */
     private fun NoteView.toShardEntity(): SyncShardProtocol.NoteEntity = SyncShardProtocol.NoteEntity(
