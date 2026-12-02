@@ -1,0 +1,56 @@
+[
+  {
+    "name": "keep 保留现有墓碑",
+    "mode": "keep",
+    "setValue": 0,
+    "currentValid": true,
+    "current": 200,
+    "expectValid": true,
+    "expect": 200
+  },
+  {
+    "name": "keep 在无墓碑时仍无墓碑",
+    "mode": "keep",
+    "setValue": 0,
+    "currentValid": false,
+    "current": 0,
+    "expectValid": false,
+    "expect": 0
+  },
+  {
+    "name": "set 覆盖已有墓碑",
+    "mode": "set",
+    "setValue": 500,
+    "currentValid": true,
+    "current": 200,
+    "expectValid": true,
+    "expect": 500
+  },
+  {
+    "name": "set 在无墓碑时新建",
+    "mode": "set",
+    "setValue": 500,
+    "currentValid": false,
+    "current": 0,
+    "expectValid": true,
+    "expect": 500
+  },
+  {
+    "name": "clear 清掉已有墓碑",
+    "mode": "clear",
+    "setValue": 0,
+    "currentValid": true,
+    "current": 200,
+    "expectValid": false,
+    "expect": 0
+  },
+  {
+    "name": "clear 在无墓碑时仍是空",
+    "mode": "clear",
+    "setValue": 0,
+    "currentValid": false,
+    "current": 0,
+    "expectValid": false,
+    "expect": 0
+  }
+]

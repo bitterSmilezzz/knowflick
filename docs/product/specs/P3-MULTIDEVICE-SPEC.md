@@ -489,8 +489,16 @@ type Adapter interface {
   其中 `twoDigitRevisionIsNumericNotLexicographic` 不依赖夹具，
   防止「没人重跑导出器」时这层失守。
   退化验证：把安卓 `order` 改回 `names.sorted()` → 对拍 **3 条全红**。
-  **仍未做**：删除态处置与冲突分类这两块流程语义还没有对拍机制，
-  目前只有两端各自的用例（`TombstoneUpdate` 三态 + 冲突三类结果）。
+  **2026-12-02 删除态处置也进了对拍**：规则本体抽成桌面纯函数 `ResolveTombstone`
+  （`TombstoneUpdate.resolve` 只是它的 `sql.NullInt64` 适配，两者共用同一份规则），
+  安卓 `SyncStateStore.TombstoneUpdate.resolve` 复刻，用
+  `sync-tombstone-vectors.json` 六条向量回放：keep 有/无墓碑、set 覆盖/新建、
+  clear 清空/空转，覆盖三态与「原本有没有墓碑」的全部组合。
+  安卓另有两条不依赖夹具的独立断言：`keepPreservesExistingTombstone`（本轮真缺陷的复现）
+  与 `clearIsDistinctFromKeep`（KEEP 与 CLEAR 在有墓碑时必须给出不同结果）。
+  退化验证两条：把 KEEP 改成清空 → 3 条全红；把 CLEAR 改成保留 → 2 条红。
+  **仍未做**：**冲突分类**（Applied / Conflict / Failed）还没有跨端对拍机制，
+  目前只有两端各自的用例。
   端到端测试用**本地最小 WebDAV 服务端**（JDK HttpServer，会校验 PROPFIND 请求体、
   Basic 鉴权、PUT 内容、GET 404）——假适配器不会暴露请求体写错这类问题。
   **实测抓到一处真缺陷**：okhttp 拒绝带请求体的 GET/DELETE

@@ -40,16 +40,21 @@ func TombstoneSet(at int64) TombstoneUpdate {
 	return TombstoneUpdate{value: &at}
 }
 
-// resolve 算出这次推进后删除态该是什么。
+// ResolveTombstone 算出这次推进后删除态该是什么（**纯函数**，两端必须一致）。
 //
-// current 是库里现有的值（新建行时传 nil）。
-func (t TombstoneUpdate) resolve(current sql.NullInt64) *int64 {
+// current 是库里现有的值；valid=false 表示原本没有墓碑（或新建行）。
+//
+// 为什么单独抽出来并配黄金向量：这段规则决定「删除能不能传播出去」，
+// 写错时两端都不会报错——只是删除静默失效，或编辑把墓碑抹掉。
+// 桌面这份是权威实现，安卓 `SyncStateStore.TombstoneUpdate.resolve` 复刻，
+// 靠 `sync-tombstone-vectors.json` 回放钉住。
+func ResolveTombstone(t TombstoneUpdate, current int64, valid bool) *int64 {
 	switch {
 	case t.keep:
-		if !current.Valid {
+		if !valid {
 			return nil
 		}
-		value := current.Int64
+		value := current
 		return &value
 	case t.clear:
 		return nil
@@ -58,11 +63,11 @@ func (t TombstoneUpdate) resolve(current sql.NullInt64) *int64 {
 	}
 }
 
-// markDeletedTx 在调用方事务里给实体写墓碑并推进同步版本。
-//
-// 与 ensureSyncState 的区别：这里要**明确**把 deleted_at 写进去。
-// 它只在「删除」这一条路径上被调，所以不需要额外的标志位——
-// 调用点本身就说明了意图（而 ensureSyncState 是通用写路径，不能猜）。
+// resolve 是 ResolveTombstone 的 sql.NullInt64 适配。
+func (t TombstoneUpdate) resolve(current sql.NullInt64) *int64 {
+	return ResolveTombstone(t, current.Int64, current.Valid)
+}
+
 func markDeletedTx(ctx context.Context, tx *sql.Tx, kind, id string, now int64) error {
 	if exists, err := tableExistsTx(ctx, tx, "sync_state"); err != nil {
 		return errtext.Wrap("检查同步表失败", err)

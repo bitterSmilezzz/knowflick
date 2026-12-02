@@ -180,11 +180,38 @@ class SyncStateStore(private val baseDir: File) {
         /** 明确清空墓碑（回收站恢复）。 */
         object CLEAR : TombstoneUpdate()
 
-        /** 按当前值算出新值。 */
+        /**
+         * 按当前值算出新值。
+         *
+         * 这是**纯函数**，规则本体在桌面 `ResolveTombstone`，这里复刻并用
+         * `sync-tombstone-vectors.json` 回放钉住——写错时两端都不报错，
+         * 只是删除静默失效、或编辑把墓碑抹掉（本轮真踩过）。
+         */
         fun resolve(current: Long?): Long? = when (this) {
             is KEEP -> current
             is SET -> value
             is CLEAR -> null
+        }
+    }
+
+    /** 一条删除态向量：给处置方式与现有墓碑，核对算出来的新墓碑。 */
+    data class TombstoneVector(
+        val name: String,
+        val mode: String,
+        val setValue: Long,
+        val currentValid: Boolean,
+        val current: Long,
+        val expectValid: Boolean,
+        val expect: Long,
+    ) {
+        /** 算出本端这条向量的结果，供对拍断言。 */
+        fun actual(): Long? {
+            val update = when (mode) {
+                "keep" -> TombstoneUpdate.KEEP
+                "clear" -> TombstoneUpdate.CLEAR
+                else -> TombstoneUpdate.SET(setValue)
+            }
+            return update.resolve(if (currentValid) current else null)
         }
     }
 
