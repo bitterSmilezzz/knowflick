@@ -21,6 +21,25 @@
 - 下载后先核对 `SHA256SUMS.txt`，可用 `gh attestation verify <安装包> --repo bitterSmilezzz/knowflick` 验证构建来源。
 - 许可正文随安装包分发；正式 0.9 公测仍按[实现计划](product/GA_PLAN.md)核对完整使用闭环与真实邮箱等证据。
 
+## 性能与包体基线（2026-12-02 本机实测）
+
+| 项 | 结果 | 测法 |
+| --- | --- | --- |
+| 冷启动到**窗口出现** | **775 ms** | 隔离数据目录启动安装包内 `.app`，用 AppleScript 等 AX 里出现 KnowFlick 窗口（用户真正感知的信号） |
+| 进入稳定态（CPU 回落 <5%） | **58 ms** | `ps -o %cpu` 轮询；GUI 应用不写 stdout，日志不是可靠信号 |
+| 常驻内存 | **73 MB**（主进程 RSS，也是全部相关进程合计） | 启动 10 s 后 `ps -o rss`；本构建 WebView 在进程内，没有独立 helper 进程 |
+| DMG 体积 | arm64 **13.1 MB** / x64 **14.0 MB** | `ls -la dist/workbench/*.dmg` |
+| 前端最大 chunk | `elk` **1484 kB**、`index` **1135 kB**、`mermaid.core` 678 kB | 未拆包；构建时 Vite 对 >500 kB 的 chunk 有告警 |
+
+> **与 0.9.0-rc1 的对比（同口径）**：rc1 记录常驻内存 118–122 MiB，本轮 73 MB，
+> **降低约 45 MiB**。两边都是「全部 KnowFlick 相关进程 RSS 合计」，可比。
+> rc1 记录的「启动耗时 1.27 s / 0.04 s / 0.03 s」是**进程跑完并退出**的时间，
+> 与这里「到窗口出现」不是同一件事，不作比较。
+>
+> **未拆包是已知项**：`elk`/`index`/`mermaid` 三块都超过 Vite 的 500 kB 告警线。
+> 按 GA_PLAN WP10 的要求应「按路由拆一次并比较前后」，本轮**未做**——
+> 拆包属构建结构改动，会动到全部路由的加载路径，应单独一批做并验白屏/加载失败。
+
 ## 本机验证记录（macOS 27.2 / Apple Silicon）
 
 | 项 | 结果 |
