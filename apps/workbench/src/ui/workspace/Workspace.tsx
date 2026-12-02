@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { KnowledgeCard } from "../../domain/card";
 import { cardFromJson } from "../../domain/card";
 import { normalizePaperTheme, parseSettings, personalizationEnabled, type SettingsFile } from "../../domain/settings";
+import { shortcutHint } from "../../domain/shortcuts";
 import { askModel } from "../../domain/aiChat";
 import { requiresKey } from "../../domain/ingest";
 import { autoEnqueueFailure, shouldAutoEnqueueOCR } from "../../domain/ocrQueue";
@@ -1959,7 +1960,8 @@ export function Workspace() {
   const navAction = layout.navShown ? "收起导航栏" : "展开导航栏";
   const listName = page === "notes" ? "笔记列表" : "内容列表";
   const listAction = `${layout.listShown ? "收起" : "展开"}${listName}`;
-  const captureShortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘N" : "Ctrl+N";
+  // 快捷键提示来自 domain/shortcuts（与原生菜单同一份约定，见 P1-3）。
+  const captureShortcut = shortcutHint("capture", navigator.platform);
 
   return (
     <div
@@ -2420,7 +2422,7 @@ export function Workspace() {
                       <Icon name="close" size={14} />
                     </button>
                   ) : (
-                    <kbd>⌘K</kbd>
+                    <kbd>{shortcutHint("search", navigator.platform)}</kbd>
                   )}
                 </label>
                 {searchHistoryOpen && searchHistory.length > 0 ? (

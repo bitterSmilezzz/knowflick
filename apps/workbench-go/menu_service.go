@@ -15,23 +15,15 @@ const menuEvent = "knowflick:menu"
 // droppedFilesEvent 是原生拖放文件发给前端的事件名。
 const droppedFilesEvent = "knowflick:dropped-files"
 
-// menuCommand 是菜单项与前端动作的对应表。
-type menuCommand struct {
-	// Label 是菜单上显示的中文文本。
-	Label string
-	// Action 是发给前端的动作标识（knowflick:menu 的 detail）。
-	Action string
-	// Accelerator 是快捷键（CmdOrCtrl 表示 macOS 的 ⌘、其它平台为 Ctrl）。
-	Accelerator string
-	// Role 是 macOS 系统角色（About/Quit 等），为空表示自定义项。
-	Role application.Role
-}
-
 // buildMacMenu 构造 macOS 的应用菜单栏。
 //
 // 为什么要自己建：Wails 的默认菜单是英文的（File/Edit/View…），
 // 而且没有 KnowFlick 自己的命令——用户找不到「记一条」「测验」「导出备份」，
 // 只能回到界面里找。macOS 用户对菜单栏有明确预期，这里给一份中文的应用菜单。
+//
+// 带快捷键的菜单项**由 shortcutTable 生成**：这个文件里不写加速器字面量，
+// 标签与加速器只有 shortcut_table.go 一处来源，两边不会漂移。
+// （tools/check_shortcut_parity.py 盯着这一点。）
 //
 // 非 macOS 平台返回 nil：不装系统菜单，Windows/Linux 仍走窗口内界面。
 func buildMacMenu(app *application.App, emit func(action string)) *application.Menu {
@@ -44,9 +36,7 @@ func buildMacMenu(app *application.App, emit func(action string)) *application.M
 	appMenu := menu.AddSubmenu("KnowFlick")
 	appMenu.AddRole(application.About)
 	appMenu.AddSeparator()
-	appMenu.Add("设置…").SetAccelerator("CmdOrCtrl+,").OnClick(func(*application.Context) {
-		emit("settings")
-	})
+	addShortcuts(appMenu, menuApp, emit)
 	appMenu.AddSeparator()
 	appMenu.AddRole(application.ServicesMenu)
 	appMenu.AddSeparator()
@@ -56,14 +46,9 @@ func buildMacMenu(app *application.App, emit func(action string)) *application.M
 	appMenu.AddSeparator()
 	appMenu.AddRole(application.Quit)
 
-	// 文件菜单：导入、导出备份。
+	// 文件菜单：记录、导入、导出备份。
 	fileMenu := menu.AddSubmenu("文件")
-	fileMenu.Add("导入文件…").SetAccelerator("CmdOrCtrl+o").OnClick(func(*application.Context) {
-		emit("import")
-	})
-	fileMenu.Add("导出备份…").SetAccelerator("CmdOrCtrl+Shift+e").OnClick(func(*application.Context) {
-		emit("export")
-	})
+	addShortcuts(fileMenu, menuFile, emit)
 
 	// 编辑菜单：系统标准项（撤销/剪切/复制/粘贴/全选）+ 查找。
 	editMenu := menu.AddSubmenu("编辑")
@@ -76,28 +61,11 @@ func buildMacMenu(app *application.App, emit func(action string)) *application.M
 	editMenu.AddRole(application.Delete)
 	editMenu.AddRole(application.SelectAll)
 	editMenu.AddSeparator()
-	editMenu.Add("查找…").SetAccelerator("CmdOrCtrl+f").OnClick(func(*application.Context) {
-		emit("find")
-	})
+	addShortcuts(editMenu, menuEdit, emit)
 
-	// 视图菜单：搜索、收件箱、知识库、测验。
+	// 视图菜单：搜索、收件箱、知识库、测验、侧栏。
 	viewMenu := menu.AddSubmenu("视图")
-	viewMenu.Add("搜索…").SetAccelerator("CmdOrCtrl+k").OnClick(func(*application.Context) {
-		emit("find")
-	})
-	viewMenu.Add("收件箱").SetAccelerator("CmdOrCtrl+1").OnClick(func(*application.Context) {
-		emit("inbox")
-	})
-	viewMenu.Add("全部知识").SetAccelerator("CmdOrCtrl+2").OnClick(func(*application.Context) {
-		emit("library")
-	})
-	viewMenu.AddSeparator()
-	viewMenu.Add("知识测验").SetAccelerator("CmdOrCtrl+3").OnClick(func(*application.Context) {
-		emit("quiz")
-	})
-	viewMenu.Add("显示/隐藏侧栏").SetAccelerator("CmdOrCtrl+Shift+s").OnClick(func(*application.Context) {
-		emit("toggle-nav")
-	})
+	addShortcuts(viewMenu, menuView, emit)
 
 	// 窗口菜单：最小化、缩放、前置。
 	windowMenu := menu.AddSubmenu("窗口")
@@ -119,4 +87,16 @@ func buildMacMenu(app *application.App, emit func(action string)) *application.M
 		emit("about")
 	})
 	return menu
+}
+
+// addShortcuts 把某个子菜单的表项按顺序加进菜单。
+//
+// 标签与加速器都来自 shortcutTable：这里不写任何加速器字面量，
+// 否则表与菜单就会变成两份独立清单，迟早漂移。
+func addShortcuts(menu *application.Menu, group string, emit func(action string)) {
+	for _, entry := range shortcutsFor(group) {
+		menu.Add(entry.Label).SetAccelerator(entry.Accelerator).OnClick(func(*application.Context) {
+			emit(entry.Action)
+		})
+	}
 }

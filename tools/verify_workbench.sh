@@ -217,6 +217,9 @@ fi
   # 三处一致」检查随 Rust 壳一起删了——Tauri 的 ACL 确实没有可守的对象，但
   # 「命令表写错方法名」这类问题还在，且运行时才炸。这里补一条 Go 侧的等价守卫。
   python3 tools/check_command_parity.py
+  # 菜单快捷键只允许有一处来源（Go 表）：界面提示与菜单加速器曾经各写各的，
+  # 漂移过（界面写着 ⌘N，菜单里没有 ⌘N）。这里守住「同一 ID 同一写法」。
+  python3 tools/check_shortcut_parity.py
   # 能力编号是唯一权威（docs/product/CAPABILITIES.md）。其他文档引用了不存在的编号，
   # 读者按图索骥就找不到东西——和「引用不存在的文件」是同一类伪证据，只是对象变成了编号。
   python3 tools/check_capability_ids.py
