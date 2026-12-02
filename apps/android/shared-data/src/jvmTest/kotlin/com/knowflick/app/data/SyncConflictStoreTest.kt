@@ -69,6 +69,45 @@ class SyncConflictStoreTest {
         assertEquals("读不出来时计数用 -1，不能显示成 0", -1, store.countOrError())
     }
 
+    /**
+     * 展示字段要能原样落盘读回：界面靠它们显示两份内容，读不回来就等于没有冲突记录。
+     */
+    @Test
+    fun displayFieldsRoundTrip() {
+        val store = SyncConflictStore(tempDir())
+        store.record(
+            conflict("n1").copy(
+                localTitle = "本端标题",
+                localPreview = "本端预览",
+                remoteTitle = "远端标题",
+                remoteBody = "远端正文全文",
+                remotePreview = "远端预览",
+            ),
+        ).getOrThrow()
+        val loaded = store.load().getOrThrow().first()
+        assertEquals("本端标题", loaded.localTitle)
+        assertEquals("本端预览", loaded.localPreview)
+        assertEquals("远端标题", loaded.remoteTitle)
+        assertEquals("远端正文全文", loaded.remoteBody)
+        assertEquals("远端预览", loaded.remotePreview)
+    }
+
+    /** 预览取首个非空行：正文开头常是空行或标题行。 */
+    @Test
+    fun previewTakesFirstNonBlankLine() {
+        assertEquals("第二行", SyncConflictStore.preview("\n\n  第二行  \n第三行"))
+        assertEquals("", SyncConflictStore.preview("   \n\n"))
+    }
+
+    /** 截断要在行边界，不能截在词中间——那会让人以为原文就这样。 */
+    @Test
+    fun previewTruncatesLongLine() {
+        val long = "字".repeat(120)
+        val preview = SyncConflictStore.preview(long)
+        assertTrue("超长要截断", preview.length <= 81)
+        assertTrue("截断标记要在", preview.endsWith("…"))
+    }
+
     @Test
     fun emptyStoreCountsZero() {
         assertEquals(0, SyncConflictStore(tempDir()).countOrError())

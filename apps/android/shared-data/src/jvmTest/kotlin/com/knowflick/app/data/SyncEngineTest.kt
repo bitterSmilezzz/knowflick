@@ -366,6 +366,13 @@ class SyncEngineTest {
                 "远端那份内容必须留在冲突记录里",
                 conflicts[0].remoteJson.contains("远端标题"),
             )
+            // 两份内容的可展示文本也要在记录时算好：
+            // 界面只读字符串，不自己去解 JSON。
+            assertEquals("本地标题", conflicts[0].localTitle)
+            assertEquals("本地正文", conflicts[0].localPreview)
+            assertEquals("远端标题", conflicts[0].remoteTitle)
+            assertEquals("远端正文", conflicts[0].remoteBody)
+            assertEquals("远端正文", conflicts[0].remotePreview)
         } finally {
             server.stop()
         }

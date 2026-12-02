@@ -164,6 +164,8 @@ class SyncEngine(
                     historyHasContent = historyHasContent(body),
                 ),
             )
+            // 远端那份笔记在这里解一次：冲突时要展示它，应用时也要用它。
+            val remoteNote = body.payload.toNoteView()
             when (decision.action) {
                 SyncJudgement.ACTION_CONFLICT -> {
                     conflictCount++
@@ -181,11 +183,17 @@ class SyncEngine(
                             localRevision = local?.currentRevision ?: 0,
                             remoteRevision = body.revision,
                             detectedAt = now,
+                            // 两份内容的可展示文本在**这里**算好：
+                            // 界面只读字符串，不必自己去解 JSON（那是手写提取器最容易出错的地方）。
+                            localTitle = local?.title ?: "",
+                            localPreview = local?.bodyMd?.let { SyncConflictStore.preview(it) } ?: "",
+                            remoteTitle = remoteNote?.title ?: "",
+                            remoteBody = remoteNote?.bodyMd ?: "",
+                            remotePreview = remoteNote?.bodyMd?.let { SyncConflictStore.preview(it) } ?: "",
                         ),
                     )?.getOrElse { return Result.failure(it) }
                 }
                 SyncJudgement.ACTION_APPLY -> {
-                    val remoteNote = body.payload.toNoteView()
                     if (remoteNote != null) {
                         when (val outcome = storage?.applySyncedNoteOutcome(remoteNote, now)) {
                             null, NoteStorage.NoteSyncOutcome.Applied -> Unit
@@ -202,6 +210,11 @@ class SyncEngine(
                                         localRevision = local?.currentRevision ?: 0,
                                         remoteRevision = body.revision,
                                         detectedAt = now,
+                                        localTitle = local?.title ?: "",
+                                        localPreview = local?.bodyMd?.let { SyncConflictStore.preview(it) } ?: "",
+                                        remoteTitle = remoteNote?.title ?: "",
+                                        remoteBody = remoteNote?.bodyMd ?: "",
+                                        remotePreview = remoteNote?.bodyMd?.let { SyncConflictStore.preview(it) } ?: "",
                                     ),
                                 )?.getOrElse { return Result.failure(it) }
                                 state.rememberShard(ref.name).getOrElse { return Result.failure(it) }

@@ -536,6 +536,15 @@ type Adapter interface {
   面板本体在 `:app`（`NoteConflictPanel`），`shared-ui` 只提供 `conflictPanel` 插槽——
   与 `syncPanel` 同一做法，避免让只依赖 `:domain` 的界面层反过来依赖 `:shared-data`。
   面板**同时显示两份内容**：只显示「有冲突」而不显示两边各是什么，用户没法判断该留哪份。
+  **2026-12-02 去掉界面里的手写 JSON 提取器**：面板原先在 `:app` 里自己写了
+  一个从冲突原始字节里抠出 `title` / `bodyMd` 的提取器——零测试，
+  且引号、换行、HTML 字符的转义很容易出错。改成**记录冲突时就在数据层把
+  两份内容的可展示文本算好**（`localTitle` / `localPreview` / `remoteTitle` /
+  `remoteBody` / `remotePreview`），界面只读字符串：解析留在有 kotlinx 的
+  `:shared-data`，且可单测（8 条冲突存储用例 + 1 条真实流程断言）。
+  退化验证：把展示字段改成不填 → 真实流程那条用例立刻红 1 条。
+  顺带修掉一个隐患：「按远端正文合并」原先用的是**截断过的预览**，
+  合并结果会缺内容；现在用 `remoteBody` 全文。
   **仍未做**：真机 / 真实 Nextcloud 验收。
 - **P3-5.4 平板双栏**：沿用已有能力，不重做。
   **已实现（2026-12-01）**：`NoteWorkspaceScreen` 按**可用宽度**切换，不用设备类别——

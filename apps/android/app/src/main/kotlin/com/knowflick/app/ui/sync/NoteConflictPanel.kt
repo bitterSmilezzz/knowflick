@@ -104,14 +104,26 @@ fun NoteConflictPanel(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 // 两边内容各显示一行：不显示就没法判断该留哪份。
+                // 文本在记录冲突时就算好（数据层解 JSON），这里只读字符串。
                 Text(
-                    "本端：" + previewOf(conflict.localJson),
+                    "本端：" + (conflict.localTitle.ifEmpty { "（本端没有这篇）" }),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 Text(
-                    "远端：" + previewOf(conflict.remoteJson),
+                    conflict.localPreview,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "远端：" + (conflict.remoteTitle.ifEmpty { "（远端标题为空）" }),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                Text(
+                    conflict.remotePreview,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -137,7 +149,7 @@ fun NoteConflictPanel(
                             // 而不是空串——空串会被解析层直接拒绝。
                             runResolution(
                                 conflict, SyncConflictResolver.Resolution.MERGED,
-                                previewBodyOf(conflict.remoteJson),
+                                conflict.remoteBody,
                                 "已按远端正文合并，可在笔记里继续改",
                             )
                         },
@@ -148,66 +160,3 @@ fun NoteConflictPanel(
     }
 }
 
-/**
- * 从冲突里存的整份分片取出正文预览。
- *
- * 冲突记录存的是**整份分片体**（含 payload / base / revision），
- * 所以正文要往里挖一层；解析失败就给一句明确的说明而不是空串。
- */
-private fun previewBodyOf(raw: String): String =
-    extractField(raw, "bodyMd") ?: "（正文解析失败）"
-
-/** 取一行预览：标题 + 正文首个非空行。 */
-private fun previewOf(raw: String): String {
-    if (raw.isBlank()) return "（这一份为空）"
-    val title = extractField(raw, "title") ?: ""
-    val body = extractField(raw, "bodyMd") ?: ""
-    val firstLine = body.lineSequence().firstOrNull { it.isNotBlank() } ?: ""
-    val text = (title + " " + firstLine).trim()
-    if (text.isEmpty()) return "（无内容）"
-    return if (text.length > 80) text.take(80) + "…" else text
-}
-
-/**
- * 从 JSON 文本里取一个字符串字段的原始值（带反转义）。
- *
- * 为什么不用 JSON 解析器：冲突记录里存的是分片体，`payload` 是**嵌套对象**，
- * 解析再取会重新编码，键序与转义一变就跟原文对不上；这里只要展示，
- * 直接按字段名定位最省事。找不到就返回 null，由调用方给明确提示。
- */
-private fun extractField(raw: String, field: String): String? {
-    val marker = "\"" + field + "\":"
-    val start = raw.indexOf(marker)
-    if (start < 0) return null
-    var i = start + marker.length
-    if (i >= raw.length || raw[i] != '"') return null
-    i++
-    val out = StringBuilder()
-    while (i < raw.length) {
-        val c = raw[i]
-        when {
-            c == '\\' && i + 1 < raw.length -> {
-                when (val next = raw[i + 1]) {
-                    'n' -> out.append('\n')
-                    't' -> out.append('\t')
-                    'r' -> out.append('\r')
-                    '"' -> out.append('"')
-                    '\\' -> out.append('\\')
-                    'u' -> {
-                        val hex = raw.substring(i + 2, minOf(i + 6, raw.length))
-                        hex.toIntOrNull(16)?.let { out.append(it.toChar()) }
-                        i += 4
-                    }
-                    else -> out.append(next)
-                }
-                i += 2
-            }
-            c == '"' -> return out.toString()
-            else -> {
-                out.append(c)
-                i++
-            }
-        }
-    }
-    return null
-}

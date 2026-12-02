@@ -38,6 +38,22 @@ class SyncConflictStore(private val baseDir: File) {
         val localRevision: Long,
         val remoteRevision: Long,
         val detectedAt: Long,
+        /**
+         * 两份内容的**可展示文本**，记录冲突时就算好。
+         *
+         * 为什么不让界面去解析 JSON：冲突里存的是原始分片字节，
+         * 界面要显示标题与正文就得自己解 JSON——而手写提取器很容易在转义上出错
+         *（引号、换行、HTML 字符），且没有测试能覆盖。
+         * 记录时算好，界面只读字符串：解析留在有 kotlinx 的数据层，且可单测。
+         */
+        val localTitle: String = "",
+        /** 本端正文首行预览；本端没有这篇时为空串。 */
+        val localPreview: String = "",
+        val remoteTitle: String = "",
+        /** 远端正文全文（「按远端正文合并」要用它，不能用截断过的预览）。 */
+        val remoteBody: String = "",
+        /** 远端正文首行预览。 */
+        val remotePreview: String = "",
     )
 
     private val file: File get() = File(baseDir, FILE_NAME)
@@ -59,6 +75,11 @@ class SyncConflictStore(private val baseDir: File) {
                     localRevision = obj["localRevision"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
                     remoteRevision = obj["remoteRevision"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
                     detectedAt = obj["detectedAt"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
+                    localTitle = obj["localTitle"]?.jsonPrimitive?.content ?: "",
+                    localPreview = obj["localPreview"]?.jsonPrimitive?.content ?: "",
+                    remoteTitle = obj["remoteTitle"]?.jsonPrimitive?.content ?: "",
+                    remoteBody = obj["remoteBody"]?.jsonPrimitive?.content ?: "",
+                    remotePreview = obj["remotePreview"]?.jsonPrimitive?.content ?: "",
                 )
             }
             Result.success(items)
@@ -103,6 +124,11 @@ class SyncConflictStore(private val baseDir: File) {
                     put("localRevision", JsonPrimitive(conflict.localRevision))
                     put("remoteRevision", JsonPrimitive(conflict.remoteRevision))
                     put("detectedAt", JsonPrimitive(conflict.detectedAt))
+                    put("localTitle", JsonPrimitive(conflict.localTitle))
+                    put("localPreview", JsonPrimitive(conflict.localPreview))
+                    put("remoteTitle", JsonPrimitive(conflict.remoteTitle))
+                    put("remoteBody", JsonPrimitive(conflict.remoteBody))
+                    put("remotePreview", JsonPrimitive(conflict.remotePreview))
                 })
             }
         }
@@ -122,6 +148,18 @@ class SyncConflictStore(private val baseDir: File) {
 
     companion object {
         const val FILE_NAME = "sync-conflicts.json"
+
+        /**
+         * 正文预览：取首个非空行，最多 80 字。
+         *
+         * 为什么截断：冲突列表要能一眼看出「两边差在哪」，把整篇正文摊开既占地方又读不出重点。
+         * 截断的位置固定在**行**边界，不能截在词中间——那会让人以为原文就是这样。
+         */
+        fun preview(bodyMd: String): String {
+            val first = bodyMd.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: ""
+            if (first.isEmpty()) return ""
+            return if (first.length > 80) first.take(80) + "…" else first
+        }
         const val CORRUPT_MESSAGE = "同步冲突文件损坏，已停止读写；请检查 store/sync-conflicts.json。"
         const val WRITE_MESSAGE = "同步冲突写入失败；远端那份内容可能没留住。"
     }
