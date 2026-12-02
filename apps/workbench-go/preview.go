@@ -18,20 +18,23 @@ import (
 	"knowflick.local/workbench-go/internal/media"
 )
 
-// PreviewService 是预览窗口的后端：默认只读，用户显式启用编辑后才可写。
+// PreviewService 是预览窗口的后端：默认只读。
+// 例外是本应用自己的默认库（initialWritable）——它由本应用创建，首启直接可写，
+// 用户不必再点一次「启用编辑」；通过 -library 或「选择资料库」打开的外部库仍只读。
 type PreviewService struct {
-	app           *application.App
-	window        application.Window
-	capsuleWindow application.Window
-	initialPath   string
-	mu            sync.RWMutex
-	current       *library.Library
-	path          string
-	writable      bool
-	generation    int
-	mailContext   context.Context
-	cancelMail    context.CancelFunc
-	onMailChanged func(int)
+	app             *application.App
+	window          application.Window
+	capsuleWindow   application.Window
+	initialPath     string
+	initialWritable bool
+	mu              sync.RWMutex
+	current         *library.Library
+	path            string
+	writable        bool
+	generation      int
+	mailContext     context.Context
+	cancelMail      context.CancelFunc
+	onMailChanged   func(int)
 
 	asrMu        sync.Mutex
 	asrDownloads map[string]*AsrDownloadState
@@ -50,7 +53,9 @@ func (s *PreviewService) OpenInitialLibrary(ctx context.Context) (*LibraryView, 
 	if s.initialPath == "" {
 		return nil, nil
 	}
-	return s.open(ctx, s.initialPath, false)
+	// 默认库由本应用创建（见 main.go 的建库分支），直接以可写打开；
+	// 外部库 initialWritable 为假，仍然只读——ADR-0009 的边界不变。
+	return s.open(ctx, s.initialPath, s.initialWritable)
 }
 
 // ChooseLibrary 打开另一个库：重新选择一律回到只读，避免「顺手」继承了写权限。

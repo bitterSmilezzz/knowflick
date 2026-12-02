@@ -69,10 +69,14 @@ rc2 已经在真机上跑通核心闭环，但 macOS 端仍有若干**「在别�
 
 ### P1 —— 流程与数据安全
 
-**P1-1 首次启动直接可写**
+**P1-1 首次启动直接可写** ✅
 新装时库已由应用创建，却还要用户点一次「启用编辑」——这是**多余的一步且容易让人以为应用坏了**。
 改为：首次启动若库由本应用创建，直接以可写打开；打开「别人的库」仍保持只读（ADR-0009 边界不变）。
+- 实现：`PreviewService.initialWritable` 由 `main.go` 的 `defaultLibrary`（是否未指定 `-library`）决定；
+  `OpenInitialLibrary` 据此在 `OpenForWrite` 与 `Open` 之间选择。`-library` 与「选择资料库」打开的外部库仍只读。
 - 验收：新库首启即可写入；外部库仍显示「只读」。
+- 回归：`apps/workbench-go/initial_library_test.go` 两个方向都断言（可写库真能存、只读库真被拒）；
+  把 `OpenInitialLibrary` 改回固定只读后该用例会红（已实测）。
 
 **P1-2 单实例** ✅（单实例已验；窗口前置待真机确认）
 开启 `SingleInstance`，第二次启动时聚焦已有窗口而不是再开一个进程。

@@ -53,7 +53,8 @@ func main() {
 	if _, err := fs.Stat(frontend, "index.html"); err != nil {
 		log.Fatal("请先运行 tools/build_workbench_go.sh")
 	}
-	service := &PreviewService{initialPath: initialPath}
+	// 只有本应用的默认库在首启时直接可写；-library 指定的外部库保持只读（ADR-0009）。
+	service := &PreviewService{initialPath: initialPath, initialWritable: defaultLibrary}
 	// 邮箱服务单独一个：它要写库，只读预览时自己会拒绝。
 	mailService := &MailService{preview: service}
 	// 订阅服务单独一个：列表只要求库已打开，写操作自己检查可写。
