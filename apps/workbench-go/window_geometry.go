@@ -81,6 +81,27 @@ func resolveWindowBounds(saved *windowGeometry, workAreas []application.Rect, pr
 	}
 }
 
+// centeredBounds 把窗口放在主屏工作区正中（P2-2「启动窗口居中」）。
+// 没有保存过几何、或保存值已不可用时用它；屏幕信息没就绪时退回原点。
+func centeredBounds(primary application.Rect, width, height int) application.Rect {
+	if primary.Width <= 0 || primary.Height <= 0 {
+		return application.Rect{X: 0, Y: 0, Width: width, Height: height}
+	}
+	w, h := width, height
+	if w > primary.Width {
+		w = primary.Width
+	}
+	if h > primary.Height {
+		h = primary.Height
+	}
+	return application.Rect{
+		X:      primary.X + (primary.Width-w)/2,
+		Y:      primary.Y + (primary.Height-h)/2,
+		Width:  w,
+		Height: h,
+	}
+}
+
 // visibleEnough 判断矩形与任意一块工作区是否有足够大的一块重叠。
 func visibleEnough(rect application.Rect, workAreas []application.Rect) bool {
 	for _, area := range workAreas {
@@ -181,14 +202,19 @@ func attachWindowGeometry(app *application.App, window application.Window, dir s
 		restoreMu.Lock()
 		done := restored
 		restoreMu.Unlock()
-		if done || saved == nil {
+		if done {
 			return true
 		}
 		workAreas, primary := screensReady()
 		if len(workAreas) == 0 {
 			return false
 		}
-		fallback := application.Rect{X: 0, Y: 0, Width: 1080, Height: 720}
+		if saved == nil {
+			// 新装（没有保存过几何）居中启动，而不是贴在屏幕左上角。
+			apply(centeredBounds(primary, 1080, 720))
+			return true
+		}
+		fallback := centeredBounds(primary, 1080, 720)
 		apply(resolveWindowBounds(saved, workAreas, primary, fallback))
 		return true
 	}

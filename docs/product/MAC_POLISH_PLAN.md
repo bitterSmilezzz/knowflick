@@ -139,10 +139,18 @@ rc2 已经在真机上跑通核心闭环，但 macOS 端仍有若干**「在别�
 - 真机证据（2026-12-02，macOS 27.2 arm64，隔离数据根目录）：启动后 `logs/` 为 `drwx------`、
   `knowflick-2026-12-02.log` 为 `-rw-------`，内容含「已创建资料库：…」。
 
-**P2-2 窗口细节**
+**P2-2 窗口细节**（首启居中已做；其余未做）
 启动窗口居中、最小尺寸合理、⌘W 关闭后应用不退出（改为隐藏到 Dock，符合 mac 习惯）或明确退出语义；
 暗色模式下标题栏跟随系统。
-- 验收：暗色系统下标题栏与窗口底色一致，不出现「白底黑字」的割裂。
+- 首启居中（已做）：`window_geometry.go` 的 `centeredBounds` 在主屏工作区里居中。
+  新装（没有保存过几何）时 `x=(1470−1080)/2=195`，实测首启落盘几何 `{x:195,y:80,width:1080,height:720}`
+  （主屏工作区宽 1470，x 精确居中）；老用户仍按保存的几何恢复，屏幕外的值仍拉回主屏居中。
+  `TestCenteredBounds` 覆盖居中与屏幕未知时退回原点。
+- ⌘W 语义：当前是 `ApplicationShouldTerminateAfterLastWindowClosed: true`（关窗即退出），
+  属于「明确退出语义」那一档；改成隐藏到 Dock 是行为变更，未做。
+- 暗色标题栏：Wails v3.1.0 的 `MacOptions` 只有 `ActivationPolicy` 与
+  `ApplicationShouldTerminateAfterLastWindowClosed`，没有 Appearance 字段，未做。
+- 验收：暗色系统下标题栏与窗口底色一致，不出现「白底黑字」的割裂。**未验证**。
 
 **P2-3 性能与体积**
 首启时间（1.27s）与内存（~120MiB）已达标；进一步做窗口复用、隐藏时暂停轮询、附件目录惰性扫描。

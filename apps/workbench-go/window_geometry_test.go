@@ -74,6 +74,19 @@ func TestResolveWindowBounds(t *testing.T) {
 	})
 }
 
+// P2-2「启动窗口居中」：没有保存过几何时按主屏工作区居中。
+func TestCenteredBounds(t *testing.T) {
+	primary := application.Rect{X: 0, Y: 0, Width: 1440, Height: 900}
+	got := centeredBounds(primary, 900, 600)
+	if want := (application.Rect{X: 270, Y: 150, Width: 900, Height: 600}); got != want {
+		t.Fatalf("居中结果 = %+v，期望 %+v", got, want)
+	}
+	// 屏幕还没就绪时退回原点，不产生负坐标。
+	if got := centeredBounds(application.Rect{}, 1080, 720); got.X != 0 || got.Y != 0 {
+		t.Fatalf("屏幕未知时应退回原点，实际 %+v", got)
+	}
+}
+
 func TestSaveWindowGeometryKeepsOtherSections(t *testing.T) {
 	dir := t.TempDir()
 	if err := libfiles.SaveSettings(dir, `{"paperTheme":"dark","sync":{"username":"demo"}}`); err != nil {
