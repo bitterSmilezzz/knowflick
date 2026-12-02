@@ -7,6 +7,12 @@
 > 因此本文把两条线分开：**公开测试版 0.9.x（无证书，可分发）** 与 **商用正式版 1.0（有证书）**。
 > 证书不是 0.9 的阻塞项，而是 1.0 的前置条件。
 
+> **范围收窄（2026-12-02，所有者决定，见 [ADR-0044](../adr/0044-macos-only-for-now.md)）**：
+> 当前阶段**只做 macOS，且只做 Apple Silicon（arm64）**。
+> Intel(x64)、Windows、Linux、Android 一律**暂缓**：相关产物与验收标为「暂缓」，
+> **不再计入「缺一不发布」**。架构仍按多平台标准写（不焊死平台接缝），
+> 待 macOS 版打磨至完善后再启动其他平台。下文凡提到「三平台/四档」的条款，一律按此收窄。
+
 ## 0. 判定标准（两条线）
 
 ### 0.9 公开测试版（无证书，可对外分发）
@@ -14,10 +20,13 @@
 **硬门槛（缺一不发布）**
 
 1. **品牌一致**：窗口标题、首屏、关于页、安装包、二进制名里不再出现「预览 / preview / Go 版」；对用户只剩 KnowFlick。
-2. **平台覆盖**：macOS（arm64 + x64）、Windows x64、Linux amd64 各有可安装产物；产物命名与 SHA256SUMS 一致。
+2. **平台覆盖**：**macOS arm64 单档**可安装产物；产物命名与 SHA256SUMS 一致。
+   ~~macOS x64、Windows x64、Linux amd64~~ 暂缓（ADR-0044）。x64 仍可由本机交叉编译产出，
+   但不进门槛、不作验收证据。
 3. **来源可验证**：Release 附 `SHA256SUMS.txt` + GitHub 构建 provenance（attestation），并配一页「无签名安装指南」
    （macOS Gatekeeper、Windows SmartScreen 的具体放行步骤）。不假装「已签名」。
-4. **三平台首启验收**：每一档都走完「安装 → 首启 → 导入 → 刷卡 → 测验 → 导出 → 卸载/重装」，有真机或 VM 证据。
+4. **macOS arm64 首启验收**：走完「安装 → 首启 → 导入 → 刷卡 → 测验 → 导出 → 卸载/重装」。
+   ~~Windows / Linux 档~~ 暂缓（ADR-0044），不再计入「缺一不发布」。
 5. **数据安全**：0.1.0 → 0.9 升级不丢库；备份到新目录可恢复；写入中强杀进程后库可打开；双开不互相破坏。
 6. **真实依赖证据**：真实模型端点、真实 IMAP、真实麦克风至少各一项通过；验收表等级随之更新，未验的仍标待验。
 7. **发布工程**：版本号、Release notes、SHA256SUMS、回滚说明齐全；tag 触发的构建与上传全绿。
@@ -83,17 +92,18 @@
   可评估 [SignPath Foundation](https://signpath.org/) 对开源项目的免费签名；申请结果未定前不写「已签名」。
 - **验收**：`signtool verify /pa` 通过；安装器属性里发布者正确；SmartScreen 行为记录（声誉积累不是代码能解决的）。
 
-### WP5 平台矩阵补全（0.5–1 天）
+### WP5 平台矩阵补全（**暂缓**，ADR-0044）
 
-- macOS x64：加 `macos-15-intel`出 `macos-x64` DMG；arm64 保持。
-- Linux：amd64 已有；如要 arm64 另加 runner，非 1.0 必需。
-- **验收**：四档产物（mac arm64 / mac x64 / win x64 / linux amd64）都能装、都能启动。
+- ~~macOS x64：加 `macos-15-intel`出 `macos-x64` DMG~~ —— 当前阶段不做；
+  本机交叉编译仍能出 x64（`tools/package_workbench_macos_both.sh`），但不进门槛、不作验收证据。
+- ~~Linux / Windows 档~~ —— 暂缓。
+- **验收（收窄后）**：只有一档 —— **macOS arm64 产物能装、能启动**。
 
-### WP6 三平台首启验收（1 天，需 Windows 机 + Linux VM）
+### WP6 首启验收（**收窄为 macOS arm64 单档**，ADR-0044）
 
-- 在 Windows 开发机跑 NSIS 安装器：安装 → 首启 → 导入 → 刷卡 → 测验 → 导出 → 卸载（保留用户库）→ 重装。
-- Linux 用 VM/容器外的 Ubuntu：`dpkg -i` → 首启 → 同上五步 → 卸载。
-- **验收**：每档一份证据（截图仅辅助，以 AX/文件/数据库为准）；结果回填 [FIRST_VERSION_ACCEPTANCE](../FIRST_VERSION_ACCEPTANCE.md)。
+- macOS arm64：安装 → 首启 → 导入 → 刷卡 → 测验 → 导出 → 卸载（保留用户库）→ 重装。
+- ~~Windows NSIS / Linux DEB 档~~ —— 暂缓，需要机器与 VM，当前阶段不排。
+- **验收**：一份证据（截图仅辅助，以 AX/文件/数据库为准）；结果回填 [FIRST_VERSION_ACCEPTANCE](../FIRST_VERSION_ACCEPTANCE.md)。
 
 ### WP7 数据安全与可靠性（1–2 天）
 
