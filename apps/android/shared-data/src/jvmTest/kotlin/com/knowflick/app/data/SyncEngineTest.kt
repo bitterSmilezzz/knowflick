@@ -503,6 +503,60 @@ class SyncEngineTest {
         }
     }
 
+    /**
+     * 同一实体有 r9 与 r10 两版时，拉取必须按**数值修订**从旧到新处理。
+     *
+     * 字典序会把 r10 排在 r9 前面（`"r10" < "r9"`），旧的那版就会被当成与本端分叉的旧版，
+     * 白白记一条冲突要用户去处理；更糟的情况是旧内容被当成新版应用，等于回滚。
+     * 桌面 `sync_engine.go` 与 `sync_fix_test.go` 有同款守卫
+     *（`TestSyncPullDoesNotRollBackWithTwoDigitRevisions`）。
+     *
+     * 注意**分片修订号取自同步状态计数器**（`sync_state.revision`），与笔记内容修订号
+     * 是两套号：要让分片名出现两位数，同步状态得推进到 9 再推一次。
+     * 场景按真实链路构造：先推 r9 留在远端，再改一版推 r10，
+     * 此时远端同时有两版，按字典序就会出问题。
+     */
+    @Test
+    fun pullDoesNotRollBackWithTwoDigitRevisions() {
+        val server = MiniWebDavServer()
+        try {
+            // A 端：把同步状态推进到 9，写出第 9 版。
+            val dirA = tempDir()
+            val storageA = NoteStorage(dirA)
+            val stateA = SyncStateStore(dirA)
+            storageA.importNotes(listOf(note("n1", "第9版", "正文9")), now = 1)
+            repeat(9) { stateA.touch("note", "n1").getOrThrow() }
+            val engineA = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a", storageA)
+            val push9 = engineA.push(storageA.snapshot().notes).getOrThrow()
+            assertEquals("r9 应推上去", 1, push9.uploaded)
+            assertEquals("远端分片名应是 r9", true, server.objectNames().first().contains("-r9."))
+
+            // 再改一版并推：同步状态推到 10，远端此时同时有 r9 与 r10。
+            storageA.applyEdit("n1", 1, "第10版", "正文10", now = 200).let {
+                assertTrue("改版应成功", it is com.knowflick.app.domain.NoteSaveOutcome.Saved)
+            }
+            stateA.touch("note", "n1").getOrThrow()
+            val push10 = engineA.push(storageA.snapshot().notes).getOrThrow()
+            assertEquals("r10 应推上去", 1, push10.uploaded)
+            assertEquals("远端应有两版", 2, server.objectNames().size)
+
+            // B 端拉取：必须落在 r10，且不该冒出假冲突。
+            val dirB = tempDir()
+            val storageB = NoteStorage(dirB)
+            val stateB = SyncStateStore(dirB)
+            val engineB = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateB, "device-b", storageB)
+            val pull = engineB.pull(emptyList()).getOrThrow()
+
+            val applied = storageB.snapshot().notes.first { it.id == "n1" }
+            assertEquals("应落在最新修订 r10，不能回滚到 r9", "第10版", applied.title)
+            // 按 r9→r10 处理时两版基于同一基线，第二版是正常接续；
+            // 按字典序（r10 在前）时 r9 会变成与本端分叉的旧版，白白记一条冲突。
+            assertEquals("按数值修订处理不该产生冲突", 0, pull.conflicts)
+        } finally {
+            server.stop()
+        }
+    }
+
     // 鉴权头缺失时服务端要拒：说明安卓确实带上了 Basic 鉴权。
     @Test
     fun basicAuthIsSent() {
