@@ -50,6 +50,18 @@
 | 备份导出落盘 | 真机点「导出备份」→ 原生保存框 → 4685 字节、manifest 与 14 个条目可读 |
 | 安装包首启 | 两档 macOS DMG 已加进 CI：镜像复制 → 校验签名 → 启动 → 等 `store/knowflick.db` |
 
+## 可访问性结论（GA_PLAN 建议门槛）
+
+- **原生菜单栏在 macOS AX 树里**：实测能读到「Apple / KnowFlick / 文件 / 编辑 / 视图 / 窗口 / 帮助」
+  以及各项的 `AXMenuItemCmdChar`（例如「文件 → 记录」为 `N`，即 ⌘N）。
+- **WebView 正文目前不作为 macOS AX 内容暴露**：本机复核时 System Events 读到的 KnowFlick 窗口数为 0
+  （同一时段对**不含 P1-4 改动的 HEAD 构建**也如此，所以不是某次改动引入的回归）。
+  按 GA_PLAN「修，或明确列为已知限制」的要求，**列为已知限制**。
+- **缓解措施已落地**：P2-4 把键盘可达、每个可见按钮的可访问名、深色主题对比度做成了自动化检查
+  （`tools/usability_journey_smoke.mjs` 17 项，全绿）：Tab 能到导入/导出/搜索与侧栏分组开关，
+  键盘能展开分组并进入知识测验，35/35 可见按钮有可访问名，深色主题 WCAG AA 0 处违规。
+  VoiceOver 逐项朗读仍**需真人**验证。
+
 ## 已知限制
 
 1. **未签名、未公证**：macOS 首次打开需手动放行，Windows 会触发 SmartScreen。
