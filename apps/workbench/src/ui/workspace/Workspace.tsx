@@ -52,7 +52,6 @@ import {
   pickExportPath,
   searchAttachmentTexts,
   enqueueOCR,
-  OCR_ATTACHMENT_PARSER,
   type AttachmentHit,
   writeFileBytes,
   type Artifact,
@@ -159,6 +158,7 @@ import { DisabledEntry } from "./DisabledEntry";
 import "./workspace.css";
 import { userError } from "./userError";
 import { useSearchHistory } from "./useSearchHistory";
+import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
 const ReviewFactsView = lazy(() => import("./ReviewFactsView").then((m) => ({ default: m.ReviewFactsView })));
@@ -257,17 +257,12 @@ export function Workspace() {
   const [indexedMaterialIds, setIndexedMaterialIds] = useState<ReadonlySet<string>>(new Set());
   // 附件正文命中（P1-3）：素材列表按 materialId 归并，详情里用它定位到具体页码。
   const [indexedAttachmentHits, setAttachmentHits] = useState<AttachmentHit[]>([]);
-  const attachmentHits = useMemo(
-    () => ocrEnabled ? indexedAttachmentHits : indexedAttachmentHits.filter((hit) => hit.parser !== OCR_ATTACHMENT_PARSER),
-    [ocrEnabled, indexedAttachmentHits]
-  );
-  const matchedMaterialIds = useMemo(
-    () => new Set([...indexedMaterialIds, ...attachmentHits.filter((hit) => hit.ownerKind !== "note").map((hit) => hit.materialId)]),
-    [indexedMaterialIds, attachmentHits]
-  );
-  const matchedNoteIds = useMemo(
-    () => new Set(attachmentHits.filter((hit) => hit.ownerKind === "note").map((hit) => hit.materialId)),
-    [attachmentHits]
+  // 附件命中派生（批 2-C2 抽取）：OCR 开关关掉时 OCR 命中要从列表里滤掉——
+  // 否则关掉功能还能搜到图内文字，用户会以为开关没生效。
+  const { attachmentHits, matchedMaterialIds, matchedNoteIds } = useAttachmentMatch(
+    indexedMaterialIds,
+    indexedAttachmentHits,
+    ocrEnabled,
   );
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   // The mail summary lives here so jumping to an original mail (which leaves the
