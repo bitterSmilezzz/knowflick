@@ -617,10 +617,16 @@ export interface SyncRepushReceipt {
   shards: string[];
 }
 
-export function syncRepushAll(baseURL: string, username: string, secret: string, dir?: string): Promise<SyncRepushReceipt> {
-  // backend 必须传：Go 侧用它选适配器，漏传会拿到空串直接失败。
-  // 目前只有 WebDAV 与 s3-presigned 两种，同步界面用的是 WebDAV，与 syncRun 保持一致。
-  return invoke("sync_repush_all", { backend: "webdav", baseURL, username, secret, dir: dir ?? null });
+export function syncRepushAll(
+  baseURL: string,
+  username: string,
+  secret: string,
+  dir?: string,
+  // backend 与 syncRun **同形**（可选、默认空串，Go 侧空串即 WebDAV）：
+  // 不能硬编码 "webdav"——S3 用户会拿 WebDAV 去请求 S3 地址。
+  backend = "",
+): Promise<SyncRepushReceipt> {
+  return invoke("sync_repush_all", { backend, baseURL, username, secret, dir: dir ?? null });
 }
 
 /**

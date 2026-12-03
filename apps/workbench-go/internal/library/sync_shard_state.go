@@ -37,6 +37,15 @@ func (l *Library) outgoingShard(ctx context.Context, item SyncState, device stri
 	if !force && !dirty && synced.Valid && base == shardDigest(payload) {
 		return nil, nil
 	}
+	if force {
+		// **重推必须让分片名与远端已有的一致**。分片名是 `shardDigest(json.Marshal(body))`，
+		// 而 body 里含 `Base`：首次推送时 Base 是空串，`acknowledgePush` 会把 base_fingerprint
+		// 写成 payload 摘要 —— 若重推照抄这个摘要，名字就变了，会写到**新对象**下，
+		// 明文原件仍留在远端（那不是覆盖，还留了隐私缺口）。
+		//
+		// 所以 force 路径把 Base 归零，还原成「首次推送时的形状」。
+		base = ""
+	}
 	return &syncShardBody{
 		Kind: item.EntityKind, ID: item.EntityID, Revision: item.Revision,
 		DeletedAt: item.DeletedAt, OriginDevice: device, Base: base, Payload: payload,

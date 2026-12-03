@@ -185,3 +185,53 @@ func TestRepushAllEmptySyncStateUploadsNothing(t *testing.T) {
 		t.Fatalf("sync_state 为空时不该产出任何分片，回执：%+v", result)
 	}
 }
+
+// TestRepushAllOverwritesSameName：重推必须写到**同一个对象名**上（真覆盖），而不是新增。
+//
+// 为什么必须有这条：分片名是 `shardDigest(json.Marshal(body))`，而 `body` 里含 `Base`。
+// 首次 Push 时 `Base` 是空串，`acknowledgePush` 会把 `base_fingerprint` 写成 payload 摘要；
+// 重推时 `Base` 就变成了摘要 —— **分片名随之一变**，写到新名字下，明文原件仍留在远端。
+// 那样的「重推」等于没做，还留了隐私缺口。
+func TestRepushAllOverwritesSameName(t *testing.T) {
+	lib, _ := newWritable(t)
+	ctx := context.Background()
+	if _, err := lib.Upsert(ctx, Note{ID: "s1", Title: "甲", Body: "正文"}, 0, 1000); err != nil {
+		t.Fatalf("建笔记失败：%v", err)
+	}
+	if _, err := lib.BackfillSyncState(ctx, 1000); err != nil {
+		t.Fatalf("补同步状态失败：%v", err)
+	}
+	plain := newMemAdapter()
+	if _, err := lib.Push(ctx, plain, 0, 1000); err != nil {
+		t.Fatalf("首次推送失败：%v", err)
+	}
+	before := map[string][]byte{}
+	for name, data := range plain.objects {
+		before[name] = data
+	}
+
+	sealed := newMemAdapter()
+	for name, data := range before {
+		sealed.objects[name] = data
+	}
+	if _, err := lib.RepushAll(ctx, SealAdapter(sealed, "口令")); err != nil {
+		t.Fatalf("重推失败：%v", err)
+	}
+
+	// 要求一：对象名集合完全不变（多出任何名字 = 写到新名字下，不是覆盖）。
+	if len(sealed.objects) != len(before) {
+		t.Fatalf("重推后对象数应不变：之前 %d、之后 %d（多出的说明写到了新名字）", len(before), len(sealed.objects))
+	}
+	for name := range sealed.objects {
+		if _, ok := before[name]; !ok {
+			t.Fatalf("重推新增了对象 %s——那不是覆盖", name)
+		}
+	}
+	// 要求二：每个原有对象都已不再是明文（能被解成 JSON 就说明还是明文）。
+	for name, data := range sealed.objects {
+		var probe map[string]any
+		if json.Unmarshal(data, &probe) == nil {
+			t.Fatalf("对象 %s 仍是明文——没有被密文覆盖", name)
+		}
+	}
+}
