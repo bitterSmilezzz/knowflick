@@ -397,13 +397,15 @@
 | --- | --- | --- |
 | `.github/workflows/workbench-release.yml` | matrix 收窄为 `macos-latest` 一档；Intel / Linux / Windows 三档注释保留；不可达的 Linux 依赖、Windows 工具链、两段安装冒烟一并删除；`upload-artifact` 只列 `*.dmg` | ADR 说「不进发布门槛」，但矩阵仍在跑四档、还要安装冒烟——那是**比不发布更贵**的浪费 |
 | `tools/assemble_workbench_release.sh` | 硬编码的四档文件清单收窄为 `macos-arm64.dmg` | **这是真实缺陷**：矩阵收窄后它仍要求四档，打 tag 时会在组装阶段直接失败 |
-| `tools/check_release_matrix.py`（新增） | 守「矩阵 ↔ 组装脚本 ↔ 发布说明」三处档位一致；按 `package.json` 版本推导发布说明，不写死 rc2 | 三处任一漏改都会造成真实后果（组装失败 / 发没验过的包 / 用户 404），且上一个版本会换文件、写死就失守 |
-| `tools/test_check_release_matrix.py`（新增） | 5 条反向测试：矩阵加回 Linux 档、组装脚本仍要 EXE、发布说明引导下载 EXE 都必须报红；**「本次不提供 EXE」的澄清句必须不报红** | 手工退化只在那次提交里算证据；反过来「宁可漏报也不误报」也要有用例钉住 |
+| `tools/check_release_matrix.py`（新增） | 守「矩阵 ↔ 组装脚本 ↔ 发布说明」三处档位一致；检查对象**优先待发布草稿**（`*-DRAFT.md`），并额外守「已发布说明的发布事实不许事后改写」 | 三处任一漏改都会造成真实后果（组装失败 / 发没验过的包 / 用户 404），且上一个版本会换文件、写死就失守 |
+| `tools/test_check_release_matrix.py`（新增） | 8 条反向测试：矩阵加回 Linux 档、组装脚本仍要 EXE、草稿引导下载 EXE、删已发布说明的行都必须报红；**「本次不提供 EXE」的澄清句、对已发布说明的追加必须不误报** | 手工退化只在那次提交里算证据；反过来「宁可漏报也不误报」也要有用例钉住 |
 | `AGENTS.md` / `docs/MULTI_PLATFORM.md` / `docs/WINDOWS_ONBOARDING.md` / `docs/INSTALL_UNSIGNED.md` | 「三平台 DMG / DEB / NSIS EXE」「四档产物」等表述改为 macOS arm64 单档 + 其余暂缓；INSTALL 的 Windows/Linux 两节标为「暂缓，本版不产出」 | 这几份是**现行规范**（AGENTS 指向它们），只改 ADR 等于文档自相矛盾 |
-| `docs/workbench_RELEASE_0.9.0-rc2.md` | 安装包只给 arm64 一档；新增三条真实限制（同步实验、库锁与单篇加密未提供、真实模型端点未验） | 对外文案此前会把「没做的」说成「已可用」 |
+| `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md`（新增） | 三条真实限制（同步实验、库锁与单篇加密未提供、真实模型端点未验）+ 收窄后的安装包段；标注「已提交在分支、尚未推送/合并」 | 对外文案此前会把「没做的」说成「已可用」。**rc2 已发版，改写它的说明等于伪造历史**，所以新事实放草稿 |
 
-**验证**：三次手工退化（矩阵、组装脚本、发布说明各自报红，退出码取自守卫本身不经管道）+ 5 条反向测试入库；「澄清句不误报」实测 EXIT=0。全量门禁 EXIT=0、0 个 `::error::`、前端 1224 项、Go 40 包、19 套冒烟。
+**验证**：三次手工退化（矩阵、组装脚本、发布说明各自报红，退出码取自守卫本身不经管道）+ 8 条反向测试入库；「澄清句不误报」实测 EXIT=0。全量门禁 EXIT=0、0 个 `::error::`、前端 1224 项、Go 40 包、19 套冒烟。
+**组装脚本实跑过**（这是它唯一能证明自己的方式）：占位 DMG + 真实 tag 名 → 产出 arm64 一档 + `SHA256SUMS.txt` → `shasum -c` OK、EXIT=0；另两向退化（缺产物 / 版本不符）各自 EXIT=1 并给中文原因。
 **未做**：真实打 tag 验证（需推 tag，属发布动作）；Intel / Windows / Linux 恢复时的安装冒烟未写回。
+**一处限制要说清**：「已发布说明冻结」这条规则靠 `git tag` 对照，而 CI 的 checkout 默认 `fetch-depth: 1` 拿不到 tag——**它在 CI 里会静默跳过**，只在本机（以及将来的完整 clone）生效。
 
 ---
 
