@@ -484,7 +484,7 @@
 | A5 | 门禁去重 + 本地/CI 口径守卫 | 0 | 无 | 0.2 天 | 套件数一致；删 CI 命令会报红 |
 | B1 | 推送分支 + 观察三 job | 1 | **授权** | 1 天 | 三个 job 全绿 |
 | C1 | 上 eslint（只开可判定规则） | 2 | 完成 | 0.5 天 | ✅ error=0（16 条存量已修）、29 条 warning 留作拆分时收敛；hook 规则先红后绿验证 |
-| C2 | 拆 `Workspace.tsx` | 2 | 进行中（十六步，3,327→3,030，-299） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏。**行数不再作为验收依据** |
+| C2 | 拆 `Workspace.tsx` | 2 | 进行中（十七步，3,327→3,030，-297） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏。**行数不再作为验收依据** |
 | C3 | 统一数据访问入口 | 2 | 完成（守卫部分） | 1–2 天 | ✅ 新增 check_data_entry.py：界面不许直接调用已包装命令；反向测试会造违规验证。**60 个文件迁移未做**（见下） |
 | C4 | `ensureSchema` 迁移化 | 2 | 完成 | 1 天 | ✅ 新建库盖章 user_version=1；未来版本可写打开被拒、只读打开放行；两处红绿验证 |
 | D1 | `-race` 独立 job | 3 | 完成 | 1 天 | ✅ 新增 go-race job + tools/verify_go_race.sh（两边同源）；本机 6 包全绿，造竞争→EXIT=1 |
@@ -495,7 +495,7 @@
 
 ### C2 的实际进度与剩余路径（2026-12-03 更新）
 
-**已完成十六步，3,327 → 3,030 行（-297）**，每步都零行为变化并跑完整门禁：
+**已完成十七步，3,327 → 3,030 行（-297）**，每步都零行为变化并跑完整门禁：
 
 | 步 | 抽出 | 结果 |
 | --- | --- | --- |
@@ -515,6 +515,7 @@
 | 14 | `QuizPage` 抽取 + 4 条断言 | 右栏最后一支内联页壳；`Quiz` 仍由 prop 注入以保住懒加载；`data-page="quiz"` 与页头承诺被钉住 |
 | 15 | `SettingsPage` 抽取 + 3 条断言 | 中栏最大一支内联页壳（64 行、**10 个就地构造的回调**）。回调搬进组件、状态与副作用出口留在 Workspace（`notify` 只给 notice/error）。Workspace 3,075 → 3,041；清掉 **7 个**只有设置页在用的导入名（改的是 4 行 `import` 声明）。备份回执文案提成纯函数 `backupToDirectoryReceipt`，3 条断言钉住「完整／部分」「格式版本不写死」两种口径 |
 | 16 | `readerCallbacks` 抽取 + 5 条断言 | 中栏调用点上的两处内联回调：附件入口（3 条早退：取消返回 null、读不出字节时指路导入入口、正常按扩展名推 mime）与邮件摘要保存（顺序 store → markSaved → reload，与原实现逐字一致）。Workspace 3,041 → 3,030 |
+| 17 | artifacts 复用 `openCard` | 那一处 `onOpenCard` 与已有 `openCard(id)` **逐字等价**（都是 navigate→选中→setSource("card")），直接传函数即可。**其余 4 处保持不动**：三处 `onOpenMaterial` 对 `source`/`kbScope` 处理各不相同，合并会改变打开素材后显示的来源 |
 
 **剩余路径（按可达性排序，都要多轮）**：
 1. ~~侧栏尾段~~ **侧栏已全部搬出**（RecordModes / NavRow / NavResizer / 标签行 / 设置行均已完成）；
@@ -523,11 +524,33 @@
    `ReviewFactsView` / `ProfileGovernanceView` / `ProjectsView` / `CreativeView` / `Assistant`）——
    把它们当「剩余」是上一版的误记：**组件已经在，剩下的是调用点上的内联回调**。
    实际还剩三类：
-   a. ~~`notes` 的 `onAddAttachment`~~ 已完成（第 16 步，`pickAttachmentMedia`）；
-   b. ~~`mail` 的 `onSaveDigest`~~ 已完成（第 16 步，`saveMailDigest`）；
-   c. `subscriptions` / `briefing` / `review-facts` / `profile` / `projects` / `creative` 的零星内联回调。
-   这三类的共同风险是**早退路径**：本轮「选了但都已在归档区」被静默 return，
-   正是因为只测了纯函数返回值、没测调用方路径。搬移时每条早退都要有新断言。
+   **实测清单（2026-12-04，grep 分派区所有含 `=> {` 的属性，逐个核对归属）**：
+   `subscriptions` / `briefing` / `review-facts` / `profile` / `projects` / `creative` 这几页
+   **没有内联回调体**——它们的属性都是已定义好的 handler（`onAdd={addSubscription}`、
+   `onOpenCard={openCard}` 等），所以上一版把它们写成「剩余」是误记，已删。
+   真正还留在调用点的多语句箭头共 **5 处**（`=>` 重扫实测，行号会随改动漂移，按属性名认）：
+   ```
+   // artifacts：与已有的 openCard(id) 逐字等价
+   onOpenCard={(cardId) => { navigate("library"); setSelectedId(cardId); setSource("card"); }}
+   // notes：**设** source="material" 且清 kbScope
+   onOpenMaterial={(id) => { navigate("library"); setKbScope(""); setSelectedId(id); setSource("material"); }}
+   // mail：**不动** source、不清 kbScope
+   onOpenMaterial={(id) => { navigate("library"); setSelectedId(id); }}
+   // review-facts：清 kbScope，但**不动** source
+   onOpenMaterial={(id) => { navigate("library"); setKbScope(""); setSelectedId(id); }}
+   // review-facts：先清 scope 再走 openCard
+   onOpenCard={(id) => { setKbScope(""); openCard(id); }}
+   ```
+   **不能合成一个带 `source` 默认值的统一 helper**：三处 `onOpenMaterial` 对 `source` 与 `kbScope` 的处理各不相同
+   （只有 notes 那处设 `source="material"`，mail 与 review-facts 刻意不动），默认值取错会改变打开素材后显示的来源。
+   唯一可安全复用的一步：artifacts 的 `onOpenCard` 与已有的 `openCard(id)` 逐字等价，直接传 `openCard` 即可。
+   其余保留区分，或用显式可选参数（每个调用点都写明要不要动 source）。
+
+   另有若干单表达式箭头（`onArtifactDeleted`、`onBack`、`onRefresh`、`onSettings` 等），
+   它们是「一行就能说完」的委托，不构成 Workspace 变厚的原因，也不计入口径。
+
+   其余含 `=> {` 的属性（三个 hidden `<input onChange>`、新建素材表单的 `onSave`、
+   原生 `<dialog onCancel>`）**不在页面分派里**，它们是壳层控件，不计入 C2 结构目标。
 3. 导入链路（`importFiles` / `importOneFile`，含近重复检测）→ 依赖最重，最后做。
 
 **验收标准已改为结构目标（2026-12-03 修订）**：

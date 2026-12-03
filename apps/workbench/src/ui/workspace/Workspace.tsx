@@ -2661,7 +2661,7 @@ export function Workspace() {
                   dir={dir}
                   cards={cards}
                   notes={notesState.notes.map((n) => ({ id: n.id, title: n.title }))}
-                  onOpenCard={(cardId) => { navigate("library"); setSelectedId(cardId); setSource("card"); }}
+                  onOpenCard={openCard}
                   onOpenNote={openNoteById}
                   onArtifactDeleted={(artifactId) => setArtifacts((current) => current.filter((item) => item.id !== artifactId))}
                   onBack={() => navigate("briefing")}
