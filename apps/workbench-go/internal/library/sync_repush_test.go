@@ -235,3 +235,48 @@ func TestRepushAllOverwritesSameName(t *testing.T) {
 		}
 	}
 }
+
+// TestRepushAllCannotCoverOtherDevicesShards：别的设备上传的明文分片**覆盖不了**。
+//
+// 为什么：分片名是 `shardDigest(json.Marshal(body))`，而 body 含 `OriginDevice`。
+// 本机重推生成的分片带本机 device id，与另一台设备上传的同实体分片摘要必然不同，
+// 于是写到**新对象**下——那台设备推上去的明文原件仍留在远端、仍可读。
+//
+// 这条用例记录的是**已知边界**（不是待修的 bug：要覆盖别人的分片得有别人的 device id 与原文），
+// 它存在的意义是让「重推能覆盖一切」这种说法不成立、且以后有人想改这里时会看到原因。
+func TestRepushAllCannotCoverOtherDevicesShards(t *testing.T) {
+	lib, _ := newWritable(t)
+	ctx := context.Background()
+	if _, err := lib.Upsert(ctx, Note{ID: "d1", Title: "甲", Body: "正文"}, 0, 1000); err != nil {
+		t.Fatalf("建笔记失败：%v", err)
+	}
+	if _, err := lib.BackfillSyncState(ctx, 1000); err != nil {
+		t.Fatalf("补同步状态失败：%v", err)
+	}
+
+	// 远端先放一份「另一台设备」的明文分片（device 不同，名字自然不同）。
+	sealed := newMemAdapter()
+	otherShard := `{"kind":"note","id":"d1","revision":1,"originDevice":"other-device","base":"","payload":{"title":"甲"}}`
+	otherName := "note-d1-r1.other-device-digest"
+	sealed.objects[otherName] = []byte(otherShard)
+
+	if _, err := lib.RepushAll(ctx, SealAdapter(sealed, "口令")); err != nil {
+		t.Fatalf("重推失败：%v", err)
+	}
+
+	// 断言这条边界确实存在：别的设备那份**仍是明文**，且本机重推写了新名字。
+	stillPlain := sealed.objects[otherName]
+	var probe map[string]any
+	if json.Unmarshal(stillPlain, &probe) != nil {
+		t.Fatalf("前提变了：别的设备那份已被改写——请更新本用例与界面文案")
+	}
+	newObjects := 0
+	for name := range sealed.objects {
+		if name != otherName {
+			newObjects++
+		}
+	}
+	if newObjects == 0 {
+		t.Fatalf("本机应写入自己的分片（新名字），实际没有")
+	}
+}
