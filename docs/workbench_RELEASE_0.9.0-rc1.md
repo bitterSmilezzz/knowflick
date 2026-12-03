@@ -1,5 +1,7 @@
 # KnowFlick Workbench 0.9.0-rc1
 
+> **Status: released.** 本文件是已发布版本的说明，**发布事实不许事后改写**（允许只追加实测记录）。
+
 面向安装与资料库兼容性验证的候选版。macOS 包采用临时签名，尚未经过 Apple 公证。Windows 安装器没有 Authenticode 签名。系统可能在首次打开时提示，安装步骤见[无签名安装指南](https://github.com/bitterSmilezzz/knowflick/blob/main/docs/INSTALL_UNSIGNED.md)。
 
 ## 下载与校验

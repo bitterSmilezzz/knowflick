@@ -111,32 +111,46 @@ def check_assemble() -> None:
         )
 
 
-# 已发布说明的「发布事实」里都写着这个标记（rc1/rc2/0.1.0 都有「公测」「发布」或安装包指引）。
-# CI 的 checkout 默认 fetch-depth: 1 拿不到 tag，若只靠 git tag 判「已发布」，
-# 同一份文档会在本机算历史、在 CI 算活文案——那是本仓最忌的「本地绿、CI 红」。
-RELEASED_NOTE_MARKERS = ("公测", "候选版", "已发布", "Release 已发布")
+# 「已发布」用**显式状态标记**判，不用散文关键词。
+#
+# 为什么不用关键词（踩过）：早先拿「公测 / 候选版 / 已发布」判已发布，结果是
+# 下一版说明只要沿用 rc2 的体例（正文就含「候选版」），在**打 tag 之前**——
+# 正是最该检查的窗口——它就被当成已发布文案，档位规则静默跳过。反向漏报。
+# 显式标记没有这个歧义：草稿写 "Status: not released"，正式文件写 "Status: released"。
+RELEASED_STATUS = "Status: released"
+DRAFT_STATUS = "Status: not released"
 
 
 def published_versions() -> set[str]:
-    """已经发布过的版本集合。**不依赖 git tag**（CI 常常拿不到 tag）。
+    """已经发布过的版本集合。
 
-    判据：说明文件里出现「公测 / 候选版 / 已发布」这类字样，就视为已发布文案。
-    它们的档位指引是**历史事实**，归「冻结规则」管，不该被档位规则要求改写。
-    取不到 tag 时也用这条，所以本机与 CI 的行为一致。
+    判据按**优先级**来，任一条成立即算已发布：
+      1. 说明里写着 "Status: released"（显式标记，最可靠）；
+      2. 存在同名 git tag（取不到 tag 时忽略，不影响其余两条）；
+      3. 文件名以 -DRAFT.md 结尾的**一律不算**（草稿）。
+
+    反过来，写着 "Status: not released" 的**一律不算**，哪怕它没有 -DRAFT 后缀、
+    哪怕正文含「候选版」——因为那正是「还没发版、最该被档位规则检查」的窗口。
     """
     versions: set[str] = set()
     tags = subprocess.run(
         ["git", "tag", "--list", "workbench-v*"],
         capture_output=True, text=True, cwd=str(ROOT),
     )
+    tagged = set()
     if tags.returncode == 0:
-        versions |= {t.strip().removeprefix("workbench-v") for t in tags.stdout.splitlines() if t.strip()}
+        tagged = {t.strip().removeprefix("workbench-v") for t in tags.stdout.splitlines() if t.strip()}
+    versions |= tagged
     for note in (ROOT / "docs").glob("workbench_RELEASE_*.md"):
         if note.name.endswith("-DRAFT.md"):
             continue
         text = note.read_text(encoding="utf-8")
-        if any(m in text for m in RELEASED_NOTE_MARKERS):
-            versions.add(note.stem.removeprefix("workbench_RELEASE_"))
+        version = note.stem.removeprefix("workbench_RELEASE_")
+        if DRAFT_STATUS in text:
+            versions.discard(version)
+            continue
+        if RELEASED_STATUS in text or version in tagged:
+            versions.add(version)
     return versions
 
 

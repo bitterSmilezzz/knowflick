@@ -37,6 +37,14 @@ on:
       - 'tools/check_gate_parity.py'
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
+      # 发布说明被改也要触发：档位守卫守的正是这些文件（「已发布不许改写」那条尤其）。
+      # 一 份份列，不写 docs/workbench_RELEASE_*.md —— tools/workflow_paths.py 只支持
+      # 字面路径与尾部 /**，中间带 * 的写法它会直接报错（拦住过一次）。
+      - 'docs/workbench_RELEASE_0.1.0.md'
+      - 'docs/workbench_RELEASE_0.9.0-rc1.md'
+      - 'docs/workbench_RELEASE_0.9.0-rc2.md'
+      - 'docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md'
+      - 'docs/adr/0044-macos-only-for-now.md'
       # 守卫自己守的两处：改它们时必须触发本 workflow（tag 的 paths 过滤不生效，但 PR 需要）。
       - 'tools/assemble_workbench_release.sh'
       - '.github/workflows/workbench-release.yml'
@@ -127,6 +135,14 @@ on:
       - 'tools/check_gate_parity.py'
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
+      # 发布说明被改也要触发：档位守卫守的正是这些文件（「已发布不许改写」那条尤其）。
+      # 一 份份列，不写 docs/workbench_RELEASE_*.md —— tools/workflow_paths.py 只支持
+      # 字面路径与尾部 /**，中间带 * 的写法它会直接报错（拦住过一次）。
+      - 'docs/workbench_RELEASE_0.1.0.md'
+      - 'docs/workbench_RELEASE_0.9.0-rc1.md'
+      - 'docs/workbench_RELEASE_0.9.0-rc2.md'
+      - 'docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md'
+      - 'docs/adr/0044-macos-only-for-now.md'
       # 守卫自己守的两处：改它们时必须触发本 workflow（tag 的 paths 过滤不生效，但 PR 需要）。
       - 'tools/assemble_workbench_release.sh'
       - '.github/workflows/workbench-release.yml'

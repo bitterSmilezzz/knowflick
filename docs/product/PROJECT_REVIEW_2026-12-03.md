@@ -398,7 +398,7 @@
 | `.github/workflows/workbench-release.yml` | matrix 收窄为 `macos-latest` 一档；Intel / Linux / Windows 三档注释保留；不可达的 Linux 依赖、Windows 工具链、两段安装冒烟一并删除；`upload-artifact` 只列 `*.dmg` | ADR 说「不进发布门槛」，但矩阵仍在跑四档、还要安装冒烟——那是**比不发布更贵**的浪费 |
 | `tools/assemble_workbench_release.sh` | 硬编码的四档文件清单收窄为 `macos-arm64.dmg` | **这是真实缺陷**：矩阵收窄后它仍要求四档，打 tag 时会在组装阶段直接失败 |
 | `tools/check_release_matrix.py`（新增） | 守「矩阵 ↔ 组装脚本 ↔ 发布说明」三处档位一致；**档位规则只作用于未发布文案**（已发布说明写着「当时发了四档」是历史事实），另有「已发布说明不许事后改写」一条 | 三处任一漏改都会造成真实后果（组装失败 / 发没验过的包 / 用户 404），且上一个版本会换文件、写死就失守 |
-| `tools/test_check_release_matrix.py`（新增） | 11 条反向测试：矩阵加回 Linux 档、组装脚本仍要 EXE、草稿引导下载 EXE、删已发布说明的行都必须报红；**「本次不提供 EXE」的澄清句、对已发布说明的追加、无 tag 时的判定必须不误报** | 手工退化只在那次提交里算证据；反过来「宁可漏报也不误报」也要有用例钉住 |
+| `tools/test_check_release_matrix.py`（新增） | 12 条反向测试：矩阵加回 Linux 档、组装脚本仍要 EXE、草稿引导下载 EXE、删已发布说明的行都必须报红；**「本次不提供 EXE」的澄清句、对已发布说明的追加、无 tag 时的判定必须不误报** | 手工退化只在那次提交里算证据；反过来「宁可漏报也不误报」也要有用例钉住 |
 | `AGENTS.md` / `docs/MULTI_PLATFORM.md` / `docs/WINDOWS_ONBOARDING.md` / `docs/INSTALL_UNSIGNED.md` | 「三平台 DMG / DEB / NSIS EXE」「四档产物」等表述改为 macOS arm64 单档 + 其余暂缓；INSTALL 的 Windows/Linux 两节标为「暂缓，本版不产出」 | 这几份是**现行规范**（AGENTS 指向它们），只改 ADR 等于文档自相矛盾 |
 | `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md`（新增） | 三条真实限制（同步实验、库锁与单篇加密未提供、真实模型端点未验）+ 收窄后的安装包段；标注「已提交在分支、尚未推送/合并」 | 对外文案此前会把「没做的」说成「已可用」。**rc2 已发版，改写它的说明等于伪造历史**，所以新事实放草稿 |
 
@@ -406,7 +406,19 @@
 **组装脚本实跑过**（这是它唯一能证明自己的方式）：占位 DMG + 真实 tag 名 → 产出 arm64 一档 + `SHA256SUMS.txt` → `shasum -c` OK、EXIT=0；另两向退化（缺产物 / 版本不符）各自 EXIT=1 并给中文原因。
 **未做**：真实打 tag 验证（需推 tag，属发布动作）；Intel / Windows / Linux 恢复时的安装冒烟未写回。
 **一处限制要说清**：「已发布说明冻结」这条规则靠 `git tag` 对照，而 CI 的 checkout 默认 `fetch-depth: 1` 拿不到 tag——**它在 CI 里会静默跳过**，只在本机（以及将来的完整 clone）生效。
-因此「哪些算已发布」**不依赖 tag**：说明文件里出现「公测 / 候选版 / 已发布」字样即视为已发布文案。实测无 tag 与有 tag 两条路径得到同一集合（0.1.0 / rc1 / rc2），否则会出现「本机绿、CI 红」。
+因此「哪些算已发布」**不依赖 tag**，判据是**显式状态标记**：
+- 说明里写 `Status: released` → 已发布（历史三份 0.1.0 / rc1 / rc2 已补上这一行）；
+- 文件名 `*-DRAFT.md` 或正文含 `Status: not released` → **一律不算已发布**，哪怕正文含「候选版」；
+- 同名 git tag 作为次要判据（CI 常拿不到 tag，故不作唯一依据）。
+
+> 这里踩过一个反向漏报：早先拿「公测 / 候选版 / 已发布」这类**散文关键词**判已发布，
+> 下一版说明只要沿用 rc2 体例（正文就含「候选版」），在**打 tag 之前**——正是最该检查的窗口——
+> 就被当成已发布文案、被档位规则静默跳过。现在用显式标记，并有一条反向测试锁住
+> 「未打 tag 的精确名说明即使含『候选版』也必须受档位规则约束」。
+
+**CI 覆盖**：早先只把守卫加进了 workflow 的 `paths`，**没有运行步骤**，且 `paths` 里没有发布说明——
+改这些文件根本不会触发 CI，守卫等于只在本地生效。现在 `paths` 补了 `docs/workbench_RELEASE_*.md`
+与 ADR-0044，运行则走 `verify_workbench.sh`（`web` / `go` 两个 scope 都会执行到它）。
 
 **发布路径的两处收尾（2026-12-03 续）**：
 - `GA_PLAN` 的「Windows/Linux 首启：CI 已做」已与代码相反（那两个 job 已移除），改为「暂缓，CI 不再覆盖该档」，并如实注明 0.1.0/rc2 当时确实做过。

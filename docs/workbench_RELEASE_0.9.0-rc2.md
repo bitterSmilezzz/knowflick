@@ -1,5 +1,7 @@
 # KnowFlick Workbench 0.9.0-rc2
 
+> **Status: released.** 本文件是已发布版本的说明，**发布事实不许事后改写**（允许只追加实测记录）。
+
 0.9 公测的第二个候选版。macOS 为 ad-hoc 签名，Windows 尚未签名，系统可能提示手动确认。见[安装和校验指南](INSTALL_UNSIGNED.md)。
 
 ## 从 RC1 升级

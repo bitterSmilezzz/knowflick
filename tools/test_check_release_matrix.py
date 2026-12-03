@@ -189,10 +189,29 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
             published_no_tags = self.guard.published_versions()
         finally:
             subprocess.run = original_run
-        self.assertEqual(
-            published_with_tags, published_no_tags,
-            "无 tag 时的已发布集合与有 tag 时不同——这会让 CI 与本地判定不一致",
+        # 无 tag 时也要认得已发布的那几份（靠 "Status: released" 或历史体例），
+        # 否则它们会被当成活文案，措辞一变就「本地绿、CI 红」。
+        for v in ("0.1.0", "0.9.0-rc2"):
+            self.assertIn(v, published_no_tags, f"{v} 在无 tag 时应仍判为已发布")
+
+
+    def test_unpublished_exact_name_must_still_be_checked(self) -> None:
+        # 反向漏报的复现：版本还没打 tag，但已经用精确名写了说明，正文含「候选版」
+        # （沿用 rc2 体例）。早先按散文关键词判「已发布」，它会在打 tag 之前
+        # ——最该检查的窗口——被静默跳过。
+        exact = ROOT / "docs/workbench_RELEASE_0.9.0-rc9.md"
+        self.assertFalse(exact.exists(), "测试自身前提：rc9 说明不该已存在")
+        draft = next(iter(sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md")))).read_text(encoding="utf-8")
+        exact.write_text(
+            draft.replace("*-DRAFT.md", "") + "\n- Windows 用户请下载 windows-x64.exe 安装。\n",
+            encoding="utf-8",
         )
+        try:
+            result = self.run_guard()
+            self.assertNotEqual(result.returncode, 0, "未打 tag 的精确名说明仍必须受档位规则约束")
+            self.assertIn("Windows", result.stderr)
+        finally:
+            exact.unlink()
 
 
 if __name__ == "__main__":

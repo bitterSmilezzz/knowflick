@@ -1,5 +1,7 @@
 # KnowFlick Workbench 0.1.0 发布记录
 
+> **Status: released.** 本文件是已发布版本的说明，**发布事实不许事后改写**（允许只追加实测记录）。
+
 - 发布日期：2026-11-24
 - 版本来源：`apps/workbench/package.json` 的 `version`（唯一来源；`src-tauri/tauri.conf.json` 已随 ADR-0042 删除）
 - 发布方式：注解 tag `workbench-v0.1.0`，`workbench-release.yml` 三平台矩阵构建后由
