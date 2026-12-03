@@ -2,7 +2,7 @@
 /**
  * 核心用户旅程易用性走查（Usability Journey Smoke）。
  *
- * 走查 17 个关键交互节点，覆盖从初次使用到录入、搜索、设置、键盘可达与对比度的完整链路：
+ * 走查 18 个关键交互节点，覆盖从初次使用到录入、搜索、设置、键盘可达、对比度与通知跳转的完整链路：
  *  1. 空库首屏有明确引导
  *  2. Cmd/Ctrl+N 快捷呼出录入
  *  3. 焦点自动落在正文
@@ -20,6 +20,7 @@
  * 15. 键盘能完整走到知识测验（展开分组 → Tab → Enter）
  * 16. 深色主题正文对比度达 WCAG AA（走真实主题切换，不能人工改 DOM 属性）
  * 17. 空库时每个页面都说明自己是什么（空白页是最差的空态）
+ * 18. 通知点击跳复盘页、关闭不导航（P1-4 前端链路）
  *
  * 需要运行中的 Vite（KNOWFLICK_UI_URL，默认 http://localhost:1420）与 agent-browser。
  * 自带独立会话，只清该会话的存储。
@@ -305,7 +306,31 @@ try {
   }
   pass(17, "空库时各页面都有说明而不是空白");
 
-  console.log("\nUsability journey smoke: 17 checks passed.");
+  // 18. 通知点击跳转（P1-4 的前端链路）：只有明确的复盘动作才导航，关闭/未知动作不导航。
+  //     判据用**页面正文首行**而不是 data-page 或 aria-current——空库下复盘页依赖 reviewEnabled
+  //     不渲染，属性一直是 null；侧栏入口叫「温故复习」且在折叠组里，也不可靠。
+  await browser("eval", "(()=>{localStorage.clear();sessionStorage.clear();return 1})()");
+  await browser("open", url);
+  await new Promise((r) => setTimeout(r, 1200));
+  const headBefore = await evaluate("document.body.innerText.replace(/\\s+/g,'|').slice(0,40)");
+  await browser(
+    "eval",
+    "(()=>{window.dispatchEvent(new CustomEvent('knowflick:notification-action',{detail:'review'}));return 1})()",
+  );
+  await new Promise((r) => setTimeout(r, 1000));
+  const headAfter = await evaluate("document.body.innerText.replace(/\\s+/g,'|').slice(0,40)");
+  assert.ok(headAfter.includes("温故复习"), `点通知后应进入复盘页，实际首行：${headAfter}`);
+  assert.ok(!headBefore.includes("温故复习"), `点通知前后应有变化，实际前：${headBefore}`);
+  await browser(
+    "eval",
+    "(()=>{window.dispatchEvent(new CustomEvent('knowflick:notification-action',{detail:'dismiss'}));return 1})()",
+  );
+  await new Promise((r) => setTimeout(r, 1000));
+  const headDismiss = await evaluate("document.body.innerText.replace(/\\s+/g,'|').slice(0,40)");
+  assert.ok(headDismiss.includes("温故复习"), "关闭通知不应把页面切走");
+  pass(18, "通知点击跳复盘页、关闭不导航");
+
+  console.log("\nUsability journey smoke: 18 checks passed.");
 } finally {
   await browser("close").catch(() => {});
 }
