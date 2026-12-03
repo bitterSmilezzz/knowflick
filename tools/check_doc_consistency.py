@@ -44,6 +44,11 @@ CURRENT_STATE_DOCS = [
     "docs/FIRST_VERSION_ACCEPTANCE.md",
     "docs/DATA_EGRESS.md",
     "docs/WINDOWS_ONBOARDING.md",
+    # 2026-12-03 补：这三份是最权威的「现状」文档，此前不在核对范围内，
+    # 于是图谱落后实现一整个批次而没人发现（P2 全部落地，图上仍写「未开始」）。
+    "docs/product/CAPABILITIES.md",
+    "docs/product/UNIFIED_CAPABILITY_MAP.md",
+    "docs/product/FEATURE_POINTS.md",
 ]
 
 # 描述「当前状态」的措辞——带这些词的行才拿来核对。
@@ -84,6 +89,96 @@ def count_smoke_suites() -> int:
     return len(browser_smoke_suites("run_all_smokes.sh"))
 
 
+
+
+MAP_DOC = "docs/product/UNIFIED_CAPABILITY_MAP.md"
+MAP_ROW = re.compile(r"^\| ([A-N]\d{2}) ")
+MAP_STATE_ROW = re.compile(r"^\| ([A-N]\d{2}) [^|]+\| ([^|]+)\|")
+# 只在「状态分布」这一行里抽四个数字。**故意写窄**：
+# 复盘文档里引用的 38/77/64/3 是被引用的旧数字（文中已注明「现在已经不准」），
+# 泛扫全文会把它当成声明而误报——误报的守卫会被直接关掉。
+DIST_LINE = re.compile(
+    r"已验收 \*\*(\d+)\*\*、有限可用 \*\*(\d+)\*\*、未开始 \*\*(\d+)\*\*、待验 \*\*(\d+)\*\*"
+)
+
+
+CATALOG_DOC = "docs/product/CAPABILITIES.md"
+CATALOG_LINE = re.compile(r"^- \*\*([A-N]\d{2}) [^｜]*｜([^：]+)")
+
+
+def check_stage_vs_map(problems: list[str]) -> None:
+    """能力目录的阶段标记要与图谱状态自洽。
+
+    规则（故意写窄）：只核对「目录说 R1 / R1 起 / R1 已有」这一档——
+    R1 是**已交付/在收口**的批次（见能力目录开头的阶段说明），
+    所以标 R1 的项**不应该**在图谱里还是「未开始」。标 R2/R3/R5/后续的不判，
+    因为它们本来就允许尚未开工。
+
+    为什么不判得更宽：R2 里既有已落地的（如 B14）也有没做的，一刀切必然误报。
+    """
+    cat = ROOT / CATALOG_DOC
+    mp = ROOT / MAP_DOC
+    if not cat.exists() or not mp.exists():
+        return
+    stage = {}
+    for lineno, line in enumerate(cat.read_text(encoding="utf-8").splitlines(), start=1):
+        m = CATALOG_LINE.match(line)
+        if not m:
+            continue
+        mark = m.group(2).strip().rstrip("*").strip()
+        if not mark.startswith("R1"):
+            continue  # 只判 R1 档
+        stage[m.group(1)] = (mark, lineno)
+    if not stage:
+        return
+    state = {}
+    for line in mp.read_text(encoding="utf-8").splitlines():
+        m = MAP_STATE_ROW.match(line)
+        if m:
+            state[m.group(1)] = m.group(2).strip()
+    for cap, (mark, lineno) in sorted(stage.items()):
+        cur_state = state.get(cap)
+        if cur_state is None:
+            continue  # 图谱缺项由 check_capability_partition 负责
+        if cur_state == "未开始":
+            problems.append(
+                f"{CATALOG_DOC}:{lineno} 把 {cap} 标为「{mark}」（R1 = 已交付/在收口），"
+                f"但图谱里它还是「未开始」——两者必须有一个是错的"
+            )
+
+
+def check_capability_distribution(problems: list[str]) -> None:
+    """图谱里写的四档分布，必须与逐行实测的计数一致。
+
+    为什么：2026-11-29 的 38/77/64/3 一直没跟着实现更新，读者据此判断进度会全错。
+    """
+    path = ROOT / MAP_DOC
+    if not path.exists():
+        return
+    lines = path.read_text(encoding="utf-8").splitlines()
+    counts = {"已验收": 0, "有限可用": 0, "未开始": 0, "待验": 0}
+    stated = None
+    stated_at = 0
+    for lineno, line in enumerate(lines, start=1):
+        m = MAP_STATE_ROW.match(line)
+        if m:
+            state = m.group(2).strip()
+            if state in counts:
+                counts[state] += 1
+        if "状态分布" in line:
+            dm = DIST_LINE.search(line)
+            if dm:
+                stated = tuple(int(x) for x in dm.groups())
+                stated_at = lineno
+    if stated is None:
+        problems.append(f"{MAP_DOC}: 找不到「状态分布」行或格式变了，无法核对四档数字")
+        return
+    actual = (counts["已验收"], counts["有限可用"], counts["未开始"], counts["待验"])
+    if stated != actual:
+        problems.append(
+            f"{MAP_DOC}:{stated_at} 写的是 {stated}（已验收/有限可用/未开始/待验），"
+            f"但逐行实测是 {actual}——改状态后要同步重算这一行"
+        )
 
 
 def gate_contents() -> str:
@@ -478,6 +573,8 @@ def main() -> int:
     check_evidence_is_executed(problems)
     check_evidence_assertions(problems)
     check_ci_trigger_paths(problems)
+    check_capability_distribution(problems)
+    check_stage_vs_map(problems)
 
     if problems:
         emit("文档与实际有出入：")
