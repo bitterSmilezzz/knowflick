@@ -125,7 +125,7 @@ import { imageMimeOf } from "../../domain/mediaMime";
 import { base64ToBytes } from "../../shell/base64";
 import { mergeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
 import { InkPad, VoiceRecorder } from "./NotePads";
-import { formatDuration, inkTitle, type InkDocument } from "../../domain/ink";
+import { formatDuration, type InkDocument } from "../../domain/ink";
 import { documentFileKey, existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates } from "../../domain/nearDuplicate";
@@ -156,6 +156,7 @@ import "./workspace.css";
 import { userError } from "./userError";
 import { useSearchHistory } from "./useSearchHistory";
 import { useSubscriptionActions } from "./useSubscriptionActions";
+import { inkSavedNotice, saveInkMaterial } from "./inkNote";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -1472,26 +1473,18 @@ export function Workspace() {
    * 不能让整份备份导不出来。
    */
   /** 手写笔记：笔迹存成素材附件（JSON），标题自动生成，进收件箱等整理。 */
-  const saveInkNote = async (doc: InkDocument) => {
-    const json = JSON.stringify(doc);
-    const bytes = new TextEncoder().encode(json);
-    let mediaPath: string | null = null;
-    if (inShell()) {
-      try { mediaPath = await saveMedia("ink", "application/json", bytes, dir); }
-      catch (err) { throw new Error(`笔迹没能存到本机：${err instanceof Error ? err.message : String(err)}`); }
-    }
-    const title = inkTitle(doc);
-    const material = {
-      ...makeMaterial({ title, text: `${title}\n\n（手写笔记，${doc.strokes.length} 笔；笔迹以附件保存，可在阅读区重看。）`, url: "" }),
-      sourceType: "ink",
-      mediaPath,
-      mediaSizeBytes: bytes.byteLength,
-      metadataJson: JSON.stringify({ ink: doc, savedInline: !inShell() }),
-    };
-    await updateMaterial(material);
+  // 手写笔记落库（批 2-C2 第四步）：抽成 inkNote.ts 的纯函数，
+  // 两条判定（浏览器只在页面存储 vs 桌面真落盘、失败给可操作中文原因）在那里有断言。
+  const saveInkNote = async (doc: InkDocument): Promise<void> => {
+    await saveInkMaterial(doc, {
+      dir,
+      inShell,
+      saveMedia: (_kind, mime, bytes, d) => saveMedia("ink", mime, bytes, d),
+      storeMaterial: async (m) => { await updateMaterial(m as RawMaterial); },
+    });
     setNotePad(null);
     navigate("inbox");
-    setNotice(`手写笔记已存入收件箱：${doc.strokes.length} 笔${inShell() ? "，笔迹保存在本机" : "（浏览器体验仅保存在本页存储）"}`);
+    setNotice(inkSavedNotice(doc.strokes.length, inShell()));
   };
 
   /** 语音笔记：先存音频，再尝试本地转写；转写失败不影响笔记本身。 */
