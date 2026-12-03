@@ -59,7 +59,7 @@ func (s *PreviewService) StartAsrDownload(ctx context.Context, model string) err
 	s.asrMu.Unlock()
 
 	go func() {
-		defer guardBackground("语音模型下载 "+model)
+		defer guardBackground("语音模型下载 " + model)
 		var last int64
 		_, downloadErr := asr.Download(context.Background(), url, target, func(done, total int64) {
 			// 每 2 MB 或每跨过一个百分位刷新一次，避免刷爆轮询。

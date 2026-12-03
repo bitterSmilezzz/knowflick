@@ -634,6 +634,12 @@ func Create(ctx context.Context, path string) (*Library, error) {
 // ensureSchema 执行建表批次并补齐历史遗留的列（与 Rust init_tables 的迁移段逐条对齐）。
 // 只在可写连接上调用；只读打开不会动库。
 func ensureSchema(ctx context.Context, db *sql.DB) error {
+	// 版本门槛（批 2-C4）：未来版本的库必须明确拒绝，不按老语义硬跑。
+	// 以后某版可能改过列的语义（例如把 is_deleted 从 0/1 改成三态），
+	// 按老语义写会静默写坏用户数据。
+	if err := checkSchemaVersion(ctx, db); err != nil {
+		return err
+	}
 	if _, err := db.ExecContext(ctx, SchemaSQL); err != nil {
 		return err
 	}
@@ -711,6 +717,17 @@ func ensureSchema(ctx context.Context, db *sql.DB) error {
 			}
 		}
 		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	// 迁移完成后再盖章（批 2-C4）：中途失败不会留下「说自己是新版、其实没迁完」的库。
+	// 只升不降：版本已经是更高值时上面 checkSchemaVersion 已经拒绝，走不到这里。
+	current, err := schemaVersion(ctx, db)
+	if err != nil {
+		return err
+	}
+	if current < schemaBaselineVersion {
+		if err := stampSchemaVersion(ctx, db, schemaBaselineVersion); err != nil {
 			return err
 		}
 	}
