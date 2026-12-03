@@ -21,8 +21,14 @@ import (
 //     未来版本可能改过列语义，按老语义跑会悄悄写坏数据。
 const schemaBaselineVersion = 1
 
-// ErrSchemaTooNew 表示库结构版本高于本程序支持的版本。
-var ErrSchemaTooNew = fmt.Errorf("资料库由更新版本的应用创建（结构版本 %d，本程序支持到 %d），请升级后再打开", 0, schemaBaselineVersion)
+// tooNewError 构造「库比本程序新」的统一错误。
+//
+// 为什么做成函数而不是导出的 var：版本号是**每次检查时**的真实值，
+// 写死在包级变量里只能填占位（之前那版就填了 0），错误消息会误导用户。
+// 也不导出：没有外部调用方，导出未使用的符号会让人以为别处在用它。
+func tooNewError(dbVersion int) error {
+	return fmt.Errorf("资料库由更新版本的应用创建（结构版本 %d，本程序支持到 %d），请升级后再打开", dbVersion, schemaBaselineVersion)
+}
 
 // schemaVersion 读当前 user_version。
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
@@ -61,7 +67,7 @@ func checkSchemaVersion(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if v > schemaBaselineVersion {
-		return fmt.Errorf("资料库由更新版本的应用创建（结构版本 %d，本程序支持到 %d），请升级后再打开", v, schemaBaselineVersion)
+		return tooNewError(v)
 	}
 	return nil
 }

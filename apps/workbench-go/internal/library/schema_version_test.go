@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,8 +66,17 @@ func TestFutureSchemaVersionIsRejected(t *testing.T) {
 
 	if _, err := OpenForWrite(context.Background(), path); err == nil {
 		t.Fatalf("未来版本的库不该被可写打开")
-	} else if !strings.Contains(err.Error(), "请升级") {
-		t.Fatalf("错误里要告诉用户怎么办，实际：%v", err)
+	} else {
+		message := err.Error()
+		if !strings.Contains(message, "请升级") {
+			t.Fatalf("错误里要告诉用户怎么办，实际：%v", err)
+		}
+		// 版本号必须是**读到的真实值**，不能是占位 0——写死 0 会让用户以为
+		// 自己的库是第 0 版，反而更难判断该不该升级。
+		want := fmt.Sprintf("结构版本 %d", schemaBaselineVersion+5)
+		if !strings.Contains(message, want) {
+			t.Fatalf("错误消息应包含真实版本号 %q，实际：%v", want, err)
+		}
 	}
 }
 
