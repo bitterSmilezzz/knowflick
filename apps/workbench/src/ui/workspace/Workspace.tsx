@@ -127,7 +127,7 @@ import { InkPad, VoiceRecorder } from "./NotePads";
 import { formatDuration, type InkDocument } from "../../domain/ink";
 import { documentFileKey, existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
-import { findNearDuplicates } from "../../domain/nearDuplicate";
+import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
 import { mailSyncDueAccounts } from "../../shell/mail";
@@ -1385,9 +1385,8 @@ export function Workspace() {
         .filter((x) => x.id !== m.id)
         .map((x) => ({ id: x.id, title: x.title, body: x.rawText }))
     );
-    for (const d of dupes.slice(0, 3)) {
-      nearDupeHints.push(`「${m.title}」与库内「${d.title}」文字相近，请自行确认是否重复`);
-    }
+    // 只提示、不自动删；限 3 条的口径在 nearDupeMessages 里（有断言）。
+    nearDupeHints.push(...nearDupeMessages(m.title, dupes));
   };
 
   /**

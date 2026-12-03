@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findNearDuplicates, hammingDistance, similarityFingerprint } from "./nearDuplicate";
+import { findNearDuplicates, hammingDistance, nearDupeMessages, similarityFingerprint } from "./nearDuplicate";
 
 describe("文字近似的重复候选（C04：候选、不自动删）", () => {
   const original = "北极星项目的周报：本周完成了检索模块的性能优化，万条数据下延迟从 33ms 降到 13.6ms，下周开始做语义索引。";
@@ -46,5 +46,33 @@ describe("文字近似的重复候选（C04：候选、不自动删）", () => {
     const fp = similarityFingerprint(original);
     expect(hammingDistance(fp, fp)).toBe(0);
     expect(hammingDistance(fp, "")).toBe(64);
+  });
+});
+
+describe("nearDupeMessages：候选变人话的三条口径", () => {
+  const cands = Array.from({ length: 6 }, (_, i) => ({ title: `旧文${i + 1}` }));
+
+  it("最多列 3 条——候选可能有十几条，全列会把用户淹掉", () => {
+    expect(nearDupeMessages("新文", cands)).toHaveLength(3);
+    // 取的是**最靠前**的（findNearDuplicates 已按距离排序），不是随机三个。
+    expect(nearDupeMessages("新文", cands)[0]).toContain("旧文1");
+  });
+
+  it("措辞必须说「请自行确认是否重复」——不能让用户以为系统已替他们判了", () => {
+    // 两个相似观点可能时间/立场/项目不同，自动删是错的；措辞也不能暗示已判重。
+    const [msg] = nearDupeMessages("新文", [{ title: "旧文" }]);
+    expect(msg).toContain("请自行确认是否重复");
+    expect(msg).not.toContain("已删除");
+    expect(msg).not.toContain("重复，已");
+  });
+
+  it("带出双方标题，用户才知道该比对哪两篇", () => {
+    const [msg] = nearDupeMessages("新的想法", [{ title: "旧的想法" }]);
+    expect(msg).toContain("新的想法");
+    expect(msg).toContain("旧的想法");
+  });
+
+  it("没有候选时不产出任何提示", () => {
+    expect(nearDupeMessages("新文", [])).toEqual([]);
   });
 });

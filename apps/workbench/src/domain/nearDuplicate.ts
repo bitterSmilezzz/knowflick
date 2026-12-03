@@ -103,3 +103,23 @@ export function findNearDuplicates(
   }
   return out.sort((a, b) => a.distance - b.distance);
 }
+
+/**
+ * 把候选转成给用户看的一句话（C04 的**产品承诺**：只提示，不自动删）。
+ *
+ * 为什么单独成函数：这句话原先内联在 Workspace 的导入循环里，没有断言。
+ * 它承载三条口径，任一被改掉都算产品行为变化：
+ *  1. **只列 3 条**——候选可能有十几条，全列会把用户淹掉；
+ *  2. 措辞必须说「请自行确认」——两个相似观点可能时间/立场/项目不同，
+ *     自动删是错的，措辞不能让用户以为系统已经替他们判了；
+ *  3. 带出双方标题，用户才知道该比对哪两篇。
+ */
+export function nearDupeMessages(
+  incomingTitle: string,
+  candidates: Array<{ title: string }>,
+  limit = 3,
+): string[] {
+  return candidates
+    .slice(0, limit)
+    .map((d) => `「${incomingTitle}」与库内「${d.title}」文字相近，请自行确认是否重复`);
+}
