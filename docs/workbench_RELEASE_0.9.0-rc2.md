@@ -1,6 +1,6 @@
 # KnowFlick Workbench 0.9.0-rc2
 
-0.9 公测的第二个候选版。macOS 为 ad-hoc 签名，Windows 尚未签名，系统可能提示手动确认。见[安装和校验指南](INSTALL_UNSIGNED.md)。
+0.9 公测的第二个候选版。**本版只发布 macOS（Apple Silicon / arm64）**；Intel、Windows、Linux 按 [ADR-0044](adr/0044-macos-only-for-now.md) 暂缓，不产出安装包。macOS 为 ad-hoc 签名，系统可能提示手动确认。见[安装和校验指南](INSTALL_UNSIGNED.md)。
 
 ## 从 RC1 升级
 
@@ -17,7 +17,7 @@
 
 ## 安装包
 
-- macOS Apple Silicon / Intel 选对应 DMG；Windows x64 用 EXE；Ubuntu 24.04 amd64 用 DEB。
+- 只有一档：`KnowFlick-Workbench-<版本>-macos-arm64.dmg`（Apple Silicon / arm64）。Intel Mac 装不上，属已接受的范围收窄；Windows 与 Linux 暂缓，没有对应产物。
 - 下载后先核对 `SHA256SUMS.txt`，可用 `gh attestation verify <安装包> --repo bitterSmilezzz/knowflick` 验证构建来源。
 - 许可正文随安装包分发；正式 0.9 公测仍按[实现计划](product/GA_PLAN.md)核对完整使用闭环与真实邮箱等证据。
 
@@ -71,7 +71,7 @@
 | 旧包兼容 | 去掉三个搜索历史声明的 v11 包可读入；声明存在但缺文件时仍拒绝 |
 | 复习评分 | 真机导入卡片 → 知识测验 → 评分「容易」→ `review_events` 落一行、`review_count=1` |
 | 备份导出落盘 | 真机点「导出备份」→ 原生保存框 → 4685 字节、manifest 与 14 个条目可读 |
-| 安装包首启 | 两档 macOS DMG 已加进 CI：镜像复制 → 校验签名 → 启动 → 等 `store/knowflick.db` |
+| 安装包首启 | macOS arm64 DMG 已加进 CI：镜像复制 → 校验签名 → 启动 → 等 `store/knowflick.db`（Intel 档已按 ADR-0044 移出矩阵） |
 
 ## 可访问性结论（GA_PLAN 建议门槛）
 
@@ -87,7 +87,12 @@
 
 ## 已知限制
 
-1. **未签名、未公证**：macOS 首次打开需手动放行，Windows 会触发 SmartScreen。
-2. **Windows / Linux 尚未在真机走完首启闭环**：CI 已覆盖安装、启动与卸载，五步业务闭环仍待补。
+1. **未签名、未公证**：macOS 首次打开需手动放行。
+2. **Intel / Windows / Linux 暂缓**（ADR-0044）：不产出安装包、不进验收门槛。恢复时须连同安装冒烟一起补回——本仓已有守卫（`tools/check_release_matrix.py`）盯着这三处的一致性。
 3. **素材来源待确认**：图标美术与 42 张底图在仓库里没有来源与授权记录，详见 [第三方组件与许可](../THIRD_PARTY_NOTICES.md)。
 4. **真实 IMAP 未验**：没有可用邮箱账号，只验了界面、校验与错误文案。
+5. **同步仍是实验功能**：分片可加密上行，且能把远端已有明文**就地加密**一次覆盖（跨设备与历史修订）；
+   但没有真实 Nextcloud / S3 端点，未在真机跑过「设口令 → 加密远端 → 另一台设备解密读取」全程，
+   也没有外部密码学评审。**在验完之前不要把它当保密通道**。
+6. **库锁与单篇加密未提供**（排到 1.0）：本机资料库没有整体加密，也没有单篇锁定。
+7. **真实模型端点未验**：0.9 硬门槛第 6 条（至少一个真实商用端点跑通出卡 / 问答 / 引用）至今没有凭据，因此未过。

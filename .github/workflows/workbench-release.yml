@@ -1,9 +1,17 @@
 name: Workbench Release (Go)
 
-# 第一套桌面（apps/workbench 前端 + apps/workbench-go）的三平台安装包与 Release 附件。
+# 第一套桌面（apps/workbench 前端 + apps/workbench-go）的安装包与 Release 附件。
 # 替代原来的 Tauri 打包矩阵（Rust 壳已随 ADR-0042 删除）。
 #
-# 各平台原生构建。macOS 分 Apple Silicon 和 Intel 两档，Linux 与 Windows 各一档。
+# **只发布 macOS arm64 一档**（ADR-0044，2026-12-02 所有者决定）：
+# Intel / Windows / Linux 一律暂缓，产物与验收都不进发布门槛。
+# 因此下载入口、Release 附件、安装冒烟都只面向这一档——
+# 「顺手出一个别的平台的包」不是理由：那样用户会拿到一个我们从没在本机验过的安装包。
+#
+# 恢复其他平台时读 ADR-0044 §什么时候重估；届时把被注释掉的三档加回来，
+# 并**连同它们的安装、首启、卸载步骤一起**补回——只加矩阵不加冒烟，
+# 等于发布一个我们从没验过的安装包。
+# 「矩阵 ↔ 组装脚本 ↔ 发布说明」三处的档位一致性由 tools/check_release_matrix.py 守着。
 #
 # 触发面：workbench-v* tag（path 过滤对 tag 不生效，tag 一定会跑）+ 手动 dispatch。
 # 产物命名与组装逻辑在 tools/package_workbench_go.sh 与 tools/assemble_workbench_release.sh 里，
@@ -13,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "只演练组装：填一个 workbench-v 标签（如 workbench-v0.1.0）。留空则只跑三平台打包"
+        description: "只演练组装：填一个 workbench-v 标签（如 workbench-v0.1.0）。留空则只跑 macOS arm64 打包"
         required: false
         type: string
   push:
@@ -39,15 +47,16 @@ jobs:
           - os: macos-latest
             label: macOS DMG (Apple Silicon)
             artifact: workbench-dmg
-          - os: macos-15-intel
-            label: macOS DMG (Intel)
-            artifact: workbench-dmg-x64
-          - os: ubuntu-24.04
-            label: Linux DEB
-            artifact: workbench-deb
-          - os: windows-latest
-            label: Windows 安装器
-            artifact: workbench-exe
+          # —— 以下三档按 ADR-0044 暂缓，恢复时连同对应的安装冒烟步骤一起加回来 ——
+          # - os: macos-15-intel
+          #   label: macOS DMG (Intel)
+          #   artifact: workbench-dmg-x64
+          # - os: ubuntu-24.04
+          #   label: Linux DEB
+          #   artifact: workbench-deb
+          # - os: windows-latest
+          #   label: Windows 安装器
+          #   artifact: workbench-exe
     steps:
       - uses: actions/checkout@v7
 
@@ -67,52 +76,17 @@ jobs:
         working-directory: apps/workbench
         run: npm ci
 
-      - name: Linux 系统依赖（GTK4 + WebKitGTK 6 + dpkg）
-        if: runner.os == 'Linux'
-        run: |
-          # 只装 Go 壳真正链接的库：Wails v3 默认走 GTK4 + WebKitGTK 6。
-          # 之前还装 GTK3/WebKitGTK-4.1，镜像下载慢时会把 45 分钟的 job 拖死。
-          for attempt in 1 2 3; do
-            if sudo DEBIAN_FRONTEND=noninteractive timeout 300 apt-get \
-                 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 \
-                 -o Acquire::Retries=3 update \
-               && sudo DEBIAN_FRONTEND=noninteractive timeout 1500 apt-get \
-                 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 \
-                 -o Acquire::Retries=3 install -y --no-install-recommends \
-                 libgtk-4-dev libwebkitgtk-6.0-dev libappindicator3-dev librsvg2-dev \
-                 patchelf xdg-utils dpkg-dev xvfb xauth; then
-              exit 0
-            fi
-            echo "第 $attempt 次安装失败，等 30 秒重试" >&2
-            sleep 30
-          done
-          echo "::error::Linux 系统依赖安装失败" >&2
-          exit 1
-
       - name: 安装 Wails v3 CLI
         shell: bash
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: Windows 工具链（NSIS + MinGW）
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          choco install nsis mingw -y --no-progress
-          echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
-          echo "C:\ProgramData\mingw64\mingw64\bin" >> "$GITHUB_PATH"
-          echo "C:\ProgramData\chocolatey\bin" >> "$GITHUB_PATH"
-
       - name: 工具链自检
         shell: bash
         run: |
           go version
           wails3 version
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            gcc --version | head -1 || true
-            which makensis || true
-          fi
 
       - name: 构建并打包
         shell: bash
@@ -160,70 +134,11 @@ jobs:
           echo "::error::安装后的应用未创建资料库"
           exit 1
 
-      - name: Linux 安装、首启与卸载
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          version=$(node -p "require('./apps/workbench/package.json').version")
-          deb="./dist/workbench/KnowFlick-Workbench-$version-linux-amd64.deb"
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$deb" dbus-x11
-          export KNOWFLICK_DEBUG_DATA_ROOT="$RUNNER_TEMP/knowflick-smoke"
-          # WebKitGTK 在无头 CI 上需要会话总线；否则 dbus-proxy 起不来，应用直接 abort。
-          dbus-run-session -- xvfb-run -a env WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 GDK_BACKEND=x11 bash -e -c '
-            knowflick &
-            pid=$!
-            trap "kill $pid 2>/dev/null || true" EXIT
-            for attempt in {1..30}; do
-              kill -0 "$pid"
-              if [ -s "$KNOWFLICK_DEBUG_DATA_ROOT/store/knowflick.db" ]; then
-                sleep 2
-                kill -0 "$pid"
-                exit 0
-              fi
-              sleep 1
-            done
-            echo "::error::安装后的应用未创建资料库"
-            exit 1
-          '
-          sudo dpkg -r knowflick
-          test ! -e /usr/bin/knowflick
-          test -s "$KNOWFLICK_DEBUG_DATA_ROOT/store/knowflick.db"
-
-      - name: Windows 安装、首启与卸载
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $version = (Get-Content apps/workbench/package.json -Raw | ConvertFrom-Json).version
-          $installer = "dist/workbench/KnowFlick-Workbench-$version-windows-x64.exe"
-          $installDir = Join-Path $env:RUNNER_TEMP 'KnowFlickSmoke'
-          $env:KNOWFLICK_DEBUG_DATA_ROOT = Join-Path $env:RUNNER_TEMP 'knowflick-smoke-data'
-          $db = Join-Path $env:KNOWFLICK_DEBUG_DATA_ROOT 'store/knowflick.db'
-          $install = Start-Process (Resolve-Path $installer) -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "安装器退出码 $($install.ExitCode)" }
-          $app = Start-Process (Join-Path $installDir 'KnowFlick.exe') -PassThru
-          try {
-            for ($i = 0; $i -lt 30 -and !(Test-Path $db); $i++) {
-              if ($app.HasExited) { throw "应用提前退出：$($app.ExitCode)" }
-              Start-Sleep -Seconds 1
-            }
-            Start-Sleep -Seconds 2
-            if ($app.HasExited -or !(Test-Path $db) -or (Get-Item $db).Length -eq 0) { throw '应用未能首启并创建资料库' }
-          } finally {
-            if (!$app.HasExited) { Stop-Process -Id $app.Id }
-          }
-          $uninstall = Start-Process (Join-Path $installDir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
-          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $installDir 'KnowFlick.exe')) -or !(Test-Path $db)) {
-            throw '卸载未移除程序或资料库未保留'
-          }
-
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
           if-no-files-found: error
-          path: |
-            dist/workbench/*.dmg
-            dist/workbench/*.deb
-            dist/workbench/*.exe
+          path: dist/workbench/*.dmg
 
   release:
     name: 组装并上传 Release 附件
@@ -241,6 +156,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      # 先跑档位守卫：矩阵与组装脚本不一致时，在这里就给出可读原因，
+      # 而不是让 assemble 脚本报一句「缺少安装包」让人猜。
+      - name: 发布档位一致性
+        run: python3 tools/check_release_matrix.py
 
       - name: 校验命名并生成 SHA256SUMS
         env:

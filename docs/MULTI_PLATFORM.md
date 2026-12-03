@@ -239,7 +239,7 @@ gh release create android-v0.8.5 --title "..." --notes-file <正文> \
 tag 一律打**注解 tag**：`android-v0.1.0`–`android-v0.8.4` 历史上是轻量 tag，自 `android-v0.8.5` 起统一为注解 tag（与 mac 的 `v4.2.0` 一致），以便把发布说明随 tag 保存；`git describe` 默认也只认注解 tag。
 
 **哪条 tag 会自己产出云端产物**：`workbench-v*` → [workbench-release.yml](../.github/workflows/workbench-release.yml)
-（四档产物：Apple Silicon DMG、Intel DMG、Linux amd64 DEB、Windows x64 NSIS EXE。成功后由
+（当前**只有 Apple Silicon DMG 一档**；Intel / Windows / Linux 按 [ADR-0044](adr/0044-macos-only-for-now.md) 暂缓，不进发布门槛。成功后由
 `tools/assemble_workbench_release.sh` 校验命名与版本、生成 `SHA256SUMS.txt` 并上传 Release）；
 `desktop-v*` → [desktop.yml](../.github/workflows/desktop.yml)（三系统 matrix 各出一个安装包，统一命名后附到同一个
 Release，并附 `SHA256SUMS.txt`）；`android-v*` 不触发任何 workflow，签名 APK 必须本地 `./tools/build_android.sh`
@@ -307,7 +307,7 @@ bash tools/assemble_workbench_release.sh --tag "workbench-v$VERSION" --artifacts
 | android（`:app`） | JDK 17、Android SDK（`compileSdk 36`，target SDK 保持 35） | ✅ 已装（Homebrew `openjdk@17` + `~/Library/Android/sdk`，其中有 platforms;android-35/36 与 build-tools 36.1.0） |
 | 共享 Kotlin 模块（`:domain` / `:shared-data` / `:shared-ui`） | **只需 JDK 17**——不需要 Android SDK | ✅ 可用（实测：移走 `local.properties` 且 `ANDROID_HOME` 指向不存在路径，`./gradlew :domain:jvmTest` 仍全绿；见 [KMP 探针结果](windows-route/KMP_PROBE_RESULT.md)） |
 | 已冻住的 JVM 桌面宿主（`:desktop`） | **只需 JDK 17**——不需要 Android SDK；**打安装包要在目标系统上**（jpackage 不支持交叉编译） | ✅ 可用（`:shared-ui:jvmTest` / `:desktop:test` 本机全绿；`:desktop:packageDmg` 实测出 65 MB DMG。MSI/DEB 由 [desktop.yml](../.github/workflows/desktop.yml) 的三系统 matrix 覆盖） |
-| 第一套桌面（`apps/workbench` + `apps/workbench-go`） | **Node 22+**（CI 固定 22）与 **Go 1.27+ / Wails CLI v3.1.0**——**不需要 JDK，也不需要 Android SDK** | ✅ 本机 node v24.18.0 / npm 11.16.0 / go1.27.4 可用；打 `workbench-v*` tag 由 CI 矩阵出 DMG / DEB / NSIS EXE，本机可先跑 `tools/package_workbench_go.sh` |
+| 第一套桌面（`apps/workbench` + `apps/workbench-go`） | **Node 22+**（CI 固定 22）与 **Go 1.27+ / Wails CLI v3.1.0**——**不需要 JDK，也不需要 Android SDK** | ✅ 本机 node v24.18.0 / npm 11.16.0 / go1.27.4 可用；打 `workbench-v*` tag 由 CI 出 **macOS arm64 DMG**（Intel / Windows / Linux 按 ADR-0044 暂缓），本机可先跑 `tools/package_workbench_go.sh` |
 
 #### mac 端退役后残留的两个脚本
 

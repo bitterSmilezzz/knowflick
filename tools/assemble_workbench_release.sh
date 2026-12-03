@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # 组装第一套桌面（Go/Wails v3）的 Release 附件：校验命名与版本 → 生成 SHA256SUMS.txt →（可选）上传。
 #
+# **只组装 macOS arm64 一档**（ADR-0044，2026-12-02 所有者决定：Intel / Windows / Linux 暂缓）。
+#
 # 目录布局 = actions/download-artifact 落盘后的样子（workflow 里不 merge）：
 #   <artifacts>/workbench-dmg/*-macos-arm64.dmg
-#   <artifacts>/workbench-dmg-x64/*-macos-x64.dmg
-#   <artifacts>/workbench-deb/*.deb
-#   <artifacts>/workbench-exe/*.exe
+#
+# 早先这里硬编码要求四档产物（另加 macos-x64 / linux-amd64.deb / windows-x64.exe），
+# 收窄发布矩阵后那条硬编码会让**打 tag 时在组装阶段直接失败**——所以要跟着一起改。
 #
 # 为什么放在脚本里而不是 YAML：这条通道只有打 tag 才走，打 tag 低频且不好回退，
-# 脚本可以在本机拿真实 DMG + 占位 deb/exe 空跑，逐条验证版本校验与命名映射。
+# 脚本可以在本机拿占位产物空跑，逐条验证版本校验与命名映射。
 #
 # 用法：
 #   tools/assemble_workbench_release.sh --tag workbench-v0.9.0-rc1 --artifacts-dir artifacts [--out out] [--publish]
@@ -49,8 +51,9 @@ sha256() {
 }
 
 prefix="KnowFlick-Workbench-$VERSION"
-files=("$prefix-macos-arm64.dmg" "$prefix-macos-x64.dmg" "$prefix-linux-amd64.deb" "$prefix-windows-x64.exe")
-folders=(workbench-dmg workbench-dmg-x64 workbench-deb workbench-exe)
+# 恢复其他平台时在这里补回对应条目（并同步改 workflow 矩阵与安装冒烟）。
+files=("$prefix-macos-arm64.dmg")
+folders=(workbench-dmg)
 sources=()
 for i in "${!files[@]}"; do
   src="$ARTIFACTS_DIR/${folders[i]}/${files[i]}"

@@ -212,6 +212,7 @@ fi
   python3 -m unittest discover -s tools -p test_check_doc_consistency.py
   python3 -m unittest discover -s tools -p test_check_doc_paths.py
   python3 -m unittest discover -s tools -p test_check_command_parity.py
+  python3 -m unittest discover -s tools -p test_check_release_matrix.py
   python3 -m unittest discover -s tools -p test_check_capability_ids.py
   python3 -m unittest discover -s tools -p test_check_capability_partition.py
   # 这个反向测试不走 unittest（它直接导入守卫模块数登记表），所以直接执行而非 discover。
@@ -250,6 +251,9 @@ fi
   python3 tools/check_capability_reality.py
   # CI 调用的脚本本地也得跑——「本地绿、CI 红」就是这么来的。
   python3 tools/check_gate_parity.py
+  # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。
+  # 矩阵收窄而组装脚本仍要四档，会让打 tag 时在组装阶段直接失败——本仓真实发生过。
+  python3 tools/check_release_matrix.py
   # 界面层不许绕开领域层：同一个业务动作两边各写一份，读写规则会分叉。
   python3 tools/check_data_entry.py
   # 剪藏规则表：前端与 Android 服务同一篇文章，规则必须同源。

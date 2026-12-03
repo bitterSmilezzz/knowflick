@@ -1,10 +1,15 @@
 # 无签名安装指南（0.9 公开测试版）
 
+> **本版只发布 macOS（Apple Silicon / arm64）**。Intel、Windows、Linux 按
+> [ADR-0044](adr/0044-macos-only-for-now.md) 暂缓，**不产出安装包**。
+> 下面 Windows / Linux 两节只为「拿到更早版本留下的旧包时怎么核对」而保留，
+> 其中的命令**不适用于本版**——本版没有这些文件可下。
+
 > 0.9 是**未签名**的公开测试版：macOS 没有经过 Apple 公证，Windows 安装器没有 Authenticode 签名。
 > 这不是缺陷隐瞒——签名证书要等产品通过商用可行性评审后再申请（见 [正式版计划](product/GA_PLAN.md)）。
 > 本页给出各平台的安装、校验与回滚步骤。
 
-## 先校验文件（三平台通用）
+## 先校验文件（macOS 通用；另两档暂缓，见下）
 
 Release 里附 `SHA256SUMS.txt`。下载后在同一目录执行：
 
@@ -36,14 +41,20 @@ gh attestation verify KnowFlick-Workbench-<版本>-macos-arm64.dmg --repo bitter
 
 **不要**在系统设置里全局关闭 Gatekeeper 来绕过——只对这一个 App 放行。
 
-## Windows
+## Windows（暂缓，本版不产出）
+
+> 本版没有 `windows-x64.exe`。以下步骤仅作拿到旧包时的核对参考。
+
 
 1. 运行 `.exe` 安装器；SmartScreen 提示「Windows 已保护你的电脑」时：
    点「更多信息」→「仍要运行」。
 2. 安装完成后从开始菜单启动；卸载走「设置 → 应用 → KnowFlick → 卸载」。
 3. 安装器未签名，属性里的发布者显示为未知——以 SHA256 校验为准。
 
-## Linux（DEB）
+## Linux（暂缓，本版不产出）
+
+> 本版没有 `.deb`。以下步骤仅作拿到旧包时的核对参考。
+
 
 ```sh
 sudo dpkg -i KnowFlick-Workbench-<版本>-linux-amd64.deb

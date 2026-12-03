@@ -44,11 +44,11 @@ KnowFlick 是多端学习工作台。**活计划是 [ADR-0002](docs/adr/0002-des
    | --- | --- | --- |
    | 已删除的 `apps/mac/**` | — | 不要恢复 |
    | `:desktop`（JVM + Skiko） | — | 已冻住：不加功能，闭环跑通前不删。新桌面不在这里加 |
-   | `apps/workbench/**` + `apps/workbench-go/**`（第一套桌面，Vite + React 前端 + Go 壳） | 任意机器（Node 22+ 与 Go 1.27+） | `./tools/verify_workbench.sh`（`npm test` + `tsc` + 静态守卫 + `go vet` / `go test` + 回环对拍，同 `workbench.yml`）；发布走 `workbench-v*` tag（[workbench-release.yml](.github/workflows/workbench-release.yml)：三平台 DMG / DEB / NSIS EXE） |
+   | `apps/workbench/**` + `apps/workbench-go/**`（第一套桌面，Vite + React 前端 + Go 壳） | 任意机器（Node 22+ 与 Go 1.27+） | `./tools/verify_workbench.sh`（`npm test` + `tsc` + 静态守卫 + `go vet` / `go test` + 回环对拍，同 `workbench.yml`）；发布走 `workbench-v*` tag（[workbench-release.yml](.github/workflows/workbench-release.yml)：**只出 macOS arm64 DMG**，Intel / Windows / Linux 按 ADR-0044 暂缓；档位一致性由 `tools/check_release_matrix.py` 守着） |
    | `apps/android/{domain,shared-data,shared-ui,desktop}/**`（共享逻辑 / 持久化 / 界面 + 桌面宿主） | 任意机器，**只需 JDK 17，不要 SDK** | `cd apps/android && ./gradlew :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test`（201 项） |
    | 其余 `apps/android/**` | 任意机器（JDK 17 + SDK） | `./tools/build_android.sh` |
    | `shared/**` 契约 | 任意机器，但**两端 CI 都要绿** | `python3 tools/check_taxonomy.py` |
-   | Windows / Linux 上的安装与首启 | Windows / Linux | 装完跑一遍冒烟：导入 → 刷卡 → 测验 → 导出（本机只能出 DMG，这两档未实测） |
+   | Windows / Linux / Intel 上的安装与首启 | — | **暂缓**（ADR-0044）。发布矩阵已收窄，不产出这三档；恢复时连同安装冒烟一起补回，别只加矩阵 |
 
 4. **合并前 rebase 到最新 main**（保持线性历史，与仓库既有习惯一致）。
 5. **CI 是跨机的裁判。** 共享端与 Android 由 android.yml / desktop.yml 兜底。Swift 的 macos.yml 已随 `apps/mac` 删除。
@@ -70,7 +70,7 @@ KnowFlick 是多端学习工作台。**活计划是 [ADR-0002](docs/adr/0002-des
 cd apps/android && ./gradlew :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test   # 共享逻辑/持久化/界面 + 桌面宿主（只需 JDK 17，无需 SDK）
 cd apps/android && ./gradlew :desktop:packageDmg   # 冻结 JVM 桌面安装包（本系统；三端由 desktop.yml 的 matrix 出）
 ./tools/verify_workbench.sh        # 第一套桌面：npm test + tsc + 静态守卫 + go vet/go test + 回环对拍
-./tools/package_workbench_go.sh    # 第一套桌面安装包：本机出 DMG / DEB / NSIS EXE（版本只认 package.json）
+./tools/package_workbench_go.sh    # 第一套桌面安装包：本机按当前系统出对应产物（当前只发布 macOS arm64 DMG；版本只认 package.json）
 python3 tools/check_taxonomy.py    # 契约 JSON 与共享端学科表一致
 python3 tools/check_clip_parity.py # 剪藏规则表：Kotlin ↔ TypeScript 逐条一致（有序表按序比、集合表按集合比、token 必须全小写）
 ```

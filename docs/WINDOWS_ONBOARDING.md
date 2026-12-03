@@ -90,12 +90,12 @@
 
 - JDK 17 = Homebrew `openjdk@17`（`/opt/homebrew/opt/openjdk@17`）。它**不在全局 PATH 上**，跑 Gradle 前先 `export JAVA_HOME=/opt/homebrew/opt/openjdk@17`。
 - Android SDK 在 `~/Library/Android/sdk`（Platform 35 / Build Tools 35.0.0）。
-- Node 与 Go 可用：第一套桌面的门禁（`./tools/verify_workbench.sh`）在本机验证过；打 `workbench-v*` tag 由 CI 三平台矩阵出 DMG / DEB / NSIS EXE。
+- Node 与 Go 可用：第一套桌面的门禁（`./tools/verify_workbench.sh`）在本机验证过；打 `workbench-v*` tag 由 CI 出 **macOS arm64 DMG** 一档（Windows / Linux 按 ADR-0044 暂缓，本机仍可出 Windows 可执行文件做自测）。
 - Swift/SwiftUI 的 `apps/mac` 已整体删除，**不再需要 Xcode**；不要恢复它。
 
 ## 五、Windows 上的第一套桌面
 
-路线已定（[ADR-0002](adr/0002-desktop-web-split-from-android.md)）：**Windows 不单独成套**，与 macOS / Linux 共用 `apps/workbench` 前端 + `apps/workbench-go` Go 壳（[ADR-0042](adr/0042-remove-tauri-rust.md) 删除了 Tauri/Rust）。所以这台机器的接入就是三步——装 Node 22+ 与 Go 1.27+ → clone → `cd apps/workbench && npm ci` → `./tools/verify_workbench.sh`。**没有 `apps/win/`，也没有 `win-v*` tag**；`workbench-v*` 由 CI 矩阵产 DMG / DEB / NSIS EXE（Go 版没有 MSI）。
+路线已定（[ADR-0002](adr/0002-desktop-web-split-from-android.md)）：**Windows 不单独成套**，与 macOS / Linux 共用 `apps/workbench` 前端 + `apps/workbench-go` Go 壳（[ADR-0042](adr/0042-remove-tauri-rust.md) 删除了 Tauri/Rust）。所以这台机器的接入就是三步——装 Node 22+ 与 Go 1.27+ → clone → `cd apps/workbench && npm ci` → `./tools/verify_workbench.sh`。**没有 `apps/win/`，也没有 `win-v*` tag**；`workbench-v*` 由 CI 只产 macOS arm64 DMG（Windows / Linux 暂缓，见 ADR-0044）。
 
 在这台机器上能验的：`npm test` / `tsc` / 静态守卫 / `go vet` / `go test` / 回环对拍，以及 `./tools/build_workbench_go.sh` 出 Windows 可执行文件后**实际跑一遍**（导入 → 刷卡 → 测验 → 导出）。不能验的：DMG 与 DEB（由对应系统的 CI 矩阵覆盖）。
 

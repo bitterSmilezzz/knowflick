@@ -35,6 +35,11 @@ on:
       - 'tools/check_capability_reality.py'
       - 'tools/test_check_capability_reality.py'
       - 'tools/check_gate_parity.py'
+      - 'tools/check_release_matrix.py'
+      - 'tools/test_check_release_matrix.py'
+      # 守卫自己守的两处：改它们时必须触发本 workflow（tag 的 paths 过滤不生效，但 PR 需要）。
+      - 'tools/assemble_workbench_release.sh'
+      - '.github/workflows/workbench-release.yml'
       - 'tools/check_data_entry.py'
       - 'tools/test_check_data_entry.py'
       - 'tools/check_test_assertions.mjs'
@@ -120,6 +125,11 @@ on:
       - 'tools/check_capability_reality.py'
       - 'tools/test_check_capability_reality.py'
       - 'tools/check_gate_parity.py'
+      - 'tools/check_release_matrix.py'
+      - 'tools/test_check_release_matrix.py'
+      # 守卫自己守的两处：改它们时必须触发本 workflow（tag 的 paths 过滤不生效，但 PR 需要）。
+      - 'tools/assemble_workbench_release.sh'
+      - '.github/workflows/workbench-release.yml'
       - 'tools/check_data_entry.py'
       - 'tools/test_check_data_entry.py'
       - 'tools/check_source_labels.py'
