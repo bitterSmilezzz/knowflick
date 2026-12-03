@@ -515,7 +515,7 @@
 | 14 | `QuizPage` 抽取 + 4 条断言 | 右栏最后一支内联页壳；`Quiz` 仍由 prop 注入以保住懒加载；`data-page="quiz"` 与页头承诺被钉住 |
 | 15 | `SettingsPage` 抽取 + 3 条断言 | 中栏最大一支内联页壳（64 行、**10 个就地构造的回调**）。回调搬进组件、状态与副作用出口留在 Workspace（`notify` 只给 notice/error）。Workspace 3,075 → 3,041；清掉 **7 个**只有设置页在用的导入名（改的是 4 行 `import` 声明）。备份回执文案提成纯函数 `backupToDirectoryReceipt`，3 条断言钉住「完整／部分」「格式版本不写死」两种口径 |
 | 16 | `readerCallbacks` 抽取 + 5 条断言 | 中栏调用点上的两处内联回调：附件入口（3 条早退：取消返回 null、读不出字节时指路导入入口、正常按扩展名推 mime）与邮件摘要保存（顺序 store → markSaved → reload，与原实现逐字一致）。Workspace 3,041 → 3,030 |
-| 17 | artifacts 复用 `openCard` | 那一处 `onOpenCard` 与已有 `openCard(id)` **逐字等价**（都是 navigate→选中→setSource("card")），直接传函数即可。**其余 4 处保持不动**：三处 `onOpenMaterial` 对 `source`/`kbScope` 处理各不相同，合并会改变打开素材后显示的来源 |
+| 17 | artifacts 复用 `openCard` | 那一处 `onOpenCard` 与已有 `openCard(id)` **逐字等价**（都是 navigate→选中→setSource("card")），直接传函数即可，**零行为变化**。**本步无新增断言**，理由：搬的是同一个函数的引用，没有新的分支或文案；断言写在实现处反而会变成「把 `openCard` 的实现抄一遍」。**其余 4 处刻意保留**：三处 `onOpenMaterial` 对 `source`/`kbScope` 处理各不相同，合并会改变打开素材后显示的来源 |
 
 **剩余路径（按可达性排序，都要多轮）**：
 1. ~~侧栏尾段~~ **侧栏已全部搬出**（RecordModes / NavRow / NavResizer / 标签行 / 设置行均已完成）；
@@ -528,10 +528,9 @@
    `subscriptions` / `briefing` / `review-facts` / `profile` / `projects` / `creative` 这几页
    **没有内联回调体**——它们的属性都是已定义好的 handler（`onAdd={addSubscription}`、
    `onOpenCard={openCard}` 等），所以上一版把它们写成「剩余」是误记，已删。
-   真正还留在调用点的多语句箭头共 **5 处**（`=>` 重扫实测，行号会随改动漂移，按属性名认）：
+   真正还留在调用点的多语句箭头现在是 **4 处**（`=>` 重扫实测；行号会随改动漂移，按属性名认）。
+   **artifacts 那处已在第十七步复用 `openCard`**（它与 `openCard(id)` 逐字等价），不在下表：
    ```
-   // artifacts：与已有的 openCard(id) 逐字等价
-   onOpenCard={(cardId) => { navigate("library"); setSelectedId(cardId); setSource("card"); }}
    // notes：**设** source="material" 且清 kbScope
    onOpenMaterial={(id) => { navigate("library"); setKbScope(""); setSelectedId(id); setSource("material"); }}
    // mail：**不动** source、不清 kbScope
@@ -541,10 +540,10 @@
    // review-facts：先清 scope 再走 openCard
    onOpenCard={(id) => { setKbScope(""); openCard(id); }}
    ```
-   **不能合成一个带 `source` 默认值的统一 helper**：三处 `onOpenMaterial` 对 `source` 与 `kbScope` 的处理各不相同
-   （只有 notes 那处设 `source="material"`，mail 与 review-facts 刻意不动），默认值取错会改变打开素材后显示的来源。
-   唯一可安全复用的一步：artifacts 的 `onOpenCard` 与已有的 `openCard(id)` 逐字等价，直接传 `openCard` 即可。
-   其余保留区分，或用显式可选参数（每个调用点都写明要不要动 source）。
+   **这 4 处刻意保留**：三处 `onOpenMaterial` 对 `source` 与 `kbScope` 的处理各不相同
+   （只有 notes 那处设 `source="material"`，mail 与 review-facts 刻意不动）。
+   合成一个带 `source` 默认值的 helper 会让默认值决定「打开素材后显示哪个来源」——那是行为改动。
+   若将来要收敛，请用**显式可选参数**（每个调用点都写明要不要动 source 与 kbScope），不要给它默认值。
 
    另有若干单表达式箭头（`onArtifactDeleted`、`onBack`、`onRefresh`、`onSettings` 等），
    它们是「一行就能说完」的委托，不构成 Workspace 变厚的原因，也不计入口径。
