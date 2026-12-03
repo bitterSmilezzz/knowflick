@@ -160,6 +160,7 @@ import { archiveDisposition, archiveNotice } from "./batchArchive";
 import { RecordModes } from "./RecordModes";
 import { NavCount, NavRow } from "./NavRow";
 import { NavResizer } from "./NavResizer";
+import { ReaderEmpty } from "./ReaderEmpty";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -2607,54 +2608,13 @@ export function Workspace() {
               }
             />
           ) : (
-            <article className="ws-reader" data-workspace-pane="inspector" aria-label="阅读区">
-              <div className="ws-empty">
-                {filtered.length > 0 ? (
-                  <div className="ws-empty-guide">
-                    <Icon name="library" size={28} style={{ opacity: 0.35, marginBottom: 8 }} />
-                    <p style={{ fontWeight: 500, color: "var(--ink)" }}>选择一条内容，开始阅读</p>
-
-                  </div>
-                ) : (
-                  /* 空列表时右栏不能是一片空白：首次打开应用的用户会不知道下一步做什么。
-                     这里给的是可执行的三条入口，而不是一句「暂无内容」。 */
-                  <div className="ws-empty-guide" data-empty-onboarding="">
-                    <Icon name="inbox" size={26} style={{ opacity: 0.35, marginBottom: 8 }} />
-                    <p style={{ fontWeight: 500, color: "var(--ink)" }}>
-                      {query.trim() || tag ? "这个条件下没有内容" : "从一个想法开始"}
-                    </p>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                      {query.trim() || tag
-                        ? "换个关键词，或清空筛选看看全部内容"
-                        : "点击「记录」、拖入文件或粘贴链接"}
-                    </span>
-                    {query.trim() || tag ? (
-                      // 文案里写着「清空筛选看看全部内容」，那就得有个能点的入口——
-                      // 否则用户要自己回到搜索框手动删词，还得记得把标签也点掉。
-                      <div className="ws-empty-actions">
-                        <button
-                          className="ws-bordered"
-                          type="button"
-                          data-action="clear-search"
-                          onClick={() => { setQuery(""); setTag(""); }}
-                        >
-                          清空搜索与标签
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="ws-empty-actions">
-                        <button className="ws-bordered" type="button" onClick={() => navigate("mail")}>
-                          连接邮箱
-                        </button>
-                        <button className="ws-bordered" type="button" onClick={() => navigate("subscriptions")}>
-                          添加订阅
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </article>
+            <ReaderEmpty
+              hasEntries={filtered.length > 0}
+              query={query}
+              tag={tag}
+              onClearFilters={() => { setQuery(""); setTag(""); }}
+              onNavigate={(target) => navigate(target)}
+            />
           )}
         </>
       ) : (
