@@ -1,4 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { invoke } from "../shell/bridge/invoke";
+import { inShell } from "../shell/store";
 
 interface Props {
   children: ReactNode;
@@ -21,6 +23,25 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("ErrorBoundary caught an error:", error, errorInfo);
+    // 崩溃取证：光 console.error 没用——打包后的 .app 没有终端，用户看不到、
+    // 我们也拿不到。写进后端的按天日志，并带上**当前页面名**，
+    // 否则只知道「工作台崩了」，不知道崩在哪一屏。
+    if (!inShell()) return;
+    const page =
+      typeof window !== "undefined" && typeof window.location?.href === "string"
+        ? window.location.href.split("#").pop() || window.location.pathname
+        : "未知页面";
+    try {
+      void invoke("report_frontend_crash", {
+        kind: "errorboundary",
+        message: `页面 ${page}：${error.message || "未知渲染错误"}`,
+        stack: `${errorInfo.componentStack ?? ""}`.slice(0, 2000),
+      }).catch(() => {
+        // 上报失败就是失败：绝不再抛，否则绕回错误边界变成死循环。
+      });
+    } catch {
+      // 同上。
+    }
   }
 
   render() {

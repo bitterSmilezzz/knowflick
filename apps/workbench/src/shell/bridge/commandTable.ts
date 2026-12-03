@@ -201,6 +201,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "e2ee_encrypt": {"service": "PreviewService","method": "E2EEEncrypt","args": ["passphrase","dataB64"]},
   "e2ee_decrypt": {"service": "PreviewService","method": "E2EEDecrypt","args": ["passphrase","blobB64"]},
   "open_log_directory": {"service": "PreviewService","method": "OpenLogDirectory","args": []},
+  // 崩溃取证：前端未捕获异常写进同一个按天日志（打包后的 .app 没有终端）。
+  "report_frontend_crash": {"service": "PreviewService","method": "ReportFrontendCrash","args": ["kind","message","stack"]},
   "latest_log_line": {"service": "PreviewService","method": "LatestLogLine","args": []},
   "write_api_key": {"service": "PreviewService","method": "WriteAPIKey","args": ["generation","value"]},
   "write_text_file": {"service": "PreviewService","method": "WriteTextFile","args": ["path","contents"]},

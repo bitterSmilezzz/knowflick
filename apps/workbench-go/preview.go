@@ -149,6 +149,15 @@ func (s *PreviewService) SearchNotes(ctx context.Context, generation int, query 
 
 // SaveNote 保存一篇笔记。冲突不是错误信息泛化，而是明确说「已被别处改动」。
 func (s *PreviewService) SaveNote(ctx context.Context, generation int, note library.Note, baseRevision int64) (library.SaveOutcome, error) {
+	// 崩溃取证：写路径是 panic 代价最高的一处（用户刚改完的正文可能丢）。
+	// 走统一的 guardValue（与 crashed_report.go 同一套口径），不各自写内联 defer——
+	// 内联版本看起来一样，但下次有人改这个函数时很容易漏掉。
+	return guardValue("保存笔记", func() (library.SaveOutcome, error) {
+		return s.saveNoteLocked(ctx, generation, note, baseRevision)
+	})
+}
+
+func (s *PreviewService) saveNoteLocked(ctx context.Context, generation int, note library.Note, baseRevision int64) (library.SaveOutcome, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.current == nil || s.generation != generation {
@@ -161,12 +170,12 @@ func (s *PreviewService) SaveNote(ctx context.Context, generation int, note libr
 		return library.SaveOutcome{}, errors.New("笔记缺少标识")
 	}
 	now := time.Now().UnixMilli()
-	outcome, err := s.current.Upsert(ctx, note, baseRevision, now)
+	outcome, upsertErr := s.current.Upsert(ctx, note, baseRevision, now)
 	var conflict *library.ConflictError
-	if errors.As(err, &conflict) {
+	if errors.As(upsertErr, &conflict) {
 		return library.SaveOutcome{}, fmt.Errorf("这篇笔记已被别处改动（当前修订 %d），已刷新列表，请重试", conflict.CurrentRevision)
 	}
-	return outcome, err
+	return outcome, upsertErr
 }
 
 // DeleteNote 把笔记移进回收站；索引同步移除。

@@ -121,6 +121,11 @@ func main() {
 			log.Printf("已创建资料库：%s", initialPath)
 		}
 	}
+	// 崩溃取证：启动时做一次 quick_check，把结果写进按天日志。
+	// 不阻塞启动——能打开就该让用户进去导出备份。
+	if err := CheckLibraryIntegrity(initialPath); err != nil {
+		log.Printf("资料库完整性检查提示：%v", err)
+	}
 	service.onMailChanged = func(generation int) {
 		_ = app.Event.Emit("knowflick:library-changed", generation)
 	}
@@ -174,7 +179,13 @@ func main() {
 	}); err != nil {
 		log.Printf("全局快捷键未注册：%v（可从设置打开捕捉窗口）", err)
 	}
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
-	}
+	// 崩溃取证：顶层兜底。app.Run 内部已经跑在 Wails 自己的 goroutine 里，
+	// 这里能抓到的是 Run 启动/收尾阶段穿透出来的 panic——抓到就写日志，
+	// 让用户带着这份日志报障，而不是只看到「应用闪退」。
+	func() {
+		defer guardBackground("应用主循环")
+		if err := app.Run(); err != nil {
+			log.Fatal(err)
+		}
+	}()
 }

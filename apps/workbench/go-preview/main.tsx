@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setBridgeGeneration } from "../src/shell/bridge/invoke";
+import { installFrontendCrashReporter } from "../src/shell/crashReporter";
 import { appVersion } from "../src/shell/bridge/app";
 import { PreviewMailbox } from "./PreviewMailbox";
 import type { FormEvent } from "react";
@@ -26,6 +27,10 @@ import { decodeCardList } from "../src/domain/card";
 if (!("__TAURI_INTERNALS__" in window)) {
   (window as unknown as { __TAURI_INTERNALS__: Record<string, unknown> }).__TAURI_INTERNALS__ = {};
 }
+// 崩溃取证：必须装在标记设置**之后**——上报器用 inShell() 判是否在桌面壳里，
+// 标记没设好时装上去会静默不生效（打包后的 .app 里就永远抓不到前端异常）。
+// 也必须装在 createRoot 之前，否则初始化阶段的异常抓不到。
+installFrontendCrashReporter();
 import "../src/ui/workspace/workspace.css";
 import "./preview.css";
 import { NoteHistory } from "./NoteHistory";

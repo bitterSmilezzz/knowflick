@@ -236,6 +236,7 @@ func attachWindowGeometry(app *application.App, window application.Window, dir s
 				retrying = false
 				retryState.Unlock()
 			}()
+			defer guardBackground("窗口几何恢复")
 			for attempt := 0; attempt < 40; attempt++ {
 				time.Sleep(100 * time.Millisecond)
 				if restoreNow() {

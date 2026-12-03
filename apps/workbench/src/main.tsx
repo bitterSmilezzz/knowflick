@@ -7,6 +7,10 @@ import { createRoot } from "react-dom/client";
 import { Workspace } from "./ui/workspace/Workspace";
 import { CapsuleWindow } from "./ui/workspace/CapsuleWindow";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { installFrontendCrashReporter } from "./shell/crashReporter";
+
+// 崩溃取证：在渲染之前装上，才能抓住初始化阶段的异常。
+installFrontendCrashReporter();
 
 const isCapsule =
   typeof window !== "undefined" &&

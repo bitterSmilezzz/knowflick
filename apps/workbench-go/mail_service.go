@@ -124,7 +124,10 @@ func (m *MailService) startMailLoop(interval time.Duration) MailStatus {
 	m.cancel, m.loopContext = cancel, ctx
 	m.rounds, m.lastErr = 0, ""
 	m.mu.Unlock()
-	go func() { _ = mailschedule.Loop(ctx, interval, m.pollMail, nil) }()
+	go func() {
+		defer guardBackground("邮件自动同步")
+		_ = mailschedule.Loop(ctx, interval, m.pollMail, nil)
+	}()
 	return m.status()
 }
 
