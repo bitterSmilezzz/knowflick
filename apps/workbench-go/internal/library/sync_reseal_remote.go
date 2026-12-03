@@ -67,28 +67,29 @@ func RepushRemote(ctx context.Context, adapter syncback.Adapter, passphrase stri
 	result.Objects = len(page.Objects)
 	var sessionSealer *e2ee.Sealer
 	for _, ref := range page.Objects {
-		data, err := adapter.Download(ctx, ref)
-		if err != nil {
-			// 列举与下载之间被删掉了：正常竞态，只是这个对象已经不在了，
-			// 从总数里扣掉并跳过——**它确实不是分片失败**。
-			if errors.Is(err, syncback.ErrNotFound) {
-				result.Objects--
-				continue
-			}
-			// 其他下载错误（网络、鉴权、磁盘）**必须计入 Failed**：
-			// 否则一次断网跑下来回执看起来像「远端已全部加密」，那是假的。
-			result.ShardObjects++
-			result.Failed++
-			continue
-		}
-		// **只处理真的是同步分片的对象**：同一目录里可能还有别的文件（例如备份包、
-		// README、其他工具产物）。对它们做「加密」等于用密文覆盖掉用户别的数据——
-		// 这是破坏性操作，必须先用命名规则过滤。
+		// **命名过滤必须在下载之前**：同一目录里可能还有别的文件（备份包、README、
+		// 其他工具产物）。先下载再过滤有两个坏处：① 备份包可能很大，整包下载只为
+		// 判断「不是分片」纯属浪费；② 非分片对象的下载失败会落到下面「分片下载失败」
+		// 那一支，把 README 算进「远端共 N 个分片」并算作分片失败，与界面文案自相矛盾。
 		if _, _, _, ok := ParseShardName(ref.Name); !ok {
 			result.NotShards++
 			continue
 		}
 		result.ShardObjects++
+		data, err := adapter.Download(ctx, ref)
+		if err != nil {
+			// 列举与下载之间被删掉了：正常竞态，只是这个对象已经不在了——
+			// 它既不再算「远端有这个分片」，也不该算失败。
+			if errors.Is(err, syncback.ErrNotFound) {
+				result.Objects--
+				result.ShardObjects--
+				continue
+			}
+			// 其他下载错误（网络、鉴权、磁盘）**必须计入 Failed**：
+			// 否则一次断网跑下来回执看起来像「远端已全部加密」，那是假的。
+			result.Failed++
+			continue
+		}
 		if e2ee.IsEnvelope(data) {
 			result.AlreadySealed++ // 已是密文，重复执行安全
 			continue

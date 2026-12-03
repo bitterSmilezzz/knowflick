@@ -221,3 +221,59 @@ func TestRepushRemoteTreatsMissingObjectAsRace(t *testing.T) {
 		t.Fatalf("已不存在的对象不该留在计数里：%+v", result)
 	}
 }
+
+// countingDownloadAdapter 记录每次下载请求，用来断言「非分片文件根本没被下载」。
+type countingDownloadAdapter struct {
+	*memAdapter
+	requested []string
+	failOn    string
+	err       error
+}
+
+func (c *countingDownloadAdapter) Download(ctx context.Context, ref syncback.ObjectRef) ([]byte, error) {
+	c.requested = append(c.requested, ref.Name)
+	if ref.Name == c.failOn {
+		return nil, c.err
+	}
+	return c.memAdapter.Download(ctx, ref)
+}
+
+// TestRepushRemoteDoesNotDownloadNonShards：非分片文件必须**在下载之前**就被排除。
+//
+// 两个理由，任一个都足以单独成立：
+//  1. 目录里可能有很大的备份包，整包下载只为判断「不是分片」是浪费。
+//  2. 更严重的是计数口径——早先「先下载再过滤」，非分片对象下载失败时会落到
+//     「分片下载失败」那一支，于是 README 被计入「远端共 N 个分片」并算作分片失败，
+//     与界面文案直接矛盾。
+func TestRepushRemoteDoesNotDownloadNonShards(t *testing.T) {
+	ctx := context.Background()
+	base := newMemAdapter()
+	nameA, dataA := shardObject("note", "a", 1, `{"kind":"note","id":"a","revision":1}`)
+	base.objects[nameA] = dataA
+	base.objects["README.txt"] = []byte("说明")
+	base.objects["2026-12-01-backup.zip"] = []byte("PK\x03\x04 备份包")
+	// 让**非分片**对象下载失败：若实现仍是「先下载再过滤」，这条会红。
+	adapter := &countingDownloadAdapter{memAdapter: base, failOn: "README.txt", err: errors.New("网络中断")}
+
+	result, err := RepushRemote(ctx, adapter, "口令")
+	if err != nil {
+		t.Fatalf("重加密失败：%v", err)
+	}
+	if result.NotShards != 2 {
+		t.Fatalf("两个非分片文件都该原样跳过，实际 notShards=%d（回执：%+v）", result.NotShards, result)
+	}
+	if result.ShardObjects != 1 {
+		t.Fatalf("只有一个分片，实际 shardObjects=%d", result.ShardObjects)
+	}
+	if result.Failed != 0 {
+		t.Fatalf("非分片文件的失败不该算作分片失败，实际 failed=%d（回执：%+v）", result.Failed, result)
+	}
+	if result.Sealed != 1 {
+		t.Fatalf("分片应被加密，实际 sealed=%d", result.Sealed)
+	}
+	for _, name := range adapter.requested {
+		if name != nameA {
+			t.Fatalf("不该下载非分片文件 %s（下载记录：%v）", name, adapter.requested)
+		}
+	}
+}
