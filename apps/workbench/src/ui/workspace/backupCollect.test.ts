@@ -3,6 +3,7 @@ import {
   backupArchiveArgs,
   backupCompleteness,
   backupReceipt,
+  backupToDirectoryReceipt,
   backupVersion,
   collectBackupSnapshot,
   readCurrentSettings,
@@ -326,5 +327,42 @@ describe("collectBackupSnapshot（KF-001）", () => {
   it("备份设置从当前已保存的数据读取", async () => {
     storage["knowflick.workspace.v1"] = JSON.stringify({ materials: [], cards: [], settings: JSON.stringify({ backupMarker: "saved" }) });
     expect((await readCurrentSettings("")).raw.backupMarker).toBe("saved");
+  });
+});
+
+/**
+ * 「备份到指定目录」的回执（批 2-C2 第十五步从 SettingsPage 提出来的纯函数）。
+ *
+ * 这条守的是**产品承诺**：用户最容易误读成「这是同步」，或以为「部分备份」只是少几条。
+ * 所以两种口径都必须逐字钉住，改文案时会被这里拦住。
+ */
+describe("backupToDirectoryReceipt：备份到目录的回执口径", () => {
+  const base = { fileName: "KnowFlick-备份-2026-12-04.kfbackup", bytes: 3 * 1024 * 1024, sha256: "a".repeat(64), version: 15 };
+
+  it("完整备份必须说清「不是双向同步」", () => {
+    const text = backupToDirectoryReceipt({ ...base, gaps: [] });
+    expect(text).toContain("这是完整备份快照");
+    expect(text).toContain("不是双向同步");
+    expect(text).toContain(base.fileName);
+    expect(text).toContain("3.0 MB");
+    // 截断的 SHA-256 前缀要能让用户对着校验文件核对。
+    expect(text).toContain("aaaaaaaaaaaa…");
+    // 完整时不出现「部分」字样，否则「部分备份」这个词就失去意义。
+    expect(text).not.toContain("部分备份");
+  });
+
+  it("部分备份必须同时给出缺口、格式版本与「不是双向同步」", () => {
+    const text = backupToDirectoryReceipt({ ...base, gaps: ["搜索历史未纳入备份", "回收站内容未纳入备份"] });
+    expect(text).toContain("这是部分备份");
+    expect(text).toContain("搜索历史未纳入备份；回收站内容未纳入备份");
+    expect(text).toContain("备份格式为 v15");
+    expect(text).toContain("旧版工作台无法恢复");
+    expect(text).toContain("不是双向同步");
+  });
+
+  it("格式版本取自实际快照，不是写死的数字", () => {
+    const text = backupToDirectoryReceipt({ ...base, version: 11, gaps: ["x"] });
+    expect(text).toContain("v11");
+    expect(text).not.toContain("v15");
   });
 });

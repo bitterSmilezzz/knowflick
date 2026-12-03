@@ -180,6 +180,23 @@ export function backupArchiveArgs(snapshot: BackupSnapshot, settings: SettingsFi
   ];
 }
 
+/**
+ * 「备份到指定目录」的回执句（批 2-C2 第十五步从 SettingsPage 里提出来）。
+ *
+ * 为什么提出成纯函数：这句话是**产品承诺**——「完整备份快照，不是双向同步」与
+ * 「部分备份 + 版本号说明」两种口径各有含义，错的代价是用户以为拿到了整库。
+ * 留在组件里的内联三元表达式没法断言，抽出来才能钉住。
+ */
+export function backupToDirectoryReceipt(input: { fileName: string; bytes: number; sha256: string; gaps: string[]; version: number }): string {
+  const size = `${(input.bytes / 1024 / 1024).toFixed(1)} MB`;
+  const head = `已备份到 ${input.fileName}（${size}，SHA-256 ${input.sha256.slice(0, 12)}…）——`;
+  if (input.gaps.length === 0) {
+    return head + "这是完整备份快照，不是双向同步。";
+  }
+  // 部分备份必须同时给出「缺了什么」与「格式版本」：前者告诉用户丢了哪类数据，
+  // 后者告诉用户旧版工作台打不开——两件事缺一，用户就会以为只是少了几条。
+  return `${head}这是部分备份：${input.gaps.join("；")}。备份格式为 v${input.version}，旧版工作台无法恢复。不是双向同步。`;
+}
 /** 与设置页/顶栏共用的回执判定：任一项不为空就是「部分备份」。 */
 export function backupCompleteness(snapshot: BackupSnapshot): string[] {
   // v3 包没有这些权威数据的序列化与恢复路径；即使没有读取错误也不能称完整。

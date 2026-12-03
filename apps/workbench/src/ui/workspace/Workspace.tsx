@@ -82,15 +82,15 @@ import {
   storeMaterial,
   storePreferences,
 } from "./repository";
-import { downloadAnkiTsv, downloadMarkdownVault } from "../../domain/markdownExport";
+import { downloadMarkdownVault } from "../../domain/markdownExport";
 import { projectFactMembership } from "../../domain/reviewFacts";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_FORMAT_GAP, BACKUP_V5_FORMAT_GAP, BACKUP_V6_FORMAT_GAP, BACKUP_V6_NO_R4_GAP, BACKUP_V7_FORMAT_GAP, BACKUP_V7_NO_R4_GAP, BACKUP_V8_FORMAT_GAP, BACKUP_V8_NO_R4_GAP, BACKUP_V9_FORMAT_GAP, BACKUP_V9_NO_R4_GAP, BACKUP_V10_FORMAT_GAP, BACKUP_V10_NO_R4_GAP, BACKUP_V11_FORMAT_GAP, BACKUP_V11_NO_R4_GAP, downloadKfBackup, kfBackupBytes, mailSourcesWithoutOriginal, r4SourceBinding, restoreKfBackup } from "../../domain/systemBackup";
-import { backupArchiveArgs, backupCompleteness, backupReceipt, backupVersion, collectBackupSnapshot, readCurrentSettings, webdavUploadResult } from "./backupCollect";
+import { backupArchiveArgs, backupReceipt, collectBackupSnapshot, readCurrentSettings } from "./backupCollect";
 import { highlightText, extractSnippet } from "./HighlightText";
 import { Icon, sourceLabel, useSystemAppearance } from "./Icon";
 import { EntryInspector } from "./EntryInspector";
 import { CaptureDialog } from "./CaptureDialog";
-import { WorkspaceSettings } from "./WorkspaceSettings";
+import { SettingsPage } from "./SettingsPage";
 import { usePaneLayout } from "./usePaneLayout";
 import { notificationActionToPage } from "./menuActions";
 import { SubscriptionsView } from "./SubscriptionsView";
@@ -99,8 +99,7 @@ import type { NotesState } from "../../domain/note";
 import type { Goal } from "../../shell/store";
 import type { DroppedFile } from "../../shell/store";
 import { executeRestore, restoreFailuresToMarkdown, summarizeRestore } from "./backupRestore";
-import { backupCopyToDirectory, e2eeDecryptBackup, isEncryptedBackup, webdavUploadBackup } from "../../shell/store";
-import { createKfBackupArchive } from "../../domain/systemBackup";
+import { e2eeDecryptBackup, isEncryptedBackup } from "../../shell/store";
 import { activeGoals, ensureNoteFromMaterial, readLastImportReport, readNotes, saveLastImportReport } from "./repository";
 import { extractNoteReferences, referenceStatus } from "../../domain/noteReference";
 import {
@@ -2624,57 +2623,16 @@ export function Workspace() {
           <main className="ws-reader ws-page" aria-label={pageTitle}>
             <Suspense fallback={<p className="ws-reader-scroll">正在加载…</p>}>
               {page === "settings" ? (
-                <WorkspaceSettings
+                <SettingsPage
                   dir={dir}
                   file={file}
                   apiKey={apiKey}
                   reviewEnabled={reviewEnabled}
                   materials={materials}
                   cards={cards}
-                  onBack={() => navigate("inbox")}
-                  onExportMarkdown={() => downloadMarkdownVault(materials, cards)}
-                  onExportKfBackup={() => {
-                    // 壳内导出走保存对话框（见 exportBackup）；浏览器体验模式跳过。
-                    void exportBackup(true).catch((err) => setError(`导出备份失败：${err instanceof Error ? err.message : String(err)}`));
-                  }}
-                  onRestoreKfBackup={() => restoreRef.current?.click()}
-                  onBackupToDirectory={inShell() ? () => {
-                    void (async () => {
-                      // 挑目录（dialog 插件）——用户自选存储，无我方云依赖（R3 第一步）
-                      const { open } = await import("../../shell/bridge/dialog");
-                      const selected = await open({ multiple: false, directory: true });
-                      if (typeof selected !== "string") return;
-                      const [snapshot, currentFile] = await Promise.all([collectBackupSnapshot(dir), readCurrentSettings(dir)]);
-                      const archive = createKfBackupArchive(...backupArchiveArgs(snapshot, currentFile));
-                      const result = await backupCopyToDirectory(selected, archive);
-                      const gaps = backupCompleteness(snapshot);
-                      setNotice(
-                        `已备份到 ${result.fileName}（${(result.bytes / 1024 / 1024).toFixed(1)} MB，SHA-256 ${result.sha256.slice(0, 12)}…）——` +
-                        (gaps.length === 0
-                          ? "这是完整备份快照，不是双向同步。"
-                          : `这是部分备份：${gaps.join("；")}。备份格式为 v${backupVersion(snapshot)}，旧版工作台无法恢复。不是双向同步。`)
-                      );
-                    })().catch((err) => setError(`备份到目录失败：${err instanceof Error ? err.message : String(err)}`));
-                  } : undefined}
-                  onWebdavUpload={inShell() ? async (target) => {
-                    // 后端自己从库里组包并（按口令）加密——备份字节不经过 WebView。
-                    // 前端只算「这次备份是不是完整」的说明，与实际上传对象同源同版本。
-                    const [snapshot] = await Promise.all([collectBackupSnapshot(dir)]);
-                    const gaps = backupCompleteness(snapshot);
-                    const result = await webdavUploadBackup(target.url, target.username || null, target.password || null, target.passphrase || null, target.remember);
-                    // 版本用**后端上报的**——那是从真正传上去的包里读出来的。
-                    // 前端自己算的那份只是兜底（旧版后端没这个字段时才用）。
-                    return webdavUploadResult(result, gaps, backupVersion(snapshot));
-                  } : undefined}
                   backupPassphrase={backupPassphrase}
-                  onBackupPassphraseChange={setBackupPassphrase}
-                  onExportCardsJson={inShell() ? () => void exportCardsJsonForAndroid(dir) : undefined}
-                  onExportAnkiTsv={() => {
-                    // Anki 词表是纯文本，浏览器里也能直接下载。
-                    downloadAnkiTsv(cards);
-                    setNotice(`已导出 ${cards.length} 张卡片的 Anki 词表 (.tsv)`);
-                  }}
                   mcpServerEnabled={mcpServerEnabled}
+                  onBackupPassphraseChange={setBackupPassphrase}
                   onSave={async (next, key, enabled) => {
                     const updated = {
                       ...next,
@@ -2685,6 +2643,14 @@ export function Workspace() {
                     setApiKey(key);
                     setPersonalizationOn(personalizationEnabled(updated.raw));
                   }}
+                  onBack={() => navigate("inbox")}
+                  onPickRestoreFile={() => restoreRef.current?.click()}
+                  onExportBackup={() => {
+                    // 壳内导出走保存对话框（见 exportBackup）；浏览器体验模式跳过。
+                    void exportBackup(true).catch((err) => setError(`导出备份失败：${err instanceof Error ? err.message : String(err)}`));
+                  }}
+                  onExportCardsJson={inShell() ? () => void exportCardsJsonForAndroid(dir) : undefined}
+                  notify={{ notice: setNotice, error: setError }}
                 />
               ) : null}
               {page === "stats" ? (
