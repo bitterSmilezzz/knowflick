@@ -170,7 +170,12 @@ rc2 已经在真机上跑通核心闭环，但 macOS 端仍有若干**「在别�
   正文按 WCAG AA 4.5:1、大字 3:1 判定，实测深色主题 0 处违规。
   **不能人工改 DOM 的 `data-appearance` 来测**：那样 CSS 变量不会跟着切，量出的「白底浅字」是假象
   （人工注入量出 5 处，真路径 0 处——这个坑已记进交接）。把门槛调严后该断言会红（已实测）。
-- **仍未做**：中文标点挤压（如 `text-spacing-trim`）仍需真人眼判。
+- **仍未做**：中文标点挤压仍需真人眼判。
+- **实测结论（2026-12-03）**：`CSS.supports("text-spacing-trim","space-first")` 在本机浏览器返回 true，
+  但对「「测试」，（标点）——结尾。」这类全角标点文本，设 `text-spacing-trim: space-first` 前后宽度
+  **完全无变化（delta = 0）**——在当前字体栈（-apple-system / PingFang）下该属性没有可见效果。
+  所以**不新增这个 CSS 属性**：加了也不会改善，只会给人「已经做了标点挤压」的错觉。
+  这一项保持「需真人眼判」，不靠套属性收口。
 - **已核查并确认无缺陷**（2026-12-03，浏览器实测）：中文长标题的换行与截断本来就是对的——
   列表行 `.ws-entry-title` / `.ws-entry-summary` 是 `white-space: nowrap` + `overflow: hidden` +
   `text-overflow: ellipsis`，长标题正确显示省略号且右边界不超出父容器（实测 right 461/503 vs parent 503）；
