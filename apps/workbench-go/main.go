@@ -14,6 +14,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"knowflick.local/workbench-go/internal/cli"
 	"knowflick.local/workbench-go/internal/dataroot"
 	"knowflick.local/workbench-go/internal/library"
@@ -62,7 +63,8 @@ func main() {
 		log.Fatal("请先运行 tools/build_workbench_go.sh")
 	}
 	// 只有本应用的默认库在首启时直接可写；-library 指定的外部库保持只读（ADR-0009）。
-	service := &PreviewService{initialPath: initialPath, initialWritable: defaultLibrary}
+	notificationService := notifications.New()
+	service := &PreviewService{initialPath: initialPath, initialWritable: defaultLibrary, notifier: notificationService}
 	// 邮箱服务单独一个：它要写库，只读预览时自己会拒绝。
 	mailService := &MailService{preview: service}
 	// 订阅服务单独一个：列表只要求库已打开，写操作自己检查可写。
@@ -75,8 +77,13 @@ func main() {
 	// 退出时兜底保存窗口几何：移动/缩放的防抖计时器可能还没触发。
 	var flushWindowGeometry func()
 	app := application.New(application.Options{
-		Name:     "KnowFlick",
-		Services: []application.Service{application.NewService(service), application.NewService(mailService), application.NewService(subscriptionService)},
+		Name: "KnowFlick",
+		Services: []application.Service{
+			application.NewService(service),
+			application.NewService(mailService),
+			application.NewService(subscriptionService),
+			application.NewService(&optionalNotificationService{service: notificationService}),
+		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.knowflick.workbench",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
@@ -128,6 +135,15 @@ func main() {
 		EnableFileDrop: true,
 	})
 	service.window = window
+	notificationService.OnNotificationResponse(func(result notifications.NotificationResult) {
+		if result.Error != nil {
+			log.Printf("读取原生通知响应失败：%v", result.Error)
+			return
+		}
+		if shouldOpenReviewNotification(result.Response) {
+			app.Event.Emit(notificationEvent, notificationReviewAction)
+		}
+	})
 	// 窗口位置与尺寸记忆（P0-3）：存在资料库目录的 settings.json 里，不进库。
 	flushWindowGeometry = attachWindowGeometry(app, window, filepath.Dir(initialPath))
 	// macOS 应用菜单栏：中文菜单 + KnowFlick 自己的命令。菜单点击通过

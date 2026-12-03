@@ -94,6 +94,7 @@ import { EntryInspector } from "./EntryInspector";
 import { CaptureDialog } from "./CaptureDialog";
 import { WorkspaceSettings } from "./WorkspaceSettings";
 import { usePaneLayout } from "./usePaneLayout";
+import { notificationActionToPage } from "./menuActions";
 import { SubscriptionsView } from "./SubscriptionsView";
 import { NotesView } from "./NotesView";
 import type { NotesState } from "../../domain/note";
@@ -639,8 +640,16 @@ export function Workspace() {
         navigate(id as Page);
       }
     };
+    const onNotification = (event: Event) => {
+      const next = notificationActionToPage((event as CustomEvent<string>).detail);
+      if (next) navigate(next as Page);
+    };
     window.addEventListener("knowflick:menu", onMenu);
-    return () => window.removeEventListener("knowflick:menu", onMenu);
+    window.addEventListener("knowflick:notification-action", onNotification);
+    return () => {
+      window.removeEventListener("knowflick:menu", onMenu);
+      window.removeEventListener("knowflick:notification-action", onNotification);
+    };
   }, [page, loading, busy, layout]);
 
   // 原生拖放（macOS）：Go 侧已把文件内容读出来，这里转成 File 再走同一条导入流程，

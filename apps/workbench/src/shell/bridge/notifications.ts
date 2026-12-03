@@ -1,26 +1,34 @@
-/** 系统通知：桌面走 Go 的 macOS 通知中心；浏览器退化为 Web Notification。 */
+/** 系统通知：桌面走 Go 的原生通知中心；浏览器使用 Web Notification。 */
 import { call, isDesktopShell } from "./wails";
 
 export async function isPermissionGranted(): Promise<boolean> {
-  return true;
+  if (isDesktopShell()) {
+    return call<boolean>("main.PreviewService.CheckSystemNotificationPermission");
+  }
+  return typeof Notification !== "undefined" && Notification.permission === "granted";
 }
 
 export async function requestPermission(): Promise<"granted" | "denied" | "default"> {
-  return "granted";
+  if (isDesktopShell()) {
+    return (await call<boolean>("main.PreviewService.RequestSystemNotificationPermission")) ? "granted" : "denied";
+  }
+  if (typeof Notification === "undefined") return "denied";
+  return Notification.requestPermission();
 }
 
 export async function sendNotification(options?: { title?: string; body?: string }): Promise<void> {
   const title = options?.title ?? "KnowFlick";
   const body = options?.body ?? "该回顾一下了";
   if (isDesktopShell()) {
-    try {
-      await call("main.PreviewService.SendSystemNotification", title, body);
-      return;
-    } catch {
-      // 落到浏览器分支，至少给个可见提示
-    }
+    // 原生失败就交给调用方显示错误；不能再发一条浏览器通知冒充成功。
+    await call("main.PreviewService.SendSystemNotification", title, body);
+    return;
   }
-  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-    new Notification(title, { body });
-  }
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const notification = new Notification(title, { body });
+  notification.onclick = () => {
+    window.focus();
+    window.dispatchEvent(new CustomEvent("knowflick:notification-action", { detail: "review" }));
+    notification.close();
+  };
 }

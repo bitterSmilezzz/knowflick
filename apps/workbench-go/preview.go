@@ -35,6 +35,7 @@ type PreviewService struct {
 	mailContext     context.Context
 	cancelMail      context.CancelFunc
 	onMailChanged   func(int)
+	notifier        systemNotificationCenter
 
 	asrMu        sync.Mutex
 	asrDownloads map[string]*AsrDownloadState

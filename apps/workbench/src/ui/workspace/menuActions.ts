@@ -11,3 +11,8 @@ const menuPages = new Set(["inbox", "library", "quiz", "settings"]);
 export function menuActionToPage(action: string): string | undefined {
   return menuPages.has(action) ? action : undefined;
 }
+
+/** 通知响应只有明确的复盘动作才跳页；关闭通知或未知动作不导航。 */
+export function notificationActionToPage(action: string): string | undefined {
+  return action === "review" ? "review" : undefined;
+}

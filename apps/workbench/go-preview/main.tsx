@@ -170,6 +170,7 @@ function Preview() {
     let disposed = false;
     let off: (() => void) | undefined;
     let offMenu: (() => void) | undefined;
+    let offNotification: (() => void) | undefined;
     let offDrop: (() => void) | undefined;
     // 后台邮箱同步写入库后由原生侧发事件；共享 Workspace 也监听同名 DOM 事件。
     // @ts-expect-error: Wails 构建时注入的虚拟模块
@@ -184,13 +185,18 @@ function Preview() {
         const action = typeof event?.data === "string" ? event.data : "";
         if (action) window.dispatchEvent(new CustomEvent("knowflick:menu", { detail: action }));
       });
+      // 原生通知点击：Go 侧只发已识别的复盘动作，共享工作台负责导航。
+      offNotification = runtime.Events?.On?.("knowflick:notification-action", (event: { data?: unknown }) => {
+        const action = typeof event?.data === "string" ? event.data : "";
+        if (action) window.dispatchEvent(new CustomEvent("knowflick:notification-action", { detail: action }));
+      });
       // 原生拖放：Go 侧读出文件内容后发过来，共享前端复用同一条导入流程。
       offDrop = runtime.Events?.On?.("knowflick:dropped-files", (event: { data?: unknown }) => {
         const files = Array.isArray(event?.data) ? event.data : [];
         if (files.length) window.dispatchEvent(new CustomEvent("knowflick:dropped-files", { detail: files }));
       });
     }).catch(() => {});
-    return () => { disposed = true; off?.(); offMenu?.(); offDrop?.(); };
+    return () => { disposed = true; off?.(); offMenu?.(); offNotification?.(); offDrop?.(); };
   }, []);
   const notes = lib?.page.notes ?? [];
   const selected = notes.find((n) => n.id === selectedId) ?? null;
