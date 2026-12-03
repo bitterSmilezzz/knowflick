@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GUARD = ROOT / "tools/check_release_matrix.py"
 WORKFLOW = ROOT / ".github/workflows/workbench-release.yml"
 ASSEMBLE = ROOT / "tools/assemble_workbench_release.sh"
-RELEASE_DOC = ROOT / "docs/workbench_RELEASE_0.9.0-rc2.md"
+# 不再写死某个版本：已发布的说明由「冻结规则」单独守，档位检查走 guard.release_doc_path()。
 
 
 def load_guard():
@@ -38,13 +38,12 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         self.originals = {
             "workflow": WORKFLOW.read_text(encoding="utf-8"),
             "assemble": ASSEMBLE.read_text(encoding="utf-8"),
-            "doc": RELEASE_DOC.read_text(encoding="utf-8"),
         }
 
     def tearDown(self) -> None:
         WORKFLOW.write_text(self.originals["workflow"], encoding="utf-8")
         ASSEMBLE.write_text(self.originals["assemble"], encoding="utf-8")
-        RELEASE_DOC.write_text(self.originals["doc"], encoding="utf-8")
+
 
     def run_guard(self) -> subprocess.CompletedProcess[str]:
         # 退出码取自守卫本身，**不经管道**。
@@ -82,22 +81,70 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         self.assertIn("windows-x64.exe", result.stderr, "报错要指出具体缺哪一档")
 
     def test_release_doc_offering_exe_must_fail(self) -> None:
-        RELEASE_DOC.write_text(
-            self.originals["doc"] + "\n- Windows 用户请下载 windows-x64.exe 安装。\n",
-            encoding="utf-8",
-        )
-        result = self.run_guard()
+        # 用守卫自己解析出的「当前文案」：版本已发版时那是 *-DRAFT.md，
+        # 写死已发布的 rc2 会让这条测试变成「守历史文件」。
+        live = self.guard.release_doc_path()
+        original = live.read_text(encoding="utf-8")
+        live.write_text(original + "\n- Windows 用户请下载 windows-x64.exe 安装。\n", encoding="utf-8")
+        try:
+            result = self.run_guard()
+        finally:
+            live.write_text(original, encoding="utf-8")
         self.assertNotEqual(result.returncode, 0, "发布说明引导下载 EXE 时必须报红")
         self.assertIn("Windows", result.stderr)
 
     def test_clarifying_absence_is_not_a_violation(self) -> None:
         # **宁可漏报也不误报**：说「本次不提供 EXE / DEB / Intel 版」是真话，不该报红。
-        RELEASE_DOC.write_text(
-            self.originals["doc"] + "\n- 本次不提供 EXE、DEB 与 Intel 版：这三档按 ADR-0044 暂缓。\n",
+        live = self.guard.release_doc_path()
+        original = live.read_text(encoding="utf-8")
+        live.write_text(
+            original + "\n- 本次不提供 EXE、DEB 与 Intel 版：这三档按 ADR-0044 暂缓。\n",
             encoding="utf-8",
         )
-        result = self.run_guard()
+        try:
+            result = self.run_guard()
+        finally:
+            live.write_text(original, encoding="utf-8")
         self.assertEqual(result.returncode, 0, f"澄清句被误报了：{result.stderr}")
+
+
+    def test_rewriting_published_release_note_must_fail(self) -> None:
+        # 造违规：把已发布说明里的一行「安装包」指引删掉（等于伪造用户当初拿到的文案）。
+        note = ROOT / "docs/workbench_RELEASE_0.1.0.md"
+        original = note.read_text(encoding="utf-8")
+        target = [l for l in original.splitlines() if l.startswith("| Linux（x86_64）")]
+        self.assertTrue(target, "测试自身的前提没了：0.1.0 说明里找不到安装包表格行")
+        note.write_text(original.replace(target[0] + "\n", ""), encoding="utf-8")
+        try:
+            result = self.run_guard()
+            self.assertNotEqual(result.returncode, 0, "删掉已发布说明的行时必须报红")
+            self.assertIn("已发布", result.stderr, "报错要说清是「已发布说明被改写」")
+        finally:
+            note.write_text(original, encoding="utf-8")
+
+    def test_appending_to_published_release_note_is_allowed(self) -> None:
+        # 本仓惯例：发布记录可以**续写**实测记录（0.1.0 就这样补过几行）。
+        # 只追加不删改旧行，不该报红——否则会逼着人为了过守卫去删已提交的内容。
+        note = ROOT / "docs/workbench_RELEASE_0.1.0.md"
+        original = note.read_text(encoding="utf-8")
+        note.write_text(original + "\n| 补记 | 发布后追加的一行实测记录 |\n", encoding="utf-8")
+        try:
+            result = self.run_guard()
+            self.assertEqual(result.returncode, 0, f"追加行被误报了：{result.stderr}")
+        finally:
+            note.write_text(original, encoding="utf-8")
+
+    def test_guard_reads_the_draft_not_the_published_note(self) -> None:
+        # 版本已发过版时，活文案在 *-DRAFT.md 里；检查已发布的旧说明等于没守。
+        draft = next((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md"), None)
+        self.assertIsNotNone(draft, "仓库里应有待发布草稿（*-DRAFT.md）")
+        original = draft.read_text(encoding="utf-8")
+        draft.write_text(original + "\n- Windows 用户请下载 windows-x64.exe 安装。\n", encoding="utf-8")
+        try:
+            result = self.run_guard()
+            self.assertNotEqual(result.returncode, 0, "草稿里引导下载 EXE 时必须报红——否则守的是历史文件")
+        finally:
+            draft.write_text(original, encoding="utf-8")
 
 
 if __name__ == "__main__":

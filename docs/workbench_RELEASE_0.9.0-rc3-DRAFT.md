@@ -1,0 +1,46 @@
+# KnowFlick Workbench 0.9.0-rc3（草稿，未发布）
+
+> **Status: not released.** 本文件是下一候选版的说明草稿。这些改动**已提交在分支 `workbench/p3-multidevice`，尚未推送、也未合并进 `main`**——
+> 所以既没发版，也没上过云端 CI。发布前必须先推送并让 CI 真正跑一遍。
+> 发布时才建 tag 并把标题改成正式版本号。
+> 已发布版本的说明在 `docs/workbench_RELEASE_<版本>.md`，**不要事后改写它们**——
+> 那是用户当初拿到的文案，改一个字都等于伪造历史（`tools/check_release_matrix.py` 只管待发布的那一份）。
+
+## 相对 0.9.0-rc2 的变化（已合并，未发版）
+
+- **发布范围收窄到 macOS arm64 单档**（[ADR-0044](adr/0044-macos-only-for-now.md)）：
+  Intel DMG、Windows EXE、Linux DEB 三档不再产出。发布矩阵、组装脚本与这份说明的一致性由
+  `tools/check_release_matrix.py` 守着（含 5 条反向测试）。
+  注意：rc2 当时**确实**提供了那三档，不受影响；此后版本才收窄。
+- **同步通道加密的迁移改为「远端就地加密」**（`RepushRemote`）：列举远端 → 按分片命名规则过滤 →
+  对还不是密文的对象同名加密上传，跨设备与历史修订一次全覆盖，名字不合规的文件（如备份包）原样不碰。
+  此前「本机重新生成分片再覆盖」只能覆盖本机推过的那一个。
+- 回执计数拆开（`objects / shardObjects / sealed / alreadySealed / notShards / failed`），
+  界面文案只用 `shardObjects` 说「共 N 个分片」，非分片文件单列。
+
+## 安装包
+
+- 只有一档：`KnowFlick-Workbench-<版本>-macos-arm64.dmg`（Apple Silicon / arm64）。
+  Intel Mac 装不上，属已接受的范围收窄；Windows 与 Linux 暂缓，没有对应产物。
+- 下载后先核对 `SHA256SUMS.txt`，可用 `gh attestation verify <安装包> --repo bitterSmilezzz/knowflick` 验证构建来源。
+- 安装与校验步骤见[安装和校验指南](INSTALL_UNSIGNED.md)。
+
+## 已知限制（本版仍未解决）
+
+1. **未签名、未公证**：macOS 首次打开需手动放行。
+2. **Intel / Windows / Linux 暂缓**：不产出安装包、不进验收门槛。恢复时须连同安装冒烟一起补回——
+   只加矩阵不加冒烟，等于发布一个从没验过的安装包。
+3. **同步仍是实验功能**：分片可加密上行，且能把远端已有明文就地加密一次覆盖；
+   但**没有真实 Nextcloud / S3 端点**，未在真机跑过「设口令 → 加密远端 → 另一台设备解密读取」全程，
+   也**没有外部密码学评审**。在验完之前不要把它当保密通道。
+4. **库锁与单篇加密未提供**（排到 1.0）：本机资料库没有整体加密，也没有单篇锁定。
+5. **真实模型端点未验**：0.9 硬门槛第 6 条（至少一个真实商用端点跑通出卡 / 问答 / 引用）至今没有凭据，因此未过。
+6. **素材来源待确认**：图标美术与 42 张底图在仓库里没有来源与授权记录，详见 [第三方组件与许可](../THIRD_PARTY_NOTICES.md)。
+7. **真实 IMAP 未验**：没有可用邮箱账号，只验了界面、校验与错误文案。
+
+## 发布前还要做的事
+
+- 跑完整门禁（本机需 `KF_BROWSER_MIN_FREE_MB=64`，这是环境妥协，交付时必须写明）。
+- 真人验证 7 项（通知横幅、单实例前置、⌥Space 唤起、Finder 拖放、首启五步、VoiceOver 朗读、标点挤压眼判）。
+- 至少一个真实模型端点通过（0.9 硬门槛第 6 条）。
+- 最后才建 tag：`python3 tools/check_release_matrix.py` 必须绿，它会在打 tag 前拦住三处档位不一致。

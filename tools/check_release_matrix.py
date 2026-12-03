@@ -41,6 +41,11 @@ def release_doc_path() -> Path:
             version = json.loads(PACKAGE_JSON.read_text(encoding="utf-8")).get("version") or "0"
         except (ValueError, OSError):
             version = "0"
+    # **优先待发布草稿**：版本号往往还没 bump，而当前 package.json 的版本（0.9.0-rc2）
+    # 早就发过版、那份说明此后不会再变——检查它等于没守活文案。
+    drafts = sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md"))
+    if drafts:
+        return drafts[0]
     exact = ROOT / f"docs/workbench_RELEASE_{version}.md"
     if exact.exists():
         return exact
@@ -127,7 +132,51 @@ def check_release_doc() -> None:
             )
 
 
+def check_published_notes_are_frozen() -> None:
+    """已发布说明里的**发布事实**不许事后改写。
+
+    为什么只守「发布事实」而不是整文件逐字相同：本仓惯例是发布记录写 docs/…RELEASE_…，
+    之后**可以续写实测记录**——0.1.0 就补过「main CI / 正式发布 / 下载校验」几行，那是对既成事实的补记，不是改写。
+    真正不能动的是会被读成「发布时提供了什么」的那些行：首段的范围声明、安装包下载指引、
+    首启验收记录、已知限制里的签名与平台条目。把它们改掉，就等于伪造用户当初拿到的文案。
+    """
+    import subprocess
+
+    docs = ROOT / "docs"
+    published = subprocess.run(
+        ["git", "tag", "--list", "workbench-v*"],
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
+    if published.returncode != 0:
+        return  # 没有 git（例如打包出来的目录）就不判这条。
+    for tag in [t.strip() for t in published.stdout.splitlines() if t.strip()]:
+        version = tag.removeprefix("workbench-v")
+        rel = docs / f"workbench_RELEASE_{version}.md"
+        if not rel.exists():
+            continue
+        shown = subprocess.run(
+            ["git", "show", f"{tag}:docs/{rel.name}"],
+            capture_output=True, text=True, cwd=str(ROOT),
+        )
+        if shown.returncode != 0:
+            continue  # 该 tag 上本来没有这份文件。
+        # 已发布文案里的每一行都必须还在（删改一行即视为改写）；
+        # 新增行（续写实测记录）允许。
+        current = rel.read_text(encoding="utf-8")
+        missing = [
+            line for line in shown.stdout.splitlines()
+            if line.strip() and line not in current.splitlines()
+        ]
+        if missing:
+            first = missing[0].strip()[:60]
+            problems.append(
+                f"{rel.relative_to(ROOT)} 改了已发布 tag {tag} 上的内容（{len(missing)} 行不见了，首行：「{first}」）。"
+                "已发布的**发布事实**不许事后改写；新事实写进下一个版本（*-DRAFT.md），"
+                "续写实测记录请只**追加**行，不要改旧行。"
+            )
+
 def main() -> int:
+    check_published_notes_are_frozen()
     check_workflow()
     check_assemble()
     check_release_doc()
