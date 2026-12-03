@@ -2048,36 +2048,15 @@ export function Workspace() {
 
           <nav className="ws-nav-group" aria-label="知识库">
             <p className="ws-group-label">知识库</p>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "library" ? "page" : undefined}
-              onClick={() => navigate("library")}
-            >
-              <Icon name="library" /><span>全部知识</span>
-              <NavCount count={counts.library} />
-            </button>
+            <NavRow icon="library" label="全部知识" current={page === "library"} count={counts.library} onClick={() => navigate("library")} />
             {/* 收藏与归档是「库」的筛选，不是并列的一级目的地。 */}
             <details className="ws-nav-details" open={page === "favorites" || page === "archive"}>
               <summary className="ws-nav-summary">
                 筛选
                 <NavCount count={counts.favorites + counts.archive} />
               </summary>
-              <button
-                className="ws-nav-row"
-                aria-current={page === "favorites" ? "page" : undefined}
-                onClick={() => navigate("favorites")}
-              >
-                <Icon name="star" /><span>收藏</span>
-                <NavCount count={counts.favorites} />
-              </button>
-              <button
-                className="ws-nav-row"
-                aria-current={page === "archive" ? "page" : undefined}
-                onClick={() => navigate("archive")}
-              >
-                <Icon name="archive" /><span>已归档</span>
-                <NavCount count={counts.archive} />
-              </button>
+              <NavRow icon="star" label="收藏" current={page === "favorites"} count={counts.favorites} onClick={() => navigate("favorites")} />
+              <NavRow icon="archive" label="已归档" current={page === "archive"} count={counts.archive} onClick={() => navigate("archive")} />
             </details>
             {tags.length ? (
               <details className="ws-nav-details">
@@ -2118,91 +2097,25 @@ export function Workspace() {
               open={["brain", "briefing", "artifacts", "stats", "quiz", "review-facts", "profile", "goals", "projects", "creative"].includes(page)}
             >
             <summary className="ws-nav-summary ws-group-label">应用</summary>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "brain" ? "page" : undefined}
-              onClick={() => navigate("brain")}
-            >
-              <Icon name="ask" /><span>知识问答</span>
-            </button>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "briefing" ? "page" : undefined}
-              onClick={() => navigate("briefing")}
-            >
-              <Icon name="brief" /><span>认知简报</span>
-            </button>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "artifacts" ? "page" : undefined}
-              onClick={() => navigate("artifacts")}
-            >
-              <Icon name="layers" /><span>产物库</span>
-            </button>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "stats" ? "page" : undefined}
-              onClick={() => navigate("stats")}
-            >
-              <Icon name="brief" /><span>统计</span>
-            </button>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "quiz" ? "page" : undefined}
-              onClick={() => navigate("quiz")}
-            >
-              <Icon name="ask" /><span>知识测验</span>
-            </button>
+            <NavRow icon="ask" label="知识问答" current={page === "brain"} onClick={() => navigate("brain")} />
+            <NavRow icon="brief" label="认知简报" current={page === "briefing"} onClick={() => navigate("briefing")} />
+            <NavRow icon="layers" label="产物库" current={page === "artifacts"} onClick={() => navigate("artifacts")} />
+            <NavRow icon="brief" label="统计" current={page === "stats"} onClick={() => navigate("stats")} />
+            <NavRow icon="ask" label="知识测验" current={page === "quiz"} onClick={() => navigate("quiz")} />
             {/* R4/D03：复盘页此前**没有任何入口**——视图写好了，用户却进不去。
                 入口补上，D09 的主动回顾也住在这里。 */}
-            <button
-              className="ws-nav-row"
-              aria-current={page === "review-facts" ? "page" : undefined}
-              onClick={() => navigate("review-facts")}
-            >
-              <Icon name="archive" /><span>复盘</span>
-            </button>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "profile" ? "page" : undefined}
-              onClick={() => navigate("profile")}
-            >
-              <Icon name="ask" /><span>我的记忆</span>
-            </button>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "goals" ? "page" : undefined}
-              onClick={() => navigate("goals")}
-            >
-              <Icon name="star" /><span>目标</span>
-            </button>
+            <NavRow icon="archive" label="复盘" current={page === "review-facts"} onClick={() => navigate("review-facts")} />
+            <NavRow icon="ask" label="我的记忆" current={page === "profile"} onClick={() => navigate("profile")} />
+            <NavRow icon="star" label="目标" current={page === "goals"} onClick={() => navigate("goals")} />
             {/* R4/D06：项目记忆的 UI 入口（数据层早就有了，界面这批补上）。 */}
-            <button
-              className="ws-nav-row"
-              aria-current={page === "projects" ? "page" : undefined}
-              onClick={() => navigate("projects")}
-            >
-              <Icon name="folder" /><span>项目记忆</span>
-            </button>
+            <NavRow icon="folder" label="项目记忆" current={page === "projects"} onClick={() => navigate("projects")} />
             {/* R4/D07：创作工作台（证据 → 大纲 → 修改 → 导出；不代发）。 */}
-            <button
-              className="ws-nav-row"
-              aria-current={page === "creative" ? "page" : undefined}
-              onClick={() => navigate("creative")}
-            >
-              <Icon name="edit" /><span>创作台</span>
-            </button>
+            <NavRow icon="edit" label="创作台" current={page === "creative"} onClick={() => navigate("creative")} />
             </details>
             {/* 温故复习是**高频入口**（每天都要用），不跟着「应用」一起折叠——
                 折叠起来用户就找不到每天要点开的那个按钮了。 */}
             {reviewEnabled ? (
-              <button
-                className="ws-nav-row"
-                aria-current={page === "review" ? "page" : undefined}
-                onClick={() => navigate("review")}
-              >
-                <Icon name="layers" /><span>温故复习</span>
-              </button>
+              <NavRow icon="layers" label="温故复习" current={page === "review"} onClick={() => navigate("review")} />
             ) : null}
           </nav>
 
