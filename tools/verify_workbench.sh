@@ -198,6 +198,8 @@ fi
   python3 -m unittest discover -s tools -p test_check_command_parity.py
   python3 -m unittest discover -s tools -p test_check_capability_ids.py
   python3 -m unittest discover -s tools -p test_check_capability_partition.py
+  # 这个反向测试不走 unittest（它直接导入守卫模块数登记表），所以直接执行而非 discover。
+  python3 tools/test_check_capability_reality.py
   python3 -m unittest discover -s tools -p test_workflow_paths.py
   python3 -m unittest discover -s tools -p test_desktop_ci_triggers.py
   python3 -m unittest discover -s tools -p test_check_frontend_error_text.py
@@ -226,6 +228,8 @@ fi
   # 统一功能图谱要把 182 项能力**恰好**分到 14 个域：漏一项读者会以为它不重要，
   # 重一项则「做完了没有」永远说不清。这两种漂移不会让别的东西报错。
   python3 tools/check_capability_partition.py
+  # 图谱说「未开始」但实现与用例都在——读到这种文档的接手人会重做一遍。
+  python3 tools/check_capability_reality.py
   # 前端把错误原样交给用户的地方也要有中文兜底。
   python3 tools/check_frontend_error_text.py
   # 会**落进用户数据**的文案也要中文（收件箱里直接显示的那些）。
