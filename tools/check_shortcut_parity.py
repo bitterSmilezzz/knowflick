@@ -32,6 +32,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+sys.path.insert(0, str(ROOT / "tools"))
+from windows_console import emit  # noqa: E402
+
 TABLE_FILE = ROOT / "apps/workbench-go/shortcut_table.go"
 MENU_FILE = ROOT / "apps/workbench-go/menu_service.go"
 HINTS_FILE = ROOT / "apps/workbench/src/domain/shortcuts.ts"
@@ -50,7 +53,7 @@ TS_ROW_RE = re.compile(r'"(?P<id>[^"]+)"\s*:\s*"(?P<display>[^"]+)"\s*,')
 
 def read(path: Path) -> str:
     if not path.exists():
-        print(f"::error::找不到 {path.relative_to(ROOT)}", file=sys.stderr)
+        emit(f"::error::找不到 {path.relative_to(ROOT)}", file=sys.stderr)
         sys.exit(1)
     return path.read_text(encoding="utf-8")
 
@@ -75,12 +78,12 @@ def parse_ts_hints(text: str) -> dict[str, str]:
 def main() -> int:
     go_table = parse_go_table(read(TABLE_FILE))
     if not go_table:
-        print("::error::shortcut_table.go 里一条表项都没解析出来——不能让解析失败看起来像通过", file=sys.stderr)
+        emit("::error::shortcut_table.go 里一条表项都没解析出来——不能让解析失败看起来像通过", file=sys.stderr)
         return 1
 
     ts_hints = parse_ts_hints(read(HINTS_FILE))
     if not ts_hints:
-        print("::error::shortcuts.ts 里没解析出 macShortcutHints——不能让解析失败看起来像通过", file=sys.stderr)
+        emit("::error::shortcuts.ts 里没解析出 macShortcutHints——不能让解析失败看起来像通过", file=sys.stderr)
         return 1
 
     problems: list[str] = []
@@ -113,10 +116,10 @@ def main() -> int:
 
     if problems:
         for problem in problems:
-            print(f"::error::{problem}", file=sys.stderr)
+            emit(f"::error::{problem}", file=sys.stderr)
         return 1
 
-    print(f"快捷键单一来源检查通过：{len(go_table)} 条在 Go 菜单表与前端提示表之间逐条一致")
+    emit(f"快捷键单一来源检查通过：{len(go_table)} 条在 Go 菜单表与前端提示表之间逐条一致")
     return 0
 
 
