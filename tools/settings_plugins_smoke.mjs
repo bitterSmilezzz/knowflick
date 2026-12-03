@@ -521,6 +521,24 @@ try {
   }
   assert.equal(browserSync.disabled, true, "浏览器内「立即同步」必须禁用——不能让用户以为点了就能同步");
   console.log("PASS 浏览器内「立即同步」禁用（不假装可用）");
+  // 口令行必须落在同步区内（右界不超出、且与保存按钮同排）：
+  // 这一行是「输入框 flex 1 1 200px + 两个按钮」拼出来的，窄栏或改样式时最容易错位，
+  // 而错位在功能测试里看不出来（元素仍在、点击也仍有效）。
+  const passphraseRow = await evaluate(
+    '(()=>{const sec=document.querySelector(\'[data-section="sync"]\');' +
+    'const i=sec&&sec.querySelector(\'[data-field="sync-passphrase"]\');' +
+    'const b=sec&&sec.querySelector(\'[data-action="sync-save-passphrase"]\');' +
+    'if(!i||!b)return{found:false};' +
+    'const si=sec.getBoundingClientRect(),bi=b.getBoundingClientRect(),ii=i.getBoundingClientRect();' +
+    'return{found:true,sectionRight:si.right,inputRight:ii.right,saveRight:bi.right,' +
+    'sameRow:Math.abs(ii.y-bi.y)<=2,inside:ii.right<=si.right+1&&bi.right<=si.right+1}})()'
+  );
+  if (!passphraseRow.found) {
+    assert.fail(`找不到同步口令输入或保存按钮：${JSON.stringify(passphraseRow)}`);
+  }
+  assert.equal(passphraseRow.inside, true, "口令行不能溢出同步区（右界须不超过区块右界）");
+  assert.equal(passphraseRow.sameRow, true, "口令输入与「保存口令」必须同排——换行会让它看起来像两件事");
+  console.log("PASS 口令行落在同步区内且与保存按钮同排");
   await check(
     'document.querySelector(\'[data-section="sync"]\').innerText.includes("撤不掉")',
     "撤销设备的边界写进界面：撤不掉已下载内容"

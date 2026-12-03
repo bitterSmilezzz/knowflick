@@ -160,7 +160,9 @@ export function WorkspaceSettings({
       await writeSyncPassphrase(dir, value);
       setSyncPassphrase(value);
       setSyncPassphraseDraft("");
-      setSyncMessage("已保存同步口令。新推送的分片以密文上行；远端已有的明文分片仍可读，重新上传同名分片后即变成密文。");
+      // 不能说「重新上传同名分片后即变成密文」——引擎 Push 见到同名对象就 Skip，
+      // 同名分片永远不会被重传，那句话在当前逻辑下不成立。
+      setSyncMessage("已保存同步口令。新推送的分片以密文上行；远端已有的明文分片仍可读，改动后会以新版本号上传为密文（边读边迁）。彻底迁移需要「全部重推」，尚未实现。");
     } catch (err) {
       setSyncMessage("保存同步口令失败：" + userError(err));
     }
@@ -865,8 +867,9 @@ export function WorkspaceSettings({
                     ) : (
                       <>
                         目前是<b>明文同步</b>——分片不以密文上行。
-                        在下面设置同步口令即可开启加密；已上传的旧明文分片会原样透传，
-                        重新推送一次后才会变成密文。
+                        在下面设置同步口令即可开启加密。<b>注意</b>：远端已有的明文分片不会被自动改写
+                        （对象名按明文内容寻址，同名就跳过），所以它们是<b>边读边迁</b>：只读不改的内容仍是明文，
+                        改动过的实体会以新版本号上传为密文。彻底迁移需要「全部重推」功能，尚未实现。
                       </>
                     )}
                   </p>
