@@ -126,6 +126,14 @@ if [ "$SCOPE" != web ]; then
   run_step "Go 静态检查" go vet -p "${KF_GO_PARALLEL:-2}" ./...
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
+  # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
+  # 单项在最重的 library 包上要 54 秒（本机实测），所以只在 go 分片里跑；
+  # 想跳过用 KF_SKIP_RACE=1（本地快速迭代时用，CI 永远跑）。
+  if [ "${KF_SKIP_RACE:-0}" = "1" ]; then
+    echo "跳过数据竞争检测（KF_SKIP_RACE=1）"
+  else
+    run_step "数据竞争检测" bash "$ROOT/tools/verify_go_race.sh"
+  fi
   # 回环判定要与 TypeScript 逐条对拍：这一条要 Go + 前端 node_modules 两套都在。
   # 它在 go 分片里，因为主要成本是编译 Go；CI 的 go-checks job 先跑过 npm ci。
   cd "$ROOT"
