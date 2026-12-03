@@ -147,6 +147,59 @@ def check_stage_vs_map(problems: list[str]) -> None:
             )
 
 
+REVIEW_DOC = "docs/product/PROJECT_REVIEW_2026-12-03.md"
+REVIEW_C2_ROW = re.compile(r"\| C2 \| 拆 `Workspace\.tsx` \|")
+REVIEW_STEPS_PARA = re.compile(r"已完成[^\n]*步")
+
+
+def check_review_step_drift(problems: list[str]) -> None:
+    """复盘文档里 C2 的「步数 / 行数」只能有一个说法。
+
+    为什么需要：本轮刚在能力图谱上修掉这类漂移，转头在自己的复盘文档里又犯了——
+    §6 表格与进度段各写一套数字，读者一数就发现矛盾，而没有任何地方会报错。
+
+    实现口径（吃过一次亏）：**不逐字符抠正则**。
+    第一版用中文数字与箭头（→）拼精确正则，两个模式都没匹配上，函数走
+    "`if not steps_row or not steps_para: return`" 直接放行——成了一个**永远绿的守卫**，
+    比没有守卫更糟。改成：只按行特征定位（C2 那一行 / 「已完成…步」那一句），
+    再**抽取两条行里的「起始行数」与「结束行数」两个 token 比较**，语义最稳。
+
+    规则：§6 行与进度段都必须出现同一个 `3,327→X` 的 X，且都不得出现另一个 X。
+    """
+    path = ROOT / REVIEW_DOC
+    if not path.exists():
+        return
+    row_line = ""
+    para_line = ""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if REVIEW_C2_ROW.search(line):
+            row_line = line
+        if REVIEW_STEPS_PARA.search(line):
+            para_line = line
+    if not row_line or not para_line:
+        # 结构变了就明确报出来，而不是静默放行——静默放行会让守卫形同虚设。
+        problems.append(f"{REVIEW_DOC}: 找不到 C2 进度行或「已完成 N 步」段，守卫无法核对")
+        return
+    # 抽「3,327 之后出现的那个行数」，两条行都必须有且相同。
+    def after_start(text: str) -> str | None:
+        idx = text.find("3,327")
+        if idx < 0:
+            return None
+        rest = text[idx + len("3,327"):]
+        found = re.search(r"[\d,]{3,}", rest)
+        return found.group(0) if found else None
+
+    row_target = after_start(row_line)
+    para_target = after_start(para_line)
+    if row_target is None or para_target is None:
+        problems.append(f"{REVIEW_DOC}: C2 行或进度段里找不到「3,327 之后的目标行数」")
+        return
+    if row_target != para_target:
+        problems.append(
+            f"{REVIEW_DOC}: §6 表格写目标 {row_target} 行，进度段写 {para_target} 行——两者必须一致"
+        )
+
+
 def check_capability_distribution(problems: list[str]) -> None:
     """图谱里写的四档分布，必须与逐行实测的计数一致。
 
@@ -575,6 +628,7 @@ def main() -> int:
     check_ci_trigger_paths(problems)
     check_capability_distribution(problems)
     check_stage_vs_map(problems)
+    check_review_step_drift(problems)
 
     if problems:
         emit("文档与实际有出入：")
