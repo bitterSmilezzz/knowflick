@@ -151,13 +151,13 @@ import { EmbeddingEngine, syncCardEmbeddings, syncNoteChunkEmbeddings } from "..
 import { useModalFocus } from "./useModalFocus";
 import { dbLibrarySignature } from "../../shell/store";
 import { EXTERNAL_REFRESH_INTERVAL_MS, externalChangeDetected } from "./externalRefresh";
-import { DisabledEntry } from "./DisabledEntry";
 import "./workspace.css";
 import { userError } from "./userError";
 import { useSearchHistory } from "./useSearchHistory";
 import { useSubscriptionActions } from "./useSubscriptionActions";
 import { inkSavedNotice, saveInkMaterial } from "./inkNote";
 import { archiveTargets } from "./batchArchive";
+import { RecordModes } from "./RecordModes";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -1998,42 +1998,16 @@ export function Workspace() {
         }}
       >
         <div className="ws-nav-scroll">
-          <details className="ws-nav-details ws-record-options">
-            <summary className="ws-nav-summary">记录方式</summary>
-            <div className="ws-capture-modes" role="group" aria-label="记录方式">
-              <button type="button" className="ws-capture-mode" aria-label="手写笔记" disabled={loading || busy} onClick={() => setNotePad("ink")}>
-                <Icon name="edit" size={14} /><span>手写</span>
-              </button>
-              <button type="button" className="ws-capture-mode" aria-label="语音笔记" disabled={loading || busy} onClick={() => setNotePad("voice")}>
-                <Icon name="mic" size={14} /><span>语音</span>
-              </button>
-              {/* 插件没开时**不能**用 disabled：禁用按钮不可聚焦、不派发事件，
-                  键盘用户 Tab 不到、鼠标点了也没反应，连 title 都看不到——
-                  界面上就多出一个没人知道为什么灰掉的入口。
-                  改成 aria-disabled：照常可聚焦，点了说明原因与下一步。 */}
-              {asrEnabled ? (
-                <button type="button" className="ws-capture-mode" aria-label="导入音频转写" disabled={loading || busy} title="导入已有音频并转写" onClick={() => void transcribeAudio()}>
-                  <Icon name="upload" size={14} /><span>转写</span>
-                </button>
-              ) : (
-                <DisabledEntry
-                  className="ws-capture-mode"
-                  label="导入音频转写"
-                  reason="语音转写插件未启用"
-                  hint="到设置 →「功能模块与官方插件」里开启"
-                  onExplain={(message) => setNotice(message)}
-                >
-                  <Icon name="upload" size={14} /><span>转写</span>
-                </DisabledEntry>
-              )}
-              <button type="button" className="ws-capture-mode" aria-label="笔记转知识卡" disabled={loading || busy} title="把 Markdown 笔记拆成可复习的知识卡" onClick={() => notesRef.current?.click()}>
-                {/* 可见文字带出动作（它不是一种「记法」，是把 Markdown 笔记拆成知识卡）：
-                    写成「笔记」会与列表筛选页签的「笔记」同名——同一屏两个「笔记」
-                    指两件事，品味门禁的「重复 CTA」判定也会报红。 */}
-                <Icon name="card" size={14} /><span>笔记转卡</span>
-              </button>
-            </div>
-          </details>
+          <RecordModes
+            loading={loading}
+            busy={busy}
+            asrEnabled={asrEnabled}
+            onInk={() => setNotePad("ink")}
+            onVoice={() => setNotePad("voice")}
+            onTranscribe={() => void transcribeAudio()}
+            onPickNotesFile={() => notesRef.current?.click()}
+            explain={(message) => setNotice(message)}
+          />
 
           <nav className="ws-nav-group" aria-label="笔记">
             <p className="ws-group-label">笔记</p>
