@@ -38,8 +38,10 @@ on:
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
       # 发布说明被改也要触发：档位守卫守的正是这些文件（「已发布不许改写」那条尤其）。
-      # 一 份份列，不写 docs/workbench_RELEASE_*.md —— tools/workflow_paths.py 只支持
+      # 一份份列，不写 docs/workbench_RELEASE_*.md —— tools/workflow_paths.py 只支持
       # 字面路径与尾部 /**，中间带 * 的写法它会直接报错（拦住过一次）。
+      # 注意：这条守卫由 web-checks 执行（verify_workbench.sh 的静态守卫段在
+      # `if [ "$SCOPE" != go ]` 里），go-checks 不跑它。
       - 'docs/workbench_RELEASE_0.1.0.md'
       - 'docs/workbench_RELEASE_0.9.0-rc1.md'
       - 'docs/workbench_RELEASE_0.9.0-rc2.md'

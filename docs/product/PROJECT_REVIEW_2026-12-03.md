@@ -417,8 +417,8 @@
 > 「未打 tag 的精确名说明即使含『候选版』也必须受档位规则约束」。
 
 **CI 覆盖**：早先只把守卫加进了 workflow 的 `paths`，**没有运行步骤**，且 `paths` 里没有发布说明——
-改这些文件根本不会触发 CI，守卫等于只在本地生效。现在 `paths` 补了 `docs/workbench_RELEASE_*.md`
-与 ADR-0044，运行则走 `verify_workbench.sh`（`web` / `go` 两个 scope 都会执行到它）。
+改这些文件根本不会触发 CI，守卫等于只在本地生效。现在 `paths` 补了四份发布说明与 ADR-0044（**逐份列**：`tools/workflow_paths.py` 只支持字面路径与尾部 `/**`，中间带 `*` 会报错），运行则走 `verify_workbench.sh`。
+**实测口径**：`verify_workbench.sh web` 会执行到它（日志第 291 行有「发布档位一致…」）；`go` scope **不执行**——静态守卫整段在 `if [ "$SCOPE" != go ]` 里，而 CI 的 go-checks 调的就是 `go`。所以这条守卫实际由 **web-checks** 覆盖，go-checks 不覆盖它。
 
 **发布路径的两处收尾（2026-12-03 续）**：
 - `GA_PLAN` 的「Windows/Linux 首启：CI 已做」已与代码相反（那两个 job 已移除），改为「暂缓，CI 不再覆盖该档」，并如实注明 0.1.0/rc2 当时确实做过。
