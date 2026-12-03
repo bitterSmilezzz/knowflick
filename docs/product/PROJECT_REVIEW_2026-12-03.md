@@ -460,12 +460,15 @@
 
 数字必须带口径，否则会随远端变化而失真：
 
-| 项 | 实测值 | 怎么核的 |
+| 项 | 情况 | 怎么核的（自己重跑，别抄这里） |
 | --- | --- | --- |
-| 分支 | `workbench/p3-multidevice`，**远端不存在同名分支**（`git ls-remote --heads` 返回 0 行） | 只在本机，未推送 |
-| 未推送提交 | **222**（`origin/main..HEAD`） | `git fetch origin` 成功后计数；`origin/main` 仍在 `be8194bb` |
-| 相对上一个 tag | 251 个提交（`workbench-v0.9.0-rc2..HEAD`） | 同上 |
-| 云端 CI | **这批代码一次都没跑过**：三个 `workbench-v*` tag 都不含本分支 HEAD（`git merge-base --is-ancestor` 逐一为假） | 所以「门禁绿」始终只有本机证据 |
+| 分支 | `workbench/p3-multidevice`，**远端不存在同名分支** | `git fetch origin && git ls-remote --heads origin 'workbench/*'` 为空即确认 |
+| 未推送提交 | 数量持续增长，**不在这里写死** | `git fetch origin && git log --oneline origin/main..HEAD \| wc -l` |
+| 相对上一个 tag | 同上，不写死 | `git log --oneline workbench-v0.9.0-rc2..HEAD \| wc -l` |
+| 云端 CI | **这批代码一次都没跑过**（三个 `workbench-v*` tag 都不含本分支 HEAD） | 逐 tag `git merge-base --is-ancestor HEAD <tag> \|\| echo 不含`；所以「门禁绿」始终只有本机证据 |
+
+> **为什么不写具体数字**：早先这张表写了「222 个提交」，而写它的那次提交本身就把数字变成 223——
+> 一张每提交一次就立刻过期、重跑就会不符的表，比不写更糟。留下核法，数字现算。
 
 > 上一次交付曾用**未刷新的** `origin/main` 报出这个数字。数值恰好仍是 222，但那是运气——
 > 仓库铁律要求接活前 `git fetch`，报数字前同样要刷，否则「未推送 N 个」可能整个方向都是错的。
