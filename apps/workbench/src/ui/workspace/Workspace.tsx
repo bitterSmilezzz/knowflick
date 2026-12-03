@@ -136,9 +136,6 @@ import { DEFAULT_ASR_MODEL, realtimeFactor, titleFromTranscript } from "../../do
 import { pluginEnabledIn } from "../../domain/pluginSettings";
 import {
   isDue,
-  itemsToMaterials,
-  parseSubscriptionPayload,
-  requestUrlFor,
   type Subscription,
 } from "../../domain/subscription";
 import {
@@ -158,6 +155,7 @@ import { DisabledEntry } from "./DisabledEntry";
 import "./workspace.css";
 import { userError } from "./userError";
 import { useSearchHistory } from "./useSearchHistory";
+import { useSubscriptionActions } from "./useSubscriptionActions";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -1439,65 +1437,27 @@ export function Workspace() {
       .catch((err) => console.warn("读取订阅源失败:", err));
   }, [dir]);
 
-  const addSubscription = async (sub: Subscription) => {
-    if (!inShell()) throw new Error("订阅源保存在桌面端的 SQLite 里，请在桌面客户端添加");
-    await dbSaveSubscription(sub, dir);
-    setSubscriptions((prev) => [sub, ...prev]);
-    setNotice(`已添加订阅：${sub.title}`);
-  };
-
-  const toggleSubscription = async (sub: Subscription, active: boolean) => {
-    const next = { ...sub, isActive: active };
-    if (inShell()) await dbSaveSubscription(next, dir);
-    setSubscriptions((prev) => prev.map((s) => (s.id === sub.id ? next : s)));
-  };
-
-  const removeSubscription = async (sub: Subscription) => {
-    // 删除订阅是不可撤销的（`db_delete_subscription` 是硬删除，没有回收站）。
-    // 二次确认由订阅页的删除按钮负责（`requestDelete` → `confirm.request`），
-    // 这里是被确认之后才走到的一步。
-    if (inShell()) await dbDeleteSubscription(sub.id, dir);
-    setSubscriptions((prev) => prev.filter((s) => s.id !== sub.id));
-    setNotice(`已删除订阅：${sub.title}`);
-  };
-
-  /**
-   * 抓一次订阅。新条目按 sourceUrl 去重后进收件箱素材层（Layer 1），
-   * 不直接生成卡片——提炼仍然由用户/模型决定。
-   */
-  const pollSubscription = async (sub: Subscription) => {
-    await act(async () => {
-      if (!inShell()) throw new Error("浏览器无法跨站抓取，订阅抓取请在桌面客户端进行");
-      setBusyLabel(`正在抓取「${sub.title}」…`);
-      const url = requestUrlFor(sub);
-      const response = await fetchClip(url);
-      const items = parseSubscriptionPayload(sub, response.text);
-      if (items.length === 0) throw new Error("这次没有解析出条目，检查订阅地址是否为有效的 feed / GitHub 仓库");
-
-      const { materials: incoming, skipped } = itemsToMaterials(
-        items,
-        materials.map((m) => m.sourceUrl || ""),
-        sub
-      );
-      for (const entry of incoming) {
-        await updateMaterial({
-          ...makeMaterial({ title: entry.title, text: entry.text, url: entry.url }),
-          metadataJson: entry.metadataJson,
-        });
-      }
-      const added = incoming.length;
-
-      const polledAt = Date.now();
-      await dbMarkSubscriptionPolled(sub.id, polledAt, dir);
-      setSubscriptions((prev) =>
-        prev.map((s) => (s.id === sub.id ? { ...s, lastPolledAt: polledAt } : s))
-      );
-      setNotice(
-        `「${sub.title}」抓取完成：新增 ${added} 条素材` +
-          (skipped > 0 ? `，${skipped} 条已存在或无链接` : "")
-      );
-    });
-  };
+  // 订阅四件事（批 2-C2 第三步）：抽成 useSubscriptionActions，
+  // 两条约定（只存桌面 SQLite、删除是硬删除）写进了那个模块的签名与注释。
+  const subscriptionActions = useSubscriptionActions({
+    dir,
+    materials,
+    storeMaterial: async (m) => { await updateMaterial(m as RawMaterial); },
+    act: (action) => act(action),
+    setBusyLabel,
+    setNotice,
+    setSubscriptions,
+    saveSubscription: dbSaveSubscription,
+    deleteSubscription: dbDeleteSubscription,
+    markPolled: dbMarkSubscriptionPolled,
+    fetchClip: async (url) => fetchClip(url),
+    inShell,
+    now: () => Date.now(),
+  });
+  const addSubscription = subscriptionActions.add;
+  const toggleSubscription = subscriptionActions.toggle;
+  const removeSubscription = subscriptionActions.remove;
+  const pollSubscription = subscriptionActions.poll;
 
   /**
    * 语音导入：选一个音频文件 → 本地 Whisper 转写 → 落成收件箱素材。
