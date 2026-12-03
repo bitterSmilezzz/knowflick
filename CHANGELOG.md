@@ -27,10 +27,12 @@
   **窗口位置与尺寸记忆**（存 `settings.json` 的 `window` 一节，屏幕外的旧位置拉回主屏居中，新装居中启动）；
   **日志按天落文件** `<data_root>/logs/knowflick-YYYY-MM-DD.log` 保留 7 天，设置页可打开日志目录；
   **快捷键单一来源**（菜单补上 ⌘N「记录」，新增 `tools/check_shortcut_parity.py` 守漂移）；
-  **键盘可达性修复**（全局 Enter 处理曾劫持 `<summary>`，侧栏分组打不开、知识测验 Tab 不到）。
+  **键盘可达性修复**（全局 Enter 处理曾劫持 `<summary>`，侧栏分组打不开、知识测验 Tab 不到）；
+  **原生通知中心**（P1-4，`osascript` 已移除，支持分类与「打开复盘」动作，点击可跳复盘页）。
   详见[打磨计划](docs/product/MAC_POLISH_PLAN.md)。
-- 修复（可访问性，2026-12-03）：`usability_journey_smoke` 从 13 项扩到 17 项——Tab 主链路可达、
-  每个可见按钮有可访问名、键盘能走到知识测验、深色主题正文对比度达 WCAG AA。
+- 修复（可访问性，2026-12-03）：`usability_journey_smoke` 从 13 项扩到 18 项——Tab 主链路可达、
+  每个可见按钮有可访问名、键盘能走到知识测验、深色主题正文对比度达 WCAG AA、
+  通知点击跳复盘页且关闭通知不导航。
   macOS AX 目前只暴露菜单栏，WebView 正文列为[已知限制](docs/workbench_RELEASE_0.9.0-rc2.md)。
 
 - 工作台（P1-4 第一步）：**块身份与块切分落地**——新增 `src/domain/blockIdentity.ts`：`sliceBlocks` 与 Go `internal/library/chunker.go` **逐字对拍**（同一份夹具、块数/内容/偏移逐字段断言），`blockFingerprint` 给出块引用用的稳定 hash（归一化：去首尾空白、CRLF 转 LF、内部空白压成单空格——改字必变、纯排版空白不变）。
