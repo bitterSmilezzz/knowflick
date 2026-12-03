@@ -467,7 +467,7 @@
 | A5 | 门禁去重 + 本地/CI 口径守卫 | 0 | 无 | 0.2 天 | 套件数一致；删 CI 命令会报红 |
 | B1 | 推送分支 + 观察三 job | 1 | **授权** | 1 天 | 三个 job 全绿 |
 | C1 | 上 eslint（只开可判定规则） | 2 | 完成 | 0.5 天 | ✅ error=0（16 条存量已修）、29 条 warning 留作拆分时收敛；hook 规则先红后绿验证 |
-| C2 | 拆 `Workspace.tsx` | 2 | 进行中（十五步，3,327→3,041，-286） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏。**行数不再作为验收依据** |
+| C2 | 拆 `Workspace.tsx` | 2 | 进行中（十六步，3,327→3,030，-299） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏。**行数不再作为验收依据** |
 | C3 | 统一数据访问入口 | 2 | 完成（守卫部分） | 1–2 天 | ✅ 新增 check_data_entry.py：界面不许直接调用已包装命令；反向测试会造违规验证。**60 个文件迁移未做**（见下） |
 | C4 | `ensureSchema` 迁移化 | 2 | 完成 | 1 天 | ✅ 新建库盖章 user_version=1；未来版本可写打开被拒、只读打开放行；两处红绿验证 |
 | D1 | `-race` 独立 job | 3 | 完成 | 1 天 | ✅ 新增 go-race job + tools/verify_go_race.sh（两边同源）；本机 6 包全绿，造竞争→EXIT=1 |
@@ -478,7 +478,7 @@
 
 ### C2 的实际进度与剩余路径（2026-12-03 更新）
 
-**已完成十五步，3,327 → 3,041 行（-286）**，每步都零行为变化并跑完整门禁：
+**已完成十六步，3,327 → 3,030 行（-297）**，每步都零行为变化并跑完整门禁：
 
 | 步 | 抽出 | 结果 |
 | --- | --- | --- |
@@ -497,16 +497,17 @@
 | 13 | `ModuleDisabledNotice` + 4 条断言 | briefing 分支改用它；`dataNote` **必填无默认**（默认「不受影响」在别的模块上会成假承诺） |
 | 14 | `QuizPage` 抽取 + 4 条断言 | 右栏最后一支内联页壳；`Quiz` 仍由 prop 注入以保住懒加载；`data-page="quiz"` 与页头承诺被钉住 |
 | 15 | `SettingsPage` 抽取 + 3 条断言 | 中栏最大一支内联页壳（64 行、**10 个就地构造的回调**）。回调搬进组件、状态与副作用出口留在 Workspace（`notify` 只给 notice/error）。Workspace 3,075 → 3,041；清掉 **7 个**只有设置页在用的导入名（改的是 4 行 `import` 声明）。备份回执文案提成纯函数 `backupToDirectoryReceipt`，3 条断言钉住「完整／部分」「格式版本不写死」两种口径 |
+| 16 | `readerCallbacks` 抽取 + 5 条断言 | 中栏调用点上的两处内联回调：附件入口（3 条早退：取消返回 null、读不出字节时指路导入入口、正常按扩展名推 mime）与邮件摘要保存（顺序 store → markSaved → reload，与原实现逐字一致）。Workspace 3,041 → 3,030 |
 
 **剩余路径（按可达性排序，都要多轮）**：
 1. ~~侧栏尾段~~ **侧栏已全部搬出**（RecordModes / NavRow / NavResizer / 标签行 / 设置行均已完成）；
-2. 阅读区：**侧栏、右栏、设置页都已搬完**（第 1–15 步）。中栏各页本身早就**是独立组件**
+2. 阅读区：**侧栏、右栏、设置页、两处中栏回调都已搬完**（第 1–16 步）。中栏各页本身早就**是独立组件**
    （`StatsView` / `NotesView` / `MailboxView` / `ArtifactsView` / `SubscriptionsView` /
    `ReviewFactsView` / `ProfileGovernanceView` / `ProjectsView` / `CreativeView` / `Assistant`）——
    把它们当「剩余」是上一版的误记：**组件已经在，剩下的是调用点上的内联回调**。
    实际还剩三类：
-   a. `notes` 的 `onAddAttachment`（现挑图片 → 读字节 → 存媒体，内联在 Workspace）；
-   b. `mail` 的 `onSaveDigest`（组素材 + 写元数据，内联）；
+   a. ~~`notes` 的 `onAddAttachment`~~ 已完成（第 16 步，`pickAttachmentMedia`）；
+   b. ~~`mail` 的 `onSaveDigest`~~ 已完成（第 16 步，`saveMailDigest`）；
    c. `subscriptions` / `briefing` / `review-facts` / `profile` / `projects` / `creative` 的零星内联回调。
    这三类的共同风险是**早退路径**：本轮「选了但都已在归档区」被静默 return，
    正是因为只测了纯函数返回值、没测调用方路径。搬移时每条早退都要有新断言。

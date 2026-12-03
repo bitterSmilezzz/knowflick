@@ -91,6 +91,7 @@ import { Icon, sourceLabel, useSystemAppearance } from "./Icon";
 import { EntryInspector } from "./EntryInspector";
 import { CaptureDialog } from "./CaptureDialog";
 import { SettingsPage } from "./SettingsPage";
+import { pickAttachmentMedia, saveMailDigest } from "./readerCallbacks";
 import { usePaneLayout } from "./usePaneLayout";
 import { notificationActionToPage } from "./menuActions";
 import { SubscriptionsView } from "./SubscriptionsView";
@@ -121,14 +122,13 @@ import { setSoundEffectsEnabled } from "../../shell/sounds";
 import { parseNotesFile } from "../../domain/notes";
 import { parseEml } from "./emlParser";
 import { imageMimeOf } from "../../domain/mediaMime";
-import { base64ToBytes } from "../../shell/base64";
 import { mergeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
 import { InkPad, VoiceRecorder } from "./NotePads";
 import { formatDuration, type InkDocument } from "../../domain/ink";
 import { documentFileKey, existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates } from "../../domain/nearDuplicate";
-import { emailBodyForAi, makeMailDigestMetadata, type MailDigestSource } from "../../domain/mail";
+import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
 import { mailSyncDueAccounts } from "../../shell/mail";
 import { DEFAULT_ASR_MODEL, realtimeFactor, titleFromTranscript } from "../../domain/asr";
@@ -2672,18 +2672,9 @@ export function Workspace() {
                   dir={dir}
                   ocrEnabled={ocrEnabled}
                   listShown={layout.listShown}
-                  onAddAttachment={inShell() ? async () => {
-                    const path = await pickImageFile();
-                    if (!path) return null;
-                    const file = await readDroppedFile(path);
-                    if (!file.dataB64) {
-                      // 文本类或读不出字节：这里只接图片，别的格式走「导入」入口。
-                      throw new Error("这张图片读不出内容，请改用导入入口选择文件");
-                    }
-                    const mime = imageMimeOf(file.name, file.mime);
-                    const bytes = base64ToBytes(file.dataB64);
-                    return saveMedia("image", mime, bytes, dir);
-                  } : undefined}
+                  onAddAttachment={inShell() ? () =>
+                    pickAttachmentMedia({ pickImageFile, readDroppedFile, saveMedia }, dir)
+                  : undefined}
                   onOpenEditor={layout.showCompactReader}
                   attachableMedia={materials
                     .filter((m) => m.mediaPath)
@@ -2706,16 +2697,14 @@ export function Workspace() {
                   onDigestTitleChange={setMailDigestTitle}
                   insights={insights}
                   personalizationOn={personalizationOn}
-                  onSaveDigest={async (title, markdown, sources) => {
-                    const material = makeMaterial({ title, text: markdown, url: "" });
-                    material.sourceType = "email-digest";
-                    // The source map is captured at request time, so a saved digest
-                    // still points at the right originals after the selection changes.
-                    material.metadataJson = makeMailDigestMetadata(sources);
-                    await storeMaterial(material, dir);
-                    setMailDigest(current => current ? { ...current, saved: true } : null);
-                    await load(true);
-                  }}
+                  onSaveDigest={(title, markdown, sources) =>
+                    // 顺序与原实现一致：store → 置「已保存」→ 整表 reload。
+                    saveMailDigest({ title, markdown, sources, dir }, {
+                      storeMaterial,
+                      markSaved: () => setMailDigest(current => current ? { ...current, saved: true } : null),
+                      reload: () => load(true),
+                    })
+                  }
                 />
               ) : null}
               {page === "subscriptions" ? (
