@@ -127,6 +127,10 @@ if [ "$SCOPE" != web ]; then
   # 它在 go 分片里，因为主要成本是编译 Go；CI 的 go-checks job 先跑过 npm ci。
   cd "$ROOT"
   run_step "回环判定两端对照" node tools/check_loopback_parity.mjs
+  # 构建入口本身也要在本地跑：CI 的 go-checks 用 tools/build_workbench_go.sh 产出
+  # assets/dist（go test 的嵌入产物）。本地此前只生成绑定、不跑这个脚本，
+  # 于是「脚本本身改坏了」只有 CI 能发现——2026-12-03 的口径守卫抓出来的。
+  run_step "Go 构建入口（产出前端 bundle 与绑定）" bash "$ROOT/tools/build_workbench_go.sh"
   # Wails 绑定 ↔ 前端调用点：Go 方法加了参数而前端没跟上，只有这一档能发现。
   # CI 的 go-checks job 会跑 tools/build_workbench_go.sh（重新生成绑定 + tsc
   # go-preview），本地门禁此前不跑——于是出现「本地绿、CI 红」。这里补上：
@@ -177,16 +181,10 @@ fi
   start_ui_server
   trap 'stop_ui_server' EXIT
 
-  # 品味与可用性门禁：验「看起来对不对、用起来顺不顺」——对比度、点击目标、
-  # 焦点可见性、侧栏层级与裁切、重复 CTA。这些是用户能感知、而功能测试查不出的。
-  # 此前它只在本地跑，界面退化不会被 CI 拦住。
-  # 缺 agent-browser 时脚本自己 SKIP（CI 环境没有那个工具）——守卫用 promisify 过的 exec，
-  # 原始 execFile 回调版不抛错，守卫会永远返回 true。
-  node tools/browser_resource_guard.mjs run node tools/taste_usability_gate.mjs
-
-  # 来源矩阵：每种来源都要能进收件箱、被搜到、转成卡并回溯。
-  # 此前每类来源各有一套冒烟，但没有一套覆盖全部来源——这条线是拼起来的，不是验过的。
-  node tools/browser_resource_guard.mjs run node tools/source_matrix_smoke.mjs
+  # 注意：taste_usability_gate 与 source_matrix_smoke **不在**这里单独跑。
+  # 两者都在 run_all_smokes.sh 的 SUITES 里，而 all 分片末尾会整体跑一遍——
+  # 之前两处都调，等于同一套冒烟跑两遍，本机内存常年偏低时是实打实的浪费。
+  # 只有 all 分片才跑冒烟（web 分片本来就跳过），所以这里不需要补位。
 
 
   # 文档一致性：描述「当前状态」的文档里的数字与命令要和实际相符。
@@ -230,6 +228,11 @@ fi
   python3 tools/check_capability_partition.py
   # 图谱说「未开始」但实现与用例都在——读到这种文档的接手人会重做一遍。
   python3 tools/check_capability_reality.py
+  # CI 调用的脚本本地也得跑——「本地绿、CI 红」就是这么来的。
+  python3 tools/check_gate_parity.py
+  # 剪藏规则表：前端与 Android 服务同一篇文章，规则必须同源。
+  # 此前只在 CI 的 web-checks 里单独跑，本地门禁没有——2026-12-03 的口径守卫抓出来的。
+  python3 tools/check_clip_parity.py
   # 前端把错误原样交给用户的地方也要有中文兜底。
   python3 tools/check_frontend_error_text.py
   # 会**落进用户数据**的文案也要中文（收件箱里直接显示的那些）。
