@@ -158,6 +158,7 @@ import { useSubscriptionActions } from "./useSubscriptionActions";
 import { inkSavedNotice, saveInkMaterial } from "./inkNote";
 import { archiveTargets } from "./batchArchive";
 import { RecordModes } from "./RecordModes";
+import { NavCount, NavRow } from "./NavRow";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -186,10 +187,6 @@ const PAGE_TITLES: Record<string, string> = {
   subscriptions: "订阅源",
   mail: "邮箱",
 };
-
-function NavCount({ count }: { count: number }) {
-  return count > 0 ? <span className="ws-count">{count}</span> : null;
-}
 
 export function Workspace() {
   const [materials, setMaterials] = useState<RawMaterial[]>([]);
@@ -2011,31 +2008,29 @@ export function Workspace() {
 
           <nav className="ws-nav-group" aria-label="笔记">
             <p className="ws-group-label">笔记</p>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "notes" ? "page" : undefined}
+            {/* 徽标数要与列表一致：归档的笔记不显示在列表里，就不该算进这个数。 */}
+            <NavRow
+              icon="edit"
+              label="全部笔记"
+              current={page === "notes"}
+              count={notesState.notes.filter(n => !n.isDeleted && n.archivedAt === null).length}
               onClick={() => navigate("notes")}
-            >
-              <Icon name="edit" /><span>全部笔记</span>
-              {/* 徽标数要与列表一致：归档的笔记不显示在列表里，就不该算进这个数。 */}
-              <NavCount count={notesState.notes.filter(n => !n.isDeleted && n.archivedAt === null).length} />
-            </button>
-            <button
-              className="ws-nav-row"
-              aria-current={page === "inbox" ? "page" : undefined}
-              onClick={() => navigate("inbox")}
-            >
-              <Icon name="inbox" /><span>收件箱</span>
-              <NavCount count={counts.inbox} />
-            </button>
-            <button className="ws-nav-row" aria-current={page === "mail" ? "page" : undefined} onClick={() => navigate("mail")}>
-              <Icon name="mail" /><span>邮箱</span>
-              <NavCount count={materials.filter(m => m.sourceType === "email" && m.inboxStatus === "inbox").length} />
-            </button>
-            <button className="ws-nav-row" aria-current={page === "subscriptions" ? "page" : undefined} onClick={() => navigate("subscriptions")}>
-              <Icon name="inbox" /><span>订阅源</span>
-              <NavCount count={subscriptions.length} />
-            </button>
+            />
+            <NavRow icon="inbox" label="收件箱" current={page === "inbox"} count={counts.inbox} onClick={() => navigate("inbox")} />
+            <NavRow
+              icon="mail"
+              label="邮箱"
+              current={page === "mail"}
+              count={materials.filter(m => m.sourceType === "email" && m.inboxStatus === "inbox").length}
+              onClick={() => navigate("mail")}
+            />
+            <NavRow
+              icon="inbox"
+              label="订阅源"
+              current={page === "subscriptions"}
+              count={subscriptions.length}
+              onClick={() => navigate("subscriptions")}
+            />
             {/* 导入是动作不是目的地；样式区别于导航行。 */}
             <button className="ws-nav-action" onClick={() => importRef.current?.click()} disabled={loading || busy}>
               <Icon name="upload" /><span>导入文件</span>
