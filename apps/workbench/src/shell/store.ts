@@ -1101,6 +1101,8 @@ export interface SyncRunReceipt {
   pulled: { applied: number; skipped: number; conflicts: number; shards: string[] };
   pushed: { uploaded: number; skipped: number; cursor: number; shards: string[] };
   backfilled: number;
+  /** 本次拉到的旧明文分片数（设置口令之前上传的）。 */
+  plainShards: number;
 }
 
 /** 导入安卓「导出给桌面」的两份 JSON 的回执（P3-5.3 之前的回传路径）。 */

@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"knowflick.local/workbench-go/internal/e2ee"
 	"knowflick.local/workbench-go/internal/syncback"
@@ -39,10 +40,19 @@ type ShardSealer struct {
 	passphrase string
 	// plainShards 统计本次下载到的**旧明文**分片数（见 Download 的注释）。
 	plainShards int
+	// sealer 是会话级加密器，懒创建（见 Upload 的注释）。
+	sealer *e2ee.Sealer
+	// mu 保护下面几个懒创建/自增字段：internal/library 在 -race CI job 覆盖范围内。
+	mu        sync.Mutex
+	decrypter *e2ee.Decrypter
 }
 
 // PlainShards 返回本次下载到的旧明文分片数（0 表示全部已是密文）。
-func (s *ShardSealer) PlainShards() int { return s.plainShards }
+func (s *ShardSealer) PlainShards() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.plainShards
+}
 
 // sealAdapter 在给定口令下包装适配器；口令为空时原样返回（行为不变）。
 // SealAdapter 在给定口令下包装适配器；口令为空时原样返回（行为不变）。
@@ -80,7 +90,20 @@ func (s *ShardSealer) List(ctx context.Context, cursor string) (syncback.Page, e
 
 // Upload 先把明文 JSON 加密再上传。
 func (s *ShardSealer) Upload(ctx context.Context, ref syncback.ObjectRef, body []byte) error {
-	sealed, err := e2ee.Encrypt(s.passphrase, body)
+	// 会话级加密器：**一次会话只派生一次密钥**（Argon2id 约 40ms，逐片派生会让
+	// 上千分片的同步变成分钟级）。每片仍有独立 nonce，头部格式不变。
+	s.mu.Lock()
+	if s.sealer == nil {
+		sealer, err := e2ee.NewSealer(s.passphrase)
+		if err != nil {
+			s.mu.Unlock()
+			return err
+		}
+		s.sealer = sealer
+	}
+	sessionSealer := s.sealer
+	s.mu.Unlock()
+	sealed, err := sessionSealer.Seal(body)
 	if err != nil {
 		return err
 	}
@@ -99,10 +122,24 @@ func (s *ShardSealer) Download(ctx context.Context, ref syncback.ObjectRef) ([]b
 	// 处理口径：先看是不是本模块的容器格式。不是就原样透传——证明它来自未加密的旧客户端。
 	// **但必须留痕**：调用方据此提示「本次拉到 N 个旧明文分片，重新推送一次即可完成加密」。
 	if !e2ee.IsEnvelope(sealed) {
+		s.mu.Lock()
 		s.plainShards++
+		s.mu.Unlock()
 		return sealed, nil
 	}
-	plain, err := e2ee.Decrypt(s.passphrase, sealed)
+	// 会话级解密器：同一口令 + 同一盐只派生一次（逐片派生会让上千分片变成分钟级）。
+	s.mu.Lock()
+	if s.decrypter == nil {
+		d, err := e2ee.NewDecrypter(s.passphrase)
+		if err != nil {
+			s.mu.Unlock()
+			return nil, err
+		}
+		s.decrypter = d
+	}
+	sessionDecrypter := s.decrypter
+	s.mu.Unlock()
+	plain, err := sessionDecrypter.Open(sealed)
 	if err != nil {
 		return nil, errors.New("无法解密远端同步分片：口令可能与此前不一致，或该分片是用别的口令上传的")
 	}

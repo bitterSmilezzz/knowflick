@@ -21,6 +21,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -94,6 +96,12 @@ func deriveKeyLegacy(passphrase string, salt []byte, iterations uint32) [32]byte
 	return key
 }
 
+// argonDerivations 记录 Argon2id 派生次数。
+//
+// 未导出、只在 _test.go 里有读取器：生产代码不会用到它，但**计数必须放在派生函数内部**
+// 才能覆盖 Decrypt 与 Decrypter.Open 两条路径（放外面就会漏掉一条，「N 片只派生一次」成空断言）。
+var argonDerivations atomic.Int64
+
 // deriveKeyArgon2id 是**版本 2** 的派生：Argon2id（有内存硬度）。
 //
 // 为什么换：版本 1 的自研 SHA-256 迭代链没有内存硬度，GPU/ASIC 并行猜口令的成本
@@ -101,6 +109,7 @@ func deriveKeyLegacy(passphrase string, salt []byte, iterations uint32) [32]byte
 //
 // 参数从密文头读入而不是读常量：这样将来调高参数不会让旧文件解不开。
 func deriveKeyArgon2id(passphrase string, salt []byte, t uint32, memory uint32, threads uint8) [32]byte {
+	argonDerivations.Add(1)
 	var key [32]byte
 	// IDKey 不返回错误：参数合法性在上面的 Decrypt 里已校验过。
 	copy(key[:], argon2.IDKey([]byte(passphrase), salt, t, memory, threads, argonKeyLen))
@@ -172,6 +181,154 @@ func Encrypt(passphrase string, plaintext []byte) ([]byte, error) {
 // **两个版本都认**：版本 1（历史，SHA-256 迭代链）与版本 2（Argon2id）。
 // 保留版本 1 不是为了兼容洁癖——它是老用户已加密备份还能不能打开的问题（ADR-0043）。
 func Decrypt(passphrase string, blob []byte) ([]byte, error) {
+	b, err := parseEnvelope(blob)
+	if err != nil {
+		return nil, err
+	}
+	var key [32]byte
+	switch b.version {
+	case VersionLegacy:
+		key = deriveKeyLegacy(passphrase, b.salt, b.iterations)
+	case VersionArgon2id:
+		key = deriveKeyArgon2id(passphrase, b.salt, b.t, b.memory, b.threads)
+	default:
+		return nil, fmt.Errorf("加密版本 %d 不认识——本版本只认 1 与 2；请用更新版本的应用打开", b.version)
+	}
+	return openWithKey(key, b.nonce, b.ciphertext)
+}
+
+// Open 用会话密钥开箱：只有本器见过的盐才真正派生一次。
+//
+// 交给 Decrypter 处理的分片必须都是 v2（本仓只有新加密才会写 v2）；
+// 遇到 v1 或无法解析的头，明确报错而不是猜。
+func (d *Decrypter) Open(blob []byte) ([]byte, error) {
+	b, err := parseEnvelope(blob)
+	if err != nil {
+		return nil, err
+	}
+	if b.version != VersionArgon2id {
+		return nil, fmt.Errorf("分片用的是加密版本 %d；通道加密只产出与解 2，请检查是否混入了旧备份格式", b.version)
+	}
+	key := d.keyFor(b.salt, b.t, b.memory, uint32(b.threads))
+	return openWithKey(key, b.nonce, b.ciphertext)
+}
+
+// Sealer 是一次会话的加密器：**只派生一次密钥**，每片用独立 nonce。
+//
+// 为什么需要：`Encrypt` 每次生成新盐并跑一遍 Argon2id（本机实测约 40ms）。
+// 同步一次可能出现上千个分片，逐个派生就是分钟级——用户会看到「同步卡住」。
+// 盐与参数仍写进每个分片的头部（格式不变，旧客户端/旧工具照常能解），
+// 只是同一会话内**复用同一把派生出的密钥**。
+//
+// 安全边界：同一 Salt 下的多片共用密钥是 AES-GCM 的标准用法（nonce 每片独立随机），
+// 不构成已知攻击面；换来的是「同步一次只付一次 KDF 成本」。
+type Sealer struct {
+	salt   []byte
+	key    [32]byte
+	params argonParams
+}
+
+type argonParams struct {
+	t       uint32
+	memory  uint32
+	threads uint8
+}
+
+// NewSealer 为一次会话创建加密器：生成一个盐、派生一次密钥。
+func NewSealer(passphrase string) (*Sealer, error) {
+	if passphrase == "" {
+		return nil, ErrEmptyPassphrase
+	}
+	salt := make([]byte, saltSize)
+	if _, err := rand.Read(salt); err != nil {
+		return nil, errors.New("无法生成随机盐值")
+	}
+	params := argonParams{t: argonTime, memory: argonMemory, threads: argonThreads}
+	key := deriveKeyArgon2id(passphrase, salt, params.t, params.memory, params.threads)
+	return &Sealer{salt: salt, key: key, params: params}, nil
+}
+
+// Seal 用会话密钥加密一片；每片仍有独立随机 nonce，头部照样自描述。
+func (s *Sealer) Seal(plaintext []byte) ([]byte, error) {
+	nonce := make([]byte, nonceSize)
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, errors.New("无法生成随机 nonce")
+	}
+	block, err := aes.NewCipher(s.key[:])
+	if err != nil {
+		return nil, errors.New("加密失败")
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, errors.New("加密失败")
+	}
+	ciphertext := gcm.Seal(nil, nonce, plaintext, nil)
+	total := len(header) + argonParamBlocks + len(s.salt) + len(nonce) + len(ciphertext)
+	out := make([]byte, 0, total)
+	out = append(out, header[:]...)
+	out[6] = VersionArgon2id
+	out = binary.LittleEndian.AppendUint32(out, s.params.t)
+	out = binary.LittleEndian.AppendUint32(out, s.params.memory)
+	out = binary.LittleEndian.AppendUint32(out, uint32(s.params.threads))
+	out = append(out, s.salt...)
+	out = append(out, nonce...)
+	out = append(out, ciphertext...)
+	return out, nil
+}
+
+//
+
+// Decrypter 是会话级解密器：**同一口令 + 同一盐只派生一次**。
+//
+// 拉 1000 片就是分钟级。盐由**生产者**在密文头里给出、同一会话内通常一致，
+// 因此按盐缓存派生结果即可把成本降到「每种盐一次」。
+//
+// 缓存不设上限：一次同步里出现的盐数量等于对端会话数（通常 1，最多几个），
+// 加 LRU 只会增加复杂度而不改善任何真实场景。
+type Decrypter struct {
+	passphrase string
+	mu         sync.Mutex
+	keys       map[string][32]byte
+}
+
+// NewDecrypter 为一次会话创建解密器。
+func NewDecrypter(passphrase string) (*Decrypter, error) {
+	if passphrase == "" {
+		return nil, ErrEmptyPassphrase
+	}
+	return &Decrypter{passphrase: passphrase, keys: map[string][32]byte{}}, nil
+}
+
+// keyFor 返回该盐对应的密钥，首次见到的盐才真正派生。
+func (d *Decrypter) keyFor(salt []byte, t, memory, threads uint32) [32]byte {
+	// 盐是密钥的一部分，用它做缓存键；参数也进键，避免参数不同的包复用错密钥。
+	key := fmt.Sprintf("%x|%d|%d|%d", salt, t, memory, threads)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if cached, ok := d.keys[key]; ok {
+		return cached
+	}
+	derived := deriveKeyArgon2id(d.passphrase, salt, t, memory, uint8(threads))
+	d.keys[key] = derived
+	return derived
+}
+
+// envelope 是解析后的密文头 + 载荷，供 Decrypt 与 Decrypter.Open 共用。
+//
+// 抽出来的理由：两处都要做魔数校验、版本分派与参数合理性检查；
+// 各写一遍迟早分叉（一处加了新版本校验、另一处忘了）。
+type envelope struct {
+	version    uint8
+	iterations uint32 // 仅 v1
+	t          uint32 // 仅 v2
+	memory     uint32 // 仅 v2
+	threads    uint8  // 仅 v2
+	salt       []byte
+	nonce      []byte
+	ciphertext []byte
+}
+
+func parseEnvelope(blob []byte) (*envelope, error) {
 	if len(blob) < minSize {
 		return nil, errors.New("这不是 KnowFlick 加密备份（头都不完整）")
 	}
@@ -181,37 +338,35 @@ func Decrypt(passphrase string, blob []byte) ([]byte, error) {
 			return nil, ErrNotEncrypted
 		}
 	}
-	version := blob[6]
+	b := &envelope{version: blob[6]}
 	offset := len(header)
-	var key [32]byte
-	switch version {
+	switch b.version {
 	case VersionLegacy:
-		iterations := binary.LittleEndian.Uint32(blob[offset : offset+4])
+		b.iterations = binary.LittleEndian.Uint32(blob[offset : offset+4])
 		offset += 4
-		salt := blob[offset : offset+saltSize]
-		offset += saltSize
-		key = deriveKeyLegacy(passphrase, salt, iterations)
 	case VersionArgon2id:
-		t := binary.LittleEndian.Uint32(blob[offset : offset+4])
+		b.t = binary.LittleEndian.Uint32(blob[offset : offset+4])
 		offset += 4
-		memory := binary.LittleEndian.Uint32(blob[offset : offset+4])
+		b.memory = binary.LittleEndian.Uint32(blob[offset : offset+4])
 		offset += 4
-		threads := uint8(binary.LittleEndian.Uint32(blob[offset : offset+4]))
+		b.threads = uint8(binary.LittleEndian.Uint32(blob[offset : offset+4]))
 		offset += 4
 		// 参数合理性校验：坏头部不能让 Argon2 拿离谱的内存量把进程拖死。
-		if t == 0 || memory < 8 || memory > 4*1024*1024 || threads == 0 {
-			return nil, fmt.Errorf("加密参数不合理（t=%d, m=%d, p=%d）——文件可能已损坏", t, memory, threads)
+		if b.t == 0 || b.memory < 8 || b.memory > 4*1024*1024 || b.threads == 0 {
+			return nil, fmt.Errorf("加密参数不合理（t=%d, m=%d, p=%d）——文件可能已损坏", b.t, b.memory, b.threads)
 		}
-		salt := blob[offset : offset+saltSize]
-		offset += saltSize
-		key = deriveKeyArgon2id(passphrase, salt, t, memory, threads)
 	default:
-		return nil, fmt.Errorf("加密版本 %d 不认识——本版本只认 1 与 2；请用更新版本的应用打开", version)
+		return nil, fmt.Errorf("加密版本 %d 不认识——本版本只认 1 与 2；请用更新版本的应用打开", b.version)
 	}
-	// 盐已在各版本分支里消费掉；这里只剩 nonce 与密文。
-	nonce := blob[offset : offset+nonceSize]
+	b.salt = blob[offset : offset+saltSize]
+	offset += saltSize
+	b.nonce = blob[offset : offset+nonceSize]
 	offset += nonceSize
-	ciphertext := blob[offset:]
+	b.ciphertext = blob[offset:]
+	return b, nil
+}
+
+func openWithKey(key [32]byte, nonce, ciphertext []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key[:])
 	if err != nil {
 		return nil, errBadPassphrase

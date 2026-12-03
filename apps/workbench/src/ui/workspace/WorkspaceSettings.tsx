@@ -190,7 +190,9 @@ export function WorkspaceSettings({
       setSyncMessage(
         `同步完成：应用远端 ${receipt.pulled.applied} 条、跳过 ${receipt.pulled.skipped} 条、冲突 ${receipt.pulled.conflicts} 条；` +
         `推送 ${receipt.pushed.uploaded} 条、跳过 ${receipt.pushed.skipped} 条` +
-        `${receipt.backfilled ? `；本次纳入 ${receipt.backfilled} 条既有内容` : ""}`
+        `${receipt.backfilled ? `；本次纳入 ${receipt.backfilled} 条既有内容` : ""}` +
+        // 「边读边迁」唯一的可行动信号：远端还有明文分片，用户才知道加密尚未对所有内容生效。
+        `${receipt.plainShards > 0 ? `；其中 ${receipt.plainShards} 个旧明文分片仍可读，改动后将按密文上传` : ""}`
       );
       await refreshSyncState();
     } catch (err) {
