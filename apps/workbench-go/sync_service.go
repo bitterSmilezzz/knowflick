@@ -264,3 +264,46 @@ func (s *PreviewService) RestoreMergeSnapshot(ctx context.Context, generation in
 	}
 	return s.current.RestoreMergeSnapshot(ctx, filepath.Dir(s.path), snapshotPath)
 }
+
+// RepushAllEncrypted 把远端所有分片重新上传一次（同名覆盖），用于「设置口令后彻底迁移」。
+//
+// 前置：必须先设置同步口令。没有口令时它等于把**明文**重新上传一遍，
+// 没有任何意义，所以这里明确拒绝，而不是做一个空操作让人以为迁移过了。
+func (s *PreviewService) RepushAllEncrypted(ctx context.Context, generation int, backend, baseURL, username, secret string) (library.RepushResult, error) {
+	var result library.RepushResult
+	s.mu.RLock()
+	lib := s.current
+	gen := s.generation
+	writable := s.writable
+	s.mu.RUnlock()
+	if lib == nil || gen != generation {
+		return result, errors.New("请重新打开资料库")
+	}
+	if !writable {
+		return result, errors.New("重推需要可写资料库，请先启用编辑")
+	}
+	passphrase, credErr := creds.Read(filepath.Dir(s.path), library.SyncPassphraseCredential)
+	if credErr != nil {
+		return result, errtext.Wrap("读取同步加密口令失败", credErr)
+	}
+	if passphrase == "" {
+		return result, errors.New("尚未设置同步加密口令——重推会把明文原样上传，没有任何作用；请先在设置里设置口令")
+	}
+	if baseURL == "" && backend != "s3-presigned" {
+		return result, errors.New("请先填写同步服务器地址")
+	}
+	adapter, err := syncAdapterFor(backend, baseURL, username, secret)
+	if err != nil {
+		return result, err
+	}
+	adapter = library.SealAdapter(adapter, passphrase)
+	// 与 RunSync 同一口径：重推会连续写远端，期间不能与另一次同步并发操作同一个库。
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// **必须先补同步状态**：从未同步过的库 sync_state 是空的，
+	// 直接重推会「上传 0 个却报成功」——用户会以为迁移完成，实际什么都没做。
+	if _, err := lib.BackfillSyncState(ctx, time.Now().UnixMilli()); err != nil {
+		return result, err
+	}
+	return lib.RepushAll(ctx, adapter)
+}

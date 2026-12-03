@@ -16,7 +16,7 @@ import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
 import { LocalEmbedPanel } from "./LocalEmbedPanel";
-import { inShell, readSyncPassphrase, readWebdavCredential, writeSyncPassphrase, type RawMaterial } from "../../shell/store";
+import { inShell, readSyncPassphrase, readWebdavCredential, syncRepushAll, writeSyncPassphrase, type RawMaterial } from "../../shell/store";
 import type { KnowledgeCard } from "../../domain/card";
 import { SourceInsightPanel } from "./SourceInsightPanel";
 import { Icon } from "./Icon";
@@ -162,7 +162,7 @@ export function WorkspaceSettings({
       setSyncPassphraseDraft("");
       // 不能说「重新上传同名分片后即变成密文」——引擎 Push 见到同名对象就 Skip，
       // 同名分片永远不会被重传，那句话在当前逻辑下不成立。
-      setSyncMessage("已保存同步口令。新推送的分片以密文上行；远端已有的明文分片仍可读，改动后会以新版本号上传为密文（边读边迁）。彻底迁移需要「全部重推」，尚未实现。");
+      setSyncMessage("已保存同步口令。新推送的分片以密文上行；远端已有的明文分片仍可读，改动后会以新版本号上传为密文（边读边迁）。要点「全部重推（迁移旧明文）」才能把旧内容全部变成密文。");
     } catch (err) {
       setSyncMessage("保存同步口令失败：" + userError(err));
     }
@@ -177,6 +177,30 @@ export function WorkspaceSettings({
       setSyncMessage("已关闭通道加密：同步回到明文上行。远端已有的密文分片将无法解密，请先确认没有其他设备依赖该口令。");
     } catch (err) {
       setSyncMessage("关闭通道加密失败：" + userError(err));
+    }
+  };
+
+  /** 「全部重推」：把远端每个分片用密文覆盖一次——设置口令后彻底迁移的唯一办法。 */
+  const repushAll = async () => {
+    if (!inShell()) return;
+    // 没有口令时后端会拒绝（重推明文毫无意义），这里也先挡一下，省一次往返。
+    if (!syncPassphrase) {
+      setSyncMessage("请先设置同步口令——没有口令时重推只会把明文原样再传一遍。");
+      return;
+    }
+    setWebdavBusy(true);
+    setSyncMessage("正在重推全部分片…");
+    try {
+      const receipt = await syncRepushAll(webdavUrl, webdavUser, webdavPass, dir);
+      setSyncMessage(
+        `重推完成：覆盖 ${receipt.uploaded} 个分片（共 ${receipt.entities} 个实体）` +
+          `${receipt.failed > 0 ? `；${receipt.failed} 个失败，可再点一次重试` : ""}`
+      );
+      await refreshSyncState();
+    } catch (err) {
+      setSyncMessage(userError(err));
+    } finally {
+      setWebdavBusy(false);
     }
   };
 
@@ -869,7 +893,9 @@ export function WorkspaceSettings({
                         目前是<b>明文同步</b>——分片不以密文上行。
                         在下面设置同步口令即可开启加密。<b>注意</b>：远端已有的明文分片不会被自动改写
                         （对象名按明文内容寻址，同名就跳过），所以它们是<b>边读边迁</b>：只读不改的内容仍是明文，
-                        改动过的实体会以新版本号上传为密文。彻底迁移需要「全部重推」功能，尚未实现。
+                        改动过的实体会以新版本号上传为密文。要让**当前内容**都变成密文，用下面的
+                        「重推当前内容」——它把远端每个实体的**最新**分片用密文覆盖一次；
+                        更早的历史修订在远端仍是明文（技术上要历史原文才能覆盖），这一点不隐瞒。
                       </>
                     )}
                   </p>
@@ -905,6 +931,17 @@ export function WorkspaceSettings({
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                     <button type="button" data-action="sync-run" disabled={!inShell() || !webdavReady || webdavBusy} onClick={() => void runSyncNow()}>
                       立即同步
+                    </button>
+                    {/* 始终渲染：入口「有时出现有时消失」比「灰着但说明原因」更难理解。
+                        未设口令时禁用并给出下一步（与「立即同步」同一口径）。 */}
+                    <button
+                      type="button"
+                      data-action="sync-repush-all"
+                      disabled={!inShell() || !webdavReady || webdavBusy || !syncPassphrase}
+                      title={syncPassphrase ? "把远端每个实体的最新分片用密文覆盖；历史修订仍是明文" : "先设置同步口令才能重推——否则只会把明文再传一遍"}
+                      onClick={() => void repushAll()}
+                    >
+                      重推当前内容（用密文覆盖）
                     </button>
                     <button type="button" data-action="sync-refresh" disabled={!inShell() || !webdavReady} onClick={() => void refreshSyncState()}>
                       刷新同步状态

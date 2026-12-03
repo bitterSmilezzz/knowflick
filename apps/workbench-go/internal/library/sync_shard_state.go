@@ -10,7 +10,10 @@ import (
 )
 
 // outgoingShard reads the state and payload from the same SQLite snapshot.
-func (l *Library) outgoingShard(ctx context.Context, item SyncState, device string) (*syncShardBody, error) {
+//
+// force 为 true 时**跳过「内容未变」的短路**：普通 Push 靠它避免重复上传，
+// 而「全部重推」必须为每个修订都产出一份分片（否则已同步的实体会被跳过，重推空转）。
+func (l *Library) outgoingShard(ctx context.Context, item SyncState, device string, force bool) (*syncShardBody, error) {
 	tx, err := l.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -31,7 +34,7 @@ func (l *Library) outgoingShard(ctx context.Context, item SyncState, device stri
 	if err != nil || payload == nil {
 		return nil, err
 	}
-	if !dirty && synced.Valid && base == shardDigest(payload) {
+	if !force && !dirty && synced.Valid && base == shardDigest(payload) {
 		return nil, nil
 	}
 	return &syncShardBody{

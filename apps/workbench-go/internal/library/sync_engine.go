@@ -268,7 +268,7 @@ func (l *Library) Push(ctx context.Context, adapter syncback.Adapter, sinceSeq i
 		if item.LocalSeq > maxSeq {
 			maxSeq = item.LocalSeq
 		}
-		body, err := l.outgoingShard(ctx, item, device)
+		body, err := l.outgoingShard(ctx, item, device, false)
 		if err != nil {
 			return result, err
 		}

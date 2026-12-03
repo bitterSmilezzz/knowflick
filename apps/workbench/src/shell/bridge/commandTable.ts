@@ -208,6 +208,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   // 前端传 dir，桥接层把 generation 作为固定值注入（见 invoke.ts 的 fixed 机制）。
   "sync_read_passphrase": {"service": "PreviewService","method": "ReadSyncPassphrase","args": ["generation"]},
   "sync_write_passphrase": {"service": "PreviewService","method": "WriteSyncPassphrase","args": ["generation","value"]},
+  // 设置口令后「彻底迁移」：把远端每个分片用密文覆盖一次。
+  "sync_repush_all": {"service": "PreviewService","method": "RepushAllEncrypted","args": ["generation","backend","baseURL","username","secret"]},
   "latest_log_line": {"service": "PreviewService","method": "LatestLogLine","args": []},
   "write_api_key": {"service": "PreviewService","method": "WriteAPIKey","args": ["generation","value"]},
   "write_text_file": {"service": "PreviewService","method": "WriteTextFile","args": ["path","contents"]},

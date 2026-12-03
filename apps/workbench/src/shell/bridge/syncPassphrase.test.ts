@@ -45,4 +45,28 @@ describe("同步口令命令的桥接契约", () => {
       expect(calls[0]).toEqual([9, "口令"]);
     });
   });
+
+  it("「全部重推」必须带上 backend，漏传会让 Go 侧拿到空串直接失败", () => {
+    setBridgeGeneration(3);
+    const calls: unknown[][] = [];
+    setBridgeDispatcher(async (_name, ...args) => {
+      calls.push(args);
+      return { entities: 0, uploaded: 0, failed: 0, shards: [] };
+    });
+    return invoke("sync_repush_all", {
+      backend: "webdav",
+      baseURL: "https://example.org/dav",
+      username: "u",
+      secret: "s",
+      dir: "/tmp/lib",
+    }).then(() => {
+      const args = calls[0];
+      // 位置顺序与 commandTable.args 对齐：generation, backend, baseURL, username, secret
+      expect(args[0]).toBe(3);
+      expect(args[1]).toBe("webdav");
+      expect(args[2]).toBe("https://example.org/dav");
+      expect(args[3]).toBe("u");
+      expect(args[4]).toBe("s");
+    });
+  });
 });

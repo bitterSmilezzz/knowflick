@@ -609,6 +609,20 @@ export function writeSyncPassphrase(dir: string, value: string): Promise<void> {
   return invoke("sync_write_passphrase", { dir, value });
 }
 
+/** 「全部重推」回执：把远端已存在的明文分片用密文覆盖一遍。 */
+export interface SyncRepushReceipt {
+  entities: number;
+  uploaded: number;
+  failed: number;
+  shards: string[];
+}
+
+export function syncRepushAll(baseURL: string, username: string, secret: string, dir?: string): Promise<SyncRepushReceipt> {
+  // backend 必须传：Go 侧用它选适配器，漏传会拿到空串直接失败。
+  // 目前只有 WebDAV 与 s3-presigned 两种，同步界面用的是 WebDAV，与 syncRun 保持一致。
+  return invoke("sync_repush_all", { backend: "webdav", baseURL, username, secret, dir: dir ?? null });
+}
+
 /**
  * 把当前库备份单向复制到 WebDAV。
  *
