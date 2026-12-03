@@ -114,6 +114,9 @@ if [ "$SCOPE" != go ]; then
   cd "$ROOT/apps/workbench"
   run_step "前端单测" npm test
   run_step "TypeScript 类型检查" npx tsc --noEmit
+  # eslint（批 2-C1）：只开能明确判定的规则。存量警告 29 条**允许通过**，
+  # 但 error 必须为 0——hook 条件调用这类问题会在运行时崩，且没有任何提示。
+  run_step "ESLint（error 必须为 0）" npx eslint .
 fi
 
 # Go 那半单独成段：go test ./... 要编译 Wails 依赖与整棵服务代码，慢得多。

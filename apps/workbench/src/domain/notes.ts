@@ -20,7 +20,7 @@ function isBullet(line: string): boolean {
 }
 
 function metadataValue(line: string, key: string): string {
-  return line.slice(key.length).trim().replace(/^["'`\[]+|["'`\]]+$/g, "");
+  return line.slice(key.length).trim().replace(/^["'`[]+|["'`\]]+$/g, "");
 }
 
 function categoryFromLine(line: string): string | null {

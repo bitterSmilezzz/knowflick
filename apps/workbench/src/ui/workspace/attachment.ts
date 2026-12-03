@@ -4,7 +4,7 @@ export function documentFileName(material: RawMaterial): string {
   const pathName = material.mediaPath?.split("/").pop() || "文档原件";
   try {
     const meta = JSON.parse(material.metadataJson) as { fileName?: unknown } | null;
-    return typeof meta?.fileName === "string" && /^[^\/\\\u0000-\u001f]+\.(pdf|docx|pptx)$/i.test(meta.fileName)
+    return typeof meta?.fileName === "string" && /^[^/\\\u0000-\u001f]+\.(pdf|docx|pptx)$/i.test(meta.fileName)
       ? meta.fileName : pathName;
   } catch {
     return pathName;

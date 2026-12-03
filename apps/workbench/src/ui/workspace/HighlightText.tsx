@@ -49,7 +49,7 @@ export function extractSnippet(text: string, query: string, maxLength = 70): str
   // 居中展示关键词
   const half = Math.floor(maxLength / 2);
   let start = Math.max(0, bestIndex - half);
-  let end = Math.min(clean.length, start + maxLength);
+  const end = Math.min(clean.length, start + maxLength);
   if (end - start < maxLength) {
     start = Math.max(0, end - maxLength);
   }

@@ -493,14 +493,13 @@ export async function parsePdfBuffer(fallbackTitle: string, buffer: ArrayBuffer)
     // 真实 PDF 的 /Length 是准确的，按字节取才不会把流内的换行吃掉。
     const declaredEnd = declared >= 0 ? dataStart + declared : -1;
     const endMarkerEnd = endMarker >= 0 ? endMarker : bytes.length;
-    let dataEnd: number;
     // 只有当声明长度落在这个流自己的 endstream 之前、且不是明显过短时才采信。
     // 有些生成器把 /Length 写错（偏小），照着取会截掉正文。
     const trustworthy = declaredEnd > dataStart
       && declaredEnd <= bytes.length
       && declaredEnd <= endMarkerEnd
       && endMarkerEnd - declaredEnd <= 2;
-    dataEnd = trustworthy ? declaredEnd : endMarkerEnd;
+    const dataEnd = trustworthy ? declaredEnd : endMarkerEnd;
     const rawBytes = bytes.slice(dataStart, Math.max(dataStart, dataEnd));
 
     if (/\/FlateDecode/.test(objHeader)) {
