@@ -156,7 +156,7 @@ import { userError } from "./userError";
 import { useSearchHistory } from "./useSearchHistory";
 import { useSubscriptionActions } from "./useSubscriptionActions";
 import { inkSavedNotice, saveInkMaterial } from "./inkNote";
-import { archiveTargets } from "./batchArchive";
+import { archiveDisposition, archiveNotice } from "./batchArchive";
 import { RecordModes } from "./RecordModes";
 import { NavCount, NavRow } from "./NavRow";
 import { NavResizer } from "./NavResizer";
@@ -971,16 +971,22 @@ export function Workspace() {
   // 「只归档仍处于 inbox 的条目」这条边界在那里有用例钉住。
   const archiveSelectedMaterials = async () => {
     const selected = new Set(batchIds);
-    const targets = archiveTargets(materials, selected, Date.now());
-    if (targets.length === 0) return;
+    const disposition = archiveDisposition(materials, selected, Date.now());
+    if (disposition.kind === "none") return;
+    // 三种处境分开处理（见 batchArchive.archiveDisposition）：
+    // 「选了但都已在归档区」必须清选择并说明，否则用户会反复点而不知道为什么不生效。
+    if (disposition.kind === "all-already-archived") {
+      setBatchIds(new Set());
+      setNotice(archiveNotice(disposition) ?? "");
+      return;
+    }
     await act(async () => {
-      for (const material of targets) {
+      for (const material of disposition.targets) {
         await updateMaterial(material);
       }
       setBatchIds(new Set());
-      // 回执报**实际归档**条数，不是选中条数：选中里可能有已处理/已归档的，
-      // 报 selected.size 会让用户以为归档了更多（数字对不上库里的变化）。
-      setNotice(`已归档 ${targets.length} 条素材`);
+      // 回执报**实际归档**条数，不是选中条数（archiveNotice 负责这一条）。
+      setNotice(archiveNotice(disposition) ?? "");
     });
   };
 

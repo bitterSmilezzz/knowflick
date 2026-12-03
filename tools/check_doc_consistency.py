@@ -203,9 +203,24 @@ def check_review_step_drift(problems: list[str]) -> None:
     # 第三维：进度表里的实际步数（`| N | …` 行）必须与 §6 行声明的步数一致。
     # 原始事故是三方不一致：§6 行九步、进度段八步、进度表列到第 10 步。
     # 只比两者会漏掉进度表，所以这里单独再核一次。
+    # 只统计 **C2 进度表那一段**里的 `| N |` 行（宁可漏报也不误报）：
+    # 整篇文档里再出现一张数字开头的表（例如「优先级总表」的编号列）就会被误算成步数。
+    # 做法：从「### C2 的实际进度」标题行开始，到下一个「---」分隔线为止。
+    all_lines = path.read_text(encoding="utf-8").splitlines()
+    start_idx = next(
+        (i for i, line in enumerate(all_lines) if "C2 的实际进度" in line),
+        None,
+    )
+    if start_idx is None:
+        problems.append(f"{REVIEW_DOC}: 找不到「C2 的实际进度」段，守卫无法核对进度表")
+        return
+    end_idx = next(
+        (i for i in range(start_idx + 1, len(all_lines)) if all_lines[i].strip() == "---"),
+        len(all_lines),
+    )
     table_rows = [
         line
-        for line in path.read_text(encoding="utf-8").splitlines()
+        for line in all_lines[start_idx:end_idx]
         if re.match(r"\| \d+ \|", line)
     ]
     actual_steps = len(table_rows)

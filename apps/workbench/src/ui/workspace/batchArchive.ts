@@ -25,3 +25,39 @@ export function archiveTargets(
   }
   return targets;
 }
+
+/**
+ * 调用方的处置决定（抽出来才有断言，见同名 .test.ts）。
+ *
+ * 抽它的原因：`targets.length === 0` 时有三种**不同**的用户处境，处理方式不能一样——
+ *   · 没选任何东西：什么都不做（用户只是点了下按钮）；
+ *   · 选了但都已在归档区：清选择 + 明确说明，否则用户会反复点而不知道为什么不生效；
+ *   · 选了且有可归档的：正常归档。
+ * 原实现三种都走同一个 `return`，第二种就成了静默失败。
+ */
+export type ArchiveDisposition =
+  | { kind: "none" }
+  | { kind: "all-already-archived"; selected: number }
+  | { kind: "archive"; selected: number; targets: RawMaterial[] };
+
+export function archiveDisposition(
+  materials: readonly RawMaterial[],
+  selected: ReadonlySet<string>,
+  now: number,
+): ArchiveDisposition {
+  const targets = archiveTargets(materials, selected, now);
+  if (targets.length > 0) {
+    return { kind: "archive", selected: selected.size, targets };
+  }
+  if (selected.size === 0) return { kind: "none" };
+  return { kind: "all-already-archived", selected: selected.size };
+}
+
+/** 这一处境该给用户的提示；null 表示不必提示。 */
+export function archiveNotice(disposition: ArchiveDisposition): string | null {
+  if (disposition.kind === "archive") return `已归档 ${disposition.targets.length} 条素材`;
+  if (disposition.kind === "all-already-archived") {
+    return `所选 ${disposition.selected} 条素材都已在归档区，无需处理。`;
+  }
+  return null;
+}

@@ -6,7 +6,7 @@
  * 尤其是不能刷新它们的 updatedAt，否则归档时间会被「再点一次」推后，历史失真。
  */
 import { describe, expect, it } from "vitest";
-import { archiveTargets } from "./batchArchive";
+import { archiveDisposition, archiveNotice, archiveTargets } from "./batchArchive";
 import type { RawMaterial } from "../../shell/store";
 
 const m = (id: string, status: string): RawMaterial =>
@@ -42,5 +42,33 @@ describe("批量归档的范围规则", () => {
     archiveTargets([original], new Set(["a"]), 5000);
     expect(original.inboxStatus).toBe("inbox");
     expect(original.updatedAt).toBe(1000);
+  });
+});
+
+describe("归档的三种处境（调用方处置）", () => {
+  it("没选任何东西 → none，且不给提示", () => {
+    const d = archiveDisposition([m("a", "inbox")], new Set(), 5000);
+    expect(d.kind).toBe("none");
+    expect(archiveNotice(d)).toBeNull();
+  });
+
+  it("选了但都已在归档区 → all-already-archived，并给出诚实提示", () => {
+    // 这条是原实现的静默失败：直接 return，选择没清、也没提示。
+    const d = archiveDisposition([m("done", "processed")], new Set(["done"]), 5000);
+    expect(d.kind).toBe("all-already-archived");
+    expect(archiveNotice(d)).toContain("都已在归档区");
+  });
+
+  it("有可归档的 → archive，提示报实际归档条数而非选中条数", () => {
+    const d = archiveDisposition(
+      [m("a", "inbox"), m("done", "processed")],
+      new Set(["a", "done"]),
+      5000,
+    );
+    expect(d.kind).toBe("archive");
+    const notice = archiveNotice(d);
+    // 选中 2 条、实际归档 1 条 —— 提示必须是 1。
+    expect(notice).toContain("已归档 1 条");
+    expect(notice).not.toContain("已归档 2 条");
   });
 });
