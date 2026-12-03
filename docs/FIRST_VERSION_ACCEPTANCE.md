@@ -49,7 +49,7 @@
 | 层 | 在哪跑 | 覆盖什么 |
 | --- | --- | --- |
 | **门禁（每次提交）** | `verify_workbench.sh` | 前端测试 + tsc + 静态守卫 + Go 测试（`go vet` / `go test`）+ 回环对拍 + 19 套浏览器冒烟 + MCP + 来源矩阵 + taste gate + 文档一致性 |
-| **CI 三端** | 四条 workflow | 同一套门禁在 Linux / Windows / macOS 各跑一遍（含三平台安装包） |
+| **CI** | `workbench.yml` / `docs-consistency.yml` 在 ubuntu；`desktop.yml` / `workbench-release.yml` 用平台矩阵 | 工作台门禁与文档守卫**只在 ubuntu 跑**；安装包由发布矩阵按平台构建（ADR-0044 后发布门槛只认 macOS arm64） |
 | **本机真机** | `real_app_pages.mjs` | 真实 macOS 窗口逐页点击与截图（CI 跑不了，只有这台机器能跑） |
 
 > 最近本机 Go 输出以 `go test ./...` 日志为准（声明数不能当成通过数；Rust 时代那份 104 条声明已随壳删除）；
