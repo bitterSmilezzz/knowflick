@@ -121,9 +121,21 @@ rc2 已经在真机上跑通核心闭环，但 macOS 端仍有若干**「在别�
   视图菜单为「搜索… / 收件箱 / 全部知识 / 知识测验 / 显示/隐藏侧栏」。
 - **仍需真机**：全局 ⌥Space 在应用未聚焦时唤起捕捉窗（已有注册与状态查询，跨应用唤起要真人试）。
 
-**P1-4 通知改用原生通知中心**
+**P1-4 通知改用原生通知中心**（代码与测试已完成，**尚未提交**；真机验收未做）
 用 `UNUserNotificationCenter`（或 Wails 的通知封装）替代 `osascript`，支持图标、分类与点击回调。
-- 验收：主动回顾提醒出现在 macOS 通知中心（含应用图标）；点击可跳到复盘页。
+- 现状（2026-12-03 复核）：接手方的实现已在工作树里，但**未提交**。
+  `apps/workbench-go/notification_service.go` 里 `osascript` 已**彻底移除**，改用
+  `github.com/wailsapp/wails/v3/pkg/services/notifications`；分类 `knowflick.review-reminder` +
+  动作「打开复盘」(`knowflick.open-review`) 注册齐全；点击判定 `shouldOpenReviewNotification`
+  把「默认点击」与「打开复盘」都映射到复盘页，其它通知与划掉不导航。
+- `optionalNotificationService` 包装：开发二进制没有 bundle identifier 时原生通知服务会拒绝启动，
+  这是「通知不可用」不是「应用不可用」，不能连带阻断主程序。
+- 前端 `src/shell/bridge/notifications.ts` 在壳内走原生、不再「原生失败就退化成浏览器通知冒充成功」；
+  浏览器分支补了 `onclick` 派发 `knowflick:notification-action`。
+- 自动化证据：Go 侧 5 组用例全过——空标题拒绝、原生分类与动作、原生失败透传、权限委托给原生中心、
+  点击判定四种情形（默认点击/打开复盘/其它通知/划掉）。
+- 验收：主动回顾提醒出现在 macOS 通知中心（含应用图标）；点击可跳到复盘页。**两项都仍需真机**。
+- **待办**：由接手方或所有者确认后提交这 10 个文件；提交后本条可标 ✅（除真机部分）。
 
 ### P2 —— 打磨与可运维
 
