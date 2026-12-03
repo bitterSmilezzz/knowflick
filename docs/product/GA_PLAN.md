@@ -54,7 +54,7 @@
 | macOS 签名 | ad-hoc（`codesign -dv` 显示 `Signature=adhoc`）；所有者决定暂不申请付费证书 | 0.9 保持 ad-hoc + 安装指南；1.0 前接 Developer ID + notarytool + stapler |
 | macOS 架构 | arm64 单档（ADR-0044：Intel 暂缓，x64 仍可由本机交叉编译产出但不进门槛） | **暂缓**，不再排期 |
 | Windows 签名 | 无，SmartScreen 会拦 | 0.9 用 [安装指南](../INSTALL_UNSIGNED.md) + SHA256 + provenance；1.0 前接 Authenticode + `signtool` |
-| Windows/Linux 首启 | CI 已做静默安装 + 启动 + 卸载（`workbench-release.yml`） | **暂缓**（ADR-0044），不再计入「缺一不发布」 |
+| Windows/Linux 首启 | **暂缓，CI 不再覆盖该档**：2026-12-03 起 `workbench-release.yml` 只出 macOS arm64，Windows/Linux 的安装与首启 job 已移除（ADR-0044）。0.1.0/rc2 当时确实做过 | **暂缓**，不再计入「缺一不发布」；恢复时须连同安装冒烟一起补回 |
 | 数据升级 | 未验 0.1.0 → 1.0 | 老库样本升级、失败回滚、备份/恢复、强杀恢复、双开 |
 | 真实依赖 | 模型/IMAP/麦克风均待验 | 真端点 + 真账号 + 物理麦克风，各留一条证据 |
 | 法务/隐私 | 只有 MIT LICENSE | THIRD_PARTY_NOTICES、隐私说明（本地优先、会联网的场景逐条列） |

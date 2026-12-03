@@ -81,9 +81,11 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         self.assertIn("windows-x64.exe", result.stderr, "报错要指出具体缺哪一档")
 
     def test_release_doc_offering_exe_must_fail(self) -> None:
-        # 用守卫自己解析出的「当前文案」：版本已发版时那是 *-DRAFT.md，
-        # 写死已发布的 rc2 会让这条测试变成「守历史文件」。
-        live = self.guard.release_doc_path()
+        # 档位检查只作用于**未发布**文案：已发布的 rc2 写着「Windows x64 用 EXE」是历史事实，
+        # 不该被要求改。所以这里改草稿（下一版要说的话），而不是 release_doc_path()
+        # ——后者在版本没 bump 时仍指向已发布的 rc2。
+        live = next(iter(sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md"))), None)
+        self.assertIsNotNone(live, "仓库里应有待发布草稿（*-DRAFT.md）")
         original = live.read_text(encoding="utf-8")
         live.write_text(original + "\n- Windows 用户请下载 windows-x64.exe 安装。\n", encoding="utf-8")
         try:
@@ -145,6 +147,52 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, "草稿里引导下载 EXE 时必须报红——否则守的是历史文件")
         finally:
             draft.write_text(original, encoding="utf-8")
+
+
+    def test_guard_and_publish_read_the_same_note(self) -> None:
+        # 本轮的真实坑：守卫查草稿、--publish 上传精确名 → 两边各看一份，
+        # 草稿里的真实限制永远进不了 Release。
+        # 这里直接把 assemble 脚本的解析顺序抄一遍，与守卫的结果对比。
+        version = self.guard.package_version()
+        exact = ROOT / f"docs/workbench_RELEASE_{version}.md"
+        draft = ROOT / f"docs/workbench_RELEASE_{version}-DRAFT.md"
+        publish_would_read = exact if exact.exists() else (draft if draft.exists() else None)
+        self.assertIsNotNone(publish_would_read, "测试自身前提没了：两个候选名都不存在")
+        self.assertEqual(
+            self.guard.release_doc_path(),
+            publish_would_read,
+            "守卫检查的文件与 --publish 读取的文件不一致——会让草稿里的真实限制无声丢失",
+        )
+
+    def test_assemble_script_must_fall_back_to_draft(self) -> None:
+        # 脚本里必须写着 DRAFT 回落，否则 --publish 找不到精确名就 --generate-notes。
+        text = ASSEMBLE.read_text(encoding="utf-8")
+        self.assertIn("DRAFT", text, "组装脚本没有 DRAFT 回落路径")
+
+
+    def test_published_detection_does_not_depend_on_git_tags(self) -> None:
+        # CI 的 checkout 默认 fetch-depth: 1，拿不到 tag。若「已发布」只靠 git tag 判，
+        # 同一份说明会在本机算历史、在 CI 算活文案——档位正则就会去查已发布文档，
+        # 措辞一变就本地绿、CI 红。
+        published_with_tags = self.guard.published_versions()
+        self.assertIn("0.9.0-rc2", published_with_tags)
+        original_run = subprocess.run
+        def fake_run(args, **kwargs):
+            if isinstance(args, list) and args[:3] == ["git", "tag", "--list"]:
+                class Empty:
+                    returncode = 0
+                    stdout = ""
+                return Empty()
+            return original_run(args, **kwargs)
+        subprocess.run = fake_run
+        try:
+            published_no_tags = self.guard.published_versions()
+        finally:
+            subprocess.run = original_run
+        self.assertEqual(
+            published_with_tags, published_no_tags,
+            "无 tag 时的已发布集合与有 tag 时不同——这会让 CI 与本地判定不一致",
+        )
 
 
 if __name__ == "__main__":

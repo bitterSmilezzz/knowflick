@@ -20,6 +20,7 @@ TAG="${GITHUB_REF_NAME:-}"
 ARTIFACTS_DIR="artifacts"
 OUT_DIR="out"
 PUBLISH=0
+PRINT_NOTES=0
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 while [ $# -gt 0 ]; do
@@ -28,6 +29,7 @@ while [ $# -gt 0 ]; do
     --artifacts-dir) ARTIFACTS_DIR="${2:?}"; shift 2 ;;
     --out) OUT_DIR="${2:?}"; shift 2 ;;
     --publish) PUBLISH=1; shift ;;
+    --print-notes) PRINT_NOTES=1; shift ;;
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
 done
@@ -45,6 +47,26 @@ if [ "$VERSION" != "$PKG_VERSION" ]; then
   exit 1
 fi
 echo "✓ tag $TAG 与 package.json 的版本一致：$VERSION"
+
+# 发布说明选择**在这里**就定下来，不等 --publish：这样它能被打印、被验证，
+# 也能在组装失败前就暴露「两份都对不上」。
+# 顺序：精确版本名优先（已经有正式文案就用它），缺失才用同名草稿。
+release_notes="$ROOT/docs/workbench_RELEASE_$VERSION.md"
+draft_notes="$ROOT/docs/workbench_RELEASE_$VERSION-DRAFT.md"
+if [ ! -f "$release_notes" ] && [ -f "$draft_notes" ]; then
+  release_notes="$draft_notes"
+fi
+if [ -f "$release_notes" ]; then
+  echo "✓ 发布说明：$(basename "$release_notes")"
+else
+  echo "::warning::找不到 docs/workbench_RELEASE_$VERSION.md 或同名 -DRAFT.md——发布时会退用 --generate-notes" >&2
+fi
+if [ "$PRINT_NOTES" = 1 ]; then
+  # 只打印选定路径就退出：让「守卫查的文件 == 上传的文件」这条能被运行时证明，
+  # 而不是靠 grep 脚本里有没有 DRAFT 字样。
+  basename "$release_notes" 2>/dev/null || true
+  exit 0
+fi
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
@@ -75,7 +97,7 @@ cp "${sources[@]}" "$OUT_DIR/"
 
 if [ "$PUBLISH" = 1 ]; then
   command -v gh >/dev/null 2>&1 || { echo "::error::--publish 需要 gh CLI" >&2; exit 1; }
-  release_notes="$ROOT/docs/workbench_RELEASE_$VERSION.md"
+  # release_notes 已在前面定好（见「发布说明选择」段），这里直接用。
   release_files=()
   for name in "${files[@]}" SHA256SUMS.txt; do
     release_files+=("$OUT_DIR/$name")

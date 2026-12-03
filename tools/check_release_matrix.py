@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """发布档位一致性守卫（ADR-0044）。
 
-守什么：**发布矩阵、组装脚本、发布说明三处对「发布几个平台」的说法必须一致**。
+守三件事：
+  1. 档位一致：发布矩阵、组装脚本、当前活文案三处对「发布几个平台」的说法必须一致。
+  2. 活文案：版本已发过版时，对外文案在下一版草稿里——检查已发布的旧说明等于守历史文件。
+  3. 历史不可改：已发布 tag 上的每一行都必须还在（允许追加，不许删改）。
 
-为什么需要：ADR-0044 把范围收窄到 macOS arm64 之后，任一处漏改都会造成真实后果：
-  · 矩阵收窄而 assemble 脚本仍要求四档 → **打 tag 时在组装阶段直接失败**（已真实发生过）；
+为什么需要：ADR-0044 收窄到 macOS arm64 之后，任一处漏改都有真实后果——
+  · 矩阵收窄而 assemble 脚本仍要求四档 → 打 tag 时在组装阶段直接失败（本仓真实发生过）；
   · 矩阵恢复某档而安装冒烟没跟上 → 发布一个从未在 CI 验过的安装包；
-  · 发布说明仍引导用户下载 Intel/EXE/DEB → 用户拿到不存在的产物（404）。
-
-口径：本仓当前只发布 macOS arm64。要放开其他平台，先改 ADR-0044，再同时改这三处。
+  · 改写已发布说明 → 等于伪造用户当初拿到的文案。
 """
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,38 +28,6 @@ WORKFLOW = ROOT / ".github/workflows/workbench-release.yml"
 ASSEMBLE = ROOT / "tools/assemble_workbench_release.sh"
 PACKAGE_JSON = ROOT / "apps/workbench/package.json"
 
-
-def release_doc_path() -> Path:
-    """按 package.json 的版本推导当前发布说明。
-
-    **不能写死 rc2**：assemble 脚本 --publish 上传的是 docs/workbench_RELEASE_<版本>.md，
-    写死的话下一个版本换文件、这份守卫就静默失效——对外文案再没人守。
-    版本文件暂缺时退回到「最新一份 workbench_RELEASE_*.md」，并说明用的是哪一份。
-    """
-    version = "0"
-    if PACKAGE_JSON.exists():
-        import json
-
-        try:
-            version = json.loads(PACKAGE_JSON.read_text(encoding="utf-8")).get("version") or "0"
-        except (ValueError, OSError):
-            version = "0"
-    # **优先待发布草稿**：版本号往往还没 bump，而当前 package.json 的版本（0.9.0-rc2）
-    # 早就发过版、那份说明此后不会再变——检查它等于没守活文案。
-    drafts = sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md"))
-    if drafts:
-        return drafts[0]
-    exact = ROOT / f"docs/workbench_RELEASE_{version}.md"
-    if exact.exists():
-        return exact
-    candidates = sorted(
-        (ROOT / "docs").glob("workbench_RELEASE_*.md"),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    return candidates[0] if candidates else exact
-
-# 非 macOS arm64 的档位标识。出现即视为「想发布这一档」。
 OTHER_PLATFORM_MARKERS = [
     ("Intel DMG", ("macos-15-intel", "macos-x64", "dmg-x64")),
     ("Linux DEB", ("ubuntu-24.04", "linux-amd64.deb", "workbench-deb")),
@@ -68,12 +39,39 @@ problems: list[str] = []
 
 def active_lines(text: str) -> list[str]:
     """去掉 YAML / shell 注释行：被注释掉的档位不算「想发布」。"""
-    out = []
-    for line in text.splitlines():
-        if line.strip().startswith("#"):
-            continue
-        out.append(line)
-    return out
+    return [line for line in text.splitlines() if not line.strip().startswith("#")]
+
+
+def package_version() -> str:
+    if not PACKAGE_JSON.exists():
+        return "0"
+    try:
+        return json.loads(PACKAGE_JSON.read_text(encoding="utf-8")).get("version") or "0"
+    except (ValueError, OSError):
+        return "0"
+
+
+def release_doc_path() -> Path:
+    """当前「活文案」的位置——必须与 assemble 脚本 --publish 读取的那份一致。
+
+    顺序（两边同源，改一处必须改另一处）：
+      1. docs/workbench_RELEASE_<版本>.md        —— 已有正式文案时用它；
+      2. docs/workbench_RELEASE_<同一版本>-DRAFT.md —— 版本还没 bump 时用草稿。
+
+    不能只偏爱草稿：若守卫查草稿、而 --publish 上传精确名，两边各看一份，
+    草稿里那几条真实限制永远进不了 Release——这是本轮真实踩到的坑。
+    """
+    version = package_version()
+    exact = ROOT / f"docs/workbench_RELEASE_{version}.md"
+    if exact.exists():
+        return exact
+    draft = ROOT / f"docs/workbench_RELEASE_{version}-DRAFT.md"
+    if draft.exists():
+        return draft
+    drafts = sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md"))
+    if drafts:
+        return drafts[0]
+    return exact
 
 
 def check_workflow() -> None:
@@ -94,7 +92,8 @@ def check_assemble() -> None:
     if not ASSEMBLE.exists():
         problems.append(f"找不到组装脚本：{ASSEMBLE.relative_to(ROOT)}")
         return
-    live = "\n".join(active_lines(ASSEMBLE.read_text(encoding="utf-8")))
+    text = ASSEMBLE.read_text(encoding="utf-8")
+    live = "\n".join(active_lines(text))
     for label, markers in OTHER_PLATFORM_MARKERS:
         for marker in markers:
             if marker in live:
@@ -102,23 +101,74 @@ def check_assemble() -> None:
                     f"组装脚本仍在要求 {label} 档产物（命中 {marker}）——"
                     "矩阵已收窄，打 tag 时会因为「缺少安装包」直接失败。"
                 )
-    # 组装脚本必须真的校验 mac arm64 那一档，否则等于什么都不检查。
     if "macos-arm64.dmg" not in live:
         problems.append("组装脚本没有列出 macos-arm64.dmg——发布档位里少了唯一该发的那一档。")
+    # 守卫与 --publish 必须看同一份文案：脚本里要有 DRAFT 回落，才算两边同源。
+    if "DRAFT" not in text:
+        problems.append(
+            "组装脚本没有为 DRAFT 文案做回落——那样守卫查草稿、--publish 上传精确名，"
+            "两边各看一份，草稿里的真实限制永远进不了 Release。"
+        )
+
+
+# 已发布说明的「发布事实」里都写着这个标记（rc1/rc2/0.1.0 都有「公测」「发布」或安装包指引）。
+# CI 的 checkout 默认 fetch-depth: 1 拿不到 tag，若只靠 git tag 判「已发布」，
+# 同一份文档会在本机算历史、在 CI 算活文案——那是本仓最忌的「本地绿、CI 红」。
+RELEASED_NOTE_MARKERS = ("公测", "候选版", "已发布", "Release 已发布")
+
+
+def published_versions() -> set[str]:
+    """已经发布过的版本集合。**不依赖 git tag**（CI 常常拿不到 tag）。
+
+    判据：说明文件里出现「公测 / 候选版 / 已发布」这类字样，就视为已发布文案。
+    它们的档位指引是**历史事实**，归「冻结规则」管，不该被档位规则要求改写。
+    取不到 tag 时也用这条，所以本机与 CI 的行为一致。
+    """
+    versions: set[str] = set()
+    tags = subprocess.run(
+        ["git", "tag", "--list", "workbench-v*"],
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
+    if tags.returncode == 0:
+        versions |= {t.strip().removeprefix("workbench-v") for t in tags.stdout.splitlines() if t.strip()}
+    for note in (ROOT / "docs").glob("workbench_RELEASE_*.md"):
+        if note.name.endswith("-DRAFT.md"):
+            continue
+        text = note.read_text(encoding="utf-8")
+        if any(m in text for m in RELEASED_NOTE_MARKERS):
+            versions.add(note.stem.removeprefix("workbench_RELEASE_"))
+    return versions
 
 
 def check_release_doc() -> None:
-    doc = release_doc_path()
-    if not doc.exists():
+    live_doc = release_doc_path()
+    if not live_doc.exists():
         problems.append(
-            f"找不到发布说明：{doc.relative_to(ROOT)}（按 package.json 版本推导；"
-            "发新版时必须同时写 docs/workbench_RELEASE_<版本>.md）"
+            f"找不到对外文案：{live_doc.relative_to(ROOT)}（按 package.json 版本推导）——"
+            "发新版时必须写 docs/workbench_RELEASE_<版本>.md 或同名 -DRAFT.md。"
         )
         return
+    # **档位检查只作用于「未发布」的文案**：
+    # 已发布说明是历史事实（rc2 就写着四档），它归「冻结规则」管，不归档位规则管。
+    # 早先把 rc2 当活文案查过一次——只因正向指引正则没匹配上「选对应 DMG；Windows x64 用 EXE」
+    # 才侥幸绿，那是伪证据。历史文档说「当时发了四档」是**对的**，不该被要求改成单档。
+    published = published_versions()
+    targets = [d for d in ROOT.glob("docs/workbench_RELEASE_*.md")
+               if not d.name.endswith("-DRAFT.md")
+               and d.stem.removeprefix("workbench_RELEASE_") not in published]
+    for draft in sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md")):
+        targets.append(draft)
+    if live_doc not in targets:
+        # 活文案本身就是已发布说明（版本没 bump），那这一轮没有「待发布文案」可查。
+        targets = [t for t in targets if t != live_doc]
+    for doc in sorted(set(targets)):
+        check_one_doc(doc)
+
+
+def check_one_doc(doc: Path) -> None:
     text = doc.read_text(encoding="utf-8")
-    # **只用正向下载指引，不用裸关键词**：
-    # 「本次不提供 EXE」这种否定句是真话，拿 `\bEXE\b` 去匹配会把澄清句判成违规——
-    # 那是误报，比漏报更糟（会逼着人把话说含糊）。所以只认「叫用户去下载另一档」的句式。
+    # 只用正向下载指引，不用裸关键词：「本次不提供 EXE」是真话，
+    # 拿裸关键词去匹配会把澄清句判成违规——那是误报，比漏报更糟。
     offering = [
         ("Intel DMG", r"(下载|改用|请用|选).{0,16}(macos-x64|Intel\s*(版|DMG))"),
         ("Linux DEB", r"(下载|安装).{0,20}(linux-amd64\.deb|Ubuntu\s*\d{2}\.\d{2}.{0,10}(DEB|deb))"),
@@ -127,31 +177,29 @@ def check_release_doc() -> None:
     for label, pattern in offering:
         if re.search(pattern, text, flags=re.IGNORECASE):
             problems.append(
-                f"发布说明仍在引导用户下载 {label}（命中 /{pattern}/）——"
+                f"{doc.name} 仍在引导用户下载 {label}（命中 /{pattern}/）——"
                 "该档暂缓且不再产出，用户会拿到 404。"
             )
 
 
 def check_published_notes_are_frozen() -> None:
-    """已发布说明里的**发布事实**不许事后改写。
+    """已发布说明里的发布事实不许事后改写。
 
-    为什么只守「发布事实」而不是整文件逐字相同：本仓惯例是发布记录写 docs/…RELEASE_…，
-    之后**可以续写实测记录**——0.1.0 就补过「main CI / 正式发布 / 下载校验」几行，那是对既成事实的补记，不是改写。
-    真正不能动的是会被读成「发布时提供了什么」的那些行：首段的范围声明、安装包下载指引、
-    首启验收记录、已知限制里的签名与平台条目。把它们改掉，就等于伪造用户当初拿到的文案。
+    只守「每一行都还在」而不是整文件逐字相同：本仓惯例是发布记录可续写实测
+    （0.1.0 就补过几行），但删改旧行等于伪造用户当初拿到的文案。
+
+    注意：这条靠 git tag 对照，而 CI 的 checkout 默认 fetch-depth: 1 拿不到 tag，
+    它在 CI 里会静默跳过，只在完整 clone（本机 / 将来的 CI 配置）生效。
     """
-    import subprocess
-
-    docs = ROOT / "docs"
-    published = subprocess.run(
+    tags = subprocess.run(
         ["git", "tag", "--list", "workbench-v*"],
         capture_output=True, text=True, cwd=str(ROOT),
     )
-    if published.returncode != 0:
+    if tags.returncode != 0:
         return  # 没有 git（例如打包出来的目录）就不判这条。
-    for tag in [t.strip() for t in published.stdout.splitlines() if t.strip()]:
+    for tag in [t.strip() for t in tags.stdout.splitlines() if t.strip()]:
         version = tag.removeprefix("workbench-v")
-        rel = docs / f"workbench_RELEASE_{version}.md"
+        rel = ROOT / "docs" / f"workbench_RELEASE_{version}.md"
         if not rel.exists():
             continue
         shown = subprocess.run(
@@ -160,20 +208,19 @@ def check_published_notes_are_frozen() -> None:
         )
         if shown.returncode != 0:
             continue  # 该 tag 上本来没有这份文件。
-        # 已发布文案里的每一行都必须还在（删改一行即视为改写）；
-        # 新增行（续写实测记录）允许。
-        current = rel.read_text(encoding="utf-8")
+        current_lines = rel.read_text(encoding="utf-8").splitlines()
         missing = [
             line for line in shown.stdout.splitlines()
-            if line.strip() and line not in current.splitlines()
+            if line.strip() and line not in current_lines
         ]
         if missing:
-            first = missing[0].strip()[:60]
             problems.append(
-                f"{rel.relative_to(ROOT)} 改了已发布 tag {tag} 上的内容（{len(missing)} 行不见了，首行：「{first}」）。"
-                "已发布的**发布事实**不许事后改写；新事实写进下一个版本（*-DRAFT.md），"
-                "续写实测记录请只**追加**行，不要改旧行。"
+                f"{rel.relative_to(ROOT)} 改了已发布 tag {tag} 上的内容"
+                f"（{len(missing)} 行不见了，首行：「{missing[0].strip()[:60]}」）。"
+                "已发布的发布事实不许事后改写；新事实写进下一版（*-DRAFT.md），"
+                "续写实测记录请只追加，不要改旧行。"
             )
+
 
 def main() -> int:
     check_published_notes_are_frozen()
@@ -185,7 +232,15 @@ def main() -> int:
             emit(f"::error::{p}", file=sys.stderr)
         emit(f"发布档位核对失败：{len(problems)} 处不一致", file=sys.stderr)
         return 1
-    emit("发布档位一致：workflow 矩阵、组装脚本、发布说明都只面向 macOS arm64（ADR-0044）")
+    checked_notes = sorted(
+        d.name for d in ROOT.glob("docs/workbench_RELEASE_*.md")
+        if d.name.endswith("-DRAFT.md")
+        or d.stem.removeprefix("workbench_RELEASE_") not in published_versions()
+    )
+    emit(
+        "发布档位一致：矩阵与组装脚本只面向 macOS arm64（ADR-0044）；"
+        f"已检查的待发布文案：{'、'.join(checked_notes) if checked_notes else '（无）'}"
+    )
     return 0
 
 
