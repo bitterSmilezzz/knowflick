@@ -10,6 +10,7 @@ import (
 
 	"knowflick.local/workbench-go/internal/creds"
 	"knowflick.local/workbench-go/internal/e2ee"
+	"knowflick.local/workbench-go/internal/library"
 )
 
 const maxTextImportBytes = 32 * 1024 * 1024
@@ -87,4 +88,33 @@ func (s *PreviewService) WriteWebDAVCredential(ctx context.Context, generation i
 		return errors.New("请重新打开资料库")
 	}
 	return creds.Write(dir, "webdav.credential", value)
+}
+
+// ReadSyncPassphrase 读已记住的同步加密口令；没有返回空串（表示未启用加密）。
+//
+// 与 WebDAV 凭据同一机制：独立文件、0600、不进 settings.json、不进导出。
+func (s *PreviewService) ReadSyncPassphrase(ctx context.Context, generation int) (string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return "", errors.New("请重新打开资料库")
+	}
+	return creds.Read(filepath.Dir(s.path), library.SyncPassphraseCredential)
+}
+
+// WriteSyncPassphrase 记住同步加密口令；空值表示关闭加密（回到明文兼容）。
+//
+// **不校验强度**：这是用户自选的同步口令，不是本机登录口令；本机已有 OS 账户保护。
+// 强制的复杂度规则在这里只会逼出「写在便签上的长口令」。
+func (s *PreviewService) WriteSyncPassphrase(ctx context.Context, generation int, value string) error {
+	s.mu.RLock()
+	dir := ""
+	if s.current != nil && s.generation == generation {
+		dir = filepath.Dir(s.path)
+	}
+	s.mu.RUnlock()
+	if dir == "" {
+		return errors.New("请先打开可写资料库再设置同步口令")
+	}
+	return creds.Write(dir, library.SyncPassphraseCredential, value)
 }

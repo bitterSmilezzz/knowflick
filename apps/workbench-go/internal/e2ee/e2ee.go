@@ -110,6 +110,27 @@ func deriveKeyArgon2id(passphrase string, salt []byte, t uint32, memory uint32, 
 // Encrypt 用口令加密备份包，返回自描述容器：头 + 参数 + 盐 + nonce + 密文。
 //
 // 从 2026-12-02 起写**版本 2**（Argon2id）。版本 1 只保留解密能力，不再产生新密文。
+// IsEnvelope 判断这段字节是否是本模块产出的加密容器（按魔数）。
+//
+// 用途：同步分片在设置口令之前是明文 JSON，直接解密必然失败；
+// 调用方需要能区分「这是旧明文」与「这是密文但口令不对」——
+// 前者应透传并提示重推，后者必须报错。
+func IsEnvelope(blob []byte) bool {
+	if len(blob) < len(header) {
+		return false
+	}
+	for i := range header {
+		// 版本位可能变化，只比魔数那 6 个字节。
+		if i == 6 || i == 7 {
+			continue
+		}
+		if blob[i] != header[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func Encrypt(passphrase string, plaintext []byte) ([]byte, error) {
 	if passphrase == "" {
 		return nil, ErrEmptyPassphrase

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"knowflick.local/workbench-go/internal/creds"
+	"knowflick.local/workbench-go/internal/errtext"
 	"knowflick.local/workbench-go/internal/library"
 	"knowflick.local/workbench-go/internal/syncback"
 )
@@ -78,6 +80,9 @@ type SyncRunResult struct {
 	Pushed     library.SyncPushResult `json:"pushed"`
 	Snapshot   string                 `json:"snapshot"`
 	Backfilled int                    `json:"backfilled"`
+	// PlainShards 是本次拉到的**旧明文**分片数（设置口令之前上传的）。
+	// 非 0 时界面应提示「重新推送一次即可完成加密」——否则用户不知道加密只对新分片生效。
+	PlainShards int `json:"plainShards"`
 }
 
 // RunSync 执行一次完整同步：补状态（首次）→ 拉取 → 推送。
@@ -106,6 +111,24 @@ func (s *PreviewService) RunSync(ctx context.Context, generation int, backend, b
 	if err != nil {
 		return result, err
 	}
+	// 同步通道加密（P3-3）：口令存在独立凭据文件里，**不落 settings.json、不进导出**。
+	//
+	// 读不到口令时保持明文上行（sealAdapter 对空口令原样透传）——这不是「默认不安全」，
+	// 是**兼容性**：已有多设备用户的远端分片是明文，突然强制加密会让它们全部读不出来。
+	// 是否加密由用户在设置页决定；引擎只认「有没有口令」。
+	passphrase, credErr := creds.Read(filepath.Dir(s.path), library.SyncPassphraseCredential)
+	if credErr != nil {
+		// **不能静默降级为明文**：权限不足、文件损坏都会走到这里，
+		// 若吞掉错误，用户以为在加密同步、实际在明文上行——最坏的一类静默失败。
+		return result, errtext.Wrap("读取同步加密口令失败（不会以明文继续）", credErr)
+	}
+	var sealer library.ShardsSealerCounter
+	if passphrase != "" {
+		sealed, counter := library.SealAdapterWithCounter(adapter, passphrase)
+		adapter = sealed
+		sealer = counter
+	}
+
 	now := time.Now().UnixMilli()
 
 	// 首次同步前补状态：老库的实体是直接插入的，没走过写入路径，
@@ -125,7 +148,12 @@ func (s *PreviewService) RunSync(ctx context.Context, generation int, backend, b
 		return result, pullErr
 	}
 	result.Pulled = pulled
-
+	// 计数在 Pull 期间累加（Push 不增）：必须在 Pull 之后再读，
+	// 而且**不能**放进 defer —— `return result, nil` 已经把结构体拷进隐藏返回槽，
+	// defer 里改本地 result 影响不到返回值，计数会永远是 0。
+	if sealer != nil {
+		result.PlainShards = sealer.PlainShards()
+	}
 	s.mu.Lock()
 	pushed, pushErr := lib.Push(ctx, adapter, pulledCursor(lib, ctx), now)
 	s.mu.Unlock()

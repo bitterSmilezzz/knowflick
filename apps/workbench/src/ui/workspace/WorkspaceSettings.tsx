@@ -16,7 +16,7 @@ import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
 import { LocalEmbedPanel } from "./LocalEmbedPanel";
-import { inShell, readWebdavCredential, type RawMaterial } from "../../shell/store";
+import { inShell, readSyncPassphrase, readWebdavCredential, writeSyncPassphrase, type RawMaterial } from "../../shell/store";
 import type { KnowledgeCard } from "../../domain/card";
 import { SourceInsightPanel } from "./SourceInsightPanel";
 import { Icon } from "./Icon";
@@ -95,6 +95,9 @@ export function WorkspaceSettings({
   const [webdavMessage, setWebdavMessage] = useState("");
   // 同步（P3）：与 WebDAV 共用地址与账号配置，但语义是双向合并，状态单独持有。
   const [syncMessage, setSyncMessage] = useState("");
+  // 同步通道加密口令（P3-3）：与 WebDAV 凭据分开存，读到空串表示未启用加密。
+  const [syncPassphrase, setSyncPassphrase] = useState("");
+  const [syncPassphraseDraft, setSyncPassphraseDraft] = useState("");
   const [syncConflicts, setSyncConflicts] = useState<SyncConflictInfo[]>([]);
   const [syncDevices, setSyncDevices] = useState<SyncDeviceInfo[]>([]);
   const [syncSnapshots, setSyncSnapshots] = useState<string[]>([]);
@@ -142,6 +145,39 @@ export function WorkspaceSettings({
   };
 
   /** 跑一次同步。回执要能看出「拉到了什么、推出去了什么」，不能只说成功。 */
+  /**
+   * 保存同步口令。空输入 = **不修改**（避免误点把已设的口令清掉）；
+   * 关闭加密是独立动作（clearSyncPassphrase），因为后果不同（远端密文将无法解密）。
+   */
+  const saveSyncPassphrase = async () => {
+    if (!inShell()) return;
+    const value = syncPassphraseDraft.trim();
+    if (!value) {
+      setSyncMessage("口令不能为空；如要关闭加密，请点「关闭通道加密」。");
+      return;
+    }
+    try {
+      await writeSyncPassphrase(dir, value);
+      setSyncPassphrase(value);
+      setSyncPassphraseDraft("");
+      setSyncMessage("已保存同步口令。新推送的分片以密文上行；远端已有的明文分片仍可读，重新上传同名分片后即变成密文。");
+    } catch (err) {
+      setSyncMessage("保存同步口令失败：" + userError(err));
+    }
+  };
+
+  /** 关闭通道加密（写空口令），回到明文兼容。 */
+  const clearSyncPassphrase = async () => {
+    if (!inShell()) return;
+    try {
+      await writeSyncPassphrase(dir, "");
+      setSyncPassphrase("");
+      setSyncMessage("已关闭通道加密：同步回到明文上行。远端已有的密文分片将无法解密，请先确认没有其他设备依赖该口令。");
+    } catch (err) {
+      setSyncMessage("关闭通道加密失败：" + userError(err));
+    }
+  };
+
   const runSyncNow = async () => {
     if (!inShell()) {
       setSyncMessage("同步只在桌面工作台可用");
@@ -229,6 +265,7 @@ export function WorkspaceSettings({
     setWebdavPass("");
     setWebdavReady(false);
     setWebdavRemember(false);
+    void readSyncPassphrase(dir).then((stored) => setSyncPassphrase(stored)).catch(() => {});
     void readWebdavCredential(dir).then((stored) => {
       if (active) setWebdavPass(stored || "");
     }).catch(() => {
@@ -818,8 +855,43 @@ export function WorkspaceSettings({
                   <p className="ws-hint" style={{ margin: 0 }}>
                     与上面的「上传备份」不是一回事：同步是双向的，会把远端的改动合到本机。
                     开始编辑后才有同步身份；每次同步前会在库目录的 sync-snapshots 里留一份可回退的 .kfbackup。
-                    目前是<b>明文同步</b>——分片不以密文上行。
+                    {syncPassphrase ? (
+                      <>
+                        已启用<b>通道加密</b>：分片以密文上行，服务端只见密文。
+                        口令丢失后远端密文无法解开——<b>本机库不受影响</b>，但换设备需要同一口令。
+                      </>
+                    ) : (
+                      <>
+                        目前是<b>明文同步</b>——分片不以密文上行。
+                        在下面设置同步口令即可开启加密；已上传的旧明文分片会原样透传，
+                        重新推送一次后才会变成密文。
+                      </>
+                    )}
                   </p>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <input
+                      type="password"
+                      aria-label="同步加密口令"
+                      data-field="sync-passphrase"
+                      placeholder={syncPassphrase ? "已设置（留空表示不修改）" : "设置后即开启通道加密"}
+                      value={syncPassphraseDraft}
+                      onChange={(e) => setSyncPassphraseDraft(e.target.value)}
+                      style={{ flex: "1 1 200px", minWidth: 160 }}
+                    />
+                    <button
+                      type="button"
+                      data-action="sync-save-passphrase"
+                      disabled={!inShell() || webdavBusy}
+                      onClick={() => void saveSyncPassphrase()}
+                    >
+                      保存口令
+                    </button>
+                    {syncPassphrase ? (
+                      <button type="button" data-action="sync-clear-passphrase" disabled={!inShell() || webdavBusy} onClick={() => void clearSyncPassphrase()}>
+                        关闭通道加密
+                      </button>
+                    ) : null}
+                  </div>
                   {/* 撤销设备的边界写在这里、不在设备列表里：没有设备列表时用户同样需要知道
                       「撤销 = 停通道，不是收回数据」。藏进列表等于只在特定状态下才说真话。 */}
                   <p className="ws-hint" style={{ margin: 0 }}>

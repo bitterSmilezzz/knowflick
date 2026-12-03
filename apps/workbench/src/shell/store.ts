@@ -598,6 +598,17 @@ export function readWebdavCredential(dir?: string): Promise<string> {
   return invoke("read_webdav_credential", { dir: dir ?? null });
 }
 
+// —— 同步通道加密口令（P3-3）：与 WebDAV 凭据同一机制，独立凭据文件、不进 settings.json。
+//
+// 口令为空 = 未启用加密（引擎按明文兼容既有远端分片）。
+export function readSyncPassphrase(dir?: string): Promise<string> {
+  return invoke("sync_read_passphrase", { dir: dir ?? null });
+}
+
+export function writeSyncPassphrase(dir: string, value: string): Promise<void> {
+  return invoke("sync_write_passphrase", { dir, value });
+}
+
 /**
  * 把当前库备份单向复制到 WebDAV。
  *

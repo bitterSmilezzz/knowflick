@@ -203,6 +203,11 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "open_log_directory": {"service": "PreviewService","method": "OpenLogDirectory","args": []},
   // 崩溃取证：前端未捕获异常写进同一个按天日志（打包后的 .app 没有终端）。
   "report_frontend_crash": {"service": "PreviewService","method": "ReportFrontendCrash","args": ["kind","message","stack"]},
+  // 同步通道加密口令（P3-3）：与 WebDAV 凭据同一机制，独立凭据文件。
+  // 参数与 read_webdav_credential / write_webdav_credential 同一写法：
+  // 前端传 dir，桥接层把 generation 作为固定值注入（见 invoke.ts 的 fixed 机制）。
+  "sync_read_passphrase": {"service": "PreviewService","method": "ReadSyncPassphrase","args": ["generation"]},
+  "sync_write_passphrase": {"service": "PreviewService","method": "WriteSyncPassphrase","args": ["generation","value"]},
   "latest_log_line": {"service": "PreviewService","method": "LatestLogLine","args": []},
   "write_api_key": {"service": "PreviewService","method": "WriteAPIKey","args": ["generation","value"]},
   "write_text_file": {"service": "PreviewService","method": "WriteTextFile","args": ["path","contents"]},
