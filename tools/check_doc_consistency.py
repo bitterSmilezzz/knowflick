@@ -150,6 +150,8 @@ def check_stage_vs_map(problems: list[str]) -> None:
 REVIEW_DOC = "docs/product/PROJECT_REVIEW_2026-12-03.md"
 REVIEW_C2_ROW = re.compile(r"\| C2 \| 拆 `Workspace\.tsx` \|")
 REVIEW_STEPS_PARA = re.compile(r"已完成[^\n]*步")
+REVIEW_STEPS_DECL = re.compile(r"进行中（([一二三四五六七八九十]+)步")
+NUM_STEP_WORDS = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十一": 11, "十二": 12, "十三": 13, "十四": 14, "十五": 15}
 
 
 def check_review_step_drift(problems: list[str]) -> None:
@@ -198,6 +200,25 @@ def check_review_step_drift(problems: list[str]) -> None:
         problems.append(
             f"{REVIEW_DOC}: §6 表格写目标 {row_target} 行，进度段写 {para_target} 行——两者必须一致"
         )
+    # 第三维：进度表里的实际步数（`| N | …` 行）必须与 §6 行声明的步数一致。
+    # 原始事故是三方不一致：§6 行九步、进度段八步、进度表列到第 10 步。
+    # 只比两者会漏掉进度表，所以这里单独再核一次。
+    table_rows = [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if re.match(r"\| \d+ \|", line)
+    ]
+    actual_steps = len(table_rows)
+    declared = NUM_STEP_WORDS.get(REVIEW_STEPS_DECL.search(row_line).group(1)) if REVIEW_STEPS_DECL.search(row_line) else None
+    if declared is None:
+        problems.append(f"{REVIEW_DOC}: §6 的 C2 行里读不出「N步」，守卫无法核对进度表")
+        return
+    if declared != actual_steps:
+        problems.append(
+            f"{REVIEW_DOC}: §6 行声明「{declared}步」，但进度表实际有 {actual_steps} 行——"
+            "两者必须一致（原始事故就是进度表列到第 10 步而 §6 写九步）"
+        )
+
 
 
 def check_capability_distribution(problems: list[str]) -> None:
