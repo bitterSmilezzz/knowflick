@@ -157,6 +157,7 @@ import { userError } from "./userError";
 import { useSearchHistory } from "./useSearchHistory";
 import { useSubscriptionActions } from "./useSubscriptionActions";
 import { inkSavedNotice, saveInkMaterial } from "./inkNote";
+import { archiveTargets } from "./batchArchive";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -968,18 +969,20 @@ export function Workspace() {
    * 素材是原始记录，不提供硬删除——归档（processed）已经是"处理过了"的语义，
    * 删掉原始记录等于把知识卡的回溯链断掉。
    */
+  // 批量归档（批 2-C2 第五步）：范围规则抽成纯函数 batchArchive.ts，
+  // 「只归档仍处于 inbox 的条目」这条边界在那里有用例钉住。
   const archiveSelectedMaterials = async () => {
-    const ids = new Set(batchIds);
-    if (ids.size === 0) return;
+    const selected = new Set(batchIds);
+    const targets = archiveTargets(materials, selected, Date.now());
+    if (targets.length === 0) return;
     await act(async () => {
-      const now = Date.now();
-      for (const material of materials) {
-        if (!ids.has(material.id)) continue;
-        if (material.inboxStatus !== "inbox") continue;
-        await updateMaterial({ ...material, inboxStatus: "processed", updatedAt: now });
+      for (const material of targets) {
+        await updateMaterial(material);
       }
       setBatchIds(new Set());
-      setNotice(`已归档 ${ids.size} 条素材`);
+      // 回执报**实际归档**条数，不是选中条数：选中里可能有已处理/已归档的，
+      // 报 selected.size 会让用户以为归档了更多（数字对不上库里的变化）。
+      setNotice(`已归档 ${targets.length} 条素材`);
     });
   };
 
