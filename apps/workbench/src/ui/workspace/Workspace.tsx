@@ -161,6 +161,7 @@ import { RecordModes } from "./RecordModes";
 import { NavCount, NavRow } from "./NavRow";
 import { NavResizer } from "./NavResizer";
 import { ReaderEmpty } from "./ReaderEmpty";
+import { ModuleDisabledNotice } from "./ModuleDisabledNotice";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -2765,10 +2766,11 @@ export function Workspace() {
                 briefEnabled ? (
                   <Briefing cards={cards} onOpenCard={openCard} />
                 ) : (
-                  <div className="ws-empty-guide">
-                    <p style={{ fontWeight: 500 }}>认知简报模块已关闭</p>
-                    <span style={{ fontSize: 12 }}>在设置 → 模块管理中重新启用「认知简报与知识周报」即可恢复。已收集的素材与卡片不受影响。</span>
-                  </div>
+                  <ModuleDisabledNotice
+                    module="认知简报"
+                    hint="在设置 → 模块管理中重新启用「认知简报与知识周报」即可恢复。"
+                    dataNote="已收集的素材与卡片不受影响。"
+                  />
                 )
               ) : null}
               {page === "review-facts" ? (
