@@ -609,10 +609,23 @@ export function writeSyncPassphrase(dir: string, value: string): Promise<void> {
   return invoke("sync_write_passphrase", { dir, value });
 }
 
-/** 「全部重推」回执：把远端已存在的明文分片用密文覆盖一遍。 */
+/**
+ * 「远端就地加密」回执：把远端**已存在**的明文分片用密文同名覆盖一遍。
+ *
+ * 计数口径互斥且可相加（objects = shardObjects + notShards）：
+ * 目录里除分片外还可能有备份包等别的东西，混在一起报会让文案失准。
+ */
 export interface SyncRepushReceipt {
-  entities: number;
-  uploaded: number;
+  /** 远端列举到的对象总数（含非分片文件）。 */
+  objects: number;
+  /** 其中符合分片命名规则的对象数——「远端共 N 个分片」用它。 */
+  shardObjects: number;
+  /** 本次就地加密的分片数。 */
+  sealed: number;
+  /** 本来就是密文、跳过的分片数（重复执行安全）。 */
+  alreadySealed: number;
+  /** 不符合分片命名规则、原样没碰的对象数。 */
+  notShards: number;
   failed: number;
   shards: string[];
 }

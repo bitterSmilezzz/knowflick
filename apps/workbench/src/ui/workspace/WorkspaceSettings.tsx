@@ -162,7 +162,7 @@ export function WorkspaceSettings({
       setSyncPassphraseDraft("");
       // 不能说「重新上传同名分片后即变成密文」——引擎 Push 见到同名对象就 Skip，
       // 同名分片永远不会被重传，那句话在当前逻辑下不成立。
-      setSyncMessage("已保存同步口令。新推送的分片以密文上行；远端已有的明文分片仍可读，改动后会以新版本号上传为密文（边读边迁）。要点「全部重推（迁移旧明文）」才能把旧内容全部变成密文。");
+      setSyncMessage("已保存同步口令。新推送的分片以密文上行；远端已有的明文分片仍可读，改动后会以新版本号上传为密文（边读边迁）。要让远端已有的明文一次全部变成密文，点下面的「加密远端已有分片」——它就地覆盖，不只覆盖本机推过的那些。");
     } catch (err) {
       setSyncMessage("保存同步口令失败：" + userError(err));
     }
@@ -180,21 +180,30 @@ export function WorkspaceSettings({
     }
   };
 
-  /** 「全部重推」：把远端每个分片用密文覆盖一次——设置口令后彻底迁移的唯一办法。 */
-  const repushAll = async () => {
+  /**
+   * 「加密远端已有分片」：把远端**已经存在**的明文分片就地加密（同名覆盖）。
+   *
+   * 为什么不是「重推本机内容」：分片名由内容与来源设备共同决定，
+   * 本机重新生成只能覆盖本机推过的那一个；别的设备传的、历史修订传的天然覆盖不了。
+   * 走远端就地加密才能一次覆盖全部——这也是唯一能兑现「服务端只见密文」的做法。
+   */
+  const resealRemote = async () => {
     if (!inShell()) return;
-    // 没有口令时后端会拒绝（重推明文毫无意义），这里也先挡一下，省一次往返。
+    // 没有口令时后端会拒绝（加密后自己也读不回来），这里也先挡一下，省一次往返。
     if (!syncPassphrase) {
-      setSyncMessage("请先设置同步口令——没有口令时重推只会把明文原样再传一遍。");
+      setSyncMessage("请先设置同步口令——没有口令无法加密，加完也读不回来。");
       return;
     }
     setWebdavBusy(true);
-    setSyncMessage("正在重推全部分片…");
+    setSyncMessage("正在加密远端已有分片…");
     try {
       const receipt = await syncRepushAll(webdavUrl, webdavUser, webdavPass, dir);
       setSyncMessage(
-        `重推完成：覆盖 ${receipt.uploaded} 个分片（共 ${receipt.entities} 个实体）` +
-          `${receipt.failed > 0 ? `；${receipt.failed} 个失败，可再点一次重试` : ""}`
+        `已加密远端已有分片：远端共 ${receipt.shardObjects} 个分片，本次加密 ${receipt.sealed} 个` +
+          `${receipt.alreadySealed > 0 ? `，${receipt.alreadySealed} 个本就是密文（跳过）` : ""}` +
+          `${receipt.failed > 0 ? `，${receipt.failed} 个失败，可再点一次重试` : ""}` +
+          // 目录里的非分片文件原样没碰：说清楚，否则用户会以为「全目录都加密了」。
+          `${receipt.notShards > 0 ? `；另有 ${receipt.notShards} 个非同步分片文件保持原样` : ""}`
       );
       await refreshSyncState();
     } catch (err) {
@@ -893,10 +902,10 @@ export function WorkspaceSettings({
                         目前是<b>明文同步</b>——分片不以密文上行。
                         在下面设置同步口令即可开启加密。<b>注意</b>：远端已有的明文分片不会被自动改写
                         （对象名按明文内容寻址，同名就跳过），所以它们是<b>边读边迁</b>：只读不改的内容仍是明文，
-                        改动过的实体会以新版本号上传为密文。要让**当前内容**都变成密文，用下面的
-                        「重推当前内容」——但它只覆盖**本机上传过的**最新分片：
-                        更早的历史修订、以及**其他设备**上传的分片在远端仍是明文
-                        （分片名由内容与来源设备共同决定，覆盖别人的分片需要有对方的原文与身份），这一点不隐瞒。
+                        改动过的实体会以新版本号上传为密文。要让远端已有的明文<b>一次全部</b>变成密文，用下面的
+                        「加密远端已有分片」：它把远端现有分片<b>就地加密、同名覆盖</b>，
+                        所以别的设备上传的、更早历史修订的分片都一并覆盖。
+                        同步目录里不属于同步分片的文件（例如备份包）原样不动。
                       </>
                     )}
                   </p>
@@ -939,10 +948,10 @@ export function WorkspaceSettings({
                       type="button"
                       data-action="sync-repush-all"
                       disabled={!inShell() || !webdavReady || webdavBusy || !syncPassphrase}
-                      title={syncPassphrase ? "只覆盖本机上传过的最新分片；历史修订与其他设备的分片仍是明文" : "先设置同步口令才能重推——否则只会把明文再传一遍"}
-                      onClick={() => void repushAll()}
+                      title={syncPassphrase ? "把远端已有的明文分片就地加密：跨设备、历史修订一次全覆盖；名字不合规的文件原样不碰" : "先设置同步口令才能加密——没有口令加不了密，加完也读不回来"}
+                      onClick={() => void resealRemote()}
                     >
-                      重推当前内容（用密文覆盖）
+                      加密远端已有分片
                     </button>
                     <button type="button" data-action="sync-refresh" disabled={!inShell() || !webdavReady} onClick={() => void refreshSyncState()}>
                       刷新同步状态

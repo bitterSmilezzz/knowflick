@@ -265,12 +265,17 @@ func (s *PreviewService) RestoreMergeSnapshot(ctx context.Context, generation in
 	return s.current.RestoreMergeSnapshot(ctx, filepath.Dir(s.path), snapshotPath)
 }
 
-// RepushAllEncrypted 把远端所有分片重新上传一次（同名覆盖），用于「设置口令后彻底迁移」。
+// RepushAllEncrypted 把远端**已存在的明文分片就地加密**（同名覆盖），用于「设置口令后彻底迁移」。
 //
-// 前置：必须先设置同步口令。没有口令时它等于把**明文**重新上传一遍，
-// 没有任何意义，所以这里明确拒绝，而不是做一个空操作让人以为迁移过了。
-func (s *PreviewService) RepushAllEncrypted(ctx context.Context, generation int, backend, baseURL, username, secret string) (library.RepushResult, error) {
-	var result library.RepushResult
+// 名字沿用旧名（命令表 sync_repush_all 已在前端与桥接层钉住），**语义已变**：
+// 不再是「本机重新生成分片再覆盖」，而是「列举远端、逐个同名加密」。
+// 差别不在实现细节，而在能否兑现判据：分片名由内容与来源设备共同决定，
+// 本地重新生成只能覆盖本机推过的那一个，跨设备与历史修订天然覆盖不了。
+//
+// 前置：必须先设置同步口令。没有口令就无法加密，更关键的是——加完自己也读不回来，
+// 所以这里明确拒绝，而不是做一个空操作让人以为迁移过了。
+func (s *PreviewService) RepushAllEncrypted(ctx context.Context, generation int, backend, baseURL, username, secret string) (library.RemoteResealResult, error) {
+	var result library.RemoteResealResult
 	s.mu.RLock()
 	lib := s.current
 	gen := s.generation
@@ -296,14 +301,10 @@ func (s *PreviewService) RepushAllEncrypted(ctx context.Context, generation int,
 	if err != nil {
 		return result, err
 	}
-	adapter = library.SealAdapter(adapter, passphrase)
 	// 与 RunSync 同一口径：重推会连续写远端，期间不能与另一次同步并发操作同一个库。
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// **必须先补同步状态**：从未同步过的库 sync_state 是空的，
-	// 直接重推会「上传 0 个却报成功」——用户会以为迁移完成，实际什么都没做。
-	if _, err := lib.BackfillSyncState(ctx, time.Now().UnixMilli()); err != nil {
-		return result, err
-	}
-	return lib.RepushAll(ctx, adapter)
+	// **不包装 adapter**：远端侧加密需要看到**原始字节**才能判断哪些还是明文；
+	// 包了 ShardSealer 后 Download 会自动解密，永远看不出未加密的对象。
+	return library.RepushRemote(ctx, adapter, passphrase)
 }

@@ -159,9 +159,12 @@ func TestRepushAllDoesNotInjectMismatchedShards(t *testing.T) {
 
 // TestRepushAllEmptySyncStateUploadsNothing：sync_state 为空时重推不产出任何分片。
 //
-// 这条守的是**服务层必须先在补状态**（RepushAllEncrypted 调 BackfillSyncState）：
-// 否则「从未同步过」的库（例如备份恢复出来的老库）会「上传 0 个却报成功」，
-// 用户以为迁移完成、实际什么都没做。
+// 这条记录的是 `RepushAll`（**已不再是生产路径**，见 sync_repush.go 头注释）的行为：
+// 它按 sync_state 走，从没登记过的实体一个也推不出去。
+//
+// 现在界面走的是远端侧就地加密 `RepushRemote`：它**不看本地 sync_state**，
+// 所以「备份恢复出来的老库」不存在这个问题——但那条路径的用例在
+// sync_reseal_remote_test.go，别把两者混为一谈。
 //
 // 注意：不能靠「刚建库 + Upsert」造这个状态——`Upsert` 自己会写 sync_state。
 // 这里显式清空表，模拟「老库刚被恢复、还没有同步身份」的真实情形。

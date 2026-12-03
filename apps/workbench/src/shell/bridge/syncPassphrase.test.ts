@@ -51,7 +51,7 @@ describe("同步口令命令的桥接契约", () => {
     const calls: unknown[][] = [];
     setBridgeDispatcher(async (_name, ...args) => {
       calls.push(args);
-      return { entities: 0, uploaded: 0, failed: 0, shards: [] };
+      return { objects: 0, shardObjects: 0, sealed: 0, alreadySealed: 0, notShards: 0, failed: 0, shards: [] };
     });
     return invoke("sync_repush_all", {
       backend: "webdav",
