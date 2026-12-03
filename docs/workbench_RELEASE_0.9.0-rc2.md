@@ -31,6 +31,23 @@
 | DMG 体积 | arm64 **13.1 MB** / x64 **14.0 MB** | `ls -la dist/workbench/*.dmg` |
 | 前端最大 chunk | `elk` **1484 kB**、`index` **1135 kB**、`mermaid.core` 678 kB | 未拆包；构建时 Vite 对 >500 kB 的 chunk 有告警 |
 
+### 数据层基准（2026-12-03 本机实测，批 3-D2）
+
+此前 `func Benchmark` 全仓 **0 个**，所以 N01/N02（大数据集性能、检索性能）长期写着「无明确目标值」——
+**没有基准就没有数字**。下面是三条可复跑的基准，规模 1,000 篇笔记（足以让索引与分页显形）。
+
+| 基准 | 结果 | 测法 |
+| --- | --- | --- |
+| 单篇写入 `BenchmarkUpsertNote` | **1.04 ms/op** | `go test -bench BenchmarkUpsertNote -benchtime 200x ./internal/library/`；含事务、修订、FTS、分块索引全链路 |
+| 筛选查询 `BenchmarkFilterNotes` | **1.52 ms/op** | 空筛选（全部返回），走 `view_filter` 同一套求值语义 |
+| 全文检索 `BenchmarkSearchNotes` | **2.66 ms/op** | 中文查询「检索性能」，FTS + LIKE 兜底两条路径都走到 |
+
+机器：Apple M5 / arm64 / macOS 27。**这些数字是回归基线，不是性能承诺**——
+超过上述 2 倍即视为需要查清原因（先查是否测试规模或数据形态变了，再查是否真的退化）。
+
+> 提醒：`-benchtime 200x` 是固定轮数，不是自适应；跨机器比较时要明确规模与轮数，
+> 否则「快一点/慢一点」没有意义。
+
 > **与 0.9.0-rc1 的对比（同口径）**：rc1 记录常驻内存 118–122 MiB，本轮 73 MB，
 > **降低约 45 MiB**。两边都是「全部 KnowFlick 相关进程 RSS 合计」，可比。
 > rc1 记录的「启动耗时 1.27 s / 0.04 s / 0.03 s」是**进程跑完并退出**的时间，

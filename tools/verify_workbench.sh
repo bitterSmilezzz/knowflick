@@ -129,6 +129,13 @@ if [ "$SCOPE" != web ]; then
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
   # 单项在最重的 library 包上要 54 秒（本机实测），所以只在 go 分片里跑；
   # 想跳过用 KF_SKIP_RACE=1（本地快速迭代时用，CI 永远跑）。
+  # 基准脚本本身也要跑一次，否则「脚本改坏了」只有手动执行时才发现。
+  # 用极短轮数（10x）只验它能不能起跑，不追求数字——数字由 tools/run_benchmarks.sh 专门跑。
+  if [ "${KF_SKIP_BENCH:-0}" = "1" ]; then
+    echo "跳过基准冒烟（KF_SKIP_BENCH=1）"
+  else
+    run_step "基准脚本可用性" env BENCHTIME=10x bash "$ROOT/tools/run_benchmarks.sh"
+  fi
   if [ "${KF_SKIP_RACE:-0}" = "1" ]; then
     echo "跳过数据竞争检测（KF_SKIP_RACE=1）"
   else
