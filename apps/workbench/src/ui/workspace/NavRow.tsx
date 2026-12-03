@@ -10,7 +10,6 @@
  *  1. `aria-current="page"` 只在当前页那一行出现——读屏靠它判断「我在哪一屏」；
  *  2. 计数徽标为 0 时不渲染（`NavCount` 原本就这么做，别在别处又加回来）。
  */
-import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 
 /** 计数徽标：0 不渲染（侧栏上出现一个「0」只会让人以为出了空集）。 */
@@ -35,11 +34,23 @@ export interface NavRowProps {
    * busy/loading 守卫会被静默丢掉——用户在导入进行中还能再点一次。
    */
   disabled?: boolean;
-  /** 额外内容（极少用，例如行内的补充说明）。 */
-  children?: ReactNode;
+  /**
+   * 图标尺寸。默认不传（由 Icon 决定），标签行这类次要行会传 14。
+   *
+   * 为什么要暴露：抽组件时最容易「统一」掉的就是尺寸差异，
+   * 而它直接影响视觉层级（一级入口 vs 次级标签）。
+   */
+  iconSize?: number;
+  /**
+   * 省略文字而不是换行（标签名可能很长）。
+   *
+   * 不暴露 style 整个对象：只按需要暴露这一个开关，避免把组件变成
+   * 「什么都能传」的壳子，那等于没抽。
+   */
+  ellipsis?: boolean;
 }
 
-export function NavRow({ icon, label, current, count, onClick, action, disabled, children }: NavRowProps) {
+export function NavRow({ icon, label, current, count, onClick, action, disabled, iconSize, ellipsis }: NavRowProps) {
   return (
     <button
       className={action ? "ws-nav-action" : "ws-nav-row"}
@@ -47,10 +58,17 @@ export function NavRow({ icon, label, current, count, onClick, action, disabled,
       disabled={disabled}
       onClick={onClick}
     >
-      <Icon name={icon} />
-      <span>{label}</span>
+      <Icon name={icon} size={iconSize} />
+      <span
+        style={
+          ellipsis
+            ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }
+            : undefined
+        }
+      >
+        {label}
+      </span>
       {count === undefined ? null : <NavCount count={count} />}
-      {children}
     </button>
   );
 }

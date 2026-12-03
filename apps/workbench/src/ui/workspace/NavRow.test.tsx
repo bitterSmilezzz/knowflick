@@ -46,4 +46,21 @@ describe("NavRow 的两条约定", () => {
     expect(render({ action: true, disabled: true })).toMatch(/disabled=""/);
     expect(render({ action: true, disabled: false })).not.toMatch(/disabled=""/);
   });
+
+  it("ellipsis 时渲染省略号三件套，不传时不含 text-overflow", () => {
+    const withEllipsis = render({ ellipsis: true });
+    expect(withEllipsis).toContain("text-overflow:ellipsis");
+    expect(withEllipsis).toContain("overflow:hidden");
+    expect(withEllipsis).toContain("white-space:nowrap");
+    // 不传时不能默认加上——那会把一级入口的长标题也截断。
+    expect(render()).not.toContain("text-overflow");
+  });
+
+  it("iconSize 落到 SVG 的 width/height 上，且 undefined 与不传等价", () => {
+    expect(render({ iconSize: 14 })).toMatch(/width="14"/);
+    expect(render({ iconSize: 14 })).toMatch(/height="14"/);
+    // Icon.tsx 的默认是 16；这条钉住「传 undefined 不会让 22 行图标静默变形」。
+    expect(render()).toMatch(/width="16"/);
+    expect(render({ iconSize: undefined })).toMatch(/width="16"/);
+  });
 });

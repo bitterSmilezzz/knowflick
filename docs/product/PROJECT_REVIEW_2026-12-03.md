@@ -448,9 +448,11 @@
 | 6 | `RecordModes` + 4 条断言 | 钉住「插件关闭时入口仍可聚焦」「笔记转卡不退回笔记」 |
 | 7 | `NavRow` + 4 条断言 | 22 份重复收敛；disabled 透传不进则长操作守卫会静默丢失 |
 | 8 | 14 行导航迁移 | ws-nav-row 22 → 4；DOM 结构逐字不变 |
+| 9 | `NavResizer` + 导入行迁移 | 键盘步进抽纯函数；NavRow 的 action/disabled 终于被生产代码用上 |
+| 10 | 标签行迁移 + NavRow 扩展 | 新增 iconSize/ellipsis（各有断言）；删掉死 API children |
 
 **剩余路径（按可达性排序，都要多轮）**：
-1. 侧栏尾段：标签行（内联 style + key + 两段点击）、设置行、resizer（指针/键盘/双击三套逻辑）→ 约 80 行；
+1. 侧栏尾段：**只剩设置行**（标签行与 resizer 已完成）→ 约 10 行；
 2. 阅读区与检查器挂载点 → 需先理清它与 `selectedId` / `entries` 的耦合；
 3. 导入链路（`importFiles` / `importOneFile`，含近重复检测）→ 依赖最重，最后做。
 

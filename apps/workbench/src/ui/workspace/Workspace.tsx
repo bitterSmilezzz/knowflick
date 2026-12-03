@@ -2067,21 +2067,21 @@ export function Workspace() {
               <details className="ws-nav-details">
                 <summary className="ws-nav-summary">分类<NavCount count={tags.length} /></summary>
                 {tags.slice(0, 8).map((t) => (
-                  <button
+                  <NavRow
                     key={t}
-                    className="ws-nav-row"
-                    aria-current={tag === t ? "page" : undefined}
+                    icon="folder"
+                    iconSize={14}
+                    ellipsis
+                    label={t}
+                    current={tag === t}
+                    count={tagCounts.get(t) ?? 0}
                     onClick={() => {
                       // 走 navigate 而不是只改 page/tag：否则从「收藏」等集合点进来时
                       // selectedId 留着上一屏的条目，右栏面包屑会显示成「收藏 / 计算机」。
                       navigate("library");
                       setTag(tag === t ? "" : t);
                     }}
-                  >
-                    <Icon name="folder" size={14} />
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t}</span>
-                    <NavCount count={tagCounts.get(t) ?? 0} />
-                  </button>
+                  />
                 ))}
               </details>
             ) : null}
