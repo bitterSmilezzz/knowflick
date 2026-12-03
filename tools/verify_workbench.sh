@@ -201,6 +201,8 @@ fi
   python3 -m unittest discover -s tools -p test_check_capability_partition.py
   # 这个反向测试不走 unittest（它直接导入守卫模块数登记表），所以直接执行而非 discover。
   python3 tools/test_check_capability_reality.py
+  # 数据入口守卫也要验它真抓得住：临时造一个绕开领域层的文件，确认报红后清理。
+  python3 tools/test_check_data_entry.py
   python3 -m unittest discover -s tools -p test_workflow_paths.py
   python3 -m unittest discover -s tools -p test_desktop_ci_triggers.py
   python3 -m unittest discover -s tools -p test_check_frontend_error_text.py
@@ -233,6 +235,8 @@ fi
   python3 tools/check_capability_reality.py
   # CI 调用的脚本本地也得跑——「本地绿、CI 红」就是这么来的。
   python3 tools/check_gate_parity.py
+  # 界面层不许绕开领域层：同一个业务动作两边各写一份，读写规则会分叉。
+  python3 tools/check_data_entry.py
   # 剪藏规则表：前端与 Android 服务同一篇文章，规则必须同源。
   # 此前只在 CI 的 web-checks 里单独跑，本地门禁没有——2026-12-03 的口径守卫抓出来的。
   python3 tools/check_clip_parity.py
