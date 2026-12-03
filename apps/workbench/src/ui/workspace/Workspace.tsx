@@ -44,7 +44,6 @@ import {
   inShell,
   importDocument,
   loadStore,
-  saveSearchHistory,
   SEARCH_HISTORY_STORAGE_KEY,
   saveMedia,
   pickImageFile,
@@ -125,7 +124,7 @@ import { parseNotesFile } from "../../domain/notes";
 import { parseEml } from "./emlParser";
 import { imageMimeOf } from "../../domain/mediaMime";
 import { base64ToBytes } from "../../shell/base64";
-import { encodeSearchHistory, mergeSearchHistory, parseSearchHistory, pushSearchHistory, removeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
+import { mergeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
 import { InkPad, VoiceRecorder } from "./NotePads";
 import { formatDuration, inkTitle, type InkDocument } from "../../domain/ink";
 import { documentFileKey, existingKeys } from "../../domain/contentHash";
@@ -159,6 +158,7 @@ import { EXTERNAL_REFRESH_INTERVAL_MS, externalChangeDetected } from "./external
 import { DisabledEntry } from "./DisabledEntry";
 import "./workspace.css";
 import { userError } from "./userError";
+import { useSearchHistory } from "./useSearchHistory";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
 const ReviewFactsView = lazy(() => import("./ReviewFactsView").then((m) => ({ default: m.ReviewFactsView })));
@@ -203,20 +203,8 @@ export function Workspace() {
   const [page, setPage] = useState<Page>("inbox");
   const [selectedId, setSelectedId] = useState("");
   const [query, setQuery] = useState("");
-  const [searchHistory, setSearchHistory] = useState<string[]>([]);
-  const [searchHistoryOpen, setSearchHistoryOpen] = useState(false);
-  const searchHistoryRef = useRef<string[]>([]);
-  /**
-   * 用户是否已经动过最近搜索（记录 / 删除 / 清空）。
-   *
-   * 为什么要记这个：首屏读取是异步的，而「清空最近搜索」随时可能先完成。
-   * 读取回来时若无条件写回，用户的清空就被一次**迟到的加载**悄悄撤销——
-   * 界面上最近搜索又冒出来，还正好盖住下面的列表。快机器上加载总是先到，
-   * 本机永远看不到；慢机器（CI）上就变成「点了没反应」。
-   * 动过之后以内存里的为准，落盘由 persistSearchHistory 负责。
-   */
-  const searchHistoryEditedRef = useRef(false);
-  const searchHistoryWritesRef = useRef<Promise<void>>(Promise.resolve());
+  // 最近搜索（批 2-C2 抽成 useSearchHistory）：见 setNotice 声明之后。
+  // （edited / writes 两个 ref 随 state 一起搬进 useSearchHistory）
   // T13（G01）：知识库范围——「选定知识库 → 搜原文」这一步此前没有界面入口。
   const [kbScope, setKbScope] = useState<string>("");
   const [tag, setTag] = useState("");
@@ -256,6 +244,12 @@ export function Workspace() {
     setErrorIsReloadable(false);
   }, []);
   const [notice, setNotice] = useState("");
+  // 最近搜索（批 2-C2）：4 个 state + 4 个 ref 收敛进 useSearchHistory，
+  // 三条不变量（写盘串行、edited 后不许迟到加载覆盖、失败只通知）都在那里自证。
+  // notify 用 useCallback 包一层，避免每次渲染都传新函数、把 hook 里的 callback 反复重建。
+  const notifySearchHistory = useCallback((message: string) => setNotice(message), []);
+  const searchHistoryState = useSearchHistory(dir, notifySearchHistory);
+  const searchHistory = searchHistoryState.history;
   const [preview, setPreview] = useState<KnowledgeCard[]>([]);
   const [previewSelectedIds, setPreviewSelectedIds] = useState<Set<string>>(new Set());
   const [previewSource, setPreviewSource] = useState<RawMaterial | null>(null);
@@ -475,12 +469,8 @@ export function Workspace() {
       });
       setApiKey(data.apiKey);
       setDir(data.dir);
-      // 迟到的加载不能撤销用户已经做过的清空/删除（见 searchHistoryEditedRef 的注释）。
-      if (!searchHistoryEditedRef.current) {
-        const history = parseSearchHistory(data.searchHistory);
-        searchHistoryRef.current = history;
-        setSearchHistory(history);
-      }
+      // 迟到的加载不能撤销用户已经做过的清空/删除（判断搬进 useSearchHistory）。
+      searchHistoryState.adoptFromLibrary(data.searchHistory);
       setLastImportReport(await readLastImportReport(data.dir));
       try { setGoalsState(await activeGoals(data.dir)); } catch { /* 目标读取失败不阻断 */ }
     } catch (e) {
@@ -953,33 +943,12 @@ export function Workspace() {
       setBusyLabel("");
     }
   };
-  const persistSearchHistory = useCallback((history: string[]) => {
-    const text = encodeSearchHistory(history);
-    const write = searchHistoryWritesRef.current.catch(() => {}).then(() => saveSearchHistory(dir, text));
-    searchHistoryWritesRef.current = write;
-    return write;
-  }, [dir]);
-  const rememberSearch = useCallback((value: string) => {
-    const next = pushSearchHistory(searchHistoryRef.current, value);
-    if (next.length === searchHistoryRef.current.length && next.every((term, index) => term === searchHistoryRef.current[index])) return;
-    searchHistoryEditedRef.current = true;
-    searchHistoryRef.current = next;
-    setSearchHistory(next);
-    void persistSearchHistory(next).catch(() => setNotice("最近搜索记录未能保存；搜索结果仍可使用。"));
-  }, [persistSearchHistory]);
-  const forgetSearch = useCallback((value: string) => {
-    const next = removeSearchHistory(searchHistoryRef.current, value);
-    searchHistoryEditedRef.current = true;
-    searchHistoryRef.current = next;
-    setSearchHistory(next);
-    void persistSearchHistory(next).catch(() => setNotice("最近搜索记录未能更新。"));
-  }, [persistSearchHistory]);
-  const clearSearchHistory = useCallback(() => {
-    searchHistoryEditedRef.current = true;
-    searchHistoryRef.current = [];
-    setSearchHistory([]);
-    void persistSearchHistory([]).catch(() => setNotice("最近搜索记录未能清空。"));
-  }, [persistSearchHistory]);
+  // 以下四个只是把 useSearchHistory 的接口换个本地名字，
+  // 保证调用点一行都不用改（拆分期间不改行为）。
+  const persistSearchHistory = searchHistoryState.persist;
+  const rememberSearch = searchHistoryState.remember;
+  const forgetSearch = searchHistoryState.forget;
+  const clearSearchHistory = searchHistoryState.clear;
   /**
    * 对多选的知识卡执行一次操作。
    *
@@ -1023,7 +992,7 @@ export function Workspace() {
   const navigate = (next: Page) => {
     setNotice("");
     setBatchIds(new Set());
-    setSearchHistoryOpen(false);
+    searchHistoryState.setOpen(false);
     setPage(next);
     setTag("");
     setQuery("");
@@ -1764,8 +1733,7 @@ export function Workspace() {
             } catch {
               throw new Error("搜索历史合并写入失败");
             }
-            searchHistoryRef.current = merged.history;
-            setSearchHistory(merged.history);
+            searchHistoryState.replace(merged.history);
             return { added: merged.added, skipped: merged.skipped, alreadyPresent: merged.alreadyPresent, overLimit: merged.overLimit };
           } : undefined,
           restoreDeletedRecords: restored.deletedRecords !== undefined ? (snapshot) => backupRestoreDeletedRecords(snapshot, dir) : undefined,
@@ -2410,7 +2378,7 @@ export function Workspace() {
                 className="ws-search-wrap"
                 onBlur={(event) => {
                   if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-                  setSearchHistoryOpen(false);
+                  searchHistoryState.setOpen(false);
                   rememberSearch(query);
                 }}
               >
@@ -2421,7 +2389,7 @@ export function Workspace() {
                     aria-label="搜索知识库"
                     placeholder="搜索标题、正文、发件人或标签"
                     value={query}
-                    onFocus={() => setSearchHistoryOpen(true)}
+                    onFocus={() => searchHistoryState.setOpen(true)}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(event) => {
                       if (event.key !== "Enter") return;
@@ -2437,7 +2405,7 @@ export function Workspace() {
                     <kbd>{shortcutHint("search", navigator.platform)}</kbd>
                   )}
                 </label>
-                {searchHistoryOpen && searchHistory.length > 0 ? (
+                {searchHistoryState.open && searchHistory.length > 0 ? (
                   <div className="ws-search-history" role="group" aria-label="最近搜索">
                     <div className="ws-search-history-head">
                       <span>最近搜索</span>
