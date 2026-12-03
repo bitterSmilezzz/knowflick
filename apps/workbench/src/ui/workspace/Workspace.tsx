@@ -162,6 +162,7 @@ import { NavCount, NavRow } from "./NavRow";
 import { NavResizer } from "./NavResizer";
 import { ReaderEmpty } from "./ReaderEmpty";
 import { ModuleDisabledNotice } from "./ModuleDisabledNotice";
+import { QuizPage } from "./QuizPage";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -2844,21 +2845,13 @@ export function Workspace() {
                 />
               ) : null}
               {page === "quiz" ? (
-                <div className="ws-review-page-scroll" data-page="quiz">
-                  <div className="ws-quiz-head">
-                    <h1>知识测验</h1>
-                    <p className="ws-hint">
-                      从全库随机抽十张卡来答——这是「练手」，不影响温故复习的到期安排。
-                    </p>
-                  </div>
-                  <Quiz
-                    cards={cards}
-                    algorithm="fsrs"
-                    recordHistory={inShell()}
-                    projectContext={reviewProjectContext}
-                    onChange={persistReview}
-                  />
-                </div>
+                <QuizPage
+                  QuizComponent={Quiz}
+                  cards={cards}
+                  recordHistory={inShell()}
+                  projectContext={reviewProjectContext}
+                  onChange={persistReview}
+                />
               ) : null}
               {page === "review" && reviewEnabled ? (
                 <div className="ws-review-page-scroll">

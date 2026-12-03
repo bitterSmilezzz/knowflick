@@ -149,7 +149,8 @@ def check_stage_vs_map(problems: list[str]) -> None:
 
 REVIEW_DOC = "docs/product/PROJECT_REVIEW_2026-12-03.md"
 REVIEW_C2_ROW = re.compile(r"\| C2 \| 拆 `Workspace\.tsx` \|")
-REVIEW_STEPS_PARA = re.compile(r"已完成[^\n]*步")
+# 必须以「**已完成」开头：文档正文里别处也会出现「已完成…步」，宽松匹配会被它们覆盖。
+REVIEW_STEPS_PARA = re.compile(r"^\*\*已完成[^\n]*步")
 REVIEW_STEPS_DECL = re.compile(r"进行中（([一二三四五六七八九十]+)步")
 NUM_STEP_WORDS = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十一": 11, "十二": 12, "十三": 13, "十四": 14, "十五": 15}
 
@@ -188,7 +189,9 @@ def check_review_step_drift(problems: list[str]) -> None:
         if idx < 0:
             return None
         rest = text[idx + len("3,327"):]
-        found = re.search(r"[\d,]{3,}", rest)
+        # 只取**第一个**数字段：`3,327→3075，-252` 里 3075 与 -252 会被贪婪匹配连成一片。
+        # 先跳过箭头等非数字字符，再取第一段数字（`3,327→3075` 里箭头夹在中间）。
+        found = re.search(r"[\d,]{3,}", rest.lstrip("→ ->"))
         return found.group(0) if found else None
 
     row_target = after_start(row_line)
