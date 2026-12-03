@@ -50,17 +50,17 @@
 
 | 项 | 现状（0.1.0） | 到 1.0 要做什么 |
 | --- | --- | --- |
-| 品牌 | 窗口标题 `KnowFlick · Go 版只读预览`；首屏 `Go 版预览`；二进制 `knowflick-go-preview`；构建目录 `go-preview/` | 去 preview：改标题、首屏、二进制名、打包脚本引用与文档；目录可保留但不出现在用户可见处 |
+| 品牌 | **已完成**：窗口标题 `KnowFlick`，二进制 `knowflick`；用户可见面已无 preview 字样（源码里只剩一处内部注释提到「只读预览」） | 无 |
 | macOS 签名 | ad-hoc（`codesign -dv` 显示 `Signature=adhoc`）；所有者决定暂不申请付费证书 | 0.9 保持 ad-hoc + 安装指南；1.0 前接 Developer ID + notarytool + stapler |
-| macOS 架构 | 只有 arm64 | 矩阵加 Intel（`macos-13` 或 x64 runner），产物名 `macos-x64` |
+| macOS 架构 | arm64 单档（ADR-0044：Intel 暂缓，x64 仍可由本机交叉编译产出但不进门槛） | **暂缓**，不再排期 |
 | Windows 签名 | 无，SmartScreen 会拦 | 0.9 用 [安装指南](../INSTALL_UNSIGNED.md) + SHA256 + provenance；1.0 前接 Authenticode + `signtool` |
-| Windows/Linux 首启 | CI 已做静默安装 + 启动 + 卸载（`workbench-release.yml`），**五步业务闭环（导入→刷卡→测验→导出）未走** | 真机/VM 走完五步闭环；证据进验收表 |
+| Windows/Linux 首启 | CI 已做静默安装 + 启动 + 卸载（`workbench-release.yml`） | **暂缓**（ADR-0044），不再计入「缺一不发布」 |
 | 数据升级 | 未验 0.1.0 → 1.0 | 老库样本升级、失败回滚、备份/恢复、强杀恢复、双开 |
 | 真实依赖 | 模型/IMAP/麦克风均待验 | 真端点 + 真账号 + 物理麦克风，各留一条证据 |
 | 法务/隐私 | 只有 MIT LICENSE | THIRD_PARTY_NOTICES、隐私说明（本地优先、会联网的场景逐条列） |
 | 可靠性 | 单实例已开（2026-12-02，Wails 内置；崩溃处理仍未做） | SQLite 完整性检查、异常退出提示 |
 | 可访问性 | WebView 内容不在 AX 树 | 评估 Wails/WebView 可访问性方案，或写明限制 |
-| 性能 | 前端单 chunk 786 kB 告警 | 冷启动/内存基线；按加载路径拆包（不追求数字） |
+| 性能 | **基线已录**：窗口出现 775 ms、常驻内存 73 MB（打包版）、DMG arm64 13.1 MB；2026-12-03 同口径对照确认本轮打磨无回归 | 拆包经评估**不做**（桌面本地加载回环 1–5 ms，收益接近零） |
 
 ## 2. 工作包（WP）
 
