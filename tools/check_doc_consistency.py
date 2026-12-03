@@ -196,6 +196,18 @@ def check_review_step_drift(problems: list[str]) -> None:
     if row_target is None or para_target is None:
         problems.append(f"{REVIEW_DOC}: C2 行或进度段里找不到「3,327 之后的目标行数」")
         return
+    # 再往下一层：声明的结束行数必须与 Workspace.tsx 的**实测行数**一致。
+    # 同文件里的 check_capability_distribution 就是这个先例（逐行实测 vs 声明）。
+    # 不加这一层的话，改代码后又会让文档静默过期，而守卫仍绿。
+    source = ROOT / "apps" / "workbench" / "src" / "ui" / "workspace" / "Workspace.tsx"
+    if source.exists():
+        actual_lines = len(source.read_text(encoding="utf-8").splitlines())
+        declared_lines = row_target.replace(",", "")
+        if declared_lines.isdigit() and str(actual_lines) != declared_lines:
+            problems.append(
+                f"{REVIEW_DOC}: 声明 Workspace 结束于 {row_target} 行，但实测 {actual_lines} 行——"
+                "改完代码要同步回填（否则文档会静默过期而守卫仍绿）"
+            )
     if row_target != para_target:
         problems.append(
             f"{REVIEW_DOC}: §6 表格写目标 {row_target} 行，进度段写 {para_target} 行——两者必须一致"
