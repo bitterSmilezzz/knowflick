@@ -159,6 +159,7 @@ import { inkSavedNotice, saveInkMaterial } from "./inkNote";
 import { archiveTargets } from "./batchArchive";
 import { RecordModes } from "./RecordModes";
 import { NavCount, NavRow } from "./NavRow";
+import { NavResizer } from "./NavResizer";
 import { useAttachmentMatch } from "./useAttachmentMatch";
 
 const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.BriefingView })));
@@ -2032,9 +2033,13 @@ export function Workspace() {
               onClick={() => navigate("subscriptions")}
             />
             {/* 导入是动作不是目的地；样式区别于导航行。 */}
-            <button className="ws-nav-action" onClick={() => importRef.current?.click()} disabled={loading || busy}>
-              <Icon name="upload" /><span>导入文件</span>
-            </button>
+            <NavRow
+              action
+              icon="upload"
+              label="导入文件"
+              disabled={loading || busy}
+              onClick={() => importRef.current?.click()}
+            />
             {lastImportReport ? (
               <details className="ws-nav-details nv-import-report">
                 <summary className="ws-nav-summary">上次导入报告<NavCount count={lastImportReport.ok.length + lastImportReport.skipped.length + lastImportReport.failed.length} /></summary>
@@ -2135,26 +2140,14 @@ export function Workspace() {
             <span>设置</span>
           </button>
         </div>
-        <div
-          className="ws-resizer ws-resizer-nav"
-          role="separator"
-          tabIndex={0}
-          aria-orientation="vertical"
-          aria-valuemin={160}
-          aria-valuemax={360}
-          aria-valuenow={layout.widths.nav}
-          onPointerDown={e => layout.startResize("nav", e)}
-          onDoubleClick={() => layout.resetWidth("nav")}
-          onKeyDown={e => {
-            if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-              e.preventDefault(); e.stopPropagation();
-              layout.nudgeWidth("nav", e.key === "ArrowRight" ? 10 : -10);
-            }
-          }}
-          title="双击恢复默认宽度"
-          aria-label="拖拽调整侧栏宽度"
-        />
-      </aside>
+        <NavResizer
+          width={layout.widths.nav}
+          min={160}
+          max={360}
+          onStartResize={(e) => layout.startResize("nav", e)}
+          onResetWidth={() => layout.resetWidth("nav")}
+          onNudge={(delta) => layout.nudgeWidth("nav", delta)}
+        />      </aside>
 
       {layout.navMode === "overlay" ? (
         <button
