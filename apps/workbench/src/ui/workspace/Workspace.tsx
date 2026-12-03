@@ -2131,14 +2131,7 @@ export function Workspace() {
         </div>
 
         <div className="ws-nav-bottom">
-          <button
-            className="ws-nav-row"
-            aria-current={page === "settings" ? "page" : undefined}
-            onClick={() => navigate("settings")}
-          >
-            <Icon name="settings" />
-            <span>设置</span>
-          </button>
+          <NavRow icon="settings" label="设置" current={page === "settings"} onClick={() => navigate("settings")} />
         </div>
         <NavResizer
           width={layout.widths.nav}
