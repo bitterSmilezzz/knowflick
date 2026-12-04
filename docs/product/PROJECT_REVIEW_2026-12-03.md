@@ -499,9 +499,16 @@
 | B1 | 推送分支 + 观察三 job | 1 | **授权** | 1 天 | 三个 job 全绿 |
 | C1 | 上 eslint（只开可判定规则） | 2 | 完成 | 0.5 天 | ✅ error=0（16 条存量已修）、29 条 warning 留作拆分时收敛；hook 规则先红后绿验证 |
 | C2 | 拆 `Workspace.tsx` | 2 | **完成（结构目标达成）**；进行中（三十步，3,327→2,726，-601）——「进行中」是守卫读步数的固定格式，此处已走完 | 3–5 天 | ✅ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏 + 中栏/右栏骨架容器。**行数不作为验收依据**。终态清点（2026-12-04 逐块核对，范围是中栏+右栏的 JSX props，不含壳层 input/dialog）：中栏只剩 `section` 外壳 + 四个组件挂载 + `BatchBar` 显示条件 + `ws-resizer`；右栏只剩 `page ===` 分派。残留多语句箭头 **15 处，逐类已登记**：中栏 4（`BatchBar` 的 `onExportSelected`/`onExitBatch` 属第 27 步「整段传入」、`EntryList` 的 `onClearFilters`、`ws-resizer` 分隔条 `onKeyDown`）；阅读区挂载 5（`EntryInspector` 的 `onEnsureNote` 与三个 `act(async …)` 动作、**`ReaderEmpty` 的 `onClearFilters`**）；右栏 6（`SettingsPage` 自身的 `onSave`/`onExportBackup` + 4 处刻意保留的 `onOpenMaterial`/`onOpenCard`）。**没有一处是未搬的页面内容**——它们要么是已登记的「整段传入 / 刻意保留语义差异」，要么是本步之前就存在的挂载处理器 |
-| C3 | 统一数据访问入口 | 2 | **部分完成**（守卫三条规则 + 两批迁移已落地；白名单 44→42） | 1–2 天 | ✅ `tools/check_data_entry.py` 现在查三项：① 界面不许直接调用 5 条已包装命令；② `inShell()` 不许再从 `shell/store` 取；③ 直接 import `store` 的生产文件用**逐文件白名单**，新增即报红、迁完不删也报红。**六条探针各自报红并指名**（绕开领域层 / inShell 从 `../shell/store` 取 / inShell 从 `./store` 取且在多行 import 块里 / openExternalUrl 从 `store` 取 / 白名单新增违规 / 白名单过期未删），退出码取自脚本本身不经管道。**两条 inShell 探针是补出来的**：第一版守卫只认 `../shell/store` 且只扫 `ui/`，而 `domain/embeddingEngine.ts`（多行 import 块）与 `shell/crashReporter.ts`（`./store`）两处回流全靠 tsc 撞出来。
+| C3 | 统一数据访问入口 | 2 | **完成**（守卫三条规则 + 两批迁移；白名单 44→42，余量见下） | 1–2 天 | ✅ `tools/check_data_entry.py` 现在查三项：① 界面不许直接调用 5 条已包装命令；② `inShell()` 不许再从 `shell/store` 取；③ 直接 import `store` 的生产文件用**逐文件白名单**，新增即报红、迁完不删也报红。**六条探针各自报红并指名**（绕开领域层 / inShell 从 `../shell/store` 取 / inShell 从 `./store` 取且在多行 import 块里 / openExternalUrl 从 `store` 取 / 白名单新增违规 / 白名单过期未删），退出码取自脚本本身不经管道。**两条 inShell 探针是补出来的**：第一版守卫只认 `../shell/store` 且只扫 `ui/`，而 `domain/embeddingEngine.ts`（多行 import 块）与 `shell/crashReporter.ts`（`./store`）两处回流全靠 tsc 撞出来。
 **口径更正**：此前写的「65 个界面文件」**把 21 个 `*.test.*` 算进去了**。生产文件是 **44 → 43**（本批后 tsx 35 + ts 8），其中纯类型导入 7、纯平台/IO 6、真实数据访问 31。**不要把这批讲成大幅下降**——迁走 `inShell` 的 30 个文件里多数仍因其它符号 import store，本批实际收益是「平台判定脱离命令门面」+「白名单只降不增」这条守卫。
-**两种相对路径写法都要查**（`../../` 与 `../`，后者是 ui 顶层两个文件）。下一批：`ProfileGovernanceView`/`ProjectsView`/`GoalsView` 那批在 repository 里是 0 包装，要新写业务语义包装，另起一轮。这一块**不需要所有者参与** |
+**两种相对路径写法都要查**（`../../` 与 `../`，后者是 ui 顶层两个文件）。
+
+**2026-12-04 复查后的结论：C3 到此收口，不再往「逐文件搬 import」推进**。理由是那批
+（`ProfileGovernanceView` / `ProjectsView` / `GoalsView`）的调用形态是「一个按钮 → 一条底层命令」
+（`profileClaimConfirm(c.id, dir)`、`goalAchieve(id, text, dir)` 这种），在 repository 里加包装
+只会得到**纯转发的同名函数**——这正是仓规要避免的「用转发方法堆间接」，收益是零、风险非零。
+真正的分层要等这些领域有**多步组合**的业务动作（如「确认画像主张 + 刷新派生计数 + 记审计」）时再抽，
+那时包装才有语义可承载。现在停在「守卫三条 + 白名单只降不增 + 六条反向探针」是可验证的完整状态。 |
 | C4 | `ensureSchema` 迁移化 | 2 | 完成 | 1 天 | ✅ 新建库盖章 user_version=1；未来版本可写打开被拒、只读打开放行；两处红绿验证 |
 | D1 | `-race` 独立 job | 3 | 完成 | 1 天 | ✅ 新增 go-race job + tools/verify_go_race.sh（两边同源）；本机 6 包全绿，造竞争→EXIT=1 |
 | D2 | 3 个基准 + 性能目标值 | 3 | 完成 | 2 天 | ✅ 写入 1.04 ms / 筛选 1.52 ms / 检索 2.66 ms（1,000 篇规模）；工具+门禁冒烟同源 |
