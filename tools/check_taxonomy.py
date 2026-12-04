@@ -89,7 +89,15 @@ def main() -> int:
     ap.add_argument("--strict-map", action="store_true", help="要求每个学科都至少有一张卡")
     args = ap.parse_args()
 
-    data = taxonomy.load_map(Path(args.map))
+    # 畸形契约要给出可读原因，不能抛 traceback：
+    # taxonomy.load_map 在缺必需键时 raise ValueError，未捕获的话用户看到的是 Python 堆栈，
+    # 而不是「契约缺了哪个键」——与仓规「错误消息要能指路」相背（实测：探针喂畸形契约时撞上）。
+    try:
+        data = taxonomy.load_map(Path(args.map))
+    except (ValueError, OSError) as exc:
+        emit(f"学科契约读取失败：{exc}")
+        emit("修法：检查 shared/assets/taxonomy_map.json 是否含 levels / subjects / legacyCategoryMap 三个键")
+        return 1
     issues = check_regilities(data)
     if not issues:
         issues += check_embedded_tables(data)

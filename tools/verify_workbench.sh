@@ -270,6 +270,10 @@ fi
   # 剪藏规则表：前端与 Android 服务同一篇文章，规则必须同源。
   # 此前只在 CI 的 web-checks 里单独跑，本地门禁没有——2026-12-03 的口径守卫抓出来的。
   python3 tools/check_clip_parity.py
+  # 学科契约：契约 JSON 自洽 + Kotlin 内嵌表逐条一致。
+  # 与上一条同类——此前只在 android.yml 里跑，本地门禁没有；改 shared 契约时本地看不到问题。
+  python3 tools/check_taxonomy.py
+  python3 tools/test_check_taxonomy.py
   # 前端把错误原样交给用户的地方也要有中文兜底。
   python3 tools/check_frontend_error_text.py
   # 会**落进用户数据**的文案也要中文（收件箱里直接显示的那些）。
