@@ -12,6 +12,7 @@ import {
   isJsonFile,
   isAlreadySeen,
   rememberSeen,
+  writeThenRemember,
   retainedFileKey,
   shouldRetainOriginal,
 } from "./importPolicy";
@@ -117,6 +118,37 @@ describe("分支判定与导入主体同源", () => {
   });
 });
 
+describe("writeThenRemember：登记只能在写入成功之后", () => {
+  it("写入成功 → 才登记，且返回写入结果", async () => {
+    const seen = new Set<string>();
+    const returned = await writeThenRemember(seen, "document:a.pdf:abc", async () => "material-id");
+    expect(returned).toBe("material-id");
+    expect(seen.has("document:a.pdf:abc")).toBe(true);
+  });
+
+  it("**写入抛错 → 不登记**，错误继续抛给调用方（同批仍可重试）", async () => {
+    // 这一条才是真正锁住时机的地方：只测 rememberSeen 自己测不到调用顺序。
+    const seen = new Set<string>();
+    const key = "document:a.pdf:abc";
+    await expect(
+      writeThenRemember(seen, key, async () => {
+        throw new Error("磁盘满了");
+      }),
+    ).rejects.toThrow("磁盘满了");
+    expect(seen.has(key)).toBe(false);
+    // 同一批里再遇到同内容文件：应被允许重试，而不是当作已跳过。
+    const skipped: string[] = [];
+    expect(isAlreadySeen(seen, key, "a.pdf", skipped)).toBe(false);
+    expect(skipped).toEqual([]);
+  });
+
+  it("key 为空时不登记，也不影响写入结果", async () => {
+    const seen = new Set<string>();
+    const returned = await writeThenRemember(seen, null, async () => 42);
+    expect(returned).toBe(42);
+    expect(seen.size).toBe(0);
+  });
+});
 describe("isAlreadySeen / rememberSeen：检查与登记必须分开", () => {
   it("首次见到：不跳过、也不登记（登记由调用方在写入成功后做）", () => {
     // 这一条正是返工的原因：原实现里「保留原件的文档」与「文档 contentHash」两处

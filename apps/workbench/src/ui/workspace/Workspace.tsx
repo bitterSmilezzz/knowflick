@@ -128,7 +128,7 @@ import { formatDuration, type InkDocument } from "../../domain/ink";
 import { existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
-import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal } from "./importPolicy";
+import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember } from "./importPolicy";
 import { emptyImportOutcome, importOneSafely, importReceipt, nearDupeNotice } from "./importReport";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
@@ -1353,16 +1353,16 @@ export function Workspace() {
     });
     let m: RawMaterial;
     if (fileKey) {
-      m = await importDocument(f.name, doc.title, doc.markdown, bytes, doc.indexSegments ?? []);
-      rememberSeen(seen, fileKey);
+      // 「写成功才登记」由 writeThenRemember 承载（有断言）；顺序不能反过来。
+      m = await writeThenRemember(seen, fileKey, () =>
+        importDocument(f.name, doc.title, doc.markdown, bytes, doc.indexSegments ?? []));
       setMaterials((old) => [m, ...old.filter((x) => x.id !== m.id)]);
     } else {
       m = { ...makeMaterial({ title: doc.title, text: doc.markdown, url: "" }), sourceType: "document" };
       // contentHash 为空时**不得跳过**（isAlreadySeen 对空键一律返回 false）。
       if (isAlreadySeen(seen, m.contentHash ?? null, f.name, skipped)) return;
-      await updateMaterial(m);
-      // 登记在写入成功之后：抛错时不能把键留在 seen 里，否则同批后续同内容文件会被误判已跳过。
-      rememberSeen(seen, m.contentHash ?? null);
+      // 登记只在写入成功后发生（抛错时键不能留在 seen 里，否则同批后续同内容文件会被误判已跳过）。
+      await writeThenRemember(seen, m.contentHash ?? null, () => updateMaterial(m));
     }
     ok.push(m.title);
     // C04 近似重复候选：只提示、不自动删——两个相似观点可能时间/立场/项目

@@ -42,6 +42,26 @@ async function evaluate(code) {
   const parsed = JSON.parse(out);
   return typeof parsed === "string" ? JSON.parse(parsed) : parsed;
 }
+/**
+ * 在页面里装一个 focusin 记录器。**可重复调用**（重载把监听器冲掉后重建同一份）。
+ *
+ * 为什么单独成函数：整页重载会让 window 上的监听器消失，此时 Tab 序列已无意义，
+ * 唯一正确的做法是重建一次再测——而不是把偶发失败当成代码回归去查半天。
+ */
+async function installFocusProbe() {
+  await browser(
+    "eval",
+    "(()=>{if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();" +
+      "window.__kfFocus=[];" +
+      "document.addEventListener('focusin',(e)=>{const t=e.target;" +
+      "window.__kfFocus.push({tag:t.tagName,label:t.getAttribute('aria-label')||''," +
+      "text:(t.textContent||'').trim().slice(0,24),cls:String(t.className||'').slice(0,48)})},true);return 1})()",
+  );
+}
+/** 监听器是否真的在（undefined 与「空数组」必须分开——前者说明被重载冲掉了）。 */
+async function focusProbeReady() {
+  return evaluate("typeof window.__kfFocus === \"object\" && window.__kfFocus !== null");
+}
 function pass(n, label, detail) {
   console.log(`PASS ${n}. ${label}${detail ? ` (${detail})` : ""}`);
 }
@@ -178,8 +198,22 @@ try {
   // 那时 window.__kfFocus 是 undefined，agent-browser 的 JSON.stringify(undefined)
   // 会回字符串 "null"，于是下面 `.some` 报 TypeError——报错信息完全指向不了真因。
   // 本轮门禁里偶发过一次（单跑 3 次全绿），就是这个形态。
-  const focusReady = await evaluate("typeof window.__kfFocus === \"object\" && window.__kfFocus !== null");
-  assert.ok(focusReady, "焦点监听器未建立（页面可能发生了整页重载）");
+  // 有界重试：重载把监听器冲掉时，**Tab 序列已经无意义**（焦点从头开始），
+  // 所以重建一次再测不是掩盖，而是让这条断言测它本来要测的东西（键盘可达性）。
+  // 只在「监听器不存在」时重建，最多一次；仍失败则打印重载事实。
+  await installFocusProbe();
+  let focusReady = await focusProbeReady();
+  let reloadedOnce = false;
+  if (!focusReady) {
+    reloadedOnce = true;
+    console.log("NOTE 焦点监听器被整页重载冲掉，重建一次后重测（原 Tab 序列已无意义）");
+    await installFocusProbe();
+    focusReady = await focusProbeReady();
+  }
+  assert.ok(
+    focusReady,
+    `焦点监听器未建立（${reloadedOnce ? "重建后仍失败，页面可能反复重载" : "页面可能发生了整页重载"}）`,
+  );
   for (let i = 0; i < 30; i++) await browser("press", "Tab");
   const focusSeq = await evaluate("window.__kfFocus");
   assert.ok(Array.isArray(focusSeq), `焦点序列应为数组，实际：${JSON.stringify(focusSeq)}`);

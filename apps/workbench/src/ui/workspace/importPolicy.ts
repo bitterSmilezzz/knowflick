@@ -125,3 +125,24 @@ export function isAlreadySeen(seen: Set<string>, key: string | null, name: strin
 export function rememberSeen(seen: Set<string>, key: string | null): void {
   if (key) seen.add(key);
 }
+
+/**
+ * 「先写库、写成功才登记」（第二十步的时机契约，抽成可测单元）。
+ *
+ * 为什么必须由这个 helper 承载顺序：真实风险不在 `rememberSeen` 内部，而在**调用顺序**。
+ * 若把登记挪到写入之前，`isAlreadySeen` + `rememberSeen` 的任何单元用例都照样绿，
+ * 只有「写入失败」这条路径能暴露问题——而那条路径只有在这里才走得通。
+ *
+ * 语义：
+ *  · 写入抛错 → **不登记**，错误继续抛给调用方（原来的行为是让上层收集、同批可重试）；
+ *  · 写入成功 → 才登记，之后同批同键才算「已存在」。
+ */
+export async function writeThenRemember<T>(
+  seen: Set<string>,
+  key: string | null,
+  write: () => Promise<T>,
+): Promise<T> {
+  const written = await write();
+  rememberSeen(seen, key);
+  return written;
+}
