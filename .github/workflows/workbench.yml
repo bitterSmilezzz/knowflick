@@ -16,6 +16,7 @@ on:
       # Go 版的构建入口：它产出的 assets/dist 是 go test 的嵌入产物，改了必须重跑 go-checks。
       - 'tools/build_workbench_go.sh'
       - 'tools/check_clip_parity.py'
+      - 'tools/test_check_clip_parity.py'
       - 'tools/check_taxonomy.py'
       - 'tools/test_check_taxonomy.py'
       - 'shared/assets/taxonomy_map.json'
@@ -128,6 +129,7 @@ on:
       - 'tools/verify_workbench.sh'
       - 'tools/build_workbench_go.sh'
       - 'tools/check_clip_parity.py'
+      - 'tools/test_check_clip_parity.py'
       - 'tools/check_taxonomy.py'
       - 'tools/test_check_taxonomy.py'
       - 'shared/assets/taxonomy_map.json'

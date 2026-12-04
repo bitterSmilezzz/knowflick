@@ -270,6 +270,8 @@ fi
   # 剪藏规则表：前端与 Android 服务同一篇文章，规则必须同源。
   # 此前只在 CI 的 web-checks 里单独跑，本地门禁没有——2026-12-03 的口径守卫抓出来的。
   python3 tools/check_clip_parity.py
+  # 它的三条判据（逐条相同 / 大小写一致 / 嗅探窗口对齐）此前只是文档承诺——补反向测试。
+  python3 tools/test_check_clip_parity.py
   # 学科契约：契约 JSON 自洽 + Kotlin 内嵌表逐条一致。
   # 与上一条同类——此前只在 android.yml 里跑，本地门禁没有；改 shared 契约时本地看不到问题。
   python3 tools/check_taxonomy.py
