@@ -197,8 +197,20 @@ Statements 49.7%、Branches 50.34%、Functions 39.21%。
 一上手写 thresholds 会让不足的部分永远红，最后被关掉，那等于没有。
 
 **覆盖率立刻指出了欠账**（这正是它存在的意义）：`Workspace.tsx` 1,103 行**零覆盖**、
-`NotesView.tsx` 1,049 行零覆盖，两者合计占未覆盖总量近一半；
+`NotesView.tsx` 1,049 行零覆盖，两者合计 2,152 行、占未覆盖总量（5,981 行）约 36%，超过三分之一；
 `WorkspaceSettings.tsx` 251 行零覆盖。这些此前完全不可见。
+
+**已知欠账清单（2026-12-04，`coverage/coverage-summary.json` 实测）**——报告在 gitignore 里，
+所以把结论落在这里，否则它随报告一起消失：
+- 零覆盖的大文件：`src/ui/workspace/Workspace.tsx`（1,103 行）、`NotesView.tsx`（1,049）、
+  `WorkspaceSettings.tsx`（251）、`ReviewFactsView.tsx`（213）、`MailboxView.tsx`（200）、
+  `ProfileGovernanceView.tsx`（182）、`NotePads.tsx`（158）。
+- 部分覆盖但值得补的纯逻辑：`src/domain/reviewHistory.ts`（55.55%，36 行里 16 行未覆盖，
+  且其严格校验的**拒绝分支基本没被直接测过**）、`reviewSuggestions.ts`（84.3%）、`pinyin.ts`（74.1%）、
+  `archive.ts`（72.0%）。
+- 这些是「已知缺口」而非「待办承诺」：补哪个要与风险对应；`reviewHistory.ts` 曾试过一次
+  （写了测试但 16 条里 12 条失败），**已回滚删除**——下次要先读真实失败原因再对齐断言，
+  不要为凑绿而放宽断言。
 
 **为什么比看起来重要**：并发面不小——`sync_engine.go`(685)、`mailschedule`、`mailrunner`、
 `sync_state.go`(666)，加上前端 124 个 `useEffect` 与若干 `ref` 手写串行化（`searchHistoryWritesRef` 这类）。
