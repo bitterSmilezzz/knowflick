@@ -125,9 +125,10 @@ import { imageMimeOf } from "../../domain/mediaMime";
 import { mergeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
 import { InkPad, VoiceRecorder } from "./NotePads";
 import { formatDuration, type InkDocument } from "../../domain/ink";
-import { documentFileKey, existingKeys } from "../../domain/contentHash";
+import { existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
+import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, retainedFileKey, shouldRetainOriginal } from "./importPolicy";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
 import { mailSyncDueAccounts } from "../../shell/mail";
@@ -1241,18 +1242,9 @@ export function Workspace() {
 
   /** 处理单个文件；成功时往 `ok` 里追加标题。失败由调用方收集。 */
   const importOneFile = async (f: File, ok: string[], skipped: string[], seen: Set<string>, nearDupeHints: string[]) => {
-    const IMAGE = /\.(png|jpe?g|webp|gif|heic)$/i;
-    if (f.size > 32 * 1024 * 1024) throw new Error("超过 32 MB");
-    if (IMAGE.test(f.name)) {
-      // 后端 media 的图片上限是 16 MB，先在这里用中文说清楚，
-      // 免得用户等到写入阶段才收到一句英文报错。
-      if (f.size > 16 * 1024 * 1024) throw new Error("图片超过 16 MB 上限");
-      // 浏览器体验把图片内嵌成 data URL，而整库只有一个 localStorage key（约 6 MB）。
-      // 一张大图会把配额吃满，之后连编辑都存不进去；这里按预算先拦，
-      // 与其写坏整个库，不如说明原因。
-      if (!inShell() && f.size > 1024 * 1024) {
-        throw new Error("浏览器体验只存得住 1 MB 以内的图片；请改用桌面客户端，那边存原图");
-      }
+    // 大小上限与格式判定收在 importPolicy（有断言）；顺序仍是「大小在前」。
+    assertImportable(f.name, f.size, { inShell: inShell() });
+    if (isImageFile(f.name)) {
       // f.type 不是总有的：浏览器对某些扩展名给不出 MIME（HEIC 尤其常见），
       // 给空时一律当成 PNG 会把 JPEG / HEIC 存成 .png 文件——内容与扩展名不符，
       // 有些查看器直接打不开。所以先按扩展名推断，再退回 f.type。
@@ -1277,7 +1269,7 @@ export function Workspace() {
         metadataJson: JSON.stringify({ mime, fileName: f.name, ...(dataUrl ? { dataUrl } : {}) }),
       };
       // 图片按「同名 + 同大小」判重：只比文本指纹会把不同的截图当成同一张。
-      const imageKey = `image:${f.name}:${bytes.byteLength}`;
+      const imageKey = imageDedupeKey(f.name, bytes.byteLength);
       if (seen.has(imageKey)) { skipped.push(f.name); return; }
       seen.add(imageKey);
       await updateMaterial(m);
@@ -1291,7 +1283,7 @@ export function Workspace() {
       }
       return;
     }
-    if (/\.eml$/i.test(f.name)) {
+    if (isEmlFile(f.name)) {
       // 邮件文件：导回知识库是「数据完全归你所有」的自然一环。
       // 产出 sourceType="email" 的素材，才能进邮箱视图、参与来源洞察。
       const raw = new TextDecoder("utf-8").decode(new Uint8Array(await f.arrayBuffer()));
@@ -1311,17 +1303,15 @@ export function Workspace() {
         sourceType: "email" as const,
         metadataJson: JSON.stringify(metadata),
       };
-      const key = `eml:${mail.messageId || f.name}:${mail.text.length}`;
+      const key = emlDedupeKey(mail.messageId, f.name, mail.text.length);
       if (seen.has(key)) { skipped.push(f.name); return; }
       seen.add(key);
       await updateMaterial(m);
       ok.push(f.name);
       return;
     }
-    if (!/\.(md|markdown|txt|json|docx|pptx|pdf|eml)$/i.test(f.name)) {
-      throw new Error("暂不支持这种格式（支持 Markdown、TXT、JSON、Word、PPT、PDF、EML、图片）");
-    }
-    if (/\.json$/i.test(f.name)) {
+    // 不支持的格式已在 assertImportable 里拦下，这里只剩 JSON 与文档两支。
+    if (isJsonFile(f.name)) {
       const text = await f.text();
       const data = JSON.parse(text) as unknown;
       const root = data as { format?: string; materials?: RawMaterial[]; cards?: unknown[] };
@@ -1356,14 +1346,14 @@ export function Workspace() {
     if (!docExtractorEnabled) {
       throw new Error("文档解析模块已关闭（设置 → 模块管理）。请重新启用「本地文档大纲与切片解析器」后再导入文档。");
     }
-    const retainOriginal = inShell() && /\.(pdf|docx|pptx)$/i.test(f.name);
+    const retainOriginal = shouldRetainOriginal(f.name, inShell());
     const bytes = new Uint8Array(buffer);
-    const fileKey = retainOriginal ? documentFileKey(f.name, sha256Hex(bytes)) : null;
+    const fileKey = retainOriginal ? retainedFileKey(f.name, sha256Hex(bytes)) : null;
     if (fileKey && seen.has(fileKey)) { skipped.push(f.name); return; }
     const doc = await parseDocumentFile(f.name, buffer).catch((error: unknown) => {
       if (!retainOriginal) throw error;
       // 解析失败但仍保留原件时，不假装有位置：分段留空，索引照常写素材行。
-      return { title: f.name.replace(/\.[^/.]+$/, ""), markdown: "", indexSegments: undefined };
+      return documentFallback(f.name);
     });
     let m: RawMaterial;
     if (fileKey) {
