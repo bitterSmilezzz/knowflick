@@ -129,7 +129,8 @@ import { existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
 import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember } from "./importPolicy";
-import { emptyImportOutcome, importOneSafely, importReceipt, nearDupeNotice } from "./importReport";
+import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
+import { runImportBatch } from "./importBatch";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
 import { mailSyncDueAccounts } from "../../shell/mail";
@@ -1205,12 +1206,12 @@ export function Workspace() {
     const seen = existingKeys(materials);
     try {
       await act(async () => {
-        for (const [index, f] of list.entries()) {
-          setNotice(`正在导入 ${index + 1}/${list.length}：${f.name}`);
-          // 单文件失败只记一条、不中断整批（口径在 importOneSafely 里，有断言）。
-          // 传 outcome 本身而不是临时对象：让「改的是同一份累计结果」成为显式契约。
-          await importOneSafely(f, outcome, (file) => importOneFile(file, ok, skipped, seen, nearDupeHints));
-        }
+        // 循环骨架、进度提示与「单文件失败不中断整批」都在 importBatch 里（各有断言）。
+        // 传 outcome 本身而不是临时对象：让「改的是同一份累计结果」成为显式契约。
+        await runImportBatch(list, outcome, {
+          notify: setNotice,
+          importOne: (file) => importOneFile(file, ok, skipped, seen, nearDupeHints),
+        });
         if (ok.length) navigate("library");
         // R2 导入向导：转换报告持久化——提示条 4 秒消失后，「哪几个失败、
         // 为什么」还能在导入区回看（roadmap R2 明确把转换报告列为交付物）。

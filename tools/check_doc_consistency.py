@@ -152,13 +152,34 @@ REVIEW_C2_ROW = re.compile(r"\| C2 \| 拆 `Workspace\.tsx` \|")
 # 必须以「**已完成」开头：文档正文里别处也会出现「已完成…步」，宽松匹配会被它们覆盖。
 REVIEW_STEPS_PARA = re.compile(r"^\*\*已完成[^\n]*步")
 REVIEW_STEPS_DECL = re.compile(r"进行中（([一二三四五六七八九十]+)步")
-NUM_STEP_WORDS = {
-    "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10,
-    "十一": 11, "十二": 12, "十三": 13, "十四": 14, "十五": 15,
-    # 每加一步都要在这里补一个词——漏了不会报「步数不符」，而是走「读不出 N步」那条，
-    # 报错信息不会提示你忘了补字典项。本轮第十六步就撞在这里。
-    "十六": 16, "十七": 17, "十八": 18, "十九": 19, "二十": 20,
-}
+_CN_DIGIT = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+
+def parse_cn_number(text: str) -> int | None:
+    """把中文数字（一 ~ 九十九）解析成整数；不认识就返回 None。
+
+    为什么不手写字典：上一版是枚举表（"一"…"二十"），每推进一步都得补一项；
+    漏了就落到「读不出 N步」那条分支，而那条报错本来是为「格式写错」设计的，
+    完全不会提示你忘了补字典项。第十六步与第二十一步各撞一次，故改成解析。
+    """
+    if not text:
+        return None
+    if text == "十":
+        return 10
+    if "十" in text:
+        tens_text, _, ones_text = text.partition("十")
+        tens = 1 if tens_text == "" else _CN_DIGIT.get(tens_text)
+        ones = 0 if ones_text == "" else _CN_DIGIT.get(ones_text)
+        if tens is None or ones is None:
+            return None
+        return tens * 10 + ones
+    value = 0
+    for ch in text:
+        digit = _CN_DIGIT.get(ch)
+        if digit is None:
+            return None
+        value = value * 10 + digit
+    return value or None
 
 
 def check_review_step_drift(problems: list[str]) -> None:
@@ -245,7 +266,7 @@ def check_review_step_drift(problems: list[str]) -> None:
         if re.match(r"\| \d+ \|", line)
     ]
     actual_steps = len(table_rows)
-    declared = NUM_STEP_WORDS.get(REVIEW_STEPS_DECL.search(row_line).group(1)) if REVIEW_STEPS_DECL.search(row_line) else None
+    declared = parse_cn_number(REVIEW_STEPS_DECL.search(row_line).group(1)) if REVIEW_STEPS_DECL.search(row_line) else None
     if declared is None:
         problems.append(f"{REVIEW_DOC}: §6 的 C2 行里读不出「N步」，守卫无法核对进度表")
         return

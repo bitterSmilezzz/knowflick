@@ -103,32 +103,38 @@ class EvidenceRegistrationTest(unittest.TestCase):
 
 
 class StepWordsTest(unittest.TestCase):
-    """步数中文数字表必须覆盖到当前进度。
+    """步数解析必须能覆盖文档里声明的进度。
 
-    为什么单立一条：`NUM_STEP_WORDS` 漏一个词时，守卫不会报「步数不符」，
-    而是走「读不出 N步」那条分支——报错信息完全没提示你忘了补字典项。
-    本轮推进到第十六步时就这样撞了一次，表格顺序也被插乱而守卫仍绿。
+    为什么单立一条：`NUM_STEP_WORDS` 那版是手写枚举表，漏一个词时守卫不报「步数不符」，
+    而是走「读不出 N步」——报错完全没提示你忘了补字典项。第十六步与第二十一步各撞一次，
+    现改为 `parse_cn_number` 解析（支持一 ~ 九十九），这两个用例守的就是它。
     """
 
-    def test_step_words_cover_documented_progress(self):
+    def test_parses_chinese_numbers_up_to_99(self):
         import check_doc_consistency as guard
 
-        words = guard.NUM_STEP_WORDS
-        # 字典必须是「连续、从 1 开始」的中文数字，缺一个就会出现空洞。
-        self.assertEqual(list(words.values()), list(range(1, len(words) + 1)),
-                         "步数表必须从「一」开始连续递增，中间不能缺项")
-        # 至少覆盖到「十六」——本轮实际进度。以后每加一步，这里与字典同时往上走。
-        self.assertIn("十六", words)
-        self.assertEqual(words["十六"], 16)
+        cases = {
+            "一": 1, "十": 10, "十一": 11, "十五": 15, "二十": 20,
+            "二十一": 21, "三十": 30, "三十一": 31, "九十九": 99,
+        }
+        for text, expected in cases.items():
+            self.assertEqual(guard.parse_cn_number(text), expected, f"{text} 应解析为 {expected}")
 
-    def test_sixteen_step_declaration_is_parsed(self):
+    def test_unknown_input_returns_none(self):
         import check_doc_consistency as guard
 
-        # 「进行中（十六步…」必须能被正则匹配出来（不是落到「读不出 N步」那条）。
-        matched = guard.REVIEW_STEPS_DECL.search("| C2 | 拆 | 2 | 进行中（十六步，3,327→3,030，-297） | 3–5 天 |")
-        self.assertIsNotNone(matched, "十六步 应能被步数正则解析")
-        self.assertEqual(guard.NUM_STEP_WORDS[matched.group(1)], 16)
+        # 不认识就返回 None，由调用方报「读不出」——不能猜。
+        for text in ("", "abc", "十二三", "零"):
+            self.assertIsNone(guard.parse_cn_number(text), f"{text!r} 不该被解析出数字")
 
+    def test_documented_step_declaration_is_parseable(self):
+        import check_doc_consistency as guard
+
+        # 文档里真实写的那句必须能被解析出来（否则守卫落到「读不出 N步」）。
+        line = "| C2 | 拆 | 2 | 进行中（二十一步，3,327→3,018，-309） | 3–5 天 |"
+        matched = guard.REVIEW_STEPS_DECL.search(line)
+        self.assertIsNotNone(matched, "二十一步 应能被步数正则解析")
+        self.assertEqual(guard.parse_cn_number(matched.group(1)), 21)
 
 if __name__ == "__main__":
     unittest.main()
