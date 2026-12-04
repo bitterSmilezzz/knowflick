@@ -35,6 +35,7 @@ on:
       - 'tools/check_capability_reality.py'
       - 'tools/test_check_capability_reality.py'
       - 'tools/check_gate_parity.py'
+      - 'tools/test_check_gate_parity.py'
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
       # 发布说明被改也要触发：档位守卫守的正是这些文件（「已发布不许改写」那条尤其）。
@@ -135,6 +136,7 @@ on:
       - 'tools/check_capability_reality.py'
       - 'tools/test_check_capability_reality.py'
       - 'tools/check_gate_parity.py'
+      - 'tools/test_check_gate_parity.py'
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
       # 发布说明被改也要触发：档位守卫守的正是这些文件（「已发布不许改写」那条尤其）。

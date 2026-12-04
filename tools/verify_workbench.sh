@@ -251,6 +251,8 @@ fi
   python3 tools/check_capability_reality.py
   # CI 调用的脚本本地也得跑——「本地绿、CI 红」就是这么来的。
   python3 tools/check_gate_parity.py
+  # 这条守卫的判据是「删 CI 命令会报红」；没有这条测试，那句话从没被执行过。
+  python3 tools/test_check_gate_parity.py
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。
   # 矩阵收窄而组装脚本仍要四档，会让打 tag 时在组装阶段直接失败——本仓真实发生过。
   python3 tools/check_release_matrix.py
