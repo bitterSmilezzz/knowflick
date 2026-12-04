@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { openExternalUrl } from "../../shell/store";
+import { openExternalUrl } from "../../shell/platform";
 import { DESKTOP_DOWNLOAD_URL } from "./DesktopOnlyHint";
 import { listen } from "../../shell/bridge/events";
 import {

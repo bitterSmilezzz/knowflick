@@ -16,3 +16,19 @@
 export function inShell(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
+
+/**
+ * 用系统默认浏览器打开外部链接。
+ *
+ * 这是**平台动作**而非数据访问：壳内交给宿主（`open_url` 会走系统浏览器），
+ * 浏览器模式下退回 `window.open`。和 `inShell` 同属「平台事实/能力」这一类，
+ * 所以一起留在这个模块，不放在命令门面里。
+ */
+export async function openExternalUrl(url: string): Promise<void> {
+  if (inShell()) {
+    const { invoke } = await import("./bridge/invoke");
+    await invoke("open_url", { url });
+    return;
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}

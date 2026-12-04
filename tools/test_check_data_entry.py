@@ -54,6 +54,15 @@ export function where() {
 }
 """
 
+OPEN_PROBE = SRC / "ui" / "zzOpenExternalProbe.ts"
+OPEN_PROBE_SOURCE = """
+import { openExternalUrl } from "../shell/store";
+
+export async function go(u: string) {
+  await openExternalUrl(u);
+}
+"""
+
 ALREADY_MIGRATED = "ui/workspace/ListHeader.tsx"
 STILL_PENDING = "ui/workspace/CreativeView.tsx"
 
@@ -85,7 +94,7 @@ def main() -> int:
         print("仓库当前不该报红，实际：")
         print(out)
         return 1
-    for p in (PROBE, INSHELL_PROBE, DOT_PROBE):
+    for p in (PROBE, INSHELL_PROBE, DOT_PROBE, OPEN_PROBE):
         if p.exists():
             print("探针已存在，先清理：" + str(p))
             p.unlink()
@@ -95,6 +104,9 @@ def main() -> int:
     if probe_red(INSHELL_PROBE, INSHELL_PROBE_SOURCE, "zzInShellProbe", "inShell 从 ../shell/store 取") != 0:
         return 1
     if probe_red(DOT_PROBE, DOT_PROBE_SOURCE, "zzInShellDotStoreProbe", "inShell 从 ./store 取") != 0:
+        return 1
+    # 平台能力的第二个符号：openExternalUrl 同样不许从命令门面取。
+    if probe_red(OPEN_PROBE, OPEN_PROBE_SOURCE, "zzOpenExternalProbe", "openExternalUrl 从 store 取") != 0:
         return 1
 
     guard = CHECK.read_text(encoding="utf-8")
@@ -143,7 +155,7 @@ def main() -> int:
         print("恢复后仍然报红——有残留：")
         print(text)
         return 1
-    print("反向测试通过：绕开领域层 / inShell 两种写法 / 白名单新增 / 白名单过期，五条探针都报红并点名；清理后恢复通过")
+    print("反向测试通过：绕开领域层 / inShell 两种写法 / openExternalUrl 从 store 取 / 白名单新增 / 白名单过期，六条探针都报红并点名；清理后恢复通过")
     return 0
 
 if __name__ == "__main__":

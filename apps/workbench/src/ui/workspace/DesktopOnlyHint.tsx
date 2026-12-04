@@ -1,5 +1,4 @@
-import { openExternalUrl } from "../../shell/store";
-import { inShell } from "../../shell/platform";
+import { inShell, openExternalUrl } from "../../shell/platform";
 
 /**
  * 浏览器体验模式下「去桌面端」的入口。

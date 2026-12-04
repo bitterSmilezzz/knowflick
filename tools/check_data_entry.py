@@ -47,6 +47,10 @@ ALLOWED = {
 # 塞回命令门面，必须写明为什么暂时不能改。基线 0——C3 第一批已把 30 个文件迁到 shell/platform。
 INSHELL_FROM_STORE_ALLOWED: dict[str, str] = {}
 
+# 已搬到 `shell/platform.ts` 的**平台能力**（不是数据访问）——界面不许再从命令门面取。
+# 加符号时同时问：它是「平台事实/能力」还是「读写数据」？只有前者该在这里。
+PLATFORM_ONLY_SYMBOLS: tuple[str, ...] = ("inShell", "openExternalUrl")
+
 # 仍直接 import store 的**生产**界面文件（不含 *.test.*）。
 #
 # 用逐文件白名单而不是只记一个数字：只记总数的话，「删掉一个合规文件、同时加一个违规文件」
@@ -59,7 +63,6 @@ STORE_IMPORT_ALLOWED: dict[str, str] = {
     "ui/workspace/AsrModelPanel.tsx": "待迁（C3 后续批次）",
     "ui/workspace/AttachmentIndexPanel.tsx": "待迁（C3 后续批次）",
     "ui/workspace/CreativeView.tsx": "待迁（C3 后续批次）",
-    "ui/workspace/DesktopOnlyHint.tsx": "待迁（C3 后续批次）",
     "ui/workspace/DisplacedRevisionsPanel.tsx": "待迁（C3 后续批次）",
     "ui/workspace/EntryInspector.tsx": "待迁（C3 后续批次）",
     "ui/workspace/GoalsView.tsx": "待迁（C3 后续批次）",
@@ -135,9 +138,13 @@ def check_inshell_from_store() -> list[str]:
         text = path.read_text(encoding="utf-8")
         for m in store_import.finditer(text):
             names = [n.strip() for n in m.group(1).split(",")]
-            if any(n == "inShell" for n in names):
+            hit = [s for s in PLATFORM_ONLY_SYMBOLS if s in names]
+            if hit:
                 found.append(
-                    rel + " 从 shell/store 取 inShell——它是平台判定，请改成 from shell/platform"
+                    rel
+                    + " 从 shell/store 取 "
+                    + "/".join(hit)
+                    + "——它们是平台事实/能力，请改成 from shell/platform"
                 )
     return found
 
@@ -189,7 +196,7 @@ def main() -> int:
             emit(f"  - {item}")
         return 1
     emit(f"界面层没有绕开领域层：{len(REPOSITORY_ONLY)} 条已包装命令都没有被直接调用")
-    emit(f"inShell 已全部从 shell/platform 取；仍直接 import store 的生产文件 = {len(STORE_IMPORT_ALLOWED)}（只能降）")
+    emit(f"平台能力（{"/".join(PLATFORM_ONLY_SYMBOLS)}）已全部从 shell/platform 取；仍直接 import store 的生产文件 = {len(STORE_IMPORT_ALLOWED)}（只能降）")
     return 0
 
 

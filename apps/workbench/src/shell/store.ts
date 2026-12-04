@@ -215,13 +215,9 @@ export function exportCardsJson(dir: string, dest: string): Promise<void> {
   return invoke("export_cards_json", { dir, dest });
 }
 
-export async function openExternalUrl(url: string): Promise<void> {
-  if (inShell()) {
-    await invoke("open_url", { url });
-    return;
-  }
-  window.open(url, "_blank", "noopener,noreferrer");
-}
+// 实现已搬到 `shell/platform.ts`（C3 第二批）：打开外链是平台动作，不是命令门面的一部分。
+// **不在这里转出** —— 与 `inShell` 同一口径：留旧出口就是给回流留路。
+// 三个界面文件（DesktopOnlyHint / EntryInspector / AsrModelPanel）已一并改从 platform 取。
 
 export async function pickExportPath(defaultName = "knowflick-backup.zip"): Promise<string | null> {
   const { save } = await import("./bridge/dialog");
