@@ -133,6 +133,7 @@ import { applyJsonBackup } from "./jsonImport";
 import { buildImageMaterial, loadImageMedia } from "./imagePayload";
 import { buildEmailMaterial } from "./emailPayload";
 import { BatchBar } from "./BatchBar";
+import { ListHeader } from "./ListHeader";
 import { assertDocExtractorEnabled, planDocImport } from "./docImportPolicy";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
@@ -2150,78 +2151,20 @@ export function Workspace() {
       {isCollection ? (
         <>
           <section id="workspace-list" className="ws-list" data-workspace-pane="stream" aria-label="内容列表">
-            <div className="ws-list-head">
-              <div className="ws-list-title">
-                <h1>{tag || collectionNames[collection]}</h1>
-                <span>{filtered.length} 条</span>
-              </div>
-              <div
-                className="ws-search-wrap"
-                onBlur={(event) => {
-                  if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-                  searchHistoryState.setOpen(false);
-                  rememberSearch(query);
-                }}
-              >
-                <label className="ws-search">
-                  <Icon name="search" />
-                  <input
-                    ref={searchRef}
-                    aria-label="搜索知识库"
-                    placeholder="搜索标题、正文、发件人或标签"
-                    value={query}
-                    onFocus={() => searchHistoryState.setOpen(true)}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter") return;
-                      event.preventDefault();
-                      rememberSearch(query);
-                    }}
-                  />
-                  {query ? (
-                    <button type="button" aria-label="清除搜索" onClick={() => setQuery("")}>
-                      <Icon name="close" size={14} />
-                    </button>
-                  ) : (
-                    <kbd>{shortcutHint("search", navigator.platform)}</kbd>
-                  )}
-                </label>
-                {searchHistoryState.open && searchHistory.length > 0 ? (
-                  <div className="ws-search-history" role="group" aria-label="最近搜索">
-                    <div className="ws-search-history-head">
-                      <span>最近搜索</span>
-                      <button type="button" onClick={clearSearchHistory}>清空</button>
-                    </div>
-                    <ul>
-                      {searchHistory.map((term) => (
-                        <li key={term}>
-                          <button
-                            type="button"
-                            className="ws-search-history-term"
-                            onClick={() => {
-                              setQuery(term);
-                              rememberSearch(term);
-                              searchRef.current?.focus();
-                            }}
-                          >
-                            <Icon name="search" size={13} />
-                            <span>{term}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="ws-search-history-remove"
-                            aria-label={`从最近搜索删除：${term}`}
-                            onClick={() => forgetSearch(term)}
-                          >
-                            <Icon name="close" size={13} />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </div>
-            </div>
+            <ListHeader
+              title={tag || collectionNames[collection]}
+              count={filtered.length}
+              query={query}
+              onQueryChange={setQuery}
+              searchRef={searchRef}
+              historyOpen={searchHistoryState.open}
+              onHistoryOpenChange={searchHistoryState.setOpen}
+              searchHistory={searchHistory}
+              searchHint={shortcutHint("search", navigator.platform)}
+              onRememberSearch={rememberSearch}
+              onForgetSearch={forgetSearch}
+              onClearSearchHistory={clearSearchHistory}
+            />
             <div className="ws-list-controls">
               <div className="ws-filter-tabs">
                 {[
