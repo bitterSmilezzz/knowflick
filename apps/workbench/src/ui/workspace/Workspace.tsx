@@ -131,6 +131,7 @@ import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate
 import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember, planJsonBackup } from "./importPolicy";
 import { applyJsonBackup } from "./jsonImport";
 import { buildImageMaterial, loadImageMedia } from "./imagePayload";
+import { buildEmailMaterial } from "./emailPayload";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
@@ -1272,22 +1273,10 @@ export function Workspace() {
       // 邮件文件：导回知识库是「数据完全归你所有」的自然一环。
       // 产出 sourceType="email" 的素材，才能进邮箱视图、参与来源洞察。
       const raw = new TextDecoder("utf-8").decode(new Uint8Array(await f.arrayBuffer()));
+      // 先解析一次：去重键要用 messageId 与正文长度。
       const mail = parseEml(raw);
-      if (!mail.text.trim()) throw new Error("这封邮件里没有可读正文");
-      const metadata = {
-        accountId: "eml-import",
-        from: mail.from,
-        to: mail.to,
-        date: mail.date,
-        messageId: mail.messageId,
-        attachments: mail.attachments,
-        fileName: f.name,
-      };
-      const m = {
-        ...makeMaterial({ title: mail.subject, text: mail.text, url: "" }),
-        sourceType: "email" as const,
-        metadataJson: JSON.stringify(metadata),
-      };
+      // 素材构建与「空正文必须抛错」都在 emailPayload（有断言）。
+      const m = buildEmailMaterial(mail, f.name);
       const key = emlDedupeKey(mail.messageId, f.name, mail.text.length);
       if (isAlreadySeen(seen, key, f.name, skipped)) return;
       rememberSeen(seen, key);

@@ -487,7 +487,7 @@
 | A5 | 门禁去重 + 本地/CI 口径守卫 | 0 | 无 | 0.2 天 | 套件数一致；删 CI 命令会报红 |
 | B1 | 推送分支 + 观察三 job | 1 | **授权** | 1 天 | 三个 job 全绿 |
 | C1 | 上 eslint（只开可判定规则） | 2 | 完成 | 0.5 天 | ✅ error=0（16 条存量已修）、29 条 warning 留作拆分时收敛；hook 规则先红后绿验证 |
-| C2 | 拆 `Workspace.tsx` | 2 | **未完成**；进行中（二十四步，3,327→2994，-333） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏。**行数不再作为验收依据** |
+| C2 | 拆 `Workspace.tsx` | 2 | **未完成**；进行中（二十五步，3,327→2983，-344） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏。**行数不再作为验收依据** |
 | C3 | 统一数据访问入口 | 2 | **部分完成**（只有守卫） | 1–2 天 | ✅ 新增 check_data_entry.py：界面不许直接调用已包装命令；反向测试会造违规验证。**实测 65 个界面文件仍直接 `import` `shell/store`**——其中 63 个写 `from "../../shell/store"`、
 2 个（`ui/BrainViews.tsx`、`ui/ErrorBoundary.tsx`）写 `from "../shell/store"`。**两种写法都要查**：
 只 grep `../../` 会漏掉 ui 顶层的文件（本轮就先漏了，还把差额 2 个错说成「间接引用」）。
@@ -506,7 +506,7 @@
 > `"null"` → `.some` 报 `TypeError: ... of null`，**报错完全指向不了真因**。已加两条断言（监听器存在、序列为数组），
 > 让失败直接说「页面可能发生了整页重载」。本轮门禁里偶发过一次，单跑 3 次全绿。
 
-**已完成二十四步，3,327 → 2994 行（-333）**，每步都零行为变化并跑完整门禁：
+**已完成二十五步，3,327 → 2983 行（-344）**。除**第 22 步登记的两处有意修正**（JSON 根为 `null`、`materials` 含 `null` 条目：原本抛原生 `TypeError`，现改为中文错误）外，每步零行为变化并跑完整门禁：
 
 | 步 | 抽出 | 结果 |
 | --- | --- | --- |
@@ -534,6 +534,7 @@
 | 22 | `planJsonBackup` 抽取 + 6 条断言 | `importOneFile` 的 JSON 分支判定搬出（不搬 IO）。**一处真实回归在自查时修掉**：初版见到 `cards` 就只返回卡片，把同份备份里的 `materials` 静默丢弃，而原实现是素材循环与卡片循环都跑。现 `kind:"workspace"` 同时携带两者，Workspace 先导素材再导卡片；只有素材时直接结束（不抛「须包含卡片数组」）。分支由 **`inShell` 显式决定**（不能用 `mediaPath` 真假反推：`saveMedia` 无空值保证，回空串时桌面端会多出 dataUrl）。三次退化各自报红 |
 | 23 | `applyJsonBackup` 抽取 + 6 条断言（第 23 步） | **补上第二十二步缺的「调用点行为」覆盖**：把拿到 plan 之后怎么导也抽成可测单元，断言落在「`updateMaterial` 与 `updateCard` **各被调用一次**、两类标题都进 `ok`」。三次退化各自报红——**含原始 bug 的复现**（见到 cards 就只导卡片丢素材），顺序反、素材无效仍继续同理 |
 | 24 | `imagePayload` + `loadImageMedia` 抽取 + 9 条断言 | 图片分支的载荷组装与入口决策。**`mediaPath` 与 `dataUrl` 恰好一个非空**——都空则用户重开看不到图，都非空则同一张图存两份；分支由 `inShell` 显式决定（不用 `mediaPath` 真假反推：`saveMedia` 无空值保证）。**覆盖范围要说准**：`loadImageMedia` 内部对 `saveMedia` 的调用已锁住（断言「桌面端必须调一次、浏览器端不得调」）；**`Workspace` → `loadImageMedia` 的接线仍未覆盖**（删掉那次调用，9 条断言仍全绿）。四次退化各自报红 |
+| 25 | `emailPayload` 抽取 + 4 条断言 | 邮件（.eml）分支的素材构建。三条口径：`sourceType` 必须是 `email`（否则不进邮箱视图、参与不了来源洞察）；元数据带齐 accountId / from / to / date / messageId / attachments / fileName（后者用于 messageId 缺失时的去重退回）；**没有可读正文就抛错**（静默收进空邮件会让用户以为导入丢内容）。**四次退化各自报红**（空正文静默收 / `sourceType` 写错 / 元数据漏 `fileName` / **漏 `date`**） |
 
 > **第二十二步的两处「有意修正」（不是零行为变化，别当等价的重构）**：
 > 1. **JSON 根为 `null`**：原实现读 `root.format` 抛原生的 `TypeError: Cannot read properties of null`；
@@ -595,8 +596,12 @@
    **仍未搬的**只剩 IO 主体本身：`importOneFile` 里读写库与 `saveMedia` 的那几段
    （`importFiles` 的循环与逐条进度提示在第二十一步搬走，JSON 分支判定在第二十二步搬走）。
    **覆盖现状（2026-12-04 实测，用 `*.test.*` 与 `*.spec.*` 都查过）**：
-   已抽出的 `runImportBatch` / `importPolicy` / `importReport` / `jsonImport` / `imagePayload` 都有直接用例；
-   但 **`importOneFile` 与 `importFiles` 本体仍无任何直接测试**——
+   已抽出的 `runImportBatch` / `importPolicy` / `importReport` / `jsonImport` / `imagePayload` / `emailPayload`
+   都有直接用例；
+   但 **`importOneFile` 与 `importFiles` 本体仍无任何直接测试**。
+   `emailPayload` 只覆盖「素材构建 + 空正文抛错」；**`Workspace` → `buildEmailMaterial` 的接线，
+   以及邮件支 `isAlreadySeen` → `rememberSeen` → `updateMaterial` 的写入与登记顺序仍未覆盖**
+   （邮件是**写库前**登记，与文档支的「写库成功后登记」相反，这一处最容易被顺手统一掉）——
    `grep -rln 'importOneFile\|importFiles' --include=*.test.* --include=*.spec.*` 在 `importBatch.ts` 之外无命中。
    这正是剩余风险：那 141 行的 IO 主体（image / eml / JSON / document 四条分支的读写库、`saveMedia`、OCR 入队）
    一旦改错，门禁只能靠 tsc 与一套**不覆盖导入**的浏览器冒烟来发现。
