@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { VerificationPanel, fromDateInput, toDateInput } from "./VerificationPanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   getVerification: vi.fn(async () => ({
     targetKind: "note", targetId: "n1", state: "unverified", owner: "", note: "",
     dueAt: null, updatedAt: 0, dueForReview: false,
@@ -12,6 +11,7 @@ vi.mock("../../shell/store", () => ({
   setVerification: vi.fn(async () => true),
   verificationLog: vi.fn(async () => []),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function render(desktop = true) {
   vi.mocked(inShell).mockReturnValue(desktop);

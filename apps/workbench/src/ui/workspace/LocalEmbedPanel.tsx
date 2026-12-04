@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
-import { localEmbedStatus, localEmbedWarmUp, inShell, type LocalEmbedStatus } from "../../shell/store";
+import {localEmbedStatus, localEmbedWarmUp, type LocalEmbedStatus} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 
 /**

@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { PropertySchemaPanel } from "./PropertySchemaPanel";
 import { PropertyValuesPanel } from "./PropertyValuesPanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   listNoteProperties: vi.fn(async () => []),
   listNotePropertyValues: vi.fn(async () => []),
   setNotePropertyValue: vi.fn(async () => true),
   createNoteProperty: vi.fn(async () => undefined),
   deleteNoteProperty: vi.fn(async () => undefined),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function renderSchema(desktop = true) {
   vi.mocked(inShell).mockReturnValue(desktop);

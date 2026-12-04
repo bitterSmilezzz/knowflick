@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { ViewBody, ViewsPanel } from "./ViewsPanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   listNoteViews: vi.fn(async () => []),
   createNoteView: vi.fn(async () => undefined),
   updateNoteView: vi.fn(async () => undefined),
@@ -12,6 +11,7 @@ vi.mock("../../shell/store", () => ({
   deleteNoteView: vi.fn(async () => undefined),
   queryNoteView: vi.fn(async () => null),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function render(desktop = true) {
   vi.mocked(inShell).mockReturnValue(desktop);

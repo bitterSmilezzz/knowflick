@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { invoke } from "./shell/bridge/invoke";
-import { inShell } from "./shell/store";
+import { inShell } from "./shell/platform";
 import { makeMaterial } from "./ui/workspace/model";
 import { storeMaterial } from "./ui/workspace/repository";
 import { createRoot } from "react-dom/client";

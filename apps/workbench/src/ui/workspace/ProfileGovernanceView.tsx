@@ -9,10 +9,10 @@ import {
   profileClaimsAll,
   projectList,
   projectMemberIndex,
-  inShell,
   type ProfileClaim,
   type Project,
 } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import type { Note } from "../../domain/note";
 import type { AiSettings } from "../../domain/settings";
 import { generateProfileLearningProposals, profileNotesInScope, type ProfileInferenceProposal, type ProfileLearningNote } from "../../domain/profileLearning";

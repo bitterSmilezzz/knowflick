@@ -24,7 +24,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from windows_console import emit  # noqa: E402
 
-UI_DIR = ROOT / "apps" / "workbench" / "src" / "ui"
+SRC = ROOT / "apps" / "workbench" / "src"
+UI_DIR = SRC / "ui"
+STORE_MODULE = SRC / "shell" / "store.ts"
 
 # 这些底层命令已经被 repository 包装成业务动作，界面**不应该**再直接调用。
 # 只登记有明确业务语义的（读/写配对、必须成套使用的那种）。
@@ -41,7 +43,127 @@ ALLOWED = {
     "ui/workspace/repository.ts": "领域层本身，当然要直接调底层命令",
     "ui/workspace/Workspace.tsx": "壳层聚合入口；后续步骤会逐步收敛（见 C3 计划）",
 }
+# 仍从 shell/store 取 inShell 的文件：**应当为空**。加一条等于承认有人又把平台判定
+# 塞回命令门面，必须写明为什么暂时不能改。基线 0——C3 第一批已把 30 个文件迁到 shell/platform。
+INSHELL_FROM_STORE_ALLOWED: dict[str, str] = {}
 
+# 仍直接 import store 的**生产**界面文件（不含 *.test.*）。
+#
+# 用逐文件白名单而不是只记一个数字：只记总数的话，「删掉一个合规文件、同时加一个违规文件」
+# 总数不变，守卫照样绿——白名单才能指认是谁新增的，并且每迁一批就实际缩短一条。
+# 这批 43 个里含 repository.ts / model.ts 这类**本来就该直连**的领域层文件；
+# 真正待迁的是那些为了问一句「是不是壳里」或调一两个底层命令而 import 整个门面的视图组件。
+STORE_IMPORT_ALLOWED: dict[str, str] = {
+    "ui/BrainViews.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/ArtifactsView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/AsrModelPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/AttachmentIndexPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/CreativeView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/DesktopOnlyHint.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/DisplacedRevisionsPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/EntryInspector.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/GoalsView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/LocalEmbedPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/LocalGraphPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/MailDigestSources.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/MailboxView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/McpGrantPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/NoteAliasesPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/NoteFilterPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/NoteTypesPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/NotesView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/OCRBackfillPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/OCRPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/ProfileGovernanceView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/ProjectsView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/PropertySchemaPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/PropertyValuesPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/ReviewFactsView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/SettingsPage.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/SnapshotPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/SnapshotUsagePanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/SourceInsightPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/StatsView.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/TagTreePanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/VerificationPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/ViewsPanel.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/Workspace.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/WorkspaceSettings.tsx": "待迁（C3 后续批次）",
+    "ui/workspace/attachment.ts": "待迁（C3 后续批次）",
+    "ui/workspace/backupCollect.ts": "待迁（C3 后续批次）",
+    "ui/workspace/backupRestore.ts": "待迁（C3 后续批次）",
+    "ui/workspace/batchArchive.ts": "待迁（C3 后续批次）",
+    "ui/workspace/model.ts": "待迁（C3 后续批次）",
+    "ui/workspace/repository.ts": "待迁（C3 后续批次）",
+    "ui/workspace/useAttachmentMatch.ts": "待迁（C3 后续批次）",
+    "ui/workspace/useSearchHistory.ts": "待迁（C3 后续批次）",
+}
+# 基线数字必须等于白名单条数——两者不一致说明有人改了其中一边。
+STORE_IMPORT_BASELINE = len(STORE_IMPORT_ALLOWED)
+
+
+
+def ui_production_files() -> list[Path]:
+    """界面层里参与运行的文件（不含测试）。"""
+    out: list[Path] = []
+    for pattern in ("*.ts", "*.tsx"):
+        for path in sorted(UI_DIR.rglob(pattern)):
+            if path.name.endswith(".test.ts") or path.name.endswith(".test.tsx"):
+                continue
+            out.append(path)
+    return out
+
+
+def check_inshell_from_store() -> list[str]:
+    # inShell() 是平台事实（是否跑在桌面壳里），已搬到 shell/platform。
+    # 再从命令门面取它，等于把 C3 刚理顺的边界又糊回去。
+    #
+    # **范围是整个 src，不只是 ui/**：第一版只扫 ui/，于是 domain/embeddingEngine.ts 与
+    # shell/crashReporter.ts 两处回流全靠 tsc 撞出来（它们一个在多行 import 块里、
+    # 一个写 "./store"，按路径字面量 grep 都查不到）。
+    # 两种写法都要认："./store"（同目录）与 "../shell/store"（跨目录）。
+    found: list[str] = []
+    store_import = re.compile(
+        r'import\s+\{([^}]*)\}\s+from\s+"(\./store|\.\./(?:\.\./)*shell/store)"', re.S,
+    )
+    for path in sorted(SRC.rglob("*.ts")) + sorted(SRC.rglob("*.tsx")):
+        if ".test." in path.name:
+            continue
+        rel = path.relative_to(SRC).as_posix()
+        if rel in INSHELL_FROM_STORE_ALLOWED:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for m in store_import.finditer(text):
+            names = [n.strip() for n in m.group(1).split(",")]
+            if any(n == "inShell" for n in names):
+                found.append(
+                    rel + " 从 shell/store 取 inShell——它是平台判定，请改成 from shell/platform"
+                )
+    return found
+
+
+def check_store_import_baseline() -> list[str]:
+    # 直接 import store 的生产文件只能减少：新增的那个必须报红并点名。
+    pattern = re.compile(r'from\s+"(?:\.\./)+shell/store"')
+    actual = [
+        p.relative_to(ROOT / "apps" / "workbench" / "src").as_posix()
+        for p in ui_production_files()
+        if pattern.search(p.read_text(encoding="utf-8"))
+    ]
+    extra = [f for f in actual if f not in STORE_IMPORT_ALLOWED]
+    gone = [f for f in STORE_IMPORT_ALLOWED if f not in actual]
+    problems: list[str] = []
+    if extra:
+        problems.append(
+            "新增了直接 import store 的生产界面文件（只允许走 repository）："
+            + "、".join(extra[:6])
+        )
+    if gone:
+        problems.append(
+            "这些文件已不再 import store，白名单要同步删掉（基线只能缩短）："
+            + "、".join(gone[:6])
+        )
+    return problems
 
 def main() -> int:
     if not UI_DIR.exists():
@@ -59,12 +181,15 @@ def main() -> int:
         for symbol, why in REPOSITORY_ONLY.items():
             if re.search(rf"\b{symbol}\s*\(", text):
                 problems.append(f"{rel} 直接调用了 {symbol}，绕开领域层（{why}）")
+    problems.extend(check_inshell_from_store())
+    problems.extend(check_store_import_baseline())
     if problems:
         emit("界面绕过领域层（同一个业务动作两边各写一份，规则会分叉）：")
         for item in problems:
             emit(f"  - {item}")
         return 1
     emit(f"界面层没有绕开领域层：{len(REPOSITORY_ONLY)} 条已包装命令都没有被直接调用")
+    emit(f"inShell 已全部从 shell/platform 取；仍直接 import store 的生产文件 = {len(STORE_IMPORT_ALLOWED)}（只能降）")
     return 0
 
 

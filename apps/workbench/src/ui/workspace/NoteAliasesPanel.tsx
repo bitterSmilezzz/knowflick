@@ -5,7 +5,8 @@
  * 只在桌面壳渲染——浏览器体验没有别名存储。
  */
 import { useCallback, useEffect, useState } from "react";
-import { addNoteAlias, inShell, noteAliases, removeNoteAlias } from "../../shell/store";
+import {addNoteAlias, noteAliases, removeNoteAlias} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { parseTagInput } from "../../domain/tagTree";
 import { userError } from "./userError";
 

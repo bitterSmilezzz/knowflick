@@ -1,3 +1,6 @@
+// 本文件内部要用 inShell 做「壳内走命令 / 浏览器走降级」的分支，所以这里 as 成值导入；
+// 对外的公开出口在下方 `export { inShell }`（re-export 自 platform.ts）。
+import { inShell } from "./platform";
 import { invoke } from "./bridge/invoke";
 import { open } from "./bridge/dialog";
 import { base64ToBytes, bytesToBase64 } from "./base64";
@@ -27,9 +30,9 @@ export interface StoreSnapshot {
 
 export const SEARCH_HISTORY_STORAGE_KEY = "knowflick.searchHistory.v1";
 
-export function inShell(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
+// 平台判定已搬到 `shell/platform.ts`（C3 第一批）：它是平台事实、不是命令门面的一部分。
+// **刻意不在这里 re-export** —— 留下旧出口等于给「从命令门面问平台事实」留一条回流路，
+// 而守卫只能拦住「新增文件」，拦不住「有人图省事又写回 store」。搬迁已覆盖全部调用点（含测试）。
 
 export function loadStore(dir?: string): Promise<StoreSnapshot> {
   return invoke("load_store", { dir: dir ?? null });

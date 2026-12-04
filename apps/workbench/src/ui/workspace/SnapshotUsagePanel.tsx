@@ -6,7 +6,8 @@
  * 删除前必须说清「释放多少、不影响正文」。
  */
 import { useCallback, useEffect, useState } from "react";
-import { deleteSnapshot, inShell, listSnapshots, readSnapshot, type SnapshotUsage } from "../../shell/store";
+import {deleteSnapshot, listSnapshots, readSnapshot, type SnapshotUsage} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { useDeleteConfirm } from "./useDeleteConfirm";
 import { snapshotDeleteLabel } from "../../domain/snapshot";
 import { userError } from "./userError";

@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { TagTreePanel } from "./TagTreePanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   listTags: vi.fn(async () => []),
   createTag: vi.fn(async () => "t1"),
   renameTag: vi.fn(async () => 1),
   deleteTag: vi.fn(async () => undefined),
   migrateLegacyTags: vi.fn(async () => 0),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function render(desktop = true) {
   vi.mocked(inShell).mockReturnValue(desktop);

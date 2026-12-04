@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { inShell, mcpAuditList, mcpGrantCreate, mcpGrantList, mcpGrantRevoke, mcpServerPaths, projectList, type McpAuditEntry, type McpGrant, type Project } from "../../shell/store";
+import {mcpAuditList, mcpGrantCreate, mcpGrantList, mcpGrantRevoke, mcpServerPaths, projectList, type McpAuditEntry, type McpGrant, type Project} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 import { generateMcpConfigSnippet } from "../../domain/mcpServer";
 import { auditClientLabel, auditOperationLabel, auditOutcomeLabel } from "./mcpAuditMessage";

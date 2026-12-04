@@ -21,7 +21,8 @@ import { WorkspaceSettings } from "./WorkspaceSettings";
 import { backupArchiveArgs, backupCompleteness, backupToDirectoryReceipt, backupVersion, collectBackupSnapshot, readCurrentSettings, webdavUploadResult } from "./backupCollect";
 import { downloadAnkiTsv, downloadMarkdownVault } from "../../domain/markdownExport";
 import { createKfBackupArchive } from "../../domain/systemBackup";
-import { backupCopyToDirectory, inShell, webdavUploadBackup } from "../../shell/store";
+import {backupCopyToDirectory, webdavUploadBackup} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 
 type SettingsProps = ComponentProps<typeof WorkspaceSettings>;
 

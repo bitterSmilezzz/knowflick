@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { invoke } from "../shell/bridge/invoke";
-import { inShell } from "../shell/store";
+import { inShell } from "../shell/platform";
 
 interface Props {
   children: ReactNode;

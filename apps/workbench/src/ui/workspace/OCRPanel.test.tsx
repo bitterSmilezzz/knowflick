@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { OCRPanel, cancelFailureText } from "./OCRPanel";
 
-vi.mock("../../shell/store", () => ({ inShell: vi.fn() }));
+vi.mock("../../shell/store", () => ({}));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function renderPanel(desktop: boolean, enabled: boolean, attachments = ["media/image/a.png"]) {
   vi.mocked(inShell).mockReturnValue(desktop);

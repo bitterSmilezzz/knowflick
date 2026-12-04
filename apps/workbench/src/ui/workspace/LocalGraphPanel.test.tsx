@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { LocalGraphPanel, graphSummary } from "./LocalGraphPanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   graphNeighbors: vi.fn(async () => ({
     center: "n1", nodes: [], edges: [], truncated: false, remaining: 0,
   })),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function render(desktop = true) {
   vi.mocked(inShell).mockReturnValue(desktop);

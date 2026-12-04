@@ -11,7 +11,7 @@ import {
   type Project,
   type ProjectMemberShell,
 } from "../../shell/store";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { Icon } from "./Icon";
 import { buildProjectSkillPackage } from "../../domain/projectSkill";
 import { getVersion } from "../../shell/bridge/app";

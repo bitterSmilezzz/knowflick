@@ -7,7 +7,8 @@
  * 只在桌面壳渲染：浏览器体验没有属性存储。
  */
 import { useState } from "react";
-import { filterNotes, inShell, listNoteProperties, type NoteProperty, type ViewResult } from "../../shell/store";
+import {filterNotes, listNoteProperties, type NoteProperty, type ViewResult} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 
 export function NoteFilterPanel() {

@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { OCRBackfillPanel, currentBackfillCursor, resetBackfillCursor } from "./OCRBackfillPanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   enqueueOCRBackfill: vi.fn(),
   runOCR: vi.fn(),
   cancelOCRAll: vi.fn(),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 const LIB = "/库/甲";
 const OTHER = "/库/乙";

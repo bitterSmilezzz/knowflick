@@ -8,7 +8,8 @@
  * 免得用户以为离线打开能看到原排版。
  */
 import { useCallback, useEffect, useState } from "react";
-import { inShell, listSnapshots, readSnapshot, type SnapshotBody, type SnapshotEntry } from "../../shell/store";
+import {listSnapshots, readSnapshot, type SnapshotBody, type SnapshotEntry} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { latestSnapshotOf, snapshotAbsenceReason } from "../../domain/snapshot";
 import { userError } from "./userError";
 

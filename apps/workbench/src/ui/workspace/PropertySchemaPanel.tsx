@@ -5,7 +5,8 @@
  * 而不是给一个点了会失败的下拉框。
  */
 import { useCallback, useEffect, useState } from "react";
-import { createNoteProperty, deleteNoteProperty, inShell, listNoteProperties, type NoteProperty } from "../../shell/store";
+import {createNoteProperty, deleteNoteProperty, listNoteProperties, type NoteProperty} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 import { useDeleteConfirm } from "./useDeleteConfirm";
 

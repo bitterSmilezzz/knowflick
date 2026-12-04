@@ -130,7 +130,7 @@ describe("向量嵌入引擎 (EmbeddingEngine)", () => {
       let staleIds = cards.map((c) => c.id);
       const savedBatches: string[][] = [];
 
-      vi.spyOn(await import("../shell/store"), "inShell").mockReturnValue(true);
+      vi.spyOn(await import("../shell/platform"), "inShell").mockReturnValue(true);
       vi.spyOn(await import("../shell/store"), "dbListUnembeddedCardIds").mockResolvedValue([]);
       vi.spyOn(await import("../shell/store"), "dbListStaleEmbeddingCardIds").mockImplementation(async (_dim, _ident, limit) => {
         const batch = staleIds.slice(0, limit);

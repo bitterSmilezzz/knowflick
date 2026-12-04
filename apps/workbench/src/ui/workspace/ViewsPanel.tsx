@@ -7,9 +7,10 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-  createNoteView, deleteNoteView, inShell, listNoteViews, queryNoteView, renameNoteView,
+  createNoteView, deleteNoteView, listNoteViews, queryNoteView, renameNoteView,
   type NoteView, type ViewResult, type ViewKind,
 } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 import { useDeleteConfirm } from "./useDeleteConfirm";
 

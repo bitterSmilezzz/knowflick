@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { NoteFilterPanel } from "./NoteFilterPanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   listNoteProperties: vi.fn(async () => []),
   filterNotes: vi.fn(async () => ({ view: null, rows: [], groups: [], total: 0, hasMore: false, undatedCount: 0, unimagedCount: 0 })),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function render(desktop = true) {
   vi.mocked(inShell).mockReturnValue(desktop);

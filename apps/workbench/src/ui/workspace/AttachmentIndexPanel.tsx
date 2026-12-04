@@ -9,7 +9,8 @@
  * 本组件只做状态与呈现。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { inShell, listAttachmentIndexTargets, readMedia, replaceAttachmentSegments, type AttachmentIndexTarget } from "../../shell/store";
+import {listAttachmentIndexTargets, readMedia, replaceAttachmentSegments, type AttachmentIndexTarget} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { parseDocumentFile } from "../../domain/documentParser";
 import { rebuildAttachmentIndex } from "../../domain/attachmentReindex";
 import { userError } from "./userError";

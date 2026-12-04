@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { NoteAliasesPanel } from "./NoteAliasesPanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   noteAliases: vi.fn(async () => []),
   addNoteAlias: vi.fn(async () => undefined),
   removeNoteAlias: vi.fn(async () => undefined),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function render(desktop = true) {
   vi.mocked(inShell).mockReturnValue(desktop);

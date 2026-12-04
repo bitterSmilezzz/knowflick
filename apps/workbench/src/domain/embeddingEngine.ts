@@ -1,6 +1,5 @@
 import type { KnowledgeCard } from "./card";
 import {
-  inShell,
   dbListUnembeddedCardIds,
   dbListStaleEmbeddingCardIds,
   dbSaveCardEmbeddingsBatch,
@@ -10,6 +9,7 @@ import {
   localEmbedStatus,
   requestEmbeddings,
 } from "../shell/store";
+import { inShell } from "../shell/platform";
 import type { EmbeddingIdentity } from "../shell/store";
 
 export interface EmbeddingConfig {

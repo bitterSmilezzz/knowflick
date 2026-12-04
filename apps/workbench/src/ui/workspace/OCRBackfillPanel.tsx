@@ -8,7 +8,8 @@
  * 与识别面板同一口径：关闭模块时说明去哪开，不给点了没反应的按钮。
  */
 import { useRef, useState } from "react";
-import { cancelOCRAll, enqueueOCRBackfill, inShell, runOCR } from "../../shell/store";
+import {cancelOCRAll, enqueueOCRBackfill, runOCR} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { backfillText, runOCRBackfill, stopOCRBackfill, type BackfillResult } from "../../domain/ocrBackfill";
 import { userError } from "./userError";
 

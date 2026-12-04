@@ -9,7 +9,7 @@
  * 2. 处理器自身出错必须吞掉——上报失败的递归进 onerror 会变成死循环。
  */
 import { invoke } from "./bridge/invoke";
-import { inShell } from "./store";
+import { inShell } from "./platform";
 
 const MAX_STACK = 2000;
 

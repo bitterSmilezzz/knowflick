@@ -5,7 +5,6 @@ import { searchCards } from "../domain/search";
 import { reciprocalRankFusion } from "../domain/hybridSearch";
 import {
   completeChat,
-  inShell,
   dbSaveArtifact,
   dbListArtifacts,
   dbSearchCardsHybrid,
@@ -16,6 +15,7 @@ import {
   type Artifact,
   type NoteChunkVectorHitShell,
 } from "../shell/store";
+import { inShell } from "../shell/platform";
 import { EmbeddingEngine } from "../domain/embeddingEngine";
 import type { AiSettings } from "../domain/settings";
 import { completionURL, requiresKey } from "../domain/ingest";

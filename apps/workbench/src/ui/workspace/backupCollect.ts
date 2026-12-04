@@ -1,12 +1,12 @@
 import {
   backupCaptureDatabase,
-  inShell,
   loadStore,
   readMedia,
   snapshotMediaPaths,
   type Artifact,
   type RawMaterial,
 } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { readArtifacts, readNotes, readWorkspace } from "./repository";
 import { parseSettings, type SettingsFile } from "../../domain/settings";
 import type { KnowledgeCard } from "../../domain/card";

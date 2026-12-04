@@ -9,9 +9,9 @@ import {
   listNoteProperties,
   listNotePropertyValues,
   setNotePropertyValue,
-  inShell,
   type NoteProperty,
 } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import {
   editableProperties,
   inputToValue,

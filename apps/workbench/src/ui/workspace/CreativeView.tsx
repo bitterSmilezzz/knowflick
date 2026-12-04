@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import type { Artifact, Project } from "../../shell/store";
 import { storeArtifact } from "./repository";
 import { Icon } from "./Icon";

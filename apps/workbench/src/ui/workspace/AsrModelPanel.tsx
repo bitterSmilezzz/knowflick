@@ -9,7 +9,8 @@ import {
   formatBytes,
   type AsrModelId,
 } from "../../domain/asr";
-import { asrDownloadModel, asrModelStatus, inShell, type AsrModelStatus } from "../../shell/store";
+import { asrDownloadModel, asrModelStatus, type AsrModelStatus } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 
 interface Props {

@@ -8,9 +8,10 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-  applyNoteType, createNoteType, deleteNoteType, inShell, listNoteProperties, listNoteTypes,
+  applyNoteType, createNoteType, deleteNoteType, listNoteProperties, listNoteTypes,
   type NoteProperty, type NoteType,
 } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 import { useDeleteConfirm } from "./useDeleteConfirm";
 

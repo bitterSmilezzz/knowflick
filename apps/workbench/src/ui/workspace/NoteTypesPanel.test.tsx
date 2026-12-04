@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { inShell } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { NoteTypesPanel } from "./NoteTypesPanel";
 
 vi.mock("../../shell/store", () => ({
-  inShell: vi.fn(),
   listNoteTypes: vi.fn(async () => []),
   listNoteProperties: vi.fn(async () => []),
   createNoteType: vi.fn(async () => undefined),
   deleteNoteType: vi.fn(async () => undefined),
   applyNoteType: vi.fn(async () => 0),
 }));
+vi.mock("../../shell/platform", () => ({ inShell: vi.fn() }));
 
 function render(desktop = true, noteId?: string) {
   vi.mocked(inShell).mockReturnValue(desktop);

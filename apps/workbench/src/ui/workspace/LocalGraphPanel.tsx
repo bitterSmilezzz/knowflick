@@ -7,7 +7,8 @@
  * 只在桌面壳渲染：浏览器体验没有图谱查询。
  */
 import { useEffect, useState } from "react";
-import { graphNeighbors, inShell, type GraphNode, type GraphNeighbors } from "../../shell/store";
+import {graphNeighbors, type GraphNode, type GraphNeighbors} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 
 interface Props {

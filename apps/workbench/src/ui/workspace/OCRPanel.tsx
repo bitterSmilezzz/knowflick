@@ -7,7 +7,8 @@
  * - 识别文本不回写正文（原件与派生分离），纠错只改索引用的那一份。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cancelOCR, enqueueOCR, inShell, ocrStatus, runOCR, saveOCRCorrection, type OCRStatusRow } from "../../shell/store";
+import {cancelOCR, enqueueOCR, ocrStatus, runOCR, saveOCRCorrection, type OCRStatusRow} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { ocrProgress, ocrProgressText } from "../../domain/ocrProgress";
 import { userError } from "./userError";
 

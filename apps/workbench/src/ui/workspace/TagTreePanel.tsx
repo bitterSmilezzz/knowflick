@@ -5,7 +5,8 @@
  * 层级规则在 domain/tagTree.ts（同名不同父是两个、按路径排序），那里有回归。
  */
 import { useCallback, useEffect, useState } from "react";
-import { createTag, deleteTag, inShell, listTags, migrateLegacyTags, renameTag, type TagRow } from "../../shell/store";
+import {createTag, deleteTag, listTags, migrateLegacyTags, renameTag, type TagRow} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { tagIndent, tagTree } from "../../domain/tagTree";
 import { userError } from "./userError";
 import { useDeleteConfirm } from "./useDeleteConfirm";

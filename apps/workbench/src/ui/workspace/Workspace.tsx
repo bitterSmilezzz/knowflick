@@ -41,7 +41,6 @@ import {
   asrTranscribe,
   projectList,
   projectMemberIndex,
-  inShell,
   importDocument,
   loadStore,
   SEARCH_HISTORY_STORAGE_KEY,
@@ -60,6 +59,7 @@ import {
   type RawMaterial,
   type SubscriptionRow,
 } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import {
   entriesFor,
   filterEntries,

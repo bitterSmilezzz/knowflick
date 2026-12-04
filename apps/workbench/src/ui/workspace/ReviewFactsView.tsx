@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { goalReviewSnapshot, inShell, projectList, projectMemberIndex, reviewHistoryPeriod, type Goal, type GoalEvidenceItem, type RawMaterial } from "../../shell/store";
+import {goalReviewSnapshot, projectList, projectMemberIndex, reviewHistoryPeriod, type Goal, type GoalEvidenceItem, type RawMaterial} from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import type { KnowledgeCard } from "../../domain/card";
 import type { Note } from "../../domain/note";
 import { projectFactMembership, periodLabel, periodStart, reviewFacts, reviewToMarkdown, type ReviewFacts as Facts } from "../../domain/reviewFacts";

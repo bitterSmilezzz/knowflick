@@ -6,9 +6,10 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-  getVerification, inShell, setVerification, verificationLog,
+  getVerification, setVerification, verificationLog,
   type Verification, type VerificationState, type VerificationLogRow,
 } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 
 const STATE_LABEL: Record<VerificationState, string> = {

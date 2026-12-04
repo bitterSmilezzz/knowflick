@@ -7,7 +7,6 @@ import {
   dbLoadCards,
   dbSaveMaterial,
   dbUpsertCard,
-  inShell,
   kbAddNote,
   kbCreate,
   kbList,
@@ -36,6 +35,7 @@ import {
   type RawMaterial,
   type Artifact,
 } from "../../shell/store";
+import { inShell } from "../../shell/platform";
 import { parseImportReport, serializeImportReport, type ImportReport } from "../../domain/importReport";
 import { IGNORED_DUE_LIMIT } from "../../domain/dueIgnore";
 import {
