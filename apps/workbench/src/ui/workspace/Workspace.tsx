@@ -128,10 +128,11 @@ import { formatDuration, type InkDocument } from "../../domain/ink";
 import { existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
-import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember, planJsonBackup } from "./importPolicy";
+import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, writeThenRemember, planJsonBackup } from "./importPolicy";
 import { applyJsonBackup } from "./jsonImport";
 import { buildImageMaterial, loadImageMedia } from "./imagePayload";
 import { buildEmailMaterial } from "./emailPayload";
+import { assertDocExtractorEnabled, planDocImport } from "./docImportPolicy";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
@@ -1301,12 +1302,11 @@ export function Workspace() {
       });
       return;
     }
+    // **顺序与原实现一致**：先读字节，再判模块开关（否则「模块关闭 + 文件读不出来」
+    // 的错误会从「读文件失败」变成「模块已关闭」，那是错误优先级的改变）。
     const buffer = await f.arrayBuffer();
-    // 模块开关（T09）：文档解析器关闭时不解析——执行层拒绝并说明如何开启
-    if (!docExtractorEnabled) {
-      throw new Error("文档解析模块已关闭（设置 → 模块管理）。请重新启用「本地文档大纲与切片解析器」后再导入文档。");
-    }
-    const retainOriginal = shouldRetainOriginal(f.name, inShell());
+    assertDocExtractorEnabled(docExtractorEnabled);
+    const retainOriginal = planDocImport({ name: f.name, inShell: inShell() }).kind === "retained";
     const bytes = new Uint8Array(buffer);
     const fileKey = retainOriginal ? retainedFileKey(f.name, sha256Hex(bytes)) : null;
     // 保留原件的文档：检查在写库前，**登记在 importDocument 成功之后**（原实现如此）。
