@@ -13,6 +13,7 @@
  *  · 哪些文档要**保留原件**（只有桌面端 + PDF/DOCX/PPTX）；
  *  · 解析失败但保留原件时的兜底（不假装有位置）。
  */
+import type { RawMaterial } from "../../domain/dto";
 import { documentFileKey } from "../../domain/contentHash";
 
 const IMAGE_RE = /\.(png|jpe?g|webp|gif|heic)$/i;
@@ -178,8 +179,19 @@ export function planJsonBackup(data: unknown): JsonBackupPlan {
   if (Array.isArray(cards)) return { kind: "cards", cards };
   return { kind: "invalid" };
 }
-/** 备份素材行的最小校验：缺 id / 缺正文 / 缺标题都算格式无效。 */
-export function isBackupMaterialValid(m: unknown): boolean {
+/**
+ * 备份素材行的最小校验：缺 id / 缺正文 / 缺标题都算格式无效。
+ *
+ * **写成类型谓词**（`m is RawMaterial`）而不是返回 boolean：调用方通过这条断言后
+ * 就能直接拿到 `RawMaterial`，不必再 `as RawMaterial` 硬转。
+ * 之前返回 boolean，逼着 Workspace 写 `material as RawMaterial`——那是端口类型写窄了
+ * 留下的缺口，不是数据真的需要转换。
+ *
+ * **注意它只校验三项**（id / rawText 是字符串 / title 非空）：类型谓词声称「是 RawMaterial」，
+ * 但其余字段（sourceType、mediaSizeBytes、metadataJson 等）**未经校验**，由上游备份自带。
+ * 别以为这里做了完整校验。
+ */
+export function isBackupMaterialValid(m: unknown): m is RawMaterial {
   const item = m as { id?: unknown; rawText?: unknown; title?: unknown } | null;
   return Boolean(item && item.id && typeof item.rawText === "string" && item.title);
 }

@@ -128,7 +128,8 @@ import { formatDuration, type InkDocument } from "../../domain/ink";
 import { existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
-import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember, planJsonBackup, isBackupMaterialValid } from "./importPolicy";
+import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember, planJsonBackup } from "./importPolicy";
+import { applyJsonBackup } from "./jsonImport";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
@@ -1311,28 +1312,15 @@ export function Workspace() {
       const data = JSON.parse(text) as unknown;
       // 分派判定收在 planJsonBackup（有断言）：工作区备份只有素材时**不能**抛「须包含卡片数组」，
       // 否则同一份文件会既报成功又报失败，而素材其实已经进去了。
-      const plan = planJsonBackup(data);
-      // **顺序与原实现一致**：先导素材、再导卡片。工作区备份同时带两者时一类都不能丢——
-      // 只导卡片会把已经写好的素材静默丢在库里（用户看不到，也不会报错）。
-      const cards = plan.kind === "workspace" ? plan.cards : plan.kind === "cards" ? plan.cards : null;
-      if (plan.kind === "workspace") {
-        for (const m of plan.materials) {
-          if (!isBackupMaterialValid(m)) throw new Error("备份素材格式无效");
-          const item = m as RawMaterial;
-          await updateMaterial({ ...item, mediaSizeBytes: item.mediaSizeBytes || 0 });
-          ok.push(item.title);
-        }
-        // 只有素材、没有卡片时到此为止（不能抛「须包含卡片数组」，素材已经进库了）。
-        if (!cards) return;
-      } else if (plan.kind === "invalid") {
-        throw new Error("JSON 文件须包含卡片数组");
-      }
-      for (const item of cards!) {
-        const c = cardFromJson(item);
-        if (!c.headline || !c.details) throw new Error("卡片缺少标题或正文");
-        await updateCard(c);
-        ok.push(c.headline);
-      }
+      // 分派（planJsonBackup）与执行（applyJsonBackup）都已抽成可测单元：
+      // 后者断言**两种写入各被调用**、两类标题都进 ok——只测 plan 形状锁不住调用点。
+      // 端口类型用真实类型（parseCard → KnowledgeCard、updateCard 收 KnowledgeCard），
+      // 所以这里**不需要任何 as**：早先 `card as never` 是在掩盖 ports 类型写窄了的缺口。
+      await applyJsonBackup(planJsonBackup(data), ok, {
+        updateMaterial,
+        updateCard,
+        parseCard: (raw) => cardFromJson(raw),
+      });
       return;
     }
     const buffer = await f.arrayBuffer();
