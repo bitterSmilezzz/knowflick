@@ -130,6 +130,7 @@ import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
 import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember, planJsonBackup } from "./importPolicy";
 import { applyJsonBackup } from "./jsonImport";
+import { buildImageMaterial, buildImagePayload } from "./imagePayload";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
@@ -1245,24 +1246,11 @@ export function Workspace() {
       // 有些查看器直接打不开。所以先按扩展名推断，再退回 f.type。
       const mime = imageMimeOf(f.name, f.type);
       const bytes = new Uint8Array(await f.arrayBuffer());
-      // 浏览器没有可写的库目录，但图片不大：用 data URL 内嵌，随素材一起进
-      // localStorage，重开还能看。桌面端才落到 media/ 文件，避免把大文件塞进库行。
-      let mediaPath: string | null = null;
-      let dataUrl: string | null = null;
-      if (inShell()) {
-        mediaPath = await saveMedia("image", mime, bytes, dir);
-      } else {
-        let binary = "";
-        for (const byte of bytes) binary += String.fromCharCode(byte);
-        dataUrl = `data:${mime};base64,${btoa(binary)}`;
-      }
-      const m = {
-        ...makeMaterial({ title: f.name.replace(/\.[^/.]+$/, ""), text: `（图片素材：${f.name}）`, url: "" }),
-        sourceType: "image",
-        mediaPath,
-        mediaSizeBytes: bytes.byteLength,
-        metadataJson: JSON.stringify({ mime, fileName: f.name, ...(dataUrl ? { dataUrl } : {}) }),
-      };
+      // 存储方式：桌面端落 media/ 文件；浏览器端内嵌 dataURL（否则重开看不到图）。
+      // 这条分支的判定与载荷组装都在 imagePayload（各有断言）。
+      const mediaPath = inShell() ? await saveMedia("image", mime, bytes, dir) : null;
+      const payload = buildImagePayload({ fileName: f.name, mime, bytes, mediaPath, inShell: inShell() });
+      const m = buildImageMaterial(payload, makeMaterial, f.name);
       // 图片按「同名 + 同大小」判重：只比文本指纹会把不同的截图当成同一张。
       const imageKey = imageDedupeKey(f.name, bytes.byteLength);
       // 图片按原实现：**写库前**登记（同批里同一张图只处理一次）。
