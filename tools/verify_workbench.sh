@@ -259,6 +259,9 @@ fi
   # 发布组装链路本地能跑通（脚本存在 ≠ 跑得通）；用非空占位产物空跑并独立核 SHA256。
   python3 tools/check_release_assembly.py
   python3 tools/test_check_release_assembly.py
+  # 「菜单里不许出现加速器字面量」那三条判据要有反向测试，否则只是文档承诺。
+  # （守卫本体在上面的快捷键盘点跑，这里只补它的测试，不重复跑守卫。）
+  python3 tools/test_check_shortcut_parity.py
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。
   # 矩阵收窄而组装脚本仍要四档，会让打 tag 时在组装阶段直接失败——本仓真实发生过。
   python3 tools/check_release_matrix.py
