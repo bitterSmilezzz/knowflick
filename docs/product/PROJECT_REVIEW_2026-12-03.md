@@ -487,7 +487,7 @@
 | A5 | 门禁去重 + 本地/CI 口径守卫 | 0 | 无 | 0.2 天 | 套件数一致；删 CI 命令会报红 |
 | B1 | 推送分支 + 观察三 job | 1 | **授权** | 1 天 | 三个 job 全绿 |
 | C1 | 上 eslint（只开可判定规则） | 2 | 完成 | 0.5 天 | ✅ error=0（16 条存量已修）、29 条 warning 留作拆分时收敛；hook 规则先红后绿验证 |
-| C2 | 拆 `Workspace.tsx` | 2 | **未完成**；进行中（二十六步，3,327→2983，-344） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏。**行数不再作为验收依据** |
+| C2 | 拆 `Workspace.tsx` | 2 | **未完成**；进行中（二十七步，3,327→2895，-432） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏。**行数不再作为验收依据** |
 | C3 | 统一数据访问入口 | 2 | **部分完成**（只有守卫） | 1–2 天 | ✅ 新增 check_data_entry.py：界面不许直接调用已包装命令；反向测试会造违规验证。**实测 65 个界面文件仍直接 `import` `shell/store`**——其中 63 个写 `from "../../shell/store"`、
 2 个（`ui/BrainViews.tsx`、`ui/ErrorBoundary.tsx`）写 `from "../shell/store"`。**两种写法都要查**：
 只 grep `../../` 会漏掉 ui 顶层的文件（本轮就先漏了，还把差额 2 个错说成「间接引用」）。
@@ -506,7 +506,7 @@
 > `"null"` → `.some` 报 `TypeError: ... of null`，**报错完全指向不了真因**。已加两条断言（监听器存在、序列为数组），
 > 让失败直接说「页面可能发生了整页重载」。本轮门禁里偶发过一次，单跑 3 次全绿。
 
-**已完成二十六步，3,327 → 2983 行（-344）**。除**第 22 步登记的两处有意修正**（JSON 根为 `null`、`materials` 含 `null` 条目：原本抛原生 `TypeError`，现改为中文错误）外，每步零行为变化并跑完整门禁：
+**已完成二十七步，3,327 → 2895 行（-432）**。除**第 22 步登记的两处有意修正**（JSON 根为 `null`、`materials` 含 `null` 条目：原本抛原生 `TypeError`，现改为中文错误）外，每步零行为变化并跑完整门禁：
 
 | 步 | 抽出 | 结果 |
 | --- | --- | --- |
@@ -536,6 +536,7 @@
 | 24 | `imagePayload` + `loadImageMedia` 抽取 + 9 条断言 | 图片分支的载荷组装与入口决策。**`mediaPath` 与 `dataUrl` 恰好一个非空**——都空则用户重开看不到图，都非空则同一张图存两份；分支由 `inShell` 显式决定（不用 `mediaPath` 真假反推：`saveMedia` 无空值保证）。**覆盖范围要说准**：`loadImageMedia` 内部对 `saveMedia` 的调用已锁住（断言「桌面端必须调一次、浏览器端不得调」）；**`Workspace` → `loadImageMedia` 的接线仍未覆盖**（删掉那次调用，9 条断言仍全绿）。四次退化各自报红 |
 | 25 | `emailPayload` 抽取 + 4 条断言 | 邮件（.eml）分支的素材构建。三条口径：`sourceType` 必须是 `email`（否则不进邮箱视图、参与不了来源洞察）；元数据带齐 accountId / from / to / date / messageId / attachments / fileName（后者用于 messageId 缺失时的去重退回）；**没有可读正文就抛错**（静默收进空邮件会让用户以为导入丢内容）。**四次退化各自报红**（空正文静默收 / `sourceType` 写错 / 元数据漏 `fileName` / **漏 `date`**） |
 | 26 | `docImportPolicy` 抽取 + 5 条断言 | 文档分支的两项判定：① `assertDocExtractorEnabled`——**模块关闭时必须拒绝**（不是把按钮藏起来；执行层要真的拒绝并指路「设置 → 模块管理」+ 模块名）；② `planDocImport`——桌面端 + PDF/DOCX/PPTX 才保留原件，其余走「建素材行 + contentHash 判重」。**开关的调用时机与原实现一致**（先读字节、再判开关）：提前判会改变错误优先级（「模块关闭 + 文件读不出来」时用户会看到「模块已关闭」而不是「读文件失败」）。三次退化各自报红（模块关闭仍放行 / 一律不保留原件 / 浏览器端也保留） |
+| 27 | `BatchBar` 抽取（中栏第一块） | 中栏列表里最大的一块内联 JSX：批量归档 / 导出选中 / 标记已复习 / 收藏 / 设置统一分类（含输入框与确认取消）/ 退出批量选择。**选择器与文案逐字保留**（`data-batch-count`、`ws-batch-bar`、全部 `aria-label` 被 `workspace_ui_smoke.mjs` 与 `workspace.css` 盯着）。`runOnSelectedCards` **整段作为 prop 传入**——标签文案与 mutate 表达式（seenAt / favoritedAt / category）留在组件里，不在调用点重写。Workspace 2,983 → 2,895。**6 条断言**（`data-batch-count` 与 `ws-batch-bar` 原样渲染、两种「已选 N」文案、归档按钮只在纯素材时出现、分类输入的两种状态）；三次退化各自报红（计数口径反向 / 归档按钮条件放宽 / 去掉 `data-batch-count`） |
 
 > **第二十二步的两处「有意修正」（不是零行为变化，别当等价的重构）**：
 > 1. **JSON 根为 `null`**：原实现读 `root.format` 抛原生的 `TypeError: Cannot read properties of null`；
@@ -594,8 +595,9 @@
    · ~~字节重复跳过~~、~~内容哈希重复跳过~~ → 已抽成 `isAlreadySeen`（只检查）+ `rememberSeen`（写入成功后登记），**空键一律不跳过**；
    · ~~单文件失败不中断整批~~ → 已抽成 `importOneSafely`，含「非 Error 抛出也要有可读原因」。
    **循环骨架也已搬走**（第二十一步 `importBatch`：先提示再处理、序号从 1 开始、失败不中断整批，5 条断言）。
-   **仍未搬的**只剩 IO 主体本身：`importOneFile` 里读写库与 `saveMedia` 的那几段
-   （`importFiles` 的循环与逐条进度提示在第二十一步搬走，JSON 分支判定在第二十二步搬走）。
+   **C2 的真实剩余是中栏列表**（<section id="workspace-list"> 到右栏之前，约 425 行）：
+   批量栏已在第二十七步搬走，还剩**列表头（搜索 + 搜索历史）**、**筛选页签**、**条目列表**（`ws-entry`，冒烟引用 60 处）。
+   `importOneFile` 属**数据加载**，按 C2 的结构验收标准留在 `Workspace` 是合规的，不是阻塞项。
     **覆盖现状（2026-12-04 实测，用 `*.test.*` 与 `*.spec.*` 都查过）**：
     已抽出的 `runImportBatch` / `importPolicy` / `importReport` / `jsonImport` / `imagePayload` / `emailPayload` / `docImportPolicy`
     都有直接用例；
@@ -632,10 +634,12 @@ C2 现在的完成条件是：**侧栏与阅读区的各个页面内容全部搬
 > `Workspace` 只负责「按 page 选组件 + 传 props」。
 >
 > **补充更正（同日，第三处遗漏）**：此前只统计了右栏 `<main class="ws-reader ws-page">` 的分派，
-> 漏了**中栏列表**——从 `{isCollection || page === "notes" ? (` 到右栏开始，实测 **673 行内联 JSX**
-> （21 个 `<div>`、23 个 `<button>`：筛选条、批量栏、「加载更多」等）。
-> 它是整个文件里**最大的一块内联 JSX**，必须先搬。
-> 所以 C2 的真实剩余是两块：**中栏列表（673 行）→ `quiz` 内联页壳（31 行）**。
+> 漏了**中栏列表**——从 `{isCollection || page === "notes" ? (` 到右栏开始。
+> **数字已更正（2026-12-04）**：当时写的「673 行」是从顶栏条件式起算的旧口径；
+> 当前真正的中栏是 `<section id="workspace-list">` 到 `<main class="ws-reader ws-page">` 之前，
+> **实测 425 行**（含列表头、筛选条、批量栏、条目列表、「加载更多」）。
+> 同一段里说的「`quiz` 内联页壳（31 行）」**第 14 步已抽走**，不再是剩余项。
+> 所以 C2 的真实剩余只有一块：**中栏列表（425 行）**。
 > `Workspace` 最终只保留：数据加载、页面分派（路由表）、顶栏、中栏/右栏的骨架容器。
 
 **为什么不一次搬完**：大块 JSX 的 props 面实测 30+，一次性搬运会把「重构」变成「重写」，

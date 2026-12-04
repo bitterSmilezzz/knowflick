@@ -132,6 +132,7 @@ import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEml
 import { applyJsonBackup } from "./jsonImport";
 import { buildImageMaterial, loadImageMedia } from "./imagePayload";
 import { buildEmailMaterial } from "./emailPayload";
+import { BatchBar } from "./BatchBar";
 import { assertDocExtractorEnabled, planDocImport } from "./docImportPolicy";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
@@ -2256,113 +2257,24 @@ export function Workspace() {
             </div>
 
             {batchCards.length > 0 || batchMaterials.length > 0 ? (
-              <div className="ws-batch-bar" role="group" aria-label="批量操作">
-                <span className="ws-batch-count" data-batch-count>
-                  {batchCards.length > 0
-                    ? `已选 ${batchCards.length} 张卡片`
-                    : `已选 ${batchMaterials.length} 条素材`}
-                </span>
-                <div className="ws-batch-actions">
-                  {batchMaterials.length > 0 && batchCards.length === 0 ? (
-                    <button
-                      className="ws-bordered"
-                      aria-label="批量归档素材"
-                      disabled={loading || busy}
-                      onClick={() => void archiveSelectedMaterials()}
-                    >
-                          归档
-                    </button>
-                  ) : null}
-                  <button
-                    className="ws-bordered"
-                    aria-label="导出选中内容"
-                    disabled={loading || busy}
-                    onClick={() => {
-                      // 复用整库导出的同一套生成逻辑，只是把范围收窄到选中项，
-                      // 避免出现第二套导出格式。
-                      downloadMarkdownVault(batchMaterials, batchCards);
-                      setNotice(`已导出 ${batchMaterials.length + batchCards.length} 条选中内容（Markdown）`);
-                    }}
-                  >
-                    导出选中
-                  </button>
-                  <button
-                    className="ws-bordered"
-                    aria-label="标记为已复习"
-                    disabled={loading || busy}
-                    onClick={() => void runOnSelectedCards("标记为已复习", (card) => ({
-                      ...card, seenAt: card.seenAt ?? Date.now(),
-                    }))}
-                  >
-                    标记已复习
-                  </button>
-                  <button
-                    className="ws-bordered"
-                    aria-label="收藏选中卡片"
-                    disabled={loading || busy}
-                    onClick={() => void runOnSelectedCards("收藏", (card) => ({
-                      ...card, isFavorite: true, favoritedAt: card.favoritedAt ?? Date.now(),
-                    }))}
-                  >
-                    收藏
-                  </button>
-                  {batchCards.length === 0 ? null : batchCategory === null ? (
-                    <button
-                      className="ws-bordered"
-                      aria-label="设置统一分类"
-                      disabled={loading || busy}
-                      onClick={() => setBatchCategory(batchCards[0]?.category || "")}
-                    >
-                      设分类
-                    </button>
-                  ) : (
-                    <span className="ws-batch-input">
-                      <input
-                        autoFocus
-                        aria-label="统一分类名称"
-                        placeholder="分类名称"
-                        value={batchCategory}
-                        onChange={(event) => setBatchCategory(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            const category = batchCategory.trim();
-                            if (category) void runOnSelectedCards(`归类到「${category}」`, (card) => ({ ...card, category }));
-                            else setBatchCategory(null);
-                          } else if (event.key === "Escape") {
-                            event.preventDefault();
-                            setBatchCategory(null);
-                          }
-                        }}
-                      />
-                      <button
-                        className="ws-primary"
-                        aria-label="确认设置分类"
-                        disabled={loading || busy || !batchCategory.trim()}
-                        onClick={() => {
-                          const category = batchCategory.trim();
-                          if (category) void runOnSelectedCards(`归类到「${category}」`, (card) => ({ ...card, category }));
-                          else setBatchCategory(null);
-                        }}
-                      >
-                        应用
-                      </button>
-                      <button className="ws-icon-button" aria-label="取消设置分类" disabled={loading || busy} onClick={() => setBatchCategory(null)}>
-                        <Icon name="close" size={14} />
-                      </button>
-                    </span>
-                  )}
-                  <button
-                    className="ws-icon-button"
-                    aria-label="退出批量选择"
-                    title="退出批量选择"
-                    disabled={loading || busy}
-                    onClick={() => { setBatchIds(new Set()); setBatchCategory(null); }}
-                  >
-                    <Icon name="close" size={14} />
-                  </button>
-                </div>
-              </div>
+              <BatchBar
+                batchCards={batchCards}
+                batchMaterials={batchMaterials}
+                batchCategory={batchCategory}
+                loading={loading}
+                busy={busy}
+                onArchiveSelected={() => void archiveSelectedMaterials()}
+                // 导出：复用整库导出的同一套生成逻辑，只把范围收窄到选中项
+                // （文案里的条数与实际导出的数组同源，避免出现第二套导出格式）。
+                onExportSelected={(count) => {
+                  downloadMarkdownVault(batchMaterials, batchCards);
+                  setNotice(`已导出 ${count} 条选中内容（Markdown）`);
+                }}
+                // 整段传进去：标签文案与 mutate 表达式（seenAt / favoritedAt / category）留在组件里。
+                onRunOnSelectedCards={runOnSelectedCards}
+                onSetCategory={setBatchCategory}
+                onExitBatch={() => { setBatchIds(new Set()); setBatchCategory(null); }}
+              />
             ) : null}
 
             <div className="ws-entries" role="listbox" aria-label="内容列表">
