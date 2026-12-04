@@ -489,7 +489,7 @@
 | A5 | 门禁去重 + 本地/CI 口径守卫 | 0 | 无 | 0.2 天 | 套件数一致；删 CI 命令会报红 |
 | B1 | 推送分支 + 观察三 job | 1 | **授权** | 1 天 | 三个 job 全绿 |
 | C1 | 上 eslint（只开可判定规则） | 2 | 完成 | 0.5 天 | ✅ error=0（16 条存量已修）、29 条 warning 留作拆分时收敛；hook 规则先红后绿验证 |
-| C2 | 拆 `Workspace.tsx` | 2 | **未完成**；进行中（二十九步，3,327→2,813，-514） | 3–5 天 | ⏳ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏 + 中栏/右栏骨架容器。**行数不再作为验收依据**；剩余只有中栏列表的**条目列表**（列表头已第二十八步、筛选条已第二十九步搬走） |
+| C2 | 拆 `Workspace.tsx` | 2 | **完成（结构目标达成）**；进行中（三十步，3,327→2,726，-601）——「进行中」是守卫读步数的固定格式，此处已走完 | 3–5 天 | ✅ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏 + 中栏/右栏骨架容器。**行数不作为验收依据**。终态清点（2026-12-04 逐块核对，范围是中栏+右栏的 JSX props，不含壳层 input/dialog）：中栏只剩 `section` 外壳 + 四个组件挂载 + `BatchBar` 显示条件 + `ws-resizer`；右栏只剩 `page ===` 分派。残留多语句箭头 **14 处，逐类已登记**：中栏 4（`BatchBar` 的 `onExportSelected`/`onExitBatch` 属第 27 步「整段传入」、`EntryList` 的 `onClearFilters`、分隔条 `onKeyDown`）；右栏 6（`SettingsPage` 自身的 `onSave`/`onExportBackup` + 4 处刻意保留的 `onOpenMaterial`/`onOpenCard`）；`EntryInspector` 挂载 4（`onEnsureNote` 与三个 `act(async …)` 动作）。**没有一处是未搬的页面内容** |
 | C3 | 统一数据访问入口 | 2 | **部分完成**（只有守卫） | 1–2 天 | ✅ 新增 check_data_entry.py：界面不许直接调用已包装命令；反向测试会造违规验证。**实测 65 个界面文件仍直接 `import` `shell/store`**——其中 63 个写 `from "../../shell/store"`、
 2 个（`ui/BrainViews.tsx`、`ui/ErrorBoundary.tsx`）写 `from "../shell/store"`。**两种写法都要查**：
 只 grep `../../` 会漏掉 ui 顶层的文件（本轮就先漏了，还把差额 2 个错说成「间接引用」）。
@@ -508,7 +508,7 @@
 > `"null"` → `.some` 报 `TypeError: ... of null`，**报错完全指向不了真因**。已加两条断言（监听器存在、序列为数组），
 > 让失败直接说「页面可能发生了整页重载」。本轮门禁里偶发过一次，单跑 3 次全绿。
 
-**已完成二十九步，3,327 → 2,813 行（-514）**。除**第 22 步登记的两处有意修正**（JSON 根为 `null`、`materials` 含 `null` 条目：原本抛原生 `TypeError`，现改为中文错误）外，每步零行为变化并跑完整门禁：
+**已完成三十步，3,327 → 2,726 行（-601）**。除**第 22 步登记的两处有意修正**（JSON 根为 `null`、`materials` 含 `null` 条目：原本抛原生 `TypeError`，现改为中文错误）外，每步零行为变化并跑完整门禁：
 
 | 步 | 抽出 | 结果 |
 | --- | --- | --- |
@@ -541,6 +541,7 @@
 | 27 | `BatchBar` 抽取（中栏第一块） | 中栏列表里最大的一块内联 JSX：批量归档 / 导出选中 / 标记已复习 / 收藏 / 设置统一分类（含输入框与确认取消）/ 退出批量选择。**选择器与文案逐字保留**（`data-batch-count`、`ws-batch-bar`、全部 `aria-label` 被 `workspace_ui_smoke.mjs` 与 `workspace.css` 盯着）。`runOnSelectedCards` **整段作为 prop 传入**——标签文案与 mutate 表达式（seenAt / favoritedAt / category）留在组件里，不在调用点重写。Workspace 2,983 → 2,895。**6 条断言**（`data-batch-count` 与 `ws-batch-bar` 原样渲染、两种「已选 N」文案、归档按钮只在纯素材时出现、分类输入的两种状态）；三次退化各自报红（计数口径反向 / 归档按钮条件放宽 / 去掉 `data-batch-count`） |
 | 28 | `ListHeader` 抽取（中栏第二块） | 列表头整段内联 JSX：标题行（标签或库名 + 筛选后条数）、搜索框、清除搜索、快捷键提示，以及下拉的「最近搜索」（逐条删除与清空）。**四条不变量逐字保留**：`ws-search` 内的 `input`（5 套冒烟用 `.ws-search input` 取框）、`aria-label="搜索知识库"`（桌面交互冒烟与可达性旅程按它断言）、`ws-search-history` 及其 `li` 条数（`workspace_ui_smoke` 直接数）、`aria-label="清除搜索"`（EVIDENCE_MAP 的 clear-search）。`onBlur` 的「焦点仍在本容器内就不收面板」判断留在组件里（依赖具体 DOM 边界）。`shortcutHint("search", navigator.platform)` **外移到调用方**、以 `searchHint` 传入——组件读 `navigator.platform` 会让用例不可测。Workspace 2,895 → 2,838。**10 条断言**；三次退化各自报红（改掉搜索框 aria-label / 空 query 也显示清除按钮 / 忽略展开态），退化版均先确认可编译（`tsc` = 0）后跑红 |
 | 29 | `ListFilterBar` 抽取（中栏第三块） | 筛选条整段：类型页签（全部 / 素材 / 知识卡 / 笔记 / 订阅）、知识库下拉（仅已有知识库时出现）与右侧「最近更新」。**四条不变量逐字保留**：`ws-filter-tabs` 内必须是 `button` 页签（`note_retrieval_smoke` 与 `workspace_ui_smoke` 按 '.ws-filter-tabs button' 找）、五条可见文案逐字不变（冒烟按 `textContent.trim()` 精确匹配）、选中态用 `aria-pressed` 而非 class、`select[aria-label="按知识库筛选"]` 逐字不变。页签顺序与两条注释（T13/G01 笔记进检索、订阅属来源维度）原样保留——它们是后来人判断「能否删掉某项」的唯一依据。Workspace 2,838 → 2,813。**8 条断言**；两次退化各自报红（把「素材」改成「资料」/ 无条件显示知识库下拉），退化版均先确认 `tsc` = 0 再跑红。**退化踩坑记一笔**：首版断言从 `LIST_SOURCE_TABS` 取期望值，改常量时断言跟着改、跑不红；已改为写死字面量并额外核对顺序 |
+| 30 | `EntryList` 抽取（中栏最后一块） | 加载态、空状态（三类文案 + 清除筛选）、条目行与「加载更多」整段搬入组件。**五条不变量逐字保留**：`ws-entries`/`listbox`/`aria-label=`+`内容列表`（`desktop_interaction_smoke` 取它算可视边界）、每行 `.ws-entry` + `data-entry-id`（按 `dataset.entryId` 核对 `keyboard-63`/`keyboard-0`）、选中态用 `aria-selected` + `tabIndex`、多选态 class 与 `data-picked` **两者都要**、空状态三类文案。两条判断留在组件里不外移（空状态标题优先级、多选修饰键分支）。Workspace 2,813 → 2,726。**13 条断言**；四次退化各自报红（去掉 `data-picked` / 空状态优先级反转 / 忽略 `visibleCount` 全量渲染 / 加载态失效），退化版均先确认 `tsc`=0 再跑红。**两处口径修正**：① 组件不 `import` `shell/store` 拿 `AttachmentHit`，改声明只用到的三字段（`NoteAttachmentHit`），界面→store 的文件数保持 65；② 替掉 `as RawMaterial`：`model.ts` 新增 `MaterialEntry` / `isMaterialEntry` 类型谓词（运行时只查 `kind`，依赖「构造点只有 `entriesFor` 三处」这条不变量——新增构造入口时要一并给它赋对 `original`）。测试夹具也改走真实构造入口（`makeMaterial`/`entriesFor`/`createNoteDraft`+`upsertNote`），不再用 `as` |
 
 > **第二十二步的两处「有意修正」（不是零行为变化，别当等价的重构）**：
 > 1. **JSON 根为 `null`**：原实现读 `root.format` 抛原生的 `TypeError: Cannot read properties of null`；
@@ -584,13 +585,14 @@
    其余含 `=> {` 的属性（三个 hidden `<input onChange>`、新建素材表单的 `onSave`、
    原生 `<dialog onCancel>`）**不在页面分派里**，它们是壳层控件，不计入 C2 结构目标。
 3. **中栏列表**（C2 的真实剩余）：`<section id="workspace-list">` 到 `<main class="ws-reader ws-page">` 之前。
-   批量栏已在第二十七步搬走，**搬走批量栏、列表头与筛选条后重测是 252 行**（历史口径：425 含批量栏、336 只搬批量栏、278 再搬列表头）。
-   列表头与筛选条已分别搬成 `ListHeader`（第二十八步）与 `ListFilterBar`（第二十九步），
-   还剩最后一块：**条目列表**（`ws-entry`，冒烟引用 60 处）。
+   批量栏已在第二十七步搬走，**四块都搬走后，中栏只剩骨架（166 行）**（历史口径：425 含批量栏、336 只搬批量栏、278 再搬列表头、252 再搬筛选条）。
+   中栏四块已全部搬出：`ListHeader`（第 28 步）、`ListFilterBar`（第 29 步）、`BatchBar`（第 27 步）、`EntryList`（第 30 步）。
+   中栏只剩**骨架容器**——`section` 外壳、四个组件挂载、`BatchBar` 的显示条件与 `ws-resizer` 分隔条，
+   按 C2 的结构口径属允许保留的部分。
    **测量命令（数字随每步漂移，别照抄 336）**：
    `grep -nE '<section id="workspace-list"|ws-reader ws-page' apps/workbench/src/ui/workspace/Workspace.tsx`
    **必须用 `grep -E`**：基本正则里 `|` 是字面量，`\|` 在 BSD grep 下也不保证是交替。
-   两条行号相减即可（2026-12-04 实测 2154 → 2406，即 252）。
+   两条行号相减即可（2026-12-04 实测 2153 → 2319，即 166）。
 4. **导入链路仍在 Workspace 里（是可选优化，不是 C2 的阻塞项）**：`importFiles` 与 `importOneFile`
    两个函数（2026-12-04 实测 `importFiles` 38 行 + `importOneFile` 103 行，**合计 141 行**——
    这个数本来就在下一段里，上一版正文的「约 150 行」才是错的）留在 Workspace。按 C2 的结构验收标准，
@@ -663,9 +665,9 @@ C2 现在的完成条件是：**侧栏与阅读区的各个页面内容全部搬
 > 只是因为那次提交**同时**改了代码与文档（先量后搬、再落笔），所以 425 落笔那一刻就已经是旧数。
 > 剥掉批量栏后的实测是 **336 行**（2026-12-04 复测：2152 → 2488）。
 > 同一段里说的「`quiz` 内联页壳（31 行）」**第 14 步已抽走**，不再是剩余项。
-> 所以 C2 的真实剩余只有一块：**中栏列表**——最初有三小块，
-> 列表头（第二十八步 `ListHeader`）与筛选条（第二十九步 `ListFilterBar`）已搬走，
-> **只剩条目列表**（`ws-entry`）。
+> 所以 C2 的真实剩余只有一块：**中栏列表**——它最终拆成四步全部搬出，
+> `BatchBar`（第二十七步）、`ListHeader`（第二十八步）、`ListFilterBar`（第二十九步）、
+> `EntryList`（第三十步）。**中栏已只剩骨架容器**，与右栏的 `page ===` 分派同类。
 > `Workspace` 最终只保留：数据加载、页面分派（路由表）、顶栏、中栏/右栏的骨架容器。
 
 **为什么不一次搬完**：大块 JSX 的 props 面实测 30+，一次性搬运会把「重构」变成「重写」，

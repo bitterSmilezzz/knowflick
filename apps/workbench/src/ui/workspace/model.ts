@@ -5,6 +5,24 @@ import type { Note } from "../../domain/note";
 
 export type Collection = "inbox" | "library" | "favorites" | "archive";
 export type Entry = { id: string; kind: "material" | "card" | "note"; title: string; text: string; searchText?: string; category: string; tags: string[]; date: number; url: string; original: RawMaterial | KnowledgeCard | Note };
+/**
+ * `kind` 与 `original` 的类型联动谓词。
+ *
+ * `Entry` 的 `original` 是三种对象的联合，与 `kind` 没有类型层面的绑定，
+ * 所以 `entry.kind === "material"` 之后 `entry.original` 仍可能是卡片。
+ * 用谓词把「kind 是 material」**同时**收窄到 `RawMaterial`，
+ * 就不必在调用点写 `as RawMaterial` —— 那是断言，不是类型安全。
+ *
+ * ⚠️ **本谓词的正确性完全依赖一条不变量**：`Entry` 的构造入口只有 `entriesFor`
+ * 里的三处 map（material / card / note），且各自把 `original` 赋成与 `kind` 相符的对象。
+ * 运行时它**只查 `kind`，不校验 `original`**——新增构造入口时必须一并赋对 `original`，
+ * 否则这里会静默失真（类型上看着是 `RawMaterial`，运行时却可能是卡片）。
+ * 若将来构造点变多，就把它改成按 `kind` 判别的联合类型，让编译器替你守。
+ */
+export type MaterialEntry = Entry & { kind: "material"; original: RawMaterial };
+export function isMaterialEntry(e: Entry): e is MaterialEntry {
+  return e.kind === "material";
+}
 export const collectionNames: Record<Collection, string> = { inbox: "收件箱", library: "全部知识", favorites: "收藏", archive: "已归档" };
 /**
  * 素材的可搜索文本。

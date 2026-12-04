@@ -67,7 +67,6 @@ import {
   makeMaterial,
   materialToCard,
   collectionNames,
-  subscriptionIdOf,
   type Collection,
   type Entry,
 } from "./model";
@@ -86,8 +85,7 @@ import { downloadMarkdownVault } from "../../domain/markdownExport";
 import { projectFactMembership } from "../../domain/reviewFacts";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_FORMAT_GAP, BACKUP_V5_FORMAT_GAP, BACKUP_V6_FORMAT_GAP, BACKUP_V6_NO_R4_GAP, BACKUP_V7_FORMAT_GAP, BACKUP_V7_NO_R4_GAP, BACKUP_V8_FORMAT_GAP, BACKUP_V8_NO_R4_GAP, BACKUP_V9_FORMAT_GAP, BACKUP_V9_NO_R4_GAP, BACKUP_V10_FORMAT_GAP, BACKUP_V10_NO_R4_GAP, BACKUP_V11_FORMAT_GAP, BACKUP_V11_NO_R4_GAP, downloadKfBackup, kfBackupBytes, mailSourcesWithoutOriginal, r4SourceBinding, restoreKfBackup } from "../../domain/systemBackup";
 import { backupArchiveArgs, backupReceipt, collectBackupSnapshot, readCurrentSettings } from "./backupCollect";
-import { highlightText, extractSnippet } from "./HighlightText";
-import { Icon, sourceLabel, useSystemAppearance } from "./Icon";
+import { Icon, useSystemAppearance } from "./Icon";
 import { EntryInspector } from "./EntryInspector";
 import { CaptureDialog } from "./CaptureDialog";
 import { SettingsPage } from "./SettingsPage";
@@ -135,6 +133,7 @@ import { buildEmailMaterial } from "./emailPayload";
 import { BatchBar } from "./BatchBar";
 import { ListHeader } from "./ListHeader";
 import { ListFilterBar } from "./ListFilterBar";
+import { EntryList } from "./EntryList";
 import { assertDocExtractorEnabled, planDocImport } from "./docImportPolicy";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
@@ -2195,111 +2194,25 @@ export function Workspace() {
               />
             ) : null}
 
-            <div className="ws-entries" role="listbox" aria-label="内容列表">
-              {loading ? (
-                <div className="ws-list-empty" role="status">
-                  正在读取知识库…
-                </div>
-              ) : filtered.length === 0 ? (
-                <div className="ws-list-empty">
-                  <Icon name={query ? "search" : "inbox"} size={26} />
-                  <h2>
-                    {query || tag || source !== "all"
-                      ? "没有找到匹配内容"
-                      : collection === "inbox"
-                        ? "还没有待整理的内容"
-                        : "这里还没有内容"}
-                  </h2>
-                  <p>
-                    {query
-                      ? "试试更短的关键词，或清除筛选。"
-                      : "点击「记录」添加内容。"}
-                  </p>
-                  {/* 有筛选时给「清除筛选」；没有筛选时**不放**「记录第一条」——
-                      侧栏的「记录 ⌘N」常驻可见，再放一个做同一件事的按钮只会
-                      让用户以为是两个不同的入口。 */}
-                  {query || tag || source !== "all" ? (
-                    <button
-                      className="ws-primary"
-                      onClick={() => (setQuery(""), setTag(""), setSource("all"))}
-                    >
-                      清除筛选
-                    </button>
-                  ) : null}
-                </div>
-              ) : (
-                <>
-                  {filtered.slice(0, visibleCount).map((e) => {
-                    const meta =
-                      e.kind === "note"
-                        ? { label: e.category || "笔记", icon: "note" }
-                        : sourceLabel(
-                            e.kind === "card" ? "card" : (e.original as RawMaterial).sourceType,
-                            e.url,
-                            e.kind === "material" ? subscriptionIdOf(e.original as RawMaterial) : null
-                          );
-                    const isSelected = selected?.id === e.id;
-                    return (
-                      <button
-                        key={e.id}
-                        data-entry-id={e.id}
-                        tabIndex={isSelected ? 0 : -1}
-                        role="option"
-                        aria-selected={isSelected}
-                        className={batchIds.has(e.id) ? "ws-entry ws-entry-picked" : "ws-entry"}
-                        data-picked={batchIds.has(e.id) ? "true" : undefined}
-                        onClick={(event) => {
-                          if (event.metaKey || event.ctrlKey || event.shiftKey) {
-                            const next = new Set(batchIds);
-                            if (next.has(e.id)) next.delete(e.id); else next.add(e.id);
-                            setBatchIds(next);
-                            setSelectedId(e.id);
-                            return;
-                          }
-                          setBatchIds(new Set());
-                          setSelectedId(e.id);
-                          layout.showCompactReader();
-                          // T13（G01）：笔记命中直接打开那篇笔记（搜原文 → 打开笔记）
-                          if (e.kind === "note") openNoteById(e.id);
-                          else if (layout.compact) requestAnimationFrame(() => readerRef.current?.focus());
-                        }}
-                      >
-                        <span className="ws-entry-top">
-                          <span className="ws-entry-title">
-                            {highlightText(e.title, query)}
-                          </span>
-                          <time>
-                            {new Date(e.date).toLocaleDateString("zh-CN", {
-                              month: "2-digit",
-                              day: "2-digit",
-                            })}
-                          </time>
-                        </span>
-                        <span className="ws-entry-bottom">
-                          <Icon name={meta.icon} size={12} />
-                          <span className="ws-entry-source">{meta.label}</span>
-                          <span className="ws-entry-summary">
-                            {highlightText(
-                              (e.kind === "note" && attachmentHits.find((hit) => hit.ownerKind === "note" && hit.materialId === e.id)?.snippet) ||
-                                extractSnippet(e.text, query, 80),
-                              query
-                            )}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {visibleCount < filtered.length ? (
-                    <button
-                      className="ws-nav-row"
-                      onClick={() => setVisibleCount((n) => n + 60)}
-                    >
-                      加载更多（还有 {filtered.length - visibleCount} 条）
-                    </button>
-                  ) : null}
-                </>
-              )}
-            </div>
+            <EntryList
+              loading={loading}
+              entries={filtered}
+              visibleCount={visibleCount}
+              onLoadMore={() => setVisibleCount((n) => n + 60)}
+              selectedId={selected?.id ?? ""}
+              batchIds={batchIds}
+              onBatchIdsChange={setBatchIds}
+              onSelectId={setSelectedId}
+              layout={layout}
+              readerRef={readerRef}
+              onOpenNote={openNoteById}
+              query={query}
+              tag={tag}
+              source={source}
+              collection={collection}
+              onClearFilters={() => { setQuery(""); setTag(""); setSource("all"); }}
+              attachmentHits={attachmentHits}
+            />
             <div
               className="ws-resizer ws-resizer-list"
               role="separator"
