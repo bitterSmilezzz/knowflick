@@ -256,6 +256,9 @@ fi
   # 依赖更新机制存在、且覆盖在发布的端；go.mod 跑 tidy 幂等（手工改过会漂）。
   python3 tools/check_dependency_hygiene.py
   python3 tools/test_check_dependency_hygiene.py
+  # 发布组装链路本地能跑通（脚本存在 ≠ 跑得通）；用非空占位产物空跑并独立核 SHA256。
+  python3 tools/check_release_assembly.py
+  python3 tools/test_check_release_assembly.py
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。
   # 矩阵收窄而组装脚本仍要四档，会让打 tag 时在组装阶段直接失败——本仓真实发生过。
   python3 tools/check_release_matrix.py
