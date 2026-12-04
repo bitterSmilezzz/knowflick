@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run --maxWorkers=4",
+    "test": "vitest run --coverage --maxWorkers=4",
     "gate:taste": "node ../../tools/browser_resource_guard.mjs run node ../../tools/taste_usability_gate.mjs && node ../../tools/browser_resource_guard.mjs run node ../../tools/usability_journey_smoke.mjs",
     "lint": "eslint .",
     "lint:strict": "eslint . --max-warnings 0"
@@ -24,6 +24,7 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.4.1",
+    "@vitest/coverage-v8": "5.0.5",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.1.1",
     "typescript": "^5.8.3",

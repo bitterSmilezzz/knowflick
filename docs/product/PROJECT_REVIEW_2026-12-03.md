@@ -186,7 +186,19 @@
 ### 2.5 【P1】并发代码从未跑过 race detector，性能没有任何基准
 
 **证据（实测）**：全仓 `-race` **0 处**（`verify_workbench.sh` 与 7 个 workflow 都没有）；
-`func Benchmark` **0 个**；`vite` 无 coverage 配置。
+`func Benchmark` **0 个**；~~`vite` 无 coverage 配置~~ → **已补（2026-12-04）**：
+`@vitest/coverage-v8@5.0.5`（与 vitest 同版本、`--save-exact`）+ vite.config 的 coverage 段，
+`npm test` 已带 `--coverage`（实测只多 ~0.5s）。**首次基线**：Lines **51.77%**（6421/12402）、
+Statements 49.7%、Branches 50.34%、Functions 39.21%。
+
+**不设阈值，守基线**：`tools/check_coverage_baseline.py` 只比 Lines、容差 0.1pt，
+低于 51.77% 即红；找不到 summary 时如实报「没数据」而不当通过。
+两条反向探针（覆盖率下降 / 没有数据）各自报红并点名。阈值留到存量补上再定——
+一上手写 thresholds 会让不足的部分永远红，最后被关掉，那等于没有。
+
+**覆盖率立刻指出了欠账**（这正是它存在的意义）：`Workspace.tsx` 1,103 行**零覆盖**、
+`NotesView.tsx` 1,049 行零覆盖，两者合计占未覆盖总量近一半；
+`WorkspaceSettings.tsx` 251 行零覆盖。这些此前完全不可见。
 
 **为什么比看起来重要**：并发面不小——`sync_engine.go`(685)、`mailschedule`、`mailrunner`、
 `sync_state.go`(666)，加上前端 124 个 `useEffect` 与若干 `ref` 手写串行化（`searchHistoryWritesRef` 这类）。

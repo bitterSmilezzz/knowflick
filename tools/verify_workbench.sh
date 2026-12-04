@@ -112,7 +112,11 @@ start_ui_server() {
 
 if [ "$SCOPE" != go ]; then
   cd "$ROOT/apps/workbench"
+  # npm test 的脚本已带 --coverage（实测只多 ~0.5s），所以跑完就有 coverage-summary.json。
   run_step "前端单测" npm test
+  # 覆盖率基线：数字不许比登记的下降。不设阈值——存量不足时设阈值只会被关掉。
+  run_step "前端覆盖率不低于基线" python3 "$ROOT/tools/check_coverage_baseline.py"
+  run_step "覆盖率守卫的反向测试" python3 "$ROOT/tools/test_check_coverage_baseline.py"
   run_step "TypeScript 类型检查" npx tsc --noEmit
   # eslint（批 2-C1）：只开能明确判定的规则。存量警告 29 条**允许通过**，
   # 但 error 必须为 0——hook 条件调用这类问题会在运行时崩，且没有任何提示。
