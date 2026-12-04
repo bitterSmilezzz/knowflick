@@ -174,8 +174,15 @@ try {
       "window.__kfFocus.push({tag:t.tagName,label:t.getAttribute('aria-label')||''," +
       "text:(t.textContent||'').trim().slice(0,24),cls:String(t.className||'').slice(0,48)})},true);return 1})()",
   );
+  // 建立监听器后必须**确认它真的在**：整页重载会把 window 上的监听器冲掉，
+  // 那时 window.__kfFocus 是 undefined，agent-browser 的 JSON.stringify(undefined)
+  // 会回字符串 "null"，于是下面 `.some` 报 TypeError——报错信息完全指向不了真因。
+  // 本轮门禁里偶发过一次（单跑 3 次全绿），就是这个形态。
+  const focusReady = await evaluate("typeof window.__kfFocus === \"object\" && window.__kfFocus !== null");
+  assert.ok(focusReady, "焦点监听器未建立（页面可能发生了整页重载）");
   for (let i = 0; i < 30; i++) await browser("press", "Tab");
   const focusSeq = await evaluate("window.__kfFocus");
+  assert.ok(Array.isArray(focusSeq), `焦点序列应为数组，实际：${JSON.stringify(focusSeq)}`);
   assert.ok(
     focusSeq.some((x) => x.cls.includes("ws-nav-action") && x.text.includes("导入")),
     "Tab 应能到达「导入文件」入口",

@@ -10,6 +10,8 @@ import {
   isEmlFile,
   isImageFile,
   isJsonFile,
+  isAlreadySeen,
+  rememberSeen,
   retainedFileKey,
   shouldRetainOriginal,
 } from "./importPolicy";
@@ -112,5 +114,61 @@ describe("分支判定与导入主体同源", () => {
     expect(isJsonFile("a.json")).toBe(true);
     expect(isJsonFile("a.eml")).toBe(false);
     expect(isEmlFile("a.EML")).toBe(true);
+  });
+});
+
+describe("isAlreadySeen / rememberSeen：检查与登记必须分开", () => {
+  it("首次见到：不跳过、也不登记（登记由调用方在写入成功后做）", () => {
+    // 这一条正是返工的原因：原实现里「保留原件的文档」与「文档 contentHash」两处
+    // 都是**写入成功后**才登记。若在这里就登记，写入抛错会让键留在 seen 里。
+    const seen = new Set<string>();
+    const skipped: string[] = [];
+    expect(isAlreadySeen(seen, "image:a.png:100", "a.png", skipped)).toBe(false);
+    expect(seen.has("image:a.png:100")).toBe(false);
+    expect(skipped).toEqual([]);
+  });
+
+  it("rememberSeen 之后才算已存在；再次见到则跳过并记名", () => {
+    const seen = new Set<string>();
+    const skipped: string[] = [];
+    rememberSeen(seen, "image:a.png:100");
+    expect(isAlreadySeen(seen, "image:a.png:100", "a.png", skipped)).toBe(true);
+    expect(skipped).toEqual(["a.png"]);
+  });
+
+  it("**写入抛错后 seen 不得含该键**（否则同批后续同内容文件被误判已跳过）", () => {
+    // 模拟调用方的正确顺序：先检查 → 写库成功 → 才登记。
+    const seen = new Set<string>();
+    const skipped: string[] = [];
+    const key = "document:a.pdf:abc";
+    expect(isAlreadySeen(seen, key, "a.pdf", skipped)).toBe(false);
+    // 写入失败 → 不调用 rememberSeen。
+    expect(seen.has(key)).toBe(false);
+    // 同一批里再遇到同内容文件：仍应被**允许再试**，而不是当作已跳过。
+    expect(isAlreadySeen(seen, key, "a.pdf", skipped)).toBe(false);
+    expect(skipped).toEqual([]);
+  });
+
+  it("**key 为空时一律不跳过**——最坏的假跳过是所有无指纹内容互相判重", () => {
+    const seen = new Set<string>();
+    const skipped: string[] = [];
+    expect(isAlreadySeen(seen, null, "a.md", skipped)).toBe(false);
+    expect(isAlreadySeen(seen, "", "b.md", skipped)).toBe(false);
+    expect(skipped).toEqual([]);
+    // 空键也不该被登记，否则下一次空键就会命中。
+    rememberSeen(seen, null);
+    rememberSeen(seen, "");
+    expect(seen.size).toBe(0);
+  });
+
+  it("不同键各自独立", () => {
+    const seen = new Set<string>();
+    const skipped: string[] = [];
+    expect(isAlreadySeen(seen, "k1", "a", skipped)).toBe(false);
+    expect(isAlreadySeen(seen, "k2", "b", skipped)).toBe(false);
+    rememberSeen(seen, "k1");
+    expect(isAlreadySeen(seen, "k1", "a", skipped)).toBe(true);
+    expect(isAlreadySeen(seen, "k2", "b", skipped)).toBe(false);
+    expect(skipped).toEqual(["a"]);
   });
 });

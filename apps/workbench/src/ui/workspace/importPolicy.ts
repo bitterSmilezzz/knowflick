@@ -98,3 +98,30 @@ export function isEmlFile(name: string): boolean {
 export function isJsonFile(name: string): boolean {
   return /\.json$/i.test(name);
 }
+
+/**
+ * 「是不是已经在库里」——只做检查，**不登记**。
+ *
+ * 为什么把检查与登记分开（第二十步的返工）：原实现在两条路径上登记时机不同——
+ * 图片/邮件在写库**之前**登记；保留原件的文档在 `importDocument` **之后**、
+ * 文档内容哈希在 `updateMaterial` **之后**。若合成一步、一律提前登记，
+ * 一旦写入抛错，键已经留在 `seen` 里：同一批里后续同内容文件会被判「与库里内容相同已跳过」，
+ * 而它其实从未入库——原实现会再试一次。那是静默少导，比不跳过更糟。
+ *
+ * 返回 true 表示**这是重复项，调用方应当立即 return**（并已记入 skipped）。
+ * `key` 为空（例如没有 contentHash 的素材）时**一律不跳过**——
+ * 把空键当成「已存在」会让所有无指纹的内容互相判重，那是最坏的假跳过。
+ */
+export function isAlreadySeen(seen: Set<string>, key: string | null, name: string, skipped: string[]): boolean {
+  if (!key) return false;
+  if (seen.has(key)) {
+    skipped.push(name);
+    return true;
+  }
+  return false;
+}
+
+/** 登记一个键（**只在写入成功之后调用**，见 isAlreadySeen 的说明）。 */
+export function rememberSeen(seen: Set<string>, key: string | null): void {
+  if (key) seen.add(key);
+}

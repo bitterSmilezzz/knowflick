@@ -128,7 +128,8 @@ import { formatDuration, type InkDocument } from "../../domain/ink";
 import { existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
-import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, retainedFileKey, shouldRetainOriginal } from "./importPolicy";
+import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal } from "./importPolicy";
+import { emptyImportOutcome, importOneSafely, importReceipt, nearDupeNotice } from "./importReport";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
 import { mailSyncDueAccounts } from "../../shell/mail";
@@ -1195,10 +1196,9 @@ export function Workspace() {
 
   const importFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
-    const ok: string[] = [];
-    const skipped: string[] = [];
-    const failed: Array<{ name: string; reason: string }> = [];
-    const nearDupeHints: string[] = [];
+    // 四类累计器由 importReport 提供初值，形状有断言（见 importReport.test.ts）。
+    const outcome = emptyImportOutcome();
+    const { ok, skipped, failed, nearDupeHints } = outcome;
     // 库里已有的指纹：同一个文件导入两次不该变成两份。
     // 图片按「文件名 + 字节数」判重（见 existingKeys），否则第二次拖同一个
     // 文件会因为库里只留了 contentHash 而再进来一份。
@@ -1207,11 +1207,9 @@ export function Workspace() {
       await act(async () => {
         for (const [index, f] of list.entries()) {
           setNotice(`正在导入 ${index + 1}/${list.length}：${f.name}`);
-          try {
-            await importOneFile(f, ok, skipped, seen, nearDupeHints);
-          } catch (err) {
-            failed.push({ name: f.name, reason: err instanceof Error ? err.message : String(err) });
-          }
+          // 单文件失败只记一条、不中断整批（口径在 importOneSafely 里，有断言）。
+          // 传 outcome 本身而不是临时对象：让「改的是同一份累计结果」成为显式契约。
+          await importOneSafely(f, outcome, (file) => importOneFile(file, ok, skipped, seen, nearDupeHints));
         }
         if (ok.length) navigate("library");
         // R2 导入向导：转换报告持久化——提示条 4 秒消失后，「哪几个失败、
@@ -1219,20 +1217,15 @@ export function Workspace() {
         const report = buildImportReport({ ok, skipped, failed });
         await saveLastImportReport(report, dir);
         setLastImportReport(report);
-        if (nearDupeHints.length) {
-          setError(`疑似近似重复（未自动删除，请确认）：${nearDupeHints.join("；")}`);
-        }
-        const parts: string[] = [];
-        if (ok.length) parts.push(`已导入 ${ok.length} 条`);
-        if (skipped.length) parts.push(`${skipped.length} 个与库里内容相同已跳过`);
-        if (failed.length) parts.push(`${failed.length} 个失败`);
-        if (!ok.length && !skipped.length && failed.length) {
-          setError(`没有文件导入成功：${failed.map(f => `${f.name}（${f.reason}）`).join("；")}`);
+        const dupeNotice = nearDupeNotice(nearDupeHints);
+        if (dupeNotice) setError(dupeNotice);
+        // 三类回执与「全失败」判定收在 importReceipt 里（有断言）。
+        const receipt = importReceipt({ ok, skipped, failed, nearDupeHints });
+        if (receipt.allFailed) {
+          setError(`没有文件导入成功：${receipt.failedList}`);
         } else {
-          setNotice(parts.join("；") || "没有需要导入的文件");
-          if (failed.length) {
-            setError(`以下文件没有导入：${failed.map(f => `${f.name}（${f.reason}）`).join("；")}`);
-          }
+          setNotice(receipt.summary);
+          if (failed.length) setError(`以下文件没有导入：${receipt.failedList}`);
         }
       });
     } catch (e) {
@@ -1270,8 +1263,9 @@ export function Workspace() {
       };
       // 图片按「同名 + 同大小」判重：只比文本指纹会把不同的截图当成同一张。
       const imageKey = imageDedupeKey(f.name, bytes.byteLength);
-      if (seen.has(imageKey)) { skipped.push(f.name); return; }
-      seen.add(imageKey);
+      // 图片按原实现：**写库前**登记（同批里同一张图只处理一次）。
+      if (isAlreadySeen(seen, imageKey, f.name, skipped)) return;
+      rememberSeen(seen, imageKey);
       await updateMaterial(m);
       ok.push(f.name);
       // 入口 1（自动）：入库成功即入队，回执**不等**识别结果。
@@ -1304,8 +1298,8 @@ export function Workspace() {
         metadataJson: JSON.stringify(metadata),
       };
       const key = emlDedupeKey(mail.messageId, f.name, mail.text.length);
-      if (seen.has(key)) { skipped.push(f.name); return; }
-      seen.add(key);
+      if (isAlreadySeen(seen, key, f.name, skipped)) return;
+      rememberSeen(seen, key);
       await updateMaterial(m);
       ok.push(f.name);
       return;
@@ -1349,7 +1343,9 @@ export function Workspace() {
     const retainOriginal = shouldRetainOriginal(f.name, inShell());
     const bytes = new Uint8Array(buffer);
     const fileKey = retainOriginal ? retainedFileKey(f.name, sha256Hex(bytes)) : null;
-    if (fileKey && seen.has(fileKey)) { skipped.push(f.name); return; }
+    // 保留原件的文档：检查在写库前，**登记在 importDocument 成功之后**（原实现如此）。
+    // 提前登记的话，写入抛错会让键留在 seen 里，同批后续同内容文件被误判「已跳过」。
+    if (isAlreadySeen(seen, fileKey, f.name, skipped)) return;
     const doc = await parseDocumentFile(f.name, buffer).catch((error: unknown) => {
       if (!retainOriginal) throw error;
       // 解析失败但仍保留原件时，不假装有位置：分段留空，索引照常写素材行。
@@ -1358,13 +1354,15 @@ export function Workspace() {
     let m: RawMaterial;
     if (fileKey) {
       m = await importDocument(f.name, doc.title, doc.markdown, bytes, doc.indexSegments ?? []);
-      seen.add(fileKey);
+      rememberSeen(seen, fileKey);
       setMaterials((old) => [m, ...old.filter((x) => x.id !== m.id)]);
     } else {
       m = { ...makeMaterial({ title: doc.title, text: doc.markdown, url: "" }), sourceType: "document" };
-      if (m.contentHash && seen.has(m.contentHash)) { skipped.push(f.name); return; }
+      // contentHash 为空时**不得跳过**（isAlreadySeen 对空键一律返回 false）。
+      if (isAlreadySeen(seen, m.contentHash ?? null, f.name, skipped)) return;
       await updateMaterial(m);
-      if (m.contentHash) seen.add(m.contentHash);
+      // 登记在写入成功之后：抛错时不能把键留在 seen 里，否则同批后续同内容文件会被误判已跳过。
+      rememberSeen(seen, m.contentHash ?? null);
     }
     ok.push(m.title);
     // C04 近似重复候选：只提示、不自动删——两个相似观点可能时间/立场/项目
