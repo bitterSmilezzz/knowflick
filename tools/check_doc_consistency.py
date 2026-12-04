@@ -49,6 +49,10 @@ CURRENT_STATE_DOCS = [
     "docs/product/CAPABILITIES.md",
     "docs/product/UNIFIED_CAPABILITY_MAP.md",
     "docs/product/FEATURE_POINTS.md",
+    # 2026-12-04 补：docs/ 有 79 篇根级文档、44 篇 ADR，却**没有索引告诉读者哪些是历史**
+    # （P2-10 登记的原话）。这份索引把「现役口径 / 历史快照 / ADR」分开放，
+    # 加进本表后它的路径引用会被 check_doc_paths 核、数字表述会被本守卫核。
+    "docs/README.md",
 ]
 
 # 描述「当前状态」的措辞——带这些词的行才拿来核对。
