@@ -253,6 +253,9 @@ fi
   python3 tools/check_gate_parity.py
   # 这条守卫的判据是「删 CI 命令会报红」；没有这条测试，那句话从没被执行过。
   python3 tools/test_check_gate_parity.py
+  # 依赖更新机制存在、且覆盖在发布的端；go.mod 跑 tidy 幂等（手工改过会漂）。
+  python3 tools/check_dependency_hygiene.py
+  python3 tools/test_check_dependency_hygiene.py
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。
   # 矩阵收窄而组装脚本仍要四档，会让打 tag 时在组装阶段直接失败——本仓真实发生过。
   python3 tools/check_release_matrix.py

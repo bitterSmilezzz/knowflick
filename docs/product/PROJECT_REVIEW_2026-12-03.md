@@ -231,8 +231,16 @@
    本地 `all` = 串联三者 + 两套真机专有冒烟。这类差异**已经咬过一次**
    （`go-preview` 的 tsconfig 本地漏跑导致本地绿 CI 红，当时靠人发现并补进 `go` 分片）。
    `test_workflow_paths.py` / `test_desktop_ci_triggers.py` 守的是**触发路径**，不守**命令一致性**。
-3. **无依赖更新机制**：`dependabot` / `renovate` 配置 0 个。`go.mod` 里 `golang.org/x/crypto`
-   落在第二个 `require` 块（有效但结构混乱），说明 `go mod` 被手工改过。
+3. ~~**无依赖更新机制**：`dependabot` / `renovate` 配置 0 个。`go.mod` 里 `golang.org/x/crypto`
+   落在第二个 `require` 块……说明 `go mod` 被手工改过~~ → **已补（2026-12-04）**：
+   新增 `.github/dependabot.yml`，覆盖**当前在发布的端**（`gomod` + `npm`，外加 `github-actions`），
+   周一一次、minor/patch 合并成一个 PR、最多 3 个在途；Android 的 gradle **刻意不配**——
+   ADR-0044 下该端暂缓推进，给不发布的端刷依赖只是烧额度。
+   `go.mod` 用 `go mod tidy` 修正：`x/crypto`、`x/net`、`uuid` 都是**直接依赖**却被标成 `// indirect`
+   混在间接块里，tidy 把它们移回直接块并补登了漏掉的 `go-toast`（wails 的传递依赖）。
+   新增守卫 `tools/check_dependency_hygiene.py`：配置存在 + 覆盖在发布的端 + **go.mod 跑 tidy 幂等**，
+   四条反向探针（配置缺失 / 缺 npm 生态 / 缺 `version: 2` / go.mod 漂移）各自报红并点名。
+   守「tidy 幂等」的意义是：**以后谁再手工改乱 go.mod，门禁立刻红**，不必等人看出来。
 
 ### 2.9 【P2】0.9 硬门槛：七条里没有一条能只靠工程侧补齐
 

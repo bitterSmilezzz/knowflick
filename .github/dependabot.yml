@@ -1,0 +1,67 @@
+# 依赖更新（§2.8 第 3 项：此前 dependabot / renovate 配置为 0 个）
+#
+# 口径：
+# · **只配还在发布的门**：第一套桌面 = npm（apps/workbench）+ Go（apps/workbench-go）。
+#   Android 按 ADR-0044 暂缓推进，不配更新——给不发布的端刷依赖只是噪声，还会烧 CI 额度。
+# · **每周一次、周一早上**：本仓库单人多机协作，频繁 PR 只会挤占门禁资源。
+# · **minor/patch 合并成一个 PR**，major 单独——大版本往往带破坏性变更，要单独看。
+# · 最多同时开 3 个 PR：超出的排队，避免一次涌进来十几个没人看。
+# · 更新 PR 必须走完整门禁（workbench.yml 的 web + go 两个 job 会因 paths 过滤自动跑）。
+version: 2
+updates:
+  # Go：apps/workbench-go 的 go.mod / go.sum
+  - package-ecosystem: gomod
+    directory: /apps/workbench-go
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 3
+    groups:
+      go-minor-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: "chore(workbench-go)"
+    labels:
+      - dependencies
+      - go
+
+  # npm：apps/workbench 的 package.json / package-lock.json
+  - package-ecosystem: npm
+    directory: /apps/workbench
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 3
+    groups:
+      npm-minor-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: "chore(workbench)"
+    labels:
+      - dependencies
+      - npm
+
+  # GitHub Actions 自身：workflow 里用的 action 也会过期
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(ci)"
+    labels:
+      - dependencies
+      - ci
