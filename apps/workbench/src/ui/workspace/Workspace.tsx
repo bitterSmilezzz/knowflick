@@ -134,6 +134,7 @@ import { buildImageMaterial, loadImageMedia } from "./imagePayload";
 import { buildEmailMaterial } from "./emailPayload";
 import { BatchBar } from "./BatchBar";
 import { ListHeader } from "./ListHeader";
+import { ListFilterBar } from "./ListFilterBar";
 import { assertDocExtractorEnabled, planDocImport } from "./docImportPolicy";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
@@ -2165,39 +2166,13 @@ export function Workspace() {
               onForgetSearch={forgetSearch}
               onClearSearchHistory={clearSearchHistory}
             />
-            <div className="ws-list-controls">
-              <div className="ws-filter-tabs">
-                {[
-                  ["all", "全部"],
-                  ["material", "素材"],
-                  ["card", "知识卡"],
-                  // T13（G01）：笔记进入全局检索——长文笔记里的结论此前搜不到。
-                  ["note", "笔记"],
-                  // 订阅是「来源」维度，不是内容类型；单独一项便于清理自动收进来的内容。
-                  ["subscription", "订阅"],
-                ].map(([id, label]) => (
-                  <button key={id} aria-pressed={source === id} onClick={() => setSource(id)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {notesState.knowledgeBases.length > 0 ? (
-                <label className="ws-kb-scope">
-                  <span>知识库</span>
-                  <select
-                    aria-label="按知识库筛选"
-                    value={kbScope}
-                    onChange={(e) => setKbScope(e.target.value)}
-                  >
-                    <option value="">全部</option>
-                    {notesState.knowledgeBases.map((k) => (
-                      <option key={k.id} value={k.id}>{k.name}</option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-              <span>最近更新</span>
-            </div>
+            <ListFilterBar
+              source={source}
+              onSourceChange={setSource}
+              kbScope={kbScope}
+              onKbScopeChange={setKbScope}
+              knowledgeBases={notesState.knowledgeBases}
+            />
 
             {batchCards.length > 0 || batchMaterials.length > 0 ? (
               <BatchBar
