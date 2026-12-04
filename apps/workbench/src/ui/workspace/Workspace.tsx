@@ -128,7 +128,7 @@ import { formatDuration, type InkDocument } from "../../domain/ink";
 import { existingKeys } from "../../domain/contentHash";
 import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
-import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember } from "./importPolicy";
+import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember, planJsonBackup, isBackupMaterialValid } from "./importPolicy";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
@@ -1309,26 +1309,25 @@ export function Workspace() {
     if (isJsonFile(f.name)) {
       const text = await f.text();
       const data = JSON.parse(text) as unknown;
-      const root = data as { format?: string; materials?: RawMaterial[]; cards?: unknown[] };
-      // 走一遍窄化判断，否则下面 for 里的 root.materials TS 视为可能 undefined。
-      const workspaceMaterials = root.format === "knowflick-workspace" && Array.isArray(root.materials)
-        ? root.materials
-        : null;
-      if (workspaceMaterials) {
-        for (const m of workspaceMaterials) {
-          if (!m.id || typeof m.rawText !== "string" || !m.title) throw new Error("备份素材格式无效");
-          await updateMaterial({ ...m, mediaSizeBytes: m.mediaSizeBytes || 0 });
-          ok.push(m.title);
+      // 分派判定收在 planJsonBackup（有断言）：工作区备份只有素材时**不能**抛「须包含卡片数组」，
+      // 否则同一份文件会既报成功又报失败，而素材其实已经进去了。
+      const plan = planJsonBackup(data);
+      // **顺序与原实现一致**：先导素材、再导卡片。工作区备份同时带两者时一类都不能丢——
+      // 只导卡片会把已经写好的素材静默丢在库里（用户看不到，也不会报错）。
+      const cards = plan.kind === "workspace" ? plan.cards : plan.kind === "cards" ? plan.cards : null;
+      if (plan.kind === "workspace") {
+        for (const m of plan.materials) {
+          if (!isBackupMaterialValid(m)) throw new Error("备份素材格式无效");
+          const item = m as RawMaterial;
+          await updateMaterial({ ...item, mediaSizeBytes: item.mediaSizeBytes || 0 });
+          ok.push(item.title);
         }
-      }
-      const imported = Array.isArray(data) ? data : root.cards;
-      // 已经把素材落库的备份可以只有素材没有卡片；此时再抛「须包含卡片数组」，
-      // 会让同一份文件既报成功又报失败，而素材其实已经进去了。
-      if (!Array.isArray(imported)) {
-        if (workspaceMaterials) return;
+        // 只有素材、没有卡片时到此为止（不能抛「须包含卡片数组」，素材已经进库了）。
+        if (!cards) return;
+      } else if (plan.kind === "invalid") {
         throw new Error("JSON 文件须包含卡片数组");
       }
-      for (const item of imported) {
+      for (const item of cards!) {
         const c = cardFromJson(item);
         if (!c.headline || !c.details) throw new Error("卡片缺少标题或正文");
         await updateCard(c);

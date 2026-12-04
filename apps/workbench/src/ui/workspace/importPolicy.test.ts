@@ -9,7 +9,9 @@ import {
   imageDedupeKey,
   isEmlFile,
   isImageFile,
+  isBackupMaterialValid,
   isJsonFile,
+  planJsonBackup,
   isAlreadySeen,
   rememberSeen,
   writeThenRemember,
@@ -202,5 +204,56 @@ describe("isAlreadySeen / rememberSeen：检查与登记必须分开", () => {
     expect(isAlreadySeen(seen, "k1", "a", skipped)).toBe(true);
     expect(isAlreadySeen(seen, "k2", "b", skipped)).toBe(false);
     expect(skipped).toEqual(["a"]);
+  });
+});
+
+describe("planJsonBackup：JSON 备份的分派", () => {
+  it("**工作区备份只有素材时**走 workspace 且 cards 为 null——不能当成 invalid", () => {
+    // 素材已经落库，此时抛「须包含卡片数组」会让同一份文件既报成功又报失败。
+    const plan = planJsonBackup({ format: "knowflick-workspace", materials: [{ id: "m1", title: "t", rawText: "" }] });
+    expect(plan.kind).toBe("workspace");
+    if (plan.kind === "workspace") {
+      expect(plan.materials).toHaveLength(1);
+      expect(plan.cards).toBeNull();
+    }
+  });
+
+  it("**工作区备份同时带非空素材与卡片时，两者都要带出来**（一类都不能丢）", () => {
+    // 这是本轮返工的原因：初版见到 cards 就只返回 cards，materials 被静默丢弃；
+    // 而原实现里素材循环与卡片循环都会跑。
+    const plan = planJsonBackup({
+      format: "knowflick-workspace",
+      materials: [{ id: "m1", title: "t", rawText: "x" }],
+      cards: [{ headline: "h" }],
+    });
+    expect(plan.kind).toBe("workspace");
+    if (plan.kind === "workspace") {
+      expect(plan.materials).toHaveLength(1);
+      expect(plan.cards).toHaveLength(1);
+    }
+  });
+
+  it("裸数组按卡片导入", () => {
+    const plan = planJsonBackup([{ headline: "h" }]);
+    expect(plan.kind).toBe("cards");
+  });
+
+  it("既无素材也无卡片 → invalid（由调用方抛「须包含卡片数组」）", () => {
+    expect(planJsonBackup({}).kind).toBe("invalid");
+    expect(planJsonBackup(null).kind).toBe("invalid");
+    // format 对了但 materials 不是数组：不能当成工作区备份。
+    expect(planJsonBackup({ format: "knowflick-workspace", materials: "x" }).kind).toBe("invalid");
+  });
+});
+describe("isBackupMaterialValid：备份素材行的最小校验", () => {
+  it("缺 id / 缺正文 / 缺标题 任一都算无效", () => {
+    expect(isBackupMaterialValid({ id: "", title: "t", rawText: "x" })).toBe(false);
+    expect(isBackupMaterialValid({ id: "m1", title: "", rawText: "x" })).toBe(false);
+    expect(isBackupMaterialValid({ id: "m1", title: "t" })).toBe(false);
+    expect(isBackupMaterialValid({ id: "m1", title: "t", rawText: 1 })).toBe(false);
+  });
+
+  it("三项齐全才通过（rawText 允许空串，那是合法内容）", () => {
+    expect(isBackupMaterialValid({ id: "m1", title: "t", rawText: "" })).toBe(true);
   });
 });

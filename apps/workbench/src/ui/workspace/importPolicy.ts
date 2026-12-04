@@ -146,3 +146,40 @@ export async function writeThenRemember<T>(
   rememberSeen(seen, key);
   return written;
 }
+
+/**
+ * 一份 JSON 备份该走哪条路径（第二十二步：把 `importOneFile` 的 JSON 分支判定抽出）。
+ *
+ * 三种情况各有含义，混在一起会造成「同一份文件既报成功又报失败」：
+ *  · `workspaceOnly`——是 knowflick 工作区备份、且**只有素材没有卡片数组**。素材已经落库，
+ *    此时**不能再抛「须包含卡片数组」**（原实现专门有一条注释讲这个坑）；
+ *  · `cards`——真正要导入的卡片数组（可能是裸数组，也可能在 `cards` 字段里）；
+ *  · 都没有 → 交给调用方抛「JSON 文件须包含卡片数组」。
+ */
+export type JsonBackupPlan =
+  /** 工作区备份：**素材与卡片都要导**（原实现先导素材、再导卡片，一类都不能丢）。 */
+  | { kind: "workspace"; materials: unknown[]; cards: unknown[] | null }
+  /** 普通 JSON：只有卡片（裸数组或 cards 字段）。 */
+  | { kind: "cards"; cards: unknown[] }
+  /** 既没素材也没卡片 → 调用方抛「JSON 文件须包含卡片数组」。 */
+  | { kind: "invalid" };
+
+export function planJsonBackup(data: unknown): JsonBackupPlan {
+  const root = data as { format?: string; materials?: unknown[]; cards?: unknown[] } | null;
+  const isWorkspace = Boolean(root && root.format === "knowflick-workspace" && Array.isArray(root.materials));
+  if (isWorkspace) {
+    // **不能在这里只返回卡片**：原实现里素材循环与卡片循环都会跑，
+    // 只带 cards 就把 materials 静默丢了——那些素材本已写好，用户却看不到。
+    const materials = (root as { materials: unknown[] }).materials;
+    const cards = Array.isArray(root?.cards) ? root!.cards : null;
+    return { kind: "workspace", materials, cards };
+  }
+  const cards = Array.isArray(data) ? data : root?.cards;
+  if (Array.isArray(cards)) return { kind: "cards", cards };
+  return { kind: "invalid" };
+}
+/** 备份素材行的最小校验：缺 id / 缺正文 / 缺标题都算格式无效。 */
+export function isBackupMaterialValid(m: unknown): boolean {
+  const item = m as { id?: unknown; rawText?: unknown; title?: unknown } | null;
+  return Boolean(item && item.id && typeof item.rawText === "string" && item.title);
+}
