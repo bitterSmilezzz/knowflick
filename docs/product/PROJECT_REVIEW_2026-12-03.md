@@ -533,6 +533,14 @@
 | 21 | `importBatch` 抽取 + 5 条断言 | 批量导入的**循环骨架**搬出 Workspace：逐文件「先提示再处理」（顺序反了会变成事后流水账）、序号从 1 开始、**单文件失败不中断整批**。整批不抛异常、返回累计结果。三次退化各自报红（先处理再提示 / 序号从 0 开始 / 失败即中断） |
 | 22 | `planJsonBackup` 抽取 + 6 条断言 | `importOneFile` 的 JSON 分支判定搬出（不搬 IO）。**一处真实回归在自查时修掉**：初版见到 `cards` 就只返回卡片，把同份备份里的 `materials` 静默丢弃，而原实现是素材循环与卡片循环都跑。现 `kind:"workspace"` 同时携带两者，Workspace 先导素材再导卡片；只有素材时直接结束（不抛「须包含卡片数组」）。三次退化各自报红 |
 
+> **第二十二步的两处「有意修正」（不是零行为变化，别当等价的重构）**：
+> 1. **JSON 根为 `null`**：原实现读 `root.format` 抛原生的 `TypeError: Cannot read properties of null`；
+>    现在走 `planJsonBackup(null) → invalid`，抛中文「JSON 文件须包含卡片数组」。
+> 2. **`materials` 里有 `null` 条目**：原实现读 `m.id` 抛原生 `TypeError`；
+>    现在 `isBackupMaterialValid` 判无效，抛中文「备份素材格式无效」。
+> 两处都是**用户可见文案从英文 TypeError 变成中文原因**，属改进；写在这里是为了不让后来人
+> 以为「重构等价」，也不让同段的「每步零行为变化」被读成适用于这一步。
+
 **剩余路径（按可达性排序，都要多轮）**：
 1. ~~侧栏尾段~~ **侧栏已全部搬出**（RecordModes / NavRow / NavResizer / 标签行 / 设置行均已完成）；
 2. 阅读区：**侧栏、右栏、设置页、两处中栏回调都已搬完**（第 1–16 步）。中栏各页本身早就**是独立组件**
@@ -584,6 +592,18 @@
    **循环骨架也已搬走**（第二十一步 `importBatch`：先提示再处理、序号从 1 开始、失败不中断整批，5 条断言）。
    **仍未搬的**只剩 IO 主体本身：`importOneFile` 里读写库与 `saveMedia` 的那几段
    （`importFiles` 的循环与逐条进度提示在第二十一步搬走，JSON 分支判定在第二十二步搬走）。
+   **覆盖现状（2026-12-04 实测，用 `*.test.*` 与 `*.spec.*` 都查过）**：
+   已抽出的 `runImportBatch` / `importPolicy` / `importReport` 都有直接用例；
+   但 **`importOneFile` 与 `importFiles` 本体仍无任何直接测试**——
+   `grep -rln 'importOneFile\|importFiles' --include=*.test.* --include=*.spec.*` 在 `importBatch.ts` 之外无命中。
+   这正是剩余风险：那 141 行的 IO 主体（image / eml / JSON / document 四条分支的读写库、`saveMedia`、OCR 入队）
+   一旦改错，门禁只能靠 tsc 与一套**不覆盖导入**的浏览器冒烟来发现。
+   所以下一步应当是「先给四条分支各写一条能驱动真实副作用的最小用例」，再动 IO——
+   否则搬完仍是无证据的改动。
+   **第二十二步的 6 条断言只锁了 `plan` 的形状**（数据没在 plan 里丢），
+   **没锁调用点行为**：若 `Workspace.tsx` 再在导完素材后直接 `return`，那些断言仍会全绿。
+   真正能锁住调用点的是「`updateMaterial` 与 `updateCard` 各被调用、两类标题都进 `ok`」——**这条没做**，
+   已记在此处，不假装覆盖。
 
 **验收标准已改为结构目标（2026-12-03 修订）**：
 原定「< 1,500 行」是自估值，实测后已确认不可作为判定依据——侧栏 290 行引用 184 个标识符、
