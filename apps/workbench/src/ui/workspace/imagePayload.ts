@@ -76,3 +76,32 @@ export function buildImageMaterial(
     metadataJson: payload.metadataJson,
   };
 }
+
+/**
+ * 图片分支的**入口决策**（第二十四步收口：真正锁住「谁该调 saveMedia」）。
+ *
+ * 为什么需要这一层：仅测 `buildImagePayload` 的两种输入，锁不住调用点——
+ * 把 Workspace 里 `inShell() ? await saveMedia(...) : null` 改成恒为 null，
+ * payload 的断言仍会全绿。这就是「抽成 helper 后调用点成了唯一未受测环节」那个形态。
+ *
+ * 语义（与原实现逐字一致）：桌面端**必须**调 saveMedia 拿到路径；浏览器端**不得**调用。
+ */
+export async function loadImageMedia(input: {
+  fileName: string;
+  mime: string;
+  bytes: Uint8Array;
+  inShell: boolean;
+  dir: string;
+  saveMedia: (kind: "image", mime: string, bytes: Uint8Array, dir: string) => Promise<string>;
+}): Promise<{ mediaPath: string | null; payload: ImagePayload }> {
+  // 浏览器端没有可写库目录：**不要**调 saveMedia（调了会走到不存在的宿主能力）。
+  const mediaPath = input.inShell ? await input.saveMedia("image", input.mime, input.bytes, input.dir) : null;
+  const payload = buildImagePayload({
+    fileName: input.fileName,
+    mime: input.mime,
+    bytes: input.bytes,
+    mediaPath,
+    inShell: input.inShell,
+  });
+  return { mediaPath, payload };
+}

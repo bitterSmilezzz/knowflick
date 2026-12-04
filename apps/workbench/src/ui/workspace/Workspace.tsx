@@ -130,7 +130,7 @@ import { sha256Hex } from "../../domain/sha256";
 import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
 import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, shouldRetainOriginal, writeThenRemember, planJsonBackup } from "./importPolicy";
 import { applyJsonBackup } from "./jsonImport";
-import { buildImageMaterial, buildImagePayload } from "./imagePayload";
+import { buildImageMaterial, loadImageMedia } from "./imagePayload";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
@@ -1246,10 +1246,11 @@ export function Workspace() {
       // 有些查看器直接打不开。所以先按扩展名推断，再退回 f.type。
       const mime = imageMimeOf(f.name, f.type);
       const bytes = new Uint8Array(await f.arrayBuffer());
-      // 存储方式：桌面端落 media/ 文件；浏览器端内嵌 dataURL（否则重开看不到图）。
-      // 这条分支的判定与载荷组装都在 imagePayload（各有断言）。
-      const mediaPath = inShell() ? await saveMedia("image", mime, bytes, dir) : null;
-      const payload = buildImagePayload({ fileName: f.name, mime, bytes, mediaPath, inShell: inShell() });
+      // 存储方式（桌面端落文件 / 浏览器端内嵌）由 loadImageMedia 决定，
+      // 它有断言钉住「桌面端必须调 saveMedia、浏览器端不得调」。
+      const { mediaPath, payload } = await loadImageMedia({
+        fileName: f.name, mime, bytes, inShell: inShell(), dir, saveMedia,
+      });
       const m = buildImageMaterial(payload, makeMaterial, f.name);
       // 图片按「同名 + 同大小」判重：只比文本指纹会把不同的截图当成同一张。
       const imageKey = imageDedupeKey(f.name, bytes.byteLength);

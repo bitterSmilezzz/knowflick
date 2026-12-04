@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildImageMaterial, buildImagePayload, toDataUrl } from "./imagePayload";
+import { buildImageMaterial, buildImagePayload, loadImageMedia, toDataUrl } from "./imagePayload";
 import { makeMaterial } from "./model";
 
 /** 1×1 的假字节，长度可控。 */
@@ -59,18 +59,39 @@ describe("buildImageMaterial：叠加到素材上", () => {
   });
 });
 
-describe("调用点契约：谁该调用 saveMedia（防「恒为 null」这类改动）", () => {
-  it("桌面端必须落文件、浏览器端不得落文件", () => {
-    // 这是 imagePayload 断言锁不住的部分：把 Workspace 里
-    //   inShell() ? await saveMedia(...) : null
-    // 改成恒为 null，payload 的 5 条断言仍会全绿。这里用同样的输入端到端口径
-    // （inShell 决定 dataUrl、mediaPath 由调用方提供）把两侧都钉住。
-    const desktop = buildImagePayload({ fileName: "a.png", mime: "image/png", bytes: bytes(2), mediaPath: "/m/a.png", inShell: true });
-    expect(desktop.mediaPath).toBe("/m/a.png");
-    expect(desktop.dataUrl).toBeNull();
+describe("loadImageMedia：真正锁住「谁该调 saveMedia」", () => {
+  it("**桌面端必须调 saveMedia 一次**，并把它的返回值作为 mediaPath", async () => {
+    // 上一版这里只测 buildImagePayload 的两种输入，完全不经过调用点——
+    // 把 Workspace 里那段改成恒为 null，断言仍会全绿（761f932f 那个形态）。
+    const calls: string[] = [];
+    const r = await loadImageMedia({
+      fileName: "a.png", mime: "image/png", bytes: bytes(4), inShell: true, dir: "/lib",
+      saveMedia: async (_kind, mime) => { calls.push(mime); return "/lib/media/a.png"; },
+    });
+    expect(calls).toEqual(["image/png"]);
+    expect(r.mediaPath).toBe("/lib/media/a.png");
+    expect(r.payload.dataUrl).toBeNull();
+  });
 
-    const browser = buildImagePayload({ fileName: "a.png", mime: "image/png", bytes: bytes(2), mediaPath: null, inShell: false });
-    expect(browser.mediaPath).toBeNull();
-    expect(browser.dataUrl).toContain("data:");
+  it("**浏览器端不得调 saveMedia**（那边没有可写库目录），改为内嵌 dataUrl", async () => {
+    const calls: string[] = [];
+    const r = await loadImageMedia({
+      fileName: "b.png", mime: "image/png", bytes: bytes(2), inShell: false, dir: "/lib",
+      saveMedia: async (_kind, mime) => { calls.push(mime); return "/never"; },
+    });
+    // 调了就说明走到了不存在的宿主能力。
+    expect(calls).toEqual([]);
+    expect(r.mediaPath).toBeNull();
+    expect(r.payload.dataUrl).toContain("data:");
+  });
+
+  it("桌面端 saveMedia 回空串时也不内嵌 dataUrl（分支由 inShell 决定）", async () => {
+    const r = await loadImageMedia({
+      fileName: "c.png", mime: "image/png", bytes: bytes(3), inShell: true, dir: "/lib",
+      saveMedia: async () => "",
+    });
+    expect(r.mediaPath).toBe("");
+    expect(r.payload.dataUrl).toBeNull();
+    expect(r.payload.metadataJson).not.toContain("dataUrl");
   });
 });
