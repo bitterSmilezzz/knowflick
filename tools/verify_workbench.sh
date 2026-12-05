@@ -82,6 +82,12 @@ start_ui_server() {
   local port="${KNOWFLICK_UI_PORT:-1420}"
   local log
   log="$(mktemp -t "kf-vite.XXXXXX.log")"
+  # 清掉共享的优化缓存再起：同一台机器上可能还有别的 vite 指向同一目录（实测有一个
+  # 跑了两天的 dev server），两边会互相清 node_modules/.vite，表现是
+  # `Failed to fetch dynamically imported module: .../deps/react.js`。
+  # 缓存位置本身是**契约**（有 3 套冒烟直接 import /node_modules/.vite/deps/react.js），
+  # 所以不能把它挪走，只能在启动前清空、让本轮自己重建。
+  rm -rf "${ROOT}/apps/workbench/node_modules/.vite"
   ( cd "${ROOT}/apps/workbench" && exec npx vite --port "${port}" --strictPort ) >"${log}" 2>&1 &
   UI_SERVER_PID=$!
   # 等就绪：只认 HTTP 能连上，不认日志里出现某个字符串（日志格式会变）。

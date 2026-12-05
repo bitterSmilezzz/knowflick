@@ -28,6 +28,10 @@ import (
 // 生成 apps/android/shared-data/src/jvmTest/resources/sync-propfind-vectors.json。
 const propfindGoldenPath = "../../../../apps/android/shared-data/src/jvmTest/resources/sync-propfind-vectors.json"
 
+// realServerVectorName 是「真实服务端响应」那条向量的名字。分派与生成共用这一个常量，
+// 避免两处各写一份字符串、改名时只改一处。
+const realServerVectorName = "真实服务端（x/net/webdav）响应"
+
 var writePropfindGolden = flag.Bool("write-propfind-golden", false, "写出 PROPFIND 解析黄金向量")
 
 type propfindVector struct {
@@ -69,7 +73,10 @@ func TestGeneratePropfindVectors(t *testing.T) {
 			if got.Name != want.Name {
 				t.Fatalf("PROPFIND 向量 %d 名字不符：当前 %q，仓库 %q", i, got.Name, want.Name)
 			}
-			if i == len(golden)-1 {
+			// 按**名字**分派，不按位置：写成 `i == len(golden)-1` 的话，
+			// 以后有人在中间插一条向量，真实服务端那条就会被当成手写向量去逐字比，
+			// 而且不会有任何提示——这是「位置即身份」的典型隐患。
+			if want.Name == realServerVectorName {
 				replayed := vectorFromXML(t, want.Name, want.XML)
 				if !sameNamesAsSet(replayed.Expect, want.Expect) {
 					t.Fatalf("重放 PROPFIND 向量 %q：重放仓库原始 XML 得到 %d 个 %q，仓库期望 %d 个 %q（集合必须一致，顺序不计）",
@@ -250,5 +257,5 @@ func captureRealServerVector(t *testing.T) propfindVector {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return vectorFromXML(t, "真实服务端（x/net/webdav）响应", string(raw))
+	return vectorFromXML(t, realServerVectorName, string(raw))
 }

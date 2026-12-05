@@ -847,7 +847,8 @@ try {
     "统计页至少四个指标块"
   );
 
-  console.log("UI smoke complete. Desktop SQLite behaviour is covered by cargo tests and the native-window check.");
+  // 这句原来说「cargo tests」——Rust 壳已随 ADR-0042 删除，Go 才是唯一建库方，别再指向不存在的测试。
+  console.log("UI smoke complete. 桌面侧 SQLite 行为由 Go 单测（internal/library）与原生窗口检查覆盖。");
 } finally {
   await browser("close").catch(() => {});
 }

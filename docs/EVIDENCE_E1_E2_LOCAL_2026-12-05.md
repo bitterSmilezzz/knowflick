@@ -1,0 +1,153 @@
+# E1 / E2 本机端到端证据（2026-12-05）
+
+> 这份记录只写**本机真跑出来**的东西，以及**它不能替代什么**。
+> 计划里的验收门槛没有因为这份记录而放宽：E1 仍缺异构对端与外部密码学评审，E2 仍缺商用端点凭据。
+
+## 为什么要有这份记录
+
+`.scratch/` 不进 Git，另一台机器看不到。跨会话、跨机器的验收结论必须落在仓库里，
+而计划文档（[PROJECT_REVIEW](product/PROJECT_REVIEW_2026-12-03.md)）是给「还剩什么没做」看的，
+不适合放完整复跑步骤。所以证据与做法单独一份。
+
+## E1 同步加密：`tools/verify_sync_encryption_e2e.sh`
+
+```sh
+./tools/verify_sync_encryption_e2e.sh
+```
+
+它起一个**独立进程的 WebDAV 服务**（`rclone serve webdav`，只监听 `127.0.0.1` 的随机端口，
+盘目录在临时目录里），再跑 `apps/workbench-go/internal/syncback/webdav_sync_e2e_test.go`。
+
+覆盖的四件事：
+
+| # | 判据 | 怎么判 |
+| --- | --- | --- |
+| 1 | 设置口令前是明文 | 服务端盘上那片能被 `json.Valid` 解析，且含正文原文 |
+| 2 | 旧明文**同名就地加密** | `RepushRemote` 回执 `Sealed=1`、`Shards` 仍是原对象名；对象名集合不变 |
+| 3 | 之后的新推送也全是密文 | 服务端目录每一片都是信封（`e2ee.IsEnvelope`），且搜不到任何一段正文原文 |
+| 4 | 另一库能解密、错口令必须失败 | 错口令报「无法解密」；对口令的独立库应用 2 片并读回最新正文 |
+
+**反向验证**（都已实跑，各自报红）：
+
+- 把新推送改成不加密（模拟「开了口令却明文上行」这类最坏的静默失败）→ `服务端分片 … 不是密文信封`；
+- 跳过远端就地加密（传空口令）→ `重加密远端分片需要口令`。
+
+**这条证据不能替代的**（写在这里，防止下一个人把它当成 E1 已验收）：
+
+- 服务端不是 Nextcloud / S3。核对 rclone v1.76.0 源码后确认，它内部同样用 `golang.org/x/net/webdav`；
+  所以它证明的是「**独立进程 + 真实 HTTP + 真实文件系统落盘**」，不是异构协议实现。
+- 只在本机回环上跑：没有公网、代理、真实证书与真实鉴权。
+- 没有跨物理设备（两个库在同一台机器上，各有独立目录与独立凭据文件）。
+- 外部密码学评审未安排。
+
+## E2 真实模型端点：`tools/verify_model_endpoint_e2e.py`
+
+```sh
+python3 tools/verify_model_endpoint_e2e.py
+```
+
+默认打本机回环端点 `http://127.0.0.1:3425/v1`（可用 `KF_MODEL_E2E_BASE_URL` 覆盖）。
+脚本先列模型、逐个探测，**优先选能直接返回正文的档**，再跑 Go 侧
+`apps/workbench-go/real_model_e2e_test.go`——它走的是项目自己的
+`PreviewService.CompleteChat` → `httpx.ChatComplete`，请求体与前端 `domain/aiChat.ts` 同形状。
+
+判据三条：
+
+| # | 判据 | 2026-12-05 实测 |
+| --- | --- | --- |
+| 1 | 出卡 | 3 张，`details` 均 ≥ 80 字（前端 `cardsFromModelText` 的下限） |
+| 2 | 问答引用原文 | 答案含原文的「叶肉」与「维管束鞘」 |
+| 3 | 引用逐字落在原文 | 去掉引号后 `strings.Contains(原文, 摘句)` 成立 |
+
+**踩到的坑（已写进脚本）**：端点上第一个可用档是推理档，它会把 `max_tokens` 先花在
+`reasoning_content` 上，3200 token 的 JSON 到不了最后的 `]`，表现为「模型输出里没有合格卡片」。
+那是**档位选型问题，不是代码问题**——所以脚本会跳过推理档并打印跳过了哪几个。
+
+**这条证据不能替代的**：商用付费端点的配额、限流与退避；模型输出质量的人工评估。
+
+## E3 macOS arm64：自动取证能覆盖到哪
+
+两个脚本分别管「安装/首启」与「首启五步业务闭环」，都只认 AX 树、文件系统、数据库三种证据。
+
+### `tools/verify_macos_acceptance.sh`
+
+```sh
+./tools/verify_macos_acceptance.sh --dmg dist/workbench/KnowFlick-Workbench-0.9.0-rc2-macos-arm64.dmg
+```
+
+2026-12-05 实跑结果（DMG 由 `tools/package_workbench_go.sh` 从 `a7b066c6` 现场构建）：
+
+| 项 | 判据 | 结果 |
+| --- | --- | --- |
+| 安装 | `hdiutil verify` + `codesign --verify --deep --strict` + 二进制 `file` 为 arm64 | 通过 |
+| 首启建库 | 隔离数据目录里出现 `store/knowflick.db`，`PRAGMA quick_check=ok`，`user_version>=1` | 通过（user_version=1） |
+| 单实例 | 第二个实例退出码 0、进程数 1、**且 AX 树里窗口数 ≥ 1** | 通过（窗口数 1） |
+| 跨应用 ⌥Space 唤起 | 前台换成别的 App 后发真按键，AX 树里出现「快速捕捉」 | **SKIP（环境限制）** |
+
+⌥Space 为什么是 SKIP 而不是 FAIL：这台机器上连 **⌘Space 都唤不出 Spotlight**——当前会话不接收注入的
+全局快捷键事件。先把环境限制记成产品缺陷是本仓明确要避免的一类误判，所以脚本先做一次系统级自检，
+自检不过就记 SKIP 并说明「必须真人确认一次」。**不要把这行读成「已经验过」。**
+
+排查过程留档（都不成立，不要重复踩）：包装自身的快捷键注册在启动时成功（主进程日志里没有
+「全局快捷键未注册」）；菜单栏读不到是 AX 权限只覆盖窗口不解；`cliclick` 的 `kp:` 不接受
+「修饰键+键」组合（实测 `Invalid key "alt"`），且 `System Events` 能读前台却注入不了按键。
+
+### `tools/verify_firstrun_five_steps.sh`
+
+```sh
+./tools/verify_firstrun_five_steps.sh
+```
+
+走真实服务层，不做 mock：`CaptureMaterial` → `ConvertMaterialToCard` → `LoadReviewDeck` →
+`RecordReview` → `saveSystemBackup`。2026-12-05 实跑：素材落库、转卡成功、牌堆取到该卡且正文继承素材、
+评分写入复习历史且**同一事件重放幂等**、卡片 `reviewCount` 由 0 推进到 1、备份包为可读 zip 且含清单条目。
+
+**三条反向探针**（各自报红后才算这条验收成立）：不落评分 → 红；卡片正文不继承素材 → 红；备份写成非 zip → 红。
+
+> 其中一条探针抓到过**假断言**：原写法 `if reviewCount < 1`，把上界放宽成 `< 0` 仍然绿，
+> 说明它分辨不出「状态没推进」。已改成双向判等（前 0 → 后 1）。反向探针的价值就在这里。
+
+它**不覆盖**：通知横幅是否真的出现在通知中心、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判。
+
+## 本机门禁的一个环境坑：共享的 Vite 优化缓存
+
+这台机器上有一个**跑了两天的 dev server**（launchd 拉起，`vite --port 1425`）也指向
+`apps/workbench`。它和门禁自带的 Vite 共用同一份 `node_modules/.vite` 优化缓存，
+两边会互相清，表现为多套冒烟同时报：
+
+```
+Failed to fetch dynamically imported module: http://localhost:1420/node_modules/.vite/deps/react.js
+```
+
+**这不是产品缺陷**。注意两点，别重复踩：
+
+1. 缓存位置是**契约**——有 3 套冒烟（`goal_scope_smoke` / `notes_editor_smoke` /
+   `settings_plugins_smoke`，共 15 处）直接 `import('/node_modules/.vite/deps/react.js')`。
+   所以**不能**把缓存目录挪到别处（试过 `--cacheDir`，Vite 8 没这个参数；
+   改成 `vite.config.ts` 读环境变量后，那 3 套反而全红——因为路径没了）。
+2. 正确做法是门禁**启动前清空** `node_modules/.vite`，让本轮自己重建。
+   已写进 `tools/verify_workbench.sh` 的 `start_ui_server`。
+
+单独复跑那 3 套验证过：清空后全绿（`goal_scope` / `settings_plugins` 完成，
+`notes_editor` 228 项通过）。
+
+## 为什么这些脚本不在 CI 里跑
+
+`tools/check_gate_parity.py` 只查一个方向：**CI 直接调用的脚本，本地门禁里也得有**。
+这三个是反方向——只能在 macOS 本机跑，所以不进 workflow：
+
+| 脚本 | 不能进 CI 的原因 |
+| --- | --- |
+| `tools/verify_macos_acceptance.sh` | 要 `hdiutil` / `codesign` / `swiftc` 与真实 GUI 会话；ubuntu runner 上一样都没有 |
+| `tools/verify_firstrun_five_steps.sh` | 本身跨平台，但需要 `KF_FIRSTRUN_E2E=1` 的显式开关（默认 skip），进 CI 等于静默少测 |
+| `tools/verify_sync_encryption_e2e.sh` | 要真实 WebDAV 服务端（rclone），CI 上没有 |
+| `tools/verify_model_endpoint_e2e.py` | 要本机模型端点，CI 上没有凭据 |
+
+所以它们的「通过」只代表**本机这次**，不能写进云端证据；计划里对应的行也都标了「本机已验，缺 X」。
+
+## 仍未验证（不与上面两条混为一谈）
+
+- E1：Nextcloud / S3 异构对端、跨物理设备全流程、外部密码学评审。
+- E2：真实商用端点凭据；IMAP 等其他端点。
+- E3：macOS arm64 的真人 7 项（通知横幅、单实例前置、⌥Space 唤起、Finder 真拖、首启五步、VoiceOver、标点挤压眼判）。
+- 发布 workflow：只在 `workbench-v*` tag 或带 `tag` 输入的手动 dispatch 下跑，本轮未触发。

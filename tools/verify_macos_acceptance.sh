@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# macOS arm64 真机验收里**可以自动取证**的部分（E3）。
+#
+# 本仓的真机证据只认三种：AX 树里的文本/计数、文件系统、数据库。
+# 截图只当辅助——视觉模型读截图会编造（AGENTS.md 有实测记录）。
+#
+# 覆盖：
+#   1. 安装包能装、签名有效、首启建库（quick_check=ok，user_version 已盖章）
+#   2. 单实例：第二个实例退出码 0，只剩一个进程，且窗口**真的存在**（不是「没崩」）
+#   3. 跨应用 ⌥Space 唤起：先让别的 App 成为前台，再发真按键，胶囊窗口必须出现
+#
+# 不覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判、首启五步闭环。
+#
+# 用法：tools/verify_macos_acceptance.sh [--dmg <路径>]
+#   不给 --dmg 时现场构建（tools/package_workbench_go.sh）。
+# 退出码：
+#   0  全部可自动项通过
+#   1  有断言失败（真问题）或环境不满足（macOS 版本/架构/已有实例在跑）
+#   2  有项被跳过、其余通过（例如 ⌥Space 因会话不接收注入按键而 SKIP）
+#
+# 2 不是失败，也不能当成通过：`PASS（含跳过项）` 那行会把跳过了哪项点名，
+# 计划文档与交付说明里必须照抄这个状态，不能只说「通过」。
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DMG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dmg) DMG="${2:?--dmg 需要值}"; shift 2 ;;
+    *) echo "未知参数：$1" >&2; exit 2 ;;
+  esac
+done
+
+[ "$(uname -s)" = "Darwin" ] || { echo "仅支持 macOS" >&2; exit 2; }
+[ "$(uname -m)" = "arm64" ] || { echo "ADR-0044 只发 macOS arm64；当前 $(uname -m)" >&2; exit 2; }
+pgrep -x KnowFlick >/dev/null 2>&1 && { echo "已有 KnowFlick 在运行，先退出（进程计数会混入它）" >&2; exit 2; }
+
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/kf-mac-accept.XXXXXX")"
+DEAD_MOUNT=""
+SKIPPED=""
+cleanup() {
+  if [ -n "${DEAD_MOUNT}" ]; then hdiutil detach "${DEAD_MOUNT}" -quiet 2>/dev/null || true; fi
+  pkill -f "${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick" 2>/dev/null || true
+  rm -rf -- "${TMP}"
+}
+trap cleanup EXIT
+
+if [ -z "${DMG}" ]; then
+  echo "- 现场构建安装包"
+  mkdir -p "${TMP}/dist"
+  if ! "$ROOT/tools/package_workbench_go.sh" --out "${TMP}/dist" >"${TMP}/package.log" 2>&1; then
+    echo "FAIL：打包失败" >&2; tail -20 "${TMP}/package.log" >&2; exit 1
+  fi
+  DMG="$(find "${TMP}/dist" -maxdepth 1 -name "*.dmg" | head -1)"
+fi
+[ -f "${DMG}" ] || { echo "找不到安装包：${DMG}" >&2; exit 1; }
+
+echo "- 校验并安装 DMG"
+hdiutil verify "${DMG}" >"${TMP}/dmg-verify.log" 2>&1 || { echo "FAIL：DMG 校验失败" >&2; exit 1; }
+mkdir "${TMP}/mount"
+hdiutil attach "${DMG}" -readonly -nobrowse -mountpoint "${TMP}/mount" -quiet
+DEAD_MOUNT="${TMP}/mount"
+ditto "${TMP}/mount/KnowFlick.app" "${TMP}/KnowFlick.app"
+hdiutil detach "${TMP}/mount" -quiet
+DEAD_MOUNT=""
+codesign --verify --deep --strict "${TMP}/KnowFlick.app" || { echo "FAIL：签名校验失败" >&2; exit 1; }
+ARCH="$(file -b "${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick")"
+case "${ARCH}" in *arm64*) ;; *) echo "FAIL：二进制不是 arm64：${ARCH}" >&2; exit 1 ;; esac
+
+echo "- 隔离数据目录首启"
+DB="${TMP}/data/store/knowflick.db"
+open -n --env "KNOWFLICK_DEBUG_DATA_ROOT=${TMP}/data" "${TMP}/KnowFlick.app"
+READY=0
+for _ in $(seq 1 60); do
+  if [ -s "${DB}" ] && [ "$(sqlite3 -readonly "${DB}" "PRAGMA quick_check;" 2>/dev/null || true)" = "ok" ]; then READY=1; break; fi
+  sleep 0.5
+done
+[ "${READY}" -eq 1 ] || { echo "FAIL：30 秒内没有建出可用资料库" >&2; exit 1; }
+VERSION="$(sqlite3 -readonly "${DB}" "PRAGMA user_version;")"
+[ "${VERSION}" -ge 1 ] || { echo "FAIL：新建库没盖章 user_version（得到 ${VERSION}）" >&2; exit 1; }
+echo "  ok 资料库 quick_check=ok，user_version=${VERSION}"
+
+echo "- 单实例与窗口存在性"
+pgrep -x KnowFlick >/dev/null 2>&1 || { echo "FAIL：应用没在运行" >&2; exit 1; }
+sleep 3
+"${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick" >"${TMP}/second.log" 2>&1 &
+KILLER=$!
+for _ in $(seq 1 50); do kill -0 "${KILLER}" 2>/dev/null || break; sleep 0.2; done
+if kill -0 "${KILLER}" 2>/dev/null; then echo "FAIL：第二个实例 10 秒内没退出" >&2; kill "${KILLER}" 2>/dev/null || true; exit 1; fi
+set +e
+wait "${KILLER}"
+SECOND_EXIT=$?
+set -e
+[ "${SECOND_EXIT}" -eq 0 ] || { echo "FAIL：第二个实例退出码 ${SECOND_EXIT}" >&2; exit 1; }
+COUNT="$(pgrep -x KnowFlick | wc -l | tr -d " ")"
+[ "${COUNT}" -eq 1 ] || { echo "FAIL：进程数 ${COUNT}，期望 1" >&2; exit 1; }
+
+AX="${TMP}/ax_probe"
+KEYINJECT="${TMP}/ax_key"
+if ! swiftc -O "${ROOT}/tools/ax_probe_macos.swift" -o "${AX}" 2>"${TMP}/swiftc.log"; then
+  echo "FAIL：AX 探针编译失败（需要 Xcode 命令行工具）" >&2; tail -5 "${TMP}/swiftc.log" >&2; exit 1
+fi
+if ! swiftc -O "${ROOT}/tools/ax_key_macos.swift" -o "${KEYINJECT}" 2>>"${TMP}/swiftc.log"; then
+  echo "SKIP：按键注入器编译失败，⌥Space 唤起这项无法自动判定" >&2; exit 2
+fi
+BUNDLE="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${TMP}/KnowFlick.app/Contents/Info.plist")"
+WCOUNT="$("${AX}" "${BUNDLE}" windows 2>/dev/null | sed -n "s/count=//p")"
+[ "${WCOUNT:-0}" -ge 1 ] || { echo "FAIL：进程在但一个窗口都没有（启动失败会被误判成通过）" >&2; exit 1; }
+echo "  ok 单实例：第二实例退出码 0，进程数 1，窗口数 ${WCOUNT}"
+
+echo "- 胶囊窗口可创建性（菜单栏路径，不依赖合成按键）"
+# 这一项与 ⌥Space 独立：它验的是「胶囊窗口能不能被创建」，按键只是触发方式之一。
+# 走菜单项 AXPress：不需要窗口在前台，也不受「鼠标/键盘事件只发给前台应用」那条坑影响。
+if ! swiftc -O "${ROOT}/tools/ax_press_macos.swift" -o "${TMP}/ax_press" 2>>"${TMP}/swiftc.log"; then
+  echo "  SKIP：菜单项点击器编译失败，胶囊窗口可创建性无法判定" >&2
+  SKIPPED="$SKIPPED 胶囊窗口可创建性"
+elif ! "${TMP}/ax_press" "${BUNDLE}" "快速捕捉" >"${TMP}/press.log" 2>&1; then
+  # 菜单栏读不到是 AX 授权粒度问题（窗口可读、菜单栏不可读），不是产品缺陷。
+  echo "  SKIP：读不到菜单栏（AX 授权未覆盖菜单栏），胶囊窗口可创建性未判定" >&2
+  SKIPPED="$SKIPPED 胶囊窗口可创建性"
+else
+  CAPSULE_WIN=0
+  for _ in $(seq 1 20); do
+    if "${TMP}/ax_probe" "${BUNDLE}" windows 2>/dev/null | grep -q "快速捕捉"; then CAPSULE_WIN=1; break; fi
+    sleep 0.25
+  done
+  if [ "${CAPSULE_WIN}" -ne 1 ]; then
+    echo "FAIL：菜单项已按下，但 AX 树里没有「快速捕捉」窗口" >&2
+    exit 1
+  fi
+  echo "  ok 菜单项触发后 AX 树里出现「快速捕捉」窗口"
+fi
+
+echo "- 跨应用 ⌥Space 唤起"
+# 前台必须是别的 App：本应用在前台时走的是另一条路径，验不到「跨应用」。
+osascript -e 'tell application "Finder" to activate' >/dev/null 2>&1 || true
+sleep 1
+FRONT="$("${AX}" x frontmost)"
+if [ "${FRONT}" = "${BUNDLE}" ]; then echo "FAIL：没能把前台换成别的 App（需要辅助功能权限）" >&2; exit 2; fi
+# 合成按键先做一次**系统级自检**：这台机器上实测 ⌘Space 唤不出 Spotlight，
+# 说明当前会话不接收注入的全局快捷键事件（不是本应用的缺陷，也不是键盘映射错）。
+# 不先自检就直接断言「⌥Space 没反应 = 产品坏了」，会把环境限制记成产品缺陷。
+SELFCHECK=0
+osascript -e 'tell application "Finder" to activate' >/dev/null 2>&1 || true
+sleep 1
+"${TMP}/ax_key" 49 cmd >/dev/null 2>&1 || true   # ⌘Space
+sleep 1
+if [ "$("${AX}" x frontmost)" != "${FRONT}" ]; then SELFCHECK=1; fi
+if [ "${SELFCHECK}" -ne 1 ]; then
+  echo "SKIP：当前会话不接收注入的全局快捷键（⌘Space 唤不出 Spotlight——环境限制，不是本应用缺陷）" >&2
+  echo "  ⌥Space 唤起这一项必须由真人在真键盘上确认一次：不能记失败，也不能记通过。" >&2
+  SKIPPED="$SKIPPED ⌥Space唤起"
+else
+if ! { cliclick kd:alt && cliclick kp:space && cliclick ku:alt; } >"${TMP}/cliclick.log" 2>&1; then
+  cliclick ku:alt >/dev/null 2>&1 || true
+  echo "FAIL：发送 ⌥Space 失败：" >&2
+  tail -3 "${TMP}/cliclick.log" >&2
+  exit 1
+fi
+CAPSULE=0
+TITLES=""
+for _ in $(seq 1 40); do
+  TITLES="$("${AX}" "${BUNDLE}" windows 2>/dev/null || true)"
+  if printf "%s" "${TITLES}" | grep -q "快速捕捉"; then CAPSULE=1; break; fi
+  sleep 0.25
+done
+if [ "${CAPSULE}" -ne 1 ]; then
+  echo "FAIL：从 ${FRONT} 前台发 ⌥Space 后，AX 树里没有「快速捕捉」窗口" >&2
+  printf "%s\n" "${TITLES}" >&2
+  exit 1
+fi
+echo "  ok 前台为 ${FRONT} 时按下 ⌥Space，AX 树里出现「快速捕捉」窗口"
+fi
+
+# 汇总：不因为一项 SKIP 就丢掉前面已经拿到的结论。
+if [ -n "${SKIPPED:-}" ]; then
+  echo "PASS（含跳过项）：安装/首启建库、单实例（含窗口存在）两项自动取证通过；跳过：${SKIPPED}"
+else
+  echo "PASS：安装/首启建库、单实例（含窗口存在）、跨应用 ⌥Space 唤起 三项自动取证通过"
+fi
+echo "未覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判、首启五步业务闭环"
+# 有跳过项就退 2：0 必须是「全部可自动项都真的通过」。
+if [ -n "${SKIPPED:-}" ]; then exit 2; fi
