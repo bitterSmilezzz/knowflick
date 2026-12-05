@@ -12,6 +12,11 @@ import datetime
 import hashlib
 import hmac
 import urllib.parse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from windows_console import emit  # noqa: E402  裸 print 中文在 Windows cp1252 控制台上会崩（门禁实测抓到过）
 
 ALGORITHM = "AWS4-HMAC-SHA256"
 SERVICE = "s3"
@@ -61,7 +66,7 @@ def main():
     ap.add_argument("--secret-key", required=True)
     ap.add_argument("--expires", type=int, default=900)
     a = ap.parse_args()
-    print(presign(a.method, a.endpoint, a.bucket, a.key, a.access_key, a.secret_key, a.expires))
+    emit(presign(a.method, a.endpoint, a.bucket, a.key, a.access_key, a.secret_key, a.expires))
 
 
 if __name__ == "__main__":
