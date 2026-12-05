@@ -52,6 +52,9 @@ on:
       - 'apps/workbench-go/go.sum'
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
+      # workflow 以 ./ 直接调用的 .sh 必须有可执行位（100644 时 Runner 上直接 126，
+      # 而本机发现不了）。2026-12-06 的发布演练暴露过 assemble 脚本缺 x 位。
+      - 'tools/check_workflow_exec_bits.py'
       # 发布说明被改也要触发：档位守卫守的正是这些文件（「已发布不许改写」那条尤其）。
       # 一份份列，不写 docs/workbench_RELEASE_*.md —— tools/workflow_paths.py 只支持
       # 字面路径与尾部 /**，中间带 * 的写法它会直接报错（拦住过一次）。
@@ -167,6 +170,9 @@ on:
       - 'apps/workbench-go/go.sum'
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
+      # workflow 以 ./ 直接调用的 .sh 必须有可执行位（100644 时 Runner 上直接 126，
+      # 而本机发现不了）。2026-12-06 的发布演练暴露过 assemble 脚本缺 x 位。
+      - 'tools/check_workflow_exec_bits.py'
       # 发布说明被改也要触发：档位守卫守的正是这些文件（「已发布不许改写」那条尤其）。
       # 一 份份列，不写 docs/workbench_RELEASE_*.md —— tools/workflow_paths.py 只支持
       # 字面路径与尾部 /**，中间带 * 的写法它会直接报错（拦住过一次）。

@@ -281,6 +281,9 @@ fi
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。
   # 矩阵收窄而组装脚本仍要四档，会让打 tag 时在组装阶段直接失败——本仓真实发生过。
   python3 tools/check_release_matrix.py
+  # workflow 以 ./ 直接调用的 .sh 必须有可执行位：100644 时 Runner 上直接 126，
+  # 而这类问题本地发现不了（本机文件系统可能恰好有 x 位）。2026-12-06 发布演练暴露过一次。
+  python3 tools/check_workflow_exec_bits.py
   # 界面层不许绕开领域层：同一个业务动作两边各写一份，读写规则会分叉。
   python3 tools/check_data_entry.py
   # 剪藏规则表：前端与 Android 服务同一篇文章，规则必须同源。
