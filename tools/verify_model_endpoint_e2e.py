@@ -66,7 +66,38 @@ def main():
         emit(f"跳过 {len(reasoning)} 个推理档（会把 max_tokens 先花在 reasoning_content 上，正文到不了数组末尾）：" + "、".join(reasoning))
     emit(f"端到端用例选中的模型：{chosen}（端点共 {len(models)} 个）")
     env = {**os.environ, "KF_MODEL_E2E_ENDPOINT": ENDPOINT, "KF_MODEL_E2E_MODEL": chosen}
-    return subprocess.run(["go", "test", "-count=1", "-timeout", "300s", "-v", "-run", "^TestRealModelEndpointEndToEnd$", "."], cwd=GO, env=env).returncode
+    rc = subprocess.run(["go", "test", "-count=1", "-timeout", "300s", "-v", "-run", "^TestRealModelEndpointEndToEnd$", "."], cwd=GO, env=env).returncode
+    if rc != 0:
+        return rc
+    # 能证明「真的出网」的只有上游自己的路由日志：本机端点通过不代表外部真的答了。
+    # 这段是**尽力而为**：日志位置因环境而异，读不到就打一句「未核对」，不当成失败。
+    route_dir = os.path.expanduser("~/.config/magpie/routing")
+    latest = None
+    try:
+        files = sorted(Path(route_dir).glob("*.jsonl*"), reverse=True)
+        if files:
+            import gzip
+            opener = gzip.open if files[0].suffix == ".gz" else open
+            with opener(files[0], "rt", encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        record = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if record.get("model") == chosen:
+                        latest = record
+    except Exception:
+        latest = None
+    if latest is None:
+        emit("未核对上游路由日志（读不到或没有本模型的记录）——「真的出网」这条没有独立佐证", file=sys.stderr)
+        return 0
+    provider = latest.get("provider")
+    status = latest.get("status")
+    if status != 200:
+        emit(f"::error::上游路由日志显示 status={status}（provider={provider}），请求没有成功", file=sys.stderr)
+        return 1
+    emit(f"上游路由日志核对：provider={provider} status={status} model={chosen}")
+    return 0
 
 if __name__ == "__main__":
     sys.exit(main())
