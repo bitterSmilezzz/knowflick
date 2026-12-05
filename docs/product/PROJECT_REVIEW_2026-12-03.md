@@ -562,10 +562,10 @@ Workbench 手动运行 [47561951557](https://github.com/bitterSmilezzz/knowflick
    **仍需真人**：通知横幅是否出现在通知中心、⌥Space 跨应用唤起（真键盘）、Finder 物理拖拽、
    VoiceOver 朗读、标点挤压眼判——五项的操作步骤与通过判据已写成一张
    [真人验收单](../MAC_ARM64_HUMAN_ACCEPTANCE.md)，照着做一次即可。
-   ⚠️ 其中 **VoiceOver 项查出一个待确认的产品隐患**（2026-12-06）：安装版应用的 AX 树在窗口层
-   不暴露内容（`kAXWindows` 元素 role 是 `AXApplication`，`AXPosition`/`AXSize` 返回
-   `kAXErrorNoValue`），而同一进程 `AXIsProcessTrusted()=true`——所以这不是测试工具的权限问题。
-   VoiceOver 读的就是这棵树，若真人确认读不出界面，需按缺陷处理。
+   **VoiceOver 项无法自动取证（2026-12-06 复查后更正）**：先前一版把它记成「应用不暴露 AX 的
+   待确认产品隐患」，**那是错的**。决定性对照是：用 System Events 读 `front window` 时，
+   **连 Finder 都返回 -1719（无效的索引）**——所以是这个会话拿不到任何应用的窗口级 AX，
+   不是 KnowFlick 特有的问题。该项维持「必须真人」，且不能据此推断产品有缺陷。
    本机证据见 [EVIDENCE_E1_E2_LOCAL](../EVIDENCE_E1_E2_LOCAL_2026-12-05.md)。
 
 本机保护（L01/L02/L11）与 i18n 属于 §2.10 的后续方向。保持 ADR-0044 的发布范围。

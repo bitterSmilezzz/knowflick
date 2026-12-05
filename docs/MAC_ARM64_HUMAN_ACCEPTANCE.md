@@ -62,14 +62,21 @@ open dist/workbench/KnowFlick.app          # 首次打开会要求确认
 AX 树在窗口那层就断了：`kAXWindows` 返回的元素 role 是 `AXApplication`（不是 `AXWindow`），
 遍历进去只能拿到菜单栏（1206 个 `AXMenuItem`），拿不到 WebView 里的界面。
 
-**这不是我的权限问题**：同一进程里 `AXIsProcessTrusted()` 返回 `true`，
-而窗口的 `AXPosition`/`AXSize` 都返回 `kAXErrorNoValue`（-25205）。
+**结论：这条在我这里取不到任何证据，只能真人做。** 排查过程如下，避免下一个人重走：
 
-**也不是 AX 服务坏了**：同一时刻对 Finder 做同样的读取，拿到 `windows=2`、
-roles `["AXApplication","AXScrollArea"]`、`pos_rc=0`（能读到坐标）。
-对照之下 KnowFlick 只有 `windows=1`、role `AXApplication`、`pos_rc=-25205`。
-所以证据指向**这个应用的窗口没有把内容暴露给 AX**——但我不据此断言「产品有缺陷」，
-因为真人的 VO 实测才是判据（也可能 Wails 用了别的可访问性通道）。
+| 尝试 | 结果 |
+| --- | --- |
+| 直接 `AXUIElementCreateApplication` 读 `AXWindows` | 返回 1 个元素，但 role 是 `AXApplication`（不是 `AXWindow`）、`AXRoleDescription = 应用程序`，`AXPosition`/`AXSize` 返回 `kAXErrorNoValue`(-25205) |
+| 改读 `AXContents` / `AXWebArea` | 都是 0 项 |
+| 用 System Events 读 `front window` | **-1719（无效的索引）** |
+| **对照：Finder 用同一 System Events 路径** | **同样 -1719** |
+
+最后一条是决定性的：**连 Finder 都取不到窗口**，所以这不是「KnowFlick 没暴露 AX」，
+而是**我这个会话根本拿不到任何应用的窗口级 AX**。
+（`AXIsProcessTrusted()` 虽然返回 `true`，但那只说明进程被授权，不代表能读到别的进程的窗口。）
+
+> 我先前一版文档写「AX 服务正常、是该应用的问题」——**那是错的**，已更正。
+> 唯一能判定的仍然是真人用 VO 走一遍。
 
 > ⚠️ **这条同时是一个待确认的产品问题**：如果安装版应用真的不向 AX 暴露窗口内容，
 > VoiceOver 很可能读不到界面（它读的就是这棵树）。所以这一项请你**认真做**，
