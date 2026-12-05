@@ -43,6 +43,8 @@ func TestWebDAVSyncEncryptionEndToEnd(t *testing.T) {
 	if !strings.HasPrefix(endpoint, "http://127.0.0.1:") || serverDir == "" {
 		t.Skip("需要 tools/verify_sync_encryption_e2e.sh 提供的本机回环服务与独立目录")
 	}
+	// 服务端可以是本仓自带脚本起的 rclone（无认证），也可以是 wsgidav 这类要 Basic 认证的
+	// 异构实现（用户名/密码由脚本注入）。两者跑的是同一份判据。
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -80,7 +82,13 @@ func TestWebDAVSyncEncryptionEndToEnd(t *testing.T) {
 		}
 	}
 
-	adapter := syncback.WebDAV{BaseURL: endpoint}
+	// 服务端要鉴权时用 WebDAV 的 Basic 认证：真实 Nextcloud 同样需要它，
+	// 「无认证的本地服务」才是特例。
+	adapter := syncback.WebDAV{
+		BaseURL:  endpoint,
+		Username: os.Getenv("KF_SYNC_E2E_USERNAME"),
+		Secret:   os.Getenv("KF_SYNC_E2E_PASSWORD"),
+	}
 
 	// 1. 未设口令：明文上行，服务端应是可直接解析的 JSON。
 	if _, err := sender.Upsert(ctx, library.Note{ID: "e2e-note", Title: "加密验收", Body: original}, 0, 1); err != nil {

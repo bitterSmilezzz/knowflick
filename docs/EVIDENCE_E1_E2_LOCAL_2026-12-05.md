@@ -131,6 +131,48 @@ Failed to fetch dynamically imported module: http://localhost:1420/node_modules/
 单独复跑那 3 套验证过：清空后全绿（`goal_scope` / `settings_plugins` 完成，
 `notes_editor` 228 项通过）。
 
+## E1 异构服务端：终于能抓出「偏向 x/net」的解析缺陷（2026-12-06）
+
+此前 E1 只有一个服务端（rclone），而核对源码后确认它内部同样是 `golang.org/x/net/webdav`——
+**它能证明「独立进程 + 真实盘」，证明不了「换个实现也能读」**。这个缺口已补上：
+
+装 **wsgidav 4.4.1**（`x/net/webdav` 谱系之外的实现）到隔离 venv，由脚本拉起：
+
+```sh
+python3 -m venv .scratch/review/wsgidav-venv
+./.scratch/review/wsgidav-venv/bin/pip install wsgidav cheroot
+./tools/verify_sync_encryption_e2e.sh --both      # wsgidav + rclone 都跑
+```
+
+它与 rclone 的真实差异（不是「换了个端口」）：
+
+| 维度 | wsgidav | rclone (x/net/webdav) |
+| --- | --- | --- |
+| 命名空间前缀 | `ns0:multistatus`（自动生成） | `D:` |
+| 额外字段 | `quota-used-bytes` / `quota-available-bytes` / `creationdate` | 无 |
+| 鉴权 | 默认强制 Basic（脚本注入 alice/s3cret） | 无 |
+| 目录自身 href | `/` | `/dav/` |
+
+2026-12-06 实跑：**两种服务端都命中全部判据**（旧明文同名加密、新推送全为密文、
+服务端搜不到正文、另一库解密、错口令明确失败）。
+
+### 这条异构覆盖不是摆样子：反向探针实测过
+
+把 `parsePropfind` 改成**只认字面量 `D:multistatus`**（很多手写解析器/正则就是这么写的）：
+
+- wsgidav → **红**（`PROBE：只认 D: 前缀`）
+- rclone → **绿**（它本来就发 `D:`）
+
+也就是说：**只有异构服务端才抓得住这类缺陷**，rclone 那一路永远抓不到。
+同时记一个反例，避免下次误判——把解析器改成「`xml.Unmarshal` 后额外检查有没有 `D:` 前缀」
+**不会红**：Go 的 `encoding/xml` 按本地名匹配、忽略前缀，那种写法其实不构成缺陷。
+要构造真缺陷，就得让它依赖前缀字面量。
+
+### 仍未覆盖
+
+- Nextcloud / S3 的**真实产品行为**（重定向、`/remote.php/dav/` 前缀、真实证书链）；
+- 公网与真实 TLS；外部密码学评审。
+
 ## 为什么这些脚本不在 CI 里跑
 
 `tools/check_gate_parity.py` 只查一个方向：**CI 直接调用的脚本，本地门禁里也得有**。
