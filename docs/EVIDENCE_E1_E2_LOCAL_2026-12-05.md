@@ -204,7 +204,20 @@ python3 -m venv .scratch/review/wsgidav-venv
 本地对应的完整性证据：第六轮 `KF_BROWSER_MIN_FREE_MB=64 ./tools/verify_workbench.sh`
 **19 套浏览器冒烟全绿、0 失败行**，唯一 SKIP 是需要显式授权的 `desktop_external_write_smoke`。
 
-## 仍未验证（不与上面两条混为一谈）
+### 为什么「通知横幅」这一项没法自动化（2026-12-06 复查）
+
+试过从数据侧卡住它，结论是**做不到**，理由记在这里避免重复试：
+
+- `PreviewService.SendSystemNotification` 的失败模式是可判定的（返回 nil 或中文错误），
+  但它依赖 `notifier` 这个接缝，而生产里的实现是 `notifications.New()`（Wails 的通知服务）——
+  它要挂在 `application.New` 之后才有意义，**在测试进程里构造不出来**。
+- 给它塞一个替身只能验替身的行为，得不到「原生链路是否通」的任何信息。
+  本仓的规矩是「不 mock 适配器、只 mock 传输」，而这里连传输都没有可替换的边界。
+- 所以这一项维持「必须真人」：在已安装的 `.app` 上发一条，看屏幕/通知中心。
+  能提前排掉的干扰项（无权限、分类登记被拒、bundle identifier 缺失）属于 `CheckSystemNotificationPermission`
+  与 `RegisterNotificationCategory` 的返回值，真跑一次时如果它们非 nil，会直接出现在错误里。
+
+## 仍未验证（不与上面几条混为一谈）
 
 - E1：Nextcloud / S3 异构对端、跨物理设备全流程、外部密码学评审。
 - E2：真实商用端点凭据；IMAP 等其他端点。
