@@ -49,6 +49,11 @@ def main() -> int:
         return 1
 
     orig_asm = ASSEMBLE.read_text(encoding="utf-8")
+    # 权限也要一起留住：下面 unlink 后用 write_text 恢复，write_text 只写内容、
+    # 按默认权限重建文件——**每跑一次这个测试，脚本的可执行位就丢一次**（实测）。
+    # 而 workflow 用 `./tools/assemble_workbench_release.sh` 直接执行它，
+    # 丢位后在 Runner 上就是 126。这条与 tools/check_workflow_exec_bits.py 是一对。
+    orig_asm_mode = ASSEMBLE.stat().st_mode
     orig_pkg = PKG.read_text(encoding="utf-8")
     orig_check = CHECK.read_text(encoding="utf-8")
 
@@ -59,6 +64,7 @@ def main() -> int:
             return 1
     finally:
         ASSEMBLE.write_text(orig_asm, encoding="utf-8")
+        ASSEMBLE.chmod(orig_asm_mode)
 
     # 探针 2：版本来源缺失。
     try:

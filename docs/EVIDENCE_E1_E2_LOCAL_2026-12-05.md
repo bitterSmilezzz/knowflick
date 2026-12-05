@@ -257,6 +257,32 @@ gh workflow run 'Workbench Release (Go)' --ref workbench/p3-multidevice -f tag=w
 
 反向探针：把「错误里应含预签名」改成「应含一个不会出现的词」→ 报红；还原后通过。
 
+### 一个会让修复自我撤销的缺陷（2026-12-06，本轮最值得记的一条）
+
+补上 `assemble_workbench_release.sh` 的可执行位之后，我发现**它又变回了 100644**。
+逐步定位（每跑一步查一次权限）后确认：
+
+```
+check_release_assembly.py       -> -rwxr-xr-x   没变
+test_check_release_assembly.py  -> -rw-r--r--   ← 就是这一步
+```
+
+原因在反向测试里：它先 `ASSEMBLE.unlink()` 制造「脚本缺失」，再在 `finally` 里用
+`write_text()` 恢复内容。而 **`write_text` 只写内容，并按默认权限重建文件**——
+可执行位就此丢失。也就是说：**每跑一次这个反向测试，修复就被撤销一次**，
+而它正好在门禁里（`verify_workbench.sh` 与 CI 的 web-checks 都会跑）。
+
+修法：恢复内容时一并 `chmod` 还原原来的 `st_mode`。修后实测：
+
+```
+before=-rwxr-xr-x
+（跑 test_check_release_assembly.py）
+after=-rwxr-xr-x      可执行位保住
+```
+
+为什么这条值得单独写：它属于「修好了又自己坏掉」那一类——只看单次结果永远是绿的，
+只有把「跑之前 / 跑之后」的权限各查一次才看得见。
+
 ## 为什么这些脚本不在 CI 里跑
 
 `tools/check_gate_parity.py` 只查一个方向：**CI 直接调用的脚本，本地门禁里也得有**。
