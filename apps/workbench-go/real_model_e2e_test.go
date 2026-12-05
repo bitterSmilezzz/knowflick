@@ -118,6 +118,16 @@ func TestRealModelEndpointEndToEnd(t *testing.T) {
 	if trimmed == "" || !strings.Contains(acceptanceNote, trimmed) {
 		t.Fatalf("引用没有逐字落在原文上（得到：%s）", truncate(quote, 200))
 	}
+	// 只「落在原文上」还不够：摘三个字也算。加两条下界，防止这种退化通过。
+	//   a) 至少要有半句的长度；
+	//   b) 必须真的讲到「光反应发生在哪」——也就是含原句里的定位词。
+	const minQuoteRunes = 12
+	if len([]rune(trimmed)) < minQuoteRunes {
+		t.Fatalf("引用只有 %d 字，够不上「摘出一句」（下界 %d 字：%s）", len([]rune(trimmed)), minQuoteRunes, trimmed)
+	}
+	if !strings.Contains(trimmed, "类囊体膜") {
+		t.Fatalf("引用没有讲到光反应的位置（得到：%s）", truncate(trimmed, 120))
+	}
 
 	t.Logf("模型 %s：出卡 %d 张（details 均 ≥ 80 字）、问答引用了原文两类细胞、引用逐字落在原文", model, len(cards))
 }
