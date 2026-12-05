@@ -145,6 +145,19 @@ Failed to fetch dynamically imported module: http://localhost:1420/node_modules/
 
 所以它们的「通过」只代表**本机这次**，不能写进云端证据；计划里对应的行也都标了「本机已验，缺 X」。
 
+## 云端交叉验证（2026-12-06）
+
+这批本机验收脚本提交为 `3c98065d` 后，同一分支的 Workbench 手动运行
+[47561951557](https://github.com/bitterSmilezzz/knowflick/actions/runs/47561951557)
+**四个任务全绿**：前端单测+守卫、Go 单测、Go 竞态、浏览器冒烟。
+
+它不是为了「让新脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
+**新增代码没有把既有云端门禁弄红**。这一轮确实逮到过一次：
+
+- `tools/verify_model_endpoint_e2e.py` 原先用裸 `print` 输出中文，
+  门禁的 `test_windows_console.py` 在 cp1252 控制台下报红（Windows 上会真的崩）。
+  已改用共享的 `windows_console.emit`，之后该套 5 项全绿。
+
 ## 仍未验证（不与上面两条混为一谈）
 
 - E1：Nextcloud / S3 异构对端、跨物理设备全流程、外部密码学评审。
