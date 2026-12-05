@@ -15,8 +15,15 @@
 # **不覆盖**：Nextcloud / S3 的真实产品行为、公网与真实证书、外部密码学评审。
 #
 # 用法：tools/verify_sync_encryption_e2e.sh [--server wsgidav|rclone] [--both]
-#   wsgidav 需要 python 环境里有 wsgidav（建议装在隔离 venv 里，见 docs/EVIDENCE_E1_E2_LOCAL_2026-12-05.md），
-#   可用 KF_SYNC_E2E_WSGIDAV_BIN 指定其路径。
+#   退出码：0 全部通过；1 有断言失败；2 服务端缺依赖被跳过（**不能当成通过**）。
+#
+# wsgidav 是异构服务端，需要额外安装。装在隔离 venv 里（不要装进系统 python）：
+#
+#   python3 -m venv .scratch/review/wsgidav-venv
+#   ./.scratch/review/wsgidav-venv/bin/pip install wsgidav cheroot
+#
+# 脚本会自动找 .scratch/review/wsgidav-venv/bin/wsgidav，也可以用 KF_SYNC_E2E_WSGIDAV_BIN 指定。
+# 找不到时这条会记 SKIP 并退出 2——新克隆的机器要装一次才有异构覆盖。
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT_PARENT="$(dirname "${ROOT}")"

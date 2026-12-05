@@ -87,7 +87,13 @@ start_ui_server() {
   # `Failed to fetch dynamically imported module: .../deps/react.js`。
   # 缓存位置本身是**契约**（有 3 套冒烟直接 import /node_modules/.vite/deps/react.js），
   # 所以不能把它挪走，只能在启动前清空、让本轮自己重建。
-  rm -rf "${ROOT}/apps/workbench/node_modules/.vite"
+  # 这是共享目录：本机可能还有别的 dev server 指向同一 apps/workbench。清掉缓存后
+  # Vite 会自己重建（那个进程不受影响，实测根/入口/deps 仍 200），但不该悄悄动它——
+  # 所以打一行说明，出问题时知道是谁清的。
+  if [ -d "${ROOT}/apps/workbench/node_modules/.vite" ]; then
+    echo "清理共享的 Vite 优化缓存（node_modules/.vite）——Vite 会自行重建"
+    rm -rf "${ROOT}/apps/workbench/node_modules/.vite"
+  fi
   ( cd "${ROOT}/apps/workbench" && exec npx vite --port "${port}" --strictPort ) >"${log}" 2>&1 &
   UI_SERVER_PID=$!
   # 等就绪：只认 HTTP 能连上，不认日志里出现某个字符串（日志格式会变）。
