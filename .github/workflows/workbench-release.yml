@@ -152,6 +152,10 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 发布 tag 上的 checkout 只带本次推送的那个 tag：旧 tag（0.1.0 / rc1 / rc2）
+          # 拿不到，档位守卫的「已发布说明不许改写」那条会静默漏检——那正是它要守的东西。
+          fetch-depth: 0
 
       - uses: actions/download-artifact@v4
         with:

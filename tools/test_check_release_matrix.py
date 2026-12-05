@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 GUARD = ROOT / "tools/check_release_matrix.py"
@@ -116,11 +117,13 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         original = note.read_text(encoding="utf-8")
         target = [l for l in original.splitlines() if l.startswith("| Linux（x86_64）")]
         self.assertTrue(target, "测试自身的前提没了：0.1.0 说明里找不到安装包表格行")
-        note.write_text(original.replace(target[0] + "\n", ""), encoding="utf-8")
+        changed = original.replace(target[0] + "\n", "", 1)
+        self.assertNotEqual(changed, original, "必须实际删除目标行")
+        note.write_text(changed, encoding="utf-8")
         try:
             result = self.run_guard()
             self.assertNotEqual(result.returncode, 0, "删掉已发布说明的行时必须报红")
-            self.assertIn("已发布", result.stderr, "报错要说清是「已发布说明被改写」")
+            self.assertIn("改了已发布 tag workbench-v0.1.0 上的内容", result.stderr)
         finally:
             note.write_text(original, encoding="utf-8")
 
@@ -193,6 +196,15 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         # 否则它们会被当成活文案，措辞一变就「本地绿、CI 红」。
         for v in ("0.1.0", "0.9.0-rc2"):
             self.assertIn(v, published_no_tags, f"{v} 在无 tag 时应仍判为已发布")
+
+
+    def test_actions_missing_release_tags_must_fail(self) -> None:
+        no_tags = subprocess.CompletedProcess([], 0, stdout="")
+        with patch.dict(self.guard.os.environ, {"GITHUB_ACTIONS": "true"}):
+            with patch.object(self.guard.subprocess, "run", return_value=no_tags):
+                self.guard.check_published_notes_are_frozen()
+        self.assertEqual(len(self.guard.problems), 1)
+        self.assertIn("没有检出 workbench-v* 发布 tag", self.guard.problems[0])
 
 
     def test_unpublished_exact_name_must_still_be_checked(self) -> None:

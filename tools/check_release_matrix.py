@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -202,16 +203,17 @@ def check_published_notes_are_frozen() -> None:
     只守「每一行都还在」而不是整文件逐字相同：本仓惯例是发布记录可续写实测
     （0.1.0 就补过几行），但删改旧行等于伪造用户当初拿到的文案。
 
-    注意：这条靠 git tag 对照，而 CI 的 checkout 默认 fetch-depth: 1 拿不到 tag，
-    它在 CI 里会静默跳过，只在完整 clone（本机 / 将来的 CI 配置）生效。
+    GitHub Actions 必须检出发布 tag，缺少基线时直接报错。
     """
     tags = subprocess.run(
         ["git", "tag", "--list", "workbench-v*"],
         capture_output=True, text=True, cwd=str(ROOT),
     )
-    if tags.returncode != 0:
-        return  # 没有 git（例如打包出来的目录）就不判这条。
-    for tag in [t.strip() for t in tags.stdout.splitlines() if t.strip()]:
+    release_tags = tags.stdout.split() if tags.returncode == 0 else []
+    if not release_tags and os.environ.get("GITHUB_ACTIONS") == "true":
+        problems.append("GitHub Actions 没有检出 workbench-v* 发布 tag，无法核对已发布说明。请检查 checkout 的 fetch-depth。")
+        return
+    for tag in release_tags:
         version = tag.removeprefix("workbench-v")
         rel = ROOT / "docs" / f"workbench_RELEASE_{version}.md"
         if not rel.exists():

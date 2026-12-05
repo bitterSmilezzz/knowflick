@@ -103,11 +103,11 @@ func pruneOldLogs(dir string, now time.Time, keepDays int) {
 			continue
 		}
 		datePart := strings.TrimSuffix(strings.TrimPrefix(name, logFilePrefix), logFileSuffix)
-		stamp, err := time.Parse("2006-01-02", datePart)
+		stamp, err := time.ParseInLocation("2006-01-02", datePart, now.Location())
 		if err != nil {
 			continue
 		}
-		if !stamp.After(cutoff) {
+		if stamp.Before(cutoff) {
 			_ = os.Remove(filepath.Join(dir, name))
 		}
 	}

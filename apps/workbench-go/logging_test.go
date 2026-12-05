@@ -13,7 +13,8 @@ import (
 // 这里直接调纯函数 pruneOldLogs：不用启动 GUI，也不依赖真实时钟。
 func TestPruneOldLogs(t *testing.T) {
 	dir := t.TempDir()
-	now := time.Date(2026, 12, 2, 20, 0, 0, 0, time.Local)
+	// 固定 UTC，边界日与截止日午夜重合，能稳定检出误删。
+	now := time.Date(2026, 12, 2, 20, 0, 0, 0, time.UTC)
 
 	// 保留期内的今天/昨天、刚好在边界上的一天、超期的两天。
 	// 保留 7 天 = 12-02 往前数 7 个日期（含今天），即 12-02…11-26。

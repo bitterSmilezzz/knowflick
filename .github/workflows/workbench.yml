@@ -238,6 +238,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 发布说明冻结守卫要用 git show 读取已发布 tag 上的原文。
+          fetch-depth: 0
 
       - name: 配置 Node
         uses: actions/setup-node@v6
@@ -366,44 +369,9 @@ jobs:
           cache: true
           cache-dependency-path: apps/workbench-go/go.sum
 
-      - name: 安装 Linux 系统依赖（GTK3 + WebKitGTK）
-        run: |
-          for attempt in 1 2 3; do
-            if sudo DEBIAN_FRONTEND=noninteractive timeout 300 apt-get \
-                 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 \
-                 -o Acquire::Retries=3 update \
-               && sudo DEBIAN_FRONTEND=noninteractive timeout 1500 apt-get \
-                 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 \
-                 -o Acquire::Retries=3 install -y --no-install-recommends \
-                 cmake libgtk-4-dev libwebkitgtk-6.0-dev \
-                 libappindicator3-dev librsvg2-dev patchelf xdg-utils; then
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "::error::安装 Linux 系统依赖失败（已重试 3 次）" >&2
-          exit 1
-
-      - name: 配置 Node（go test 要嵌入前端 bundle）
-        uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: apps/workbench/package-lock.json
-
-      - name: npm ci
-        run: npm ci
-        working-directory: apps/workbench
-
-      - name: 构建 Go 版前端 bundle（go test 依赖嵌入产物）
-        run: ./tools/build_workbench_go.sh
-
       - name: 数据竞争检测（并发相关包）
-        working-directory: apps/workbench-go
-        run: |
-          # 只跑**并发面**最重的包：全仓 -race 会超出 CI 预算，
-          # 而这些包覆盖所有跨 goroutine 共享状态（库/HTTP/邮件调度/加密/凭据）。
-          ./tools/verify_go_race.sh
+        # 并发包不依赖 Wails 或嵌入的前端 bundle，直接从仓库根运行共享脚本。
+        run: ./tools/verify_go_race.sh
   browser-smokes:
     name: 浏览器冒烟
     runs-on: ubuntu-latest
