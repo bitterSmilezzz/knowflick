@@ -280,7 +280,8 @@ gh workflow run 'Workbench Release (Go)' --ref workbench/p3-multidevice -f tag=w
 | `3d052b73` | [47566998575](https://github.com/bitterSmilezzz/knowflick/actions/runs/47566998575) + [文档 47565548010](https://github.com/bitterSmilezzz/knowflick/actions/runs/47565548010) | 四项全绿；文档一致性也绿 |
 | `8cc212c0` | [47570098038](https://github.com/bitterSmilezzz/knowflick/actions/runs/47570098038) | 四项全绿（真人验收单与用户数据护栏之后） |
 | `423bff27` | [47571193132](https://github.com/bitterSmilezzz/knowflick/actions/runs/47571193132) | 四项全绿（跨进程验收之后） |
-| `17893c8d`（tip） | [47574119215](https://github.com/bitterSmilezzz/knowflick/actions/runs/47574119215) | 四项全绿（E2 引用判据收紧之后） |
+| `17893c8d` | [47574119215](https://github.com/bitterSmilezzz/knowflick/actions/runs/47574119215) | 四项全绿（E2 引用判据收紧之后） |
+| `9c4bdb85`（tip） | [47581185350](https://github.com/bitterSmilezzz/knowflick/actions/runs/47581185350) | 四项全绿（S3 预签名真实锚点之后） |
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
