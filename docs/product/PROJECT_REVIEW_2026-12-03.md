@@ -548,6 +548,10 @@ Workbench 手动运行 [47561951557](https://github.com/bitterSmilezzz/knowflick
    证明只有异构服务端抓得住「偏向 x/net」的缺陷。
    **另补跨进程验收**：`tools/verify_sync_encryption_crossproc.sh` 让推送端与拉取端成为两个独立进程，
    接收端现建空库、从磁盘读回口令再解密拉取（更接近「另一台设备」）；反向探针（错口令）明确报「无法解密」。
+   **再补 S3 预签名**（2026-12-06）：`tools/verify_s3_presigned.sh` 用 `rclone serve s3` 作真实锚点
+   （它真的校验 SigV4：带签名 GET 200 / 不带 403 / 篡改 403 / 向预签名 GET 链接 PUT 403），
+   验了「能取回字节」「没登记返回 ErrNotFound」「篡改链接给可操作错误」。
+   **限制**：`rclone link` 只签发 GET，**预签名 PUT（Upload）仍未验**——脚本每次都打印这句。
    **仍未验收**：Nextcloud / S3 的真实产品行为（重定向、`/remote.php/dav/` 前缀、真实证书链）、
    公网 TLS、外部密码学评审。
 3. **E2 真实端点**。已有本机端点的端到端验收 `tools/verify_model_endpoint_e2e.py`（经中转打到外部服务商）：
