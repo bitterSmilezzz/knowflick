@@ -562,6 +562,10 @@ Workbench 手动运行 [47561951557](https://github.com/bitterSmilezzz/knowflick
    **仍需真人**：通知横幅是否出现在通知中心、⌥Space 跨应用唤起（真键盘）、Finder 物理拖拽、
    VoiceOver 朗读、标点挤压眼判——五项的操作步骤与通过判据已写成一张
    [真人验收单](../MAC_ARM64_HUMAN_ACCEPTANCE.md)，照着做一次即可。
+   ⚠️ 其中 **VoiceOver 项查出一个待确认的产品隐患**（2026-12-06）：安装版应用的 AX 树在窗口层
+   不暴露内容（`kAXWindows` 元素 role 是 `AXApplication`，`AXPosition`/`AXSize` 返回
+   `kAXErrorNoValue`），而同一进程 `AXIsProcessTrusted()=true`——所以这不是测试工具的权限问题。
+   VoiceOver 读的就是这棵树，若真人确认读不出界面，需按缺陷处理。
    本机证据见 [EVIDENCE_E1_E2_LOCAL](../EVIDENCE_E1_E2_LOCAL_2026-12-05.md)。
 
 本机保护（L01/L02/L11）与 i18n 属于 §2.10 的后续方向。保持 ADR-0044 的发布范围。
