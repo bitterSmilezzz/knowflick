@@ -8,8 +8,9 @@ package syncback_test
 //
 // **能验**：真实签发的预签名 URL 能否被适配器读通；没登记的对象是否给 ErrNotFound；
 //   过期/无效链接是否给出可操作的错误。
-// **不能验**：Upload。`rclone link` 只签发 GET（实测对该链接 PUT 会 403），
-//   所以预签名 PUT 这一路在本机没有真实签发来源。这条限制必须如实记着，不能假装验过。
+// **Upload**：工具链里没有 boto3，所以 tools/presign_s3_url.py 用标准库实现 SigV4 查询串签名，
+//   给 rclone serve s3 签发真实的预签名 PUT（实测被接受：PUT 200 且文件真的落盘）。
+//   这样「上传这一路」也有真实锚点，而不是只有替身。
 //
 // 用法：tools/verify_s3_presigned.sh（它起 rclone serve s3、签发链接、注入环境变量）
 
@@ -79,4 +80,29 @@ func TestS3PresignedAgainstRealServer(t *testing.T) {
 		t.Fatalf("错误应说明是预签名链接的问题，实际：%v", err)
 	}
 	t.Logf("篡改链接被拒且错误可操作：%v", err)
+
+	// 5. 上传：用**真实签发的预签名 PUT**（tools/presign_s3_url.py 用标准库签的 SigV4），
+	//    再读回来核对内容——这才证明 Upload 这一路对真实 S3 也成立。
+	putURL := os.Getenv("KF_S3_E2E_PUT_URL")
+	if putURL == "" {
+		t.Log("未提供预签名 PUT 链接，上传这一路本机仍无锚点")
+		return
+	}
+	payload := []byte("kf-s3-upload-payload")
+	upAdapter := syncback.S3Presigned{ObjectURLs: map[string]string{"note-up": putURL}}
+	if err := upAdapter.Upload(ctx, syncback.ObjectRef{Name: "note-up"}, payload); err != nil {
+		t.Fatalf("用真实预签名 PUT 上传失败：%v", err)
+	}
+	// 读回：另取一条读链接，内容必须是刚传上去的。
+	if readURL := os.Getenv("KF_S3_E2E_PUT_READ_URL"); readURL != "" {
+		back, err := syncback.S3Presigned{ObjectURLs: map[string]string{"note-up": readURL}}.
+			Download(ctx, syncback.ObjectRef{Name: "note-up"})
+		if err != nil {
+			t.Fatalf("读回刚上传的对象失败：%v", err)
+		}
+		if string(back) != string(payload) {
+			t.Fatalf("读回内容不符：%q", string(back))
+		}
+		t.Logf("真实预签名 PUT 上传并读回成功：%d 字节", len(back))
+	}
 }

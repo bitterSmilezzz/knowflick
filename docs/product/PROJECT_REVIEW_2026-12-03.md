@@ -551,7 +551,10 @@ Workbench 手动运行 [47561951557](https://github.com/bitterSmilezzz/knowflick
    **再补 S3 预签名**（2026-12-06）：`tools/verify_s3_presigned.sh` 用 `rclone serve s3` 作真实锚点
    （它真的校验 SigV4：带签名 GET 200 / 不带 403 / 篡改 403 / 向预签名 GET 链接 PUT 403），
    验了「能取回字节」「没登记返回 ErrNotFound」「篡改链接给可操作错误」。
-   **限制**：`rclone link` 只签发 GET，**预签名 PUT（Upload）仍未验**——脚本每次都打印这句。
+   **预签名 PUT 也已验（同日）**：`rclone link` 只签 GET，但 rclone **接受**预签名 PUT。
+   机器上没有 boto3，`tools/presign_s3_url.py` 用标准库实现 SigV4 签出真实 PUT 链接，
+   实测 PUT 200 且落盘；适配器 `Upload` 用真实 PUT 成功并读回一致；篡改签名则上传失败并给可操作错误。
+   **所以 GET 与 PUT 两路现在都有真实锚点**（该工具只用于验收，产品不自己签名）。
    **仍未验收**：Nextcloud / S3 的真实产品行为（重定向、`/remote.php/dav/` 前缀、真实证书链）、
    公网 TLS、外部密码学评审。
 3. **E2 真实端点**。已有本机端点的端到端验收 `tools/verify_model_endpoint_e2e.py`（经中转打到外部服务商）：

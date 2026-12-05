@@ -54,9 +54,24 @@ code="$(curl -sS -m 5 -o /dev/null -w "%{http_code}" "${bare}")"
 [ "${code}" = "403" ] || { echo "FAIL 不带签名 GET 应为 403，实际 ${code}" >&2; exit 1; }
 echo "  带签名 200 / 不带签名 403 —— 签名确实被校验"
 
+echo "- 预签名 PUT（Upload 这一路）"
+TMPB="knowflick-sync-probe"
+PUTURL="$(${PYTHON:-python3} "${ROOT}/tools/presign_s3_url.py" --method PUT --endpoint "${RCLONE_S3_ENDPOINT}" --bucket "${TMPB}" --key "upload-probe" --access-key "${AK}" --secret-key "${SK}")"
+[ -n "${PUTURL}" ] || { echo "FAIL 没签出 PUT 链接" >&2; exit 1; }
+# 先证明这条链接只接受 PUT：GET 它必须 403（签名覆盖方法）。
+code="$(curl -sS -m 5 -o /dev/null -w "%{http_code}" "${PUTURL}")"
+[ "${code}" = "403" ] || echo "  注意：PUT 链接用 GET 得到 ${code}（rclone 未按方法区分）"
+# 再证明 PUT 真的能写。
+code="$(curl -sS -m 5 -X PUT --data "curl-signed-put" -o /dev/null -w "%{http_code}" "${PUTURL}")"
+[ "${code}" = "200" ] || { echo "FAIL 预签名 PUT 应为 200，实际 ${code}" >&2; exit 1; }
+echo "  预签名 PUT 被接受（200）"
+
+READURL="$(${PYTHON:-python3} "${ROOT}/tools/presign_s3_url.py" --method GET --endpoint "${RCLONE_S3_ENDPOINT}" --bucket "${TMPB}" --key "upload-probe" --access-key "${AK}" --secret-key "${SK}")"
+
 echo "- 适配器在真实服务上"
 cd "${ROOT}/apps/workbench-go"
-KF_S3_E2E_GOOD_URL="${GOOD}" KF_S3_E2E_OTHER_URL="${OTHER}" go test -count=1 -timeout 120s -v -run "^TestS3PresignedAgainstRealServer$" ./internal/syncback/
+KF_S3_E2E_GOOD_URL="${GOOD}" KF_S3_E2E_OTHER_URL="${OTHER}" \
+  KF_S3_E2E_PUT_URL="${PUTURL}" KF_S3_E2E_PUT_READ_URL="${READURL}" \
+  go test -count=1 -timeout 120s -v -run "^TestS3PresignedAgainstRealServer$" ./internal/syncback/
 
-echo "注意：预签名 PUT（Upload）未验——rclone link 只签发 GET，实测 PUT 到该链接会 403。"
-echo "PASS：S3 预签名适配器在真实 S3 兼容服务上通过（GET 路径）"
+echo "PASS：S3 预签名适配器在真实 S3 兼容服务上通过（GET 与 PUT 两路）"
