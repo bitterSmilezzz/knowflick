@@ -540,6 +540,8 @@ Workbench 手动运行 [47561951557](https://github.com/bitterSmilezzz/knowflick
    自生成 `ns0:` 前缀、多带 quota 字段、强制 Basic 认证）与 rclone，两者都命中全部判据。
    反向探针实测：把解析器改成只认字面量 `D:multistatus` → **wsgidav 红、rclone 绿**，
    证明只有异构服务端抓得住「偏向 x/net」的缺陷。
+   **另补跨进程验收**：`tools/verify_sync_encryption_crossproc.sh` 让推送端与拉取端成为两个独立进程，
+   接收端现建空库、从磁盘读回口令再解密拉取（更接近「另一台设备」）；反向探针（错口令）明确报「无法解密」。
    **仍未验收**：Nextcloud / S3 的真实产品行为（重定向、`/remote.php/dav/` 前缀、真实证书链）、
    公网 TLS、外部密码学评审。
 3. **E2 真实端点**。已有本机回环端点的端到端验收 `tools/verify_model_endpoint_e2e.py`：
