@@ -385,11 +385,17 @@ Statements 49.7%、Branches 50.34%、Functions 39.21%。
 
   四项在**同一提交** `5aa1c17cb0994dc1b556f365bf30c21c4254b485` 上通过，这是本轮 B1 要的证据。
   首轮四个任务里浏览器冒烟通过、其余三个失败；第二轮四个任务全部重跑，不是沿用旧结果。
-- **仍未验证的**：发布 workflow（`workbench-release.yml`）本轮没有触发。它只在 `workbench-v*` tag
-  或手动 dispatch 带 `tag` 输入时跑，而本轮不打 tag、不发 Release——所以「`release` job 补全量检出」
-  这一处改动只是代码到位，**没有云端证据**。要拿到证据必须打进 `workbench-v*` 的发布运行，
-  而那等于真的发一次版（会产出 Release 附件与 provenance），不在本轮范围内。
-  发布附件、provenance 与真机结果按各自门槛单独记录。
+- **发布 workflow 已有云端证据（2026-12-06）**：用 `workflow_dispatch -f tag=workbench-v0.9.0-rc2`
+  跑了**演练**（该入口的设计就是「只演练组装」，上传那一步有 `startsWith(refs/tags/workbench-v)` 保护）。
+  运行 [47576698467](https://github.com/bitterSmilezzz/knowflick/actions/runs/47576698467) 两个 job 全绿：
+  `release` job 在 `fetch-depth: 0` 的检出上跑通了 `check_release_matrix.py`（**拿到了全部 3 个发布 tag**，
+  没有触发「缺 tag 报错」那支），组装与 SHA256SUMS 都过。
+  演练前后 tag 仍是 6 条、Release 仍是 3 个，**没有新增**。
+  这一跑还暴露并修掉一个真实阻断：`assemble_workbench_release.sh` 在 git 里是 100644，
+  Runner 上 `./tools/assemble_workbench_release.sh` 直接 126 —— 真打 tag 时必挂，平时发现不了。
+  已补 `+x`，并加了 `tools/check_workflow_exec_bits.py` 守住这类模式。
+- **仍未有证据的**：真正的 tag 推送触发出 Release 附件与 provenance 的那一段——
+  那需要真的发一次版，不在本轮范围内。发布附件与真机结果按各自门槛单独记录。
 
 **判据**：修复提交对应的 Workbench 四个任务通过。✅ 已达成（`5aa1c17c` / run 47532594438）。
 

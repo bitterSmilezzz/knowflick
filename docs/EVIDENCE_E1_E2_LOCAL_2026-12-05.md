@@ -205,6 +205,35 @@ python3 -m venv .scratch/review/wsgidav-venv
 
 仍未覆盖：真实 Nextcloud / S3 的产品行为、真实网络与证书、外部密码学评审。
 
+## 发布链路：演练跑通，并逮到一个真实阻断（2026-12-06）
+
+`workbench-release.yml` 的 `release` job 平时只在打 tag 时跑，所以「`fetch-depth: 0` 的修复对不对」
+一直拿不到云端证据。这个洞可以用**演练模式**补：`workflow_dispatch` 带 `tag` 输入时只组装不发布
+（上传那一步有 `startsWith(refs/tags/workbench-v)` 保护）。
+
+```sh
+gh workflow run 'Workbench Release (Go)' --ref workbench/p3-multidevice -f tag=workbench-v0.9.0-rc2
+```
+
+| 轮次 | 提交 | 结果 |
+| --- | --- | --- |
+| 第一次 | `e09cafd5` | **失败**：`./tools/assemble_workbench_release.sh: Permission denied`（126） |
+| 第二次 | `565ad9dd` | 两个 job 全绿 |
+
+第一次的失败是**真问题**，不是演练姿势不对：`assemble_workbench_release.sh` 在 git 里是 `100644`，
+而 workflow 用 `./` 直接调用。意味着**真打 tag 时一定挂**，而且平时永远发现不了——
+它只在 tag 上跑。修法 `git update-index --chmod=+x`，并加 `tools/check_workflow_exec_bits.py`：
+扫所有 workflow 里以 `./` 直接调用的 `.sh`，要求 git 模式是 `100755`（反向探针：降成 100644 → 报红并点名）。
+
+第二次演练的具体证据：
+
+- `release` job 在 `fetch-depth: 0` 的检出上跑通 `check_release_matrix.py`，**拿到全部 3 个发布 tag**，
+  没触发「缺 tag 报错」那支；
+- 组装与 SHA256SUMS 都过（`✓ 组装完成：out`）；
+- 演练前后 **tag 仍是 6 条、Release 仍是 3 个**，没有新增。
+
+仍未有证据的：真正的 tag 推送触发出 Release 附件与 provenance 那一段——那需要真的发一次版。
+
 ## 为什么这些脚本不在 CI 里跑
 
 `tools/check_gate_parity.py` 只查一个方向：**CI 直接调用的脚本，本地门禁里也得有**。
