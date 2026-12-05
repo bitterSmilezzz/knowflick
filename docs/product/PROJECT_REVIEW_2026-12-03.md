@@ -552,7 +552,9 @@ Workbench 手动运行 [47561951557](https://github.com/bitterSmilezzz/knowflick
    连 ⌘Space 都唤不出 Spotlight，是环境限制不是产品缺陷）、`tools/verify_firstrun_five_steps.sh`
    （导入 → 转卡 → 取牌堆 → 评分落库且重放幂等 → 导出可读备份包，三条反向探针各自报红）。
    **仍需真人**：通知横幅是否出现在通知中心、⌥Space 跨应用唤起（真键盘）、Finder 物理拖拽、
-   VoiceOver 朗读、标点挤压眼判。详见 [本机证据](../EVIDENCE_E1_E2_LOCAL_2026-12-05.md)。
+   VoiceOver 朗读、标点挤压眼判——五项的操作步骤与通过判据已写成一张
+   [真人验收单](../MAC_ARM64_HUMAN_ACCEPTANCE.md)，照着做一次即可。
+   本机证据见 [EVIDENCE_E1_E2_LOCAL](../EVIDENCE_E1_E2_LOCAL_2026-12-05.md)。
 
 本机保护（L01/L02/L11）与 i18n 属于 §2.10 的后续方向。保持 ADR-0044 的发布范围。
 
