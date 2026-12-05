@@ -370,8 +370,13 @@ jobs:
           cache-dependency-path: apps/workbench-go/go.sum
 
       - name: 数据竞争检测（并发相关包）
-        # 并发包不依赖 Wails 或嵌入的前端 bundle，直接从仓库根运行共享脚本。
+        # 这一步**不装 Wails CLI，也不装 GTK/WebKitGTK**：首轮就是先装它们、
+        # 在测试开始之前退出，日志里只剩一串 C 编译警告，看着像「Linux 编译问题」，
+        # 其实是根本没跑到断言。受测的六个并发包（library / httpx / mailschedule /
+        # mailrunner / e2ee / creds）不依赖 Wails，也不需要嵌入的前端 bundle，
+        # 只要 Go 工具链。脚本与本地门禁同一份，两边口径不会再分叉。
         run: ./tools/verify_go_race.sh
+
   browser-smokes:
     name: 浏览器冒烟
     runs-on: ubuntu-latest

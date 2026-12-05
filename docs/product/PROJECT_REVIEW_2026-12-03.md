@@ -6,19 +6,22 @@
 > **已验收**（另有真机或真实对端）/ **阻塞**（缺前置条件）。凡写「实测」的都是本轮在本机跑出来的数字；
 > 其余标「代码存在」或「文档陈述」。
 
-**执行基线（2026-12-05）**：分支 `workbench/p3-multidevice` 已推至 `origin`，首次云端验证基于 `7d7ce523`。
-批 0、2、3 的 11 项已在本地落地。B1 进入云端修复与复验，E1、E2、E3 保持各自的验收条件。
+**执行基线（2026-12-05）**：分支 `workbench/p3-multidevice` 已推至 `origin`。首轮云端验证基于 `7d7ce523`
+（四项里两项失败），修复后第二轮基于 `5aa1c17c` **四项全绿**，B1 达成。
+批 0、2、3 的 11 项已在本地落地。E1、E2、E3 保持各自的验收条件。
 §1–§2 中带旧日期的诊断保留为改造前基线。当前执行顺序以 §0、§3 批 1、§5、§6 为准，能力状态以 [统一功能图谱](UNIFIED_CAPABILITY_MAP.md) 为准。
 
 ---
 
 ## 0. 当前目标（2026-12-05）
 
-**先让已推分支的 Workbench 云端门禁通过，再继续 macOS arm64 的真实验收。**
+**B1 已完成：已推分支的 Workbench 云端门禁四项全绿；下一步是 macOS arm64 的真实验收（§5 E1–E3）。**
 
-分支推送已获授权并成功。分支推送只负责同步代码，`workbench.yml` 的 push 触发限 `main`，因此通过 `workflow_dispatch` 在该分支启动首轮 CI。
-首轮结果是浏览器冒烟、文档一致性通过，前端守卫、Go 单测、Go 竞态三个任务失败。修复和复验安排见 §3 批 1。
-分支 CI、合并、打 tag 与 Release 分别记证据。完成 B1 后按 §5 继续 E1–E3，发布仍按 macOS arm64 的验收条件推进。
+分支推送已获授权并成功。分支推送只负责同步代码，`workbench.yml` 的 push 触发限 `main`，因此通过 `workflow_dispatch` 在该分支启动 CI。
+首轮（`7d7ce523`）浏览器冒烟与文档一致性通过，前端守卫、Go 单测、Go 竞态三项失败；四个真因与修法见 §3 批 1。
+修复提交 `5aa1c17c` 推回同一分支后，第二轮 [47532594438](https://github.com/bitterSmilezzz/knowflick/actions/runs/47532594438) **四个任务全部 success**。
+分支 CI、合并、打 tag 与 Release 分别记证据：**本轮没有合并、没有打 tag、没有发 Release**，发布 workflow 的改动因此尚无云端证据。
+按 §5 继续 E1–E3，发布仍按 macOS arm64 的验收条件推进。
 
 ---
 
@@ -370,9 +373,24 @@ Statements 49.7%、Branches 50.34%、Functions 39.21%。
      `tools/verify_go_race.sh`，与本地门禁同一个脚本，两边口径不会再分叉。
 - 事后更正：首轮曾把「Linux cgo 警告」与「刻意制造的 panic」当成 Go 失败原因，那是日志里
   最显眼的两行，不是断言失败的原因。真因即上面 2、3 两条。
-- 完成本地门禁后，将修复推到同一分支并重新手动触发 Workbench。逐项记录前端、Go 单测、Go 竞态、浏览器冒烟的结果和提交号。
+- 本地完整门禁（`KF_BROWSER_MIN_FREE_MB=64`）通过后提交为 `5aa1c17c` 并推到同一分支，第二阶段 Workbench 手动运行
+  [47532594438](https://github.com/bitterSmilezzz/knowflick/actions/runs/47532594438) 于 2026-12-05T14:48:29Z 起跑、14:55:35Z 结束，**四个任务全部 success**：
 
-**判据**：修复提交对应的 Workbench 四个任务通过。发布附件、provenance 和真机结果按各自门槛单独记录。
+  | 任务 | 结果 | 起止（UTC） |
+  | --- | --- | --- |
+  | 前端单测 + 类型检查 + 守卫 | success | 14:48:33 → 14:49:51 |
+  | Go 单测 | success | 14:48:32 → 14:55:35 |
+  | Go 数据竞争（-race） | success | 14:48:32 → 14:50:42 |
+  | 浏览器冒烟 | success | 14:48:33 → 14:54:05 |
+
+  四项在**同一提交** `5aa1c17cb0994dc1b556f365bf30c21c4254b485` 上通过，这是本轮 B1 要的证据。
+  首轮浏览器冒烟与文档一致性本来就绿，故第二轮只需复验其余四项——但四项都重跑了，不是沿用旧结果。
+- **仍未验证的**：发布 workflow（`workbench-release.yml`）本轮没有触发。它只在 `workbench-v*` tag
+  或手动 dispatch 带 `tag` 输入时跑，而本轮不打 tag、不发 Release——所以「`release` job 补全量检出」
+  这一处改动只是代码到位，**没有云端证据**；验证它的唯一方式是真正发一次版，不在本轮范围内。
+  发布附件、provenance 与真机结果按各自门槛单独记录。
+
+**判据**：修复提交对应的 Workbench 四个任务通过。✅ 已达成（`5aa1c17c` / run 47532594438）。
 
 ### 批 2 — 可维护性地基（约 5–8 天，纯重构，零新功能）
 
@@ -504,7 +522,7 @@ Statements 49.7%、Branches 50.34%、Functions 39.21%。
 
 ## 5. 剩余验收与恢复条件（2026-12-05 更新）
 
-1. **B1 云端复验**。推送授权已执行。修复提交推到原分支后，再手动触发 Workbench，记录四个任务。
+1. ~~**B1 云端复验**~~ **已完成**。修复提交 `5aa1c17c` 推到原分支后，Workbench 手动运行 [47532594438](https://github.com/bitterSmilezzz/knowflick/actions/runs/47532594438) 四项全绿。仍未验证的是发布 workflow（不打 tag 就触发不了）。
 2. **E1 同步加密**。现有实现可通过独立凭据文件保存同步口令。使用真实 Nextcloud 或 S3 对端验证只见密文、旧分片迁移和另一设备解密，另外安排外部密码学评审。
 3. **E2 真实端点**。有可用凭据后先跑模型端点，用真实输出确认出卡、问答和引用，再登记 IMAP 等端点的实际结果。
 4. **E3 真人验收**。按 macOS arm64 清单逐条登记首启、通知、快捷唤起、Finder 拖放等结果。
@@ -525,7 +543,7 @@ Statements 49.7%、Branches 50.34%、Functions 39.21%。
 | A3 | 三份状态文档进文档守卫 | 0 | 完成 | 0.2 天 | ✅ 分布数字先行后绿验证；无新增误报 |
 | A4 | 崩溃取证（panic / 前端异常 / 完整性检查） | 0 | 完成 | 1 天 | ✅ 三种场景各做可编译退化→恢复（1→0）；4 个后台 goroutine + app.Run 各有兜底 |
 | A5 | 门禁去重 + 本地/CI 口径守卫 | 0 | 完成 | 0.2 天 | ✅ 套件数一致；**「删 CI 命令会报红」直到 2026-12-04 才有测试证明**：新增 `tools/test_check_gate_parity.py`，把 workflow 里一条 `run:` 换成未登记的探针脚本 → 守卫 EXIT=1 并点名，恢复后 EXIT=0。已接入门禁第 255 行与 CI 两处 paths |
-| B1 | 推送分支并验证云端门禁 | 1 | **已推送，复验中** | 1 天 | 修复提交对应的 Workbench 四个任务通过，首轮结果见 §3 批 1 |
+| B1 | 推送分支并验证云端门禁 | 1 | 完成 | 1 天 | ✅ 修复提交 `5aa1c17c` 的 Workbench 四项全绿（run 47532594438）；首轮失败原因与修法见 §3 批 1。发布 workflow 未触发，尚无云端证据 |
 | C1 | 上 eslint（只开可判定规则） | 2 | 完成 | 0.5 天 | ✅ error=0（16 条存量已修）、29 条 warning 留作拆分时收敛；hook 规则先红后绿验证 |
 | C2 | 拆 `Workspace.tsx` | 2 | **完成（结构目标达成）**；进行中（三十步，3,327→2,726，-601）——「进行中」是守卫读步数的固定格式，此处已走完 | 3–5 天 | ✅ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏 + 中栏/右栏骨架容器。**行数不作为验收依据**。终态清点（2026-12-04 逐块核对，范围是中栏+右栏的 JSX props，不含壳层 input/dialog）：中栏只剩 `section` 外壳 + 四个组件挂载 + `BatchBar` 显示条件 + `ws-resizer`；右栏只剩 `page ===` 分派。残留多语句箭头 **15 处，逐类已登记**：中栏 4（`BatchBar` 的 `onExportSelected`/`onExitBatch` 属第 27 步「整段传入」、`EntryList` 的 `onClearFilters`、`ws-resizer` 分隔条 `onKeyDown`）；阅读区挂载 5（`EntryInspector` 的 `onEnsureNote` 与三个 `act(async …)` 动作、**`ReaderEmpty` 的 `onClearFilters`**）；右栏 6（`SettingsPage` 自身的 `onSave`/`onExportBackup` + 4 处刻意保留的 `onOpenMaterial`/`onOpenCard`）。**没有一处是未搬的页面内容**——它们要么是已登记的「整段传入 / 刻意保留语义差异」，要么是本步之前就存在的挂载处理器 |
 | C3 | 统一数据访问入口 | 2 | **完成**（守卫三条规则 + 两批迁移；白名单 44→42，余量见下） | 1–2 天 | ✅ `tools/check_data_entry.py` 现在查三项：① 界面不许直接调用 5 条已包装命令；② `inShell()` 不许再从 `shell/store` 取；③ 直接 import `store` 的生产文件用**逐文件白名单**，新增即报红、迁完不删也报红。**六条探针各自报红并指名**（绕开领域层 / inShell 从 `../shell/store` 取 / inShell 从 `./store` 取且在多行 import 块里 / openExternalUrl 从 `store` 取 / 白名单新增违规 / 白名单过期未删），退出码取自脚本本身不经管道。**两条 inShell 探针是补出来的**：第一版守卫只认 `../shell/store` 且只扫 `ui/`，而 `domain/embeddingEngine.ts`（多行 import 块）与 `shell/crashReporter.ts`（`./store`）两处回流全靠 tsc 撞出来。
@@ -721,5 +739,5 @@ C2 现在的完成条件是：**侧栏与阅读区的各个页面内容全部搬
 
 ## 7. 接手顺序（2026-12-05 更新）
 
-先查 §3 批 1 的运行与提交号，完成 Workbench 四项云端复验。再按 §5 跑同步真实对端、真实模型与 macOS arm64 真机验收。
+B1 已收口（`5aa1c17c` / run 47532594438 四项全绿，详见 §3 批 1）。直接从 §5 的 E1 起：同步真实对端、真实模型与 macOS arm64 真机验收。
 发布使用独立的 tag 流程，历史发布说明保留原文。
