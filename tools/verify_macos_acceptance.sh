@@ -69,6 +69,18 @@ case "${ARCH}" in *arm64*) ;; *) echo "FAIL：二进制不是 arm64：${ARCH}" >
 
 echo "- 隔离数据目录首启"
 DB="${TMP}/data/store/knowflick.db"
+# 护栏：绝不能把验收写进用户的真实数据目录。
+# 这条不是洁癖——实测有一次启动没带隔离参数，就在 ~/Library/Application Support/KnowFlick
+# 下建了库和日志。用户库里可能有真实笔记，一次误写就是数据事故。
+USER_DATA="$HOME/Library/Application Support/KnowFlick"
+if [ -e "${USER_DATA}/store/knowflick.db" ]; then
+  user_notes="$(sqlite3 -readonly "${USER_DATA}/store/knowflick.db" "SELECT count(*) FROM notes;" 2>/dev/null || echo "?")"
+  echo "提示：用户真实数据目录已存在（notes=${user_notes}）。本脚本通过 KNOWFLICK_DEBUG_DATA_ROOT 隔离，不会写入它。"
+  if [ "${user_notes}" != "0" ]; then
+    echo "::error::用户库里已有 ${user_notes} 篇笔记——验收只允许在隔离目录上跑，拒绝继续" >&2
+    exit 1
+  fi
+fi
 open -n --env "KNOWFLICK_DEBUG_DATA_ROOT=${TMP}/data" "${TMP}/KnowFlick.app"
 READY=0
 for _ in $(seq 1 60); do

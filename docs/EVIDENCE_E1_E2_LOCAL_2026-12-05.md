@@ -227,6 +227,29 @@ python3 -m venv .scratch/review/wsgidav-venv
   能提前排掉的干扰项（无权限、分类登记被拒、bundle identifier 缺失）属于 `CheckSystemNotificationPermission`
   与 `RegisterNotificationCategory` 的返回值，真跑一次时如果它们非 nil，会直接出现在错误里。
 
+## 真机验收必须隔离用户真实数据目录（2026-12-06 复查）
+
+这台机器上 `~/Library/Application Support/KnowFlick/store/knowflick.db` **是存在的**
+（创建于 10-19，`quick_check=ok`，`notes=0` —— 空库，不是真实内容）。
+
+验收脚本一律用 `KNOWFLICK_DEBUG_DATA_ROOT` 指向临时目录；已核对 `verify_macos_acceptance.sh`
+与 `verify_single_instance_macos.sh` 都显式传了这个环境变量。
+
+**仍然出过一次**：早先某次 `open -n` 没带隔离参数，在用户数据目录里留下了一个 0 字节的
+`logs/knowflick-2026-12-06.log`（已确认库没被写入，该日志已清掉）。
+现在 `verify_macos_acceptance.sh` 里加了一道护栏：**发现用户库有真实笔记（`notes != 0`）就拒绝继续**，
+避免「在别人有数据的机器上跑验收」。
+
+## 通知横幅为什么必须真人看（也说清它刻意不弹的情况）
+
+`shouldSendSystemReviewNotification` 要同时满足：系统通知已开、有到期要回顾的项、
+频率不为 off、未暂停、不在安静时段、本周期内没弹过、**窗口在后台**。
+少了任何一条都不弹——这不是缺陷，是设计（免得打扰）。所以真人验收单把顺序写成了四步，
+免得「按了没反应」被误判成坏了。
+
+实测现状：系统通知偏好里**还没有本应用**的条目，说明它从没请求过权限；
+授权框只会由设置页那一步触发。
+
 ## 仍未验证（不与上面几条混为一谈）
 
 - E1：Nextcloud / S3 异构对端、跨物理设备全流程、外部密码学评审。
