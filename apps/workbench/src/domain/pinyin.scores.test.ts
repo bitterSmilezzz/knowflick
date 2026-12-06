@@ -114,17 +114,22 @@ describe("评分档位的相对顺序（排序依赖它）", () => {
     const exact = pinyinMatchShortText(text, full, "pinyin_full");
     const prefix = pinyinMatchShortText(text, "zhong", "pinyin_full");
     const contained = pinyinMatchShortText(text, "zixi", "pinyin_full");
+    // 相对顺序之外也要钉住具体档位：只写「大于」时，把 70 与 60 一起改成 20/10 仍会通过。
+    expect(exact).toBe(70);
+    expect(prefix).toBe(60);
+    expect(contained).toBe(45);
     expect(exact).toBeGreaterThan(prefix);
     expect(prefix).toBeGreaterThan(contained);
-    expect(contained).toBeGreaterThan(0);
   });
 
   it("首字母：相等 > 前缀 > 包含", () => {
     const exact = pinyinMatchShortText(text, initials, "initials");
     const prefix = pinyinMatchShortText(text, "zz", "initials");
     const contained = pinyinMatchShortText(text, "zx", "initials");
+    expect(exact).toBe(65);
+    expect(prefix).toBe(55);
+    expect(contained).toBe(40);
     expect(exact).toBeGreaterThan(prefix);
     expect(prefix).toBeGreaterThan(contained);
-    expect(contained).toBeGreaterThan(0);
   });
 });
