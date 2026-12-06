@@ -296,6 +296,24 @@ after=-rwxr-xr-x      可执行位保住
 所以 S3 适配器现在 **GET 与 PUT 两路都有真实锚点**，不再是替身。
 （`presign_s3_url.py` 只是**验收工具**：产品仍然只接受用户签好的链接，不自己签名。）
 
+## WebDAV 在真实 Nextcloud 风格前缀下（2026-12-06）
+
+Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
+而 PROPFIND 响应里的 href **也会带这一整段**。手写 XML 能编出这种样例，
+但「服务端到底返回什么前缀」是它自己决定的——所以要用真实服务端验。
+
+`tools/verify_webdav_prefix_e2e.sh` 用 `rclone serve webdav --baseurl` 起一个真会返回前缀的服务端，
+并先断言「响应里确实有 `/remote.php/dav/files/alice/KnowFlick%20Sync`」——
+前缀没生效就立刻失败，不会退化成「其实在测无前缀」。
+
+2026-12-06 实跑：上传 2 片（其中一个名字含空格）、列举解出 2 个名字、读回成功。
+反向探针：把期望数量改成 3 → 报红；还原后通过。
+
+**踩到的坑（已写进脚本）**：`--baseurl` 收的是**未编码**的空格（`KnowFlick Sync`），
+而请求 URL 用 `%20`。两边都写 `%20` 会 404——因为 baseurl 被当成字面路径去匹配。
+
+仍未覆盖：真实 Nextcloud 的重定向与证书链。
+
 ## 为什么这些脚本不在 CI 里跑
 
 `tools/check_gate_parity.py` 只查一个方向：**CI 直接调用的脚本，本地门禁里也得有**。
