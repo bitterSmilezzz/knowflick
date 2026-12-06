@@ -340,7 +340,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `17893c8d` | [47574119215](https://github.com/bitterSmilezzz/knowflick/actions/runs/47574119215) | 四项全绿（E2 引用判据收紧之后） |
 | `9c4bdb85` | [47581185350](https://github.com/bitterSmilezzz/knowflick/actions/runs/47581185350) | 四项全绿（S3 预签名真实锚点之后） |
 | `9fdd9c41` | [47583558746](https://github.com/bitterSmilezzz/knowflick/actions/runs/47583558746) | **失败**：`presign_s3_url.py` 裸 print 中文（与上一轮同类坑） |
-| `875769f0`（tip） | [47585619785](https://github.com/bitterSmilezzz/knowflick/actions/runs/47585619785) | 四项全绿（改用 emit 之后） |
+| `875769f0` | [47585619785](https://github.com/bitterSmilezzz/knowflick/actions/runs/47585619785) | 四项全绿（改用 emit 之后） |
+| `1a843ef5`（tip） | [47587137115](https://github.com/bitterSmilezzz/knowflick/actions/runs/47587137115) | 四项全绿（Nextcloud 前缀验收之后） |
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
