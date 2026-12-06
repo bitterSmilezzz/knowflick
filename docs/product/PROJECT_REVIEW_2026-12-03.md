@@ -204,12 +204,12 @@ Statements 49.7%、Branches 50.34%、Functions 39.21%。
 - 零覆盖的大文件：`src/ui/workspace/Workspace.tsx`（1,103 行）、`NotesView.tsx`（1,049）、
   `WorkspaceSettings.tsx`（251）、`ReviewFactsView.tsx`（213）、`MailboxView.tsx`（200）、
   `ProfileGovernanceView.tsx`（182）、`NotePads.tsx`（158）。
-- 部分覆盖但值得补的纯逻辑：`src/domain/reviewHistory.ts`（55.55%，36 行里 16 行未覆盖，
-  且其严格校验的**拒绝分支基本没被直接测过**）、`reviewSuggestions.ts`（84.3%）、`pinyin.ts`（74.1%）、
-  `archive.ts`（72.0%）。
-- 这些是「已知缺口」而非「待办承诺」：补哪个要与风险对应；`reviewHistory.ts` 曾试过一次
-  （写了测试但 16 条里 12 条失败），**已回滚删除**——下次要先读真实失败原因再对齐断言，
-  不要为凑绿而放宽断言。
+- 部分覆盖但值得补的纯逻辑：~~`src/domain/reviewHistory.ts`~~ **已补到 100%（2026-12-06）**、
+  仍缺 `reviewSuggestions.ts`（84.3%）、`pinyin.ts`（74.1%）、`archive.ts`（72.0%）。
+- **`reviewHistory.ts` 的做法值得复制**：先前试过一次（16 条里 12 条失败）已回滚；这次先读源码、
+  逐条对齐真实的 `throw` 消息再写断言，30 条一次通过——覆盖 22 条拒绝分支 + uuidV4 的三条路径。
+  结论：**别凭猜测写断言，也别为凑绿放宽**；覆盖率 55.55% → 100%，前端行覆盖率 51.77% → 51.9%。
+  踩到的坑：`globalThis.crypto` 是只读 getter，测降级路径要用 `Object.defineProperty` 覆盖。
 
 **为什么比看起来重要**：并发面不小——`sync_engine.go`(685)、`mailschedule`、`mailrunner`、
 `sync_state.go`(666)，加上前端 124 个 `useEffect` 与若干 `ref` 手写串行化（`searchHistoryWritesRef` 这类）。
