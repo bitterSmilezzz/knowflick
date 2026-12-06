@@ -205,7 +205,10 @@ Statements 49.7%、Branches 50.34%、Functions 39.21%。
   `WorkspaceSettings.tsx`（251）、`ReviewFactsView.tsx`（213）、`MailboxView.tsx`（200）、
   `ProfileGovernanceView.tsx`（182）、`NotePads.tsx`（158）。
 - 部分覆盖但值得补的纯逻辑：~~`src/domain/reviewHistory.ts`~~ **已补到 100%（2026-12-06）**、
-  仍缺 `reviewSuggestions.ts`（84.3%）、`pinyin.ts`（74.1%）、`archive.ts`（72.0%）。
+  仍缺 `reviewSuggestions.ts`（84.3%）、`pinyin.ts`（74.1%）；
+  ~~`archive.ts`（72.0%）~~ **已补到 90.9%（2026-12-06）**：新增 `archive.mergeRules.test.ts` 22 条，
+  覆盖 mergeCard 的每一条规则（含**对称性**断言）。前端行覆盖率 51.9% → 52.12%（+0.35pt 累计）。
+  这些规则一旦错，恢复备份时会静默丢掉学习进度（复习次数/掌握度/收藏时间），界面毫无提示。
 - **`reviewHistory.ts` 的做法值得复制**：先前试过一次（16 条里 12 条失败）已回滚；这次先读源码、
   逐条对齐真实的 `throw` 消息再写断言，30 条一次通过——覆盖 22 条拒绝分支 + uuidV4 的三条路径。
   结论：**别凭猜测写断言，也别为凑绿放宽**；覆盖率 55.55% → 100%，前端行覆盖率 51.77% → 51.9%。
