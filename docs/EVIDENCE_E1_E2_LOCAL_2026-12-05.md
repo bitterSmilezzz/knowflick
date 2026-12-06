@@ -320,7 +320,9 @@ after=-rwxr-xr-x      可执行位保住
 | `8cc212c0` | [47570098038](https://github.com/bitterSmilezzz/knowflick/actions/runs/47570098038) | 四项全绿（真人验收单与用户数据护栏之后） |
 | `423bff27` | [47571193132](https://github.com/bitterSmilezzz/knowflick/actions/runs/47571193132) | 四项全绿（跨进程验收之后） |
 | `17893c8d` | [47574119215](https://github.com/bitterSmilezzz/knowflick/actions/runs/47574119215) | 四项全绿（E2 引用判据收紧之后） |
-| `9c4bdb85`（tip） | [47581185350](https://github.com/bitterSmilezzz/knowflick/actions/runs/47581185350) | 四项全绿（S3 预签名真实锚点之后） |
+| `9c4bdb85` | [47581185350](https://github.com/bitterSmilezzz/knowflick/actions/runs/47581185350) | 四项全绿（S3 预签名真实锚点之后） |
+| `9fdd9c41` | [47583558746](https://github.com/bitterSmilezzz/knowflick/actions/runs/47583558746) | **失败**：`presign_s3_url.py` 裸 print 中文（与上一轮同类坑） |
+| `875769f0`（tip） | [47585619785](https://github.com/bitterSmilezzz/knowflick/actions/runs/47585619785) | 四项全绿（改用 emit 之后） |
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
@@ -329,6 +331,15 @@ after=-rwxr-xr-x      可执行位保住
   门禁的 `test_windows_console.py` 在 cp1252 控制台下报红（Windows 上会真的崩）。
   已改用共享的 `windows_console.emit`，之后该套 5 项全绿。
 
+
+**这道守卫抓到了两次同一类缺陷**（都真实存在）：
+
+- `3c98065d` 那轮：`verify_model_endpoint_e2e.py` 裸 print 中文 → 前端守卫在 cp1252 控制台上红；
+- `9fdd9c41` 那轮：`presign_s3_url.py` 同样裸 print 中文（打印的是 ASCII 的签名 URL，
+  但 `argparse` 的 description 里有中文）→ 同样的红。
+
+两次都是**云端先红、本地修好、再验一轮确认**。这也说明这条守卫值得留着：
+它拦的不是「格式问题」，而是 Windows 上会真的崩的写法。
 本地对应的完整性证据：第六轮 `KF_BROWSER_MIN_FREE_MB=64 ./tools/verify_workbench.sh`
 **19 套浏览器冒烟全绿、0 失败行**，唯一 SKIP 是需要显式授权的 `desktop_external_write_smoke`。
 
