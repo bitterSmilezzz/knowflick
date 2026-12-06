@@ -205,7 +205,11 @@ Statements 49.7%、Branches 50.34%、Functions 39.21%。
   `WorkspaceSettings.tsx`（251）、`ReviewFactsView.tsx`（213）、`MailboxView.tsx`（200）、
   `ProfileGovernanceView.tsx`（182）、`NotePads.tsx`（158）。
 - 部分覆盖但值得补的纯逻辑：~~`src/domain/reviewHistory.ts`~~ **已补到 100%（2026-12-06）**、
-  仍缺 `reviewSuggestions.ts`（84.3%）、`pinyin.ts`（74.1%）；
+  仍缺 `reviewSuggestions.ts`（84.3%）；`pinyin.ts` 的 74.1% **是上限，不是欠账**（见下）。
+  2026-12-06 补了 19 条评分档位测试（全拼 70/60/45、首字母 65/55/40 逐档钉住，含「太短必 0」与相对顺序），
+  **覆盖率未变**——因为缺的 14 行全在 `gb2312Initial` 的 GB2312 分支，而它是**当前环境下的死代码**：
+  `TextEncoder` 只产 UTF-8，每个汉字恒为 3 字节，函数在第 69 行就 `return null`，永远走不到编码表。
+  结论：这段不该强行凑覆盖率；真要它可达，得改实现（引入真正的 GB2312 编码器），那是另一件事。
   ~~`archive.ts`（72.0%）~~ **已补到 90.9%（2026-12-06）**：新增 `archive.mergeRules.test.ts` 22 条，
   覆盖 mergeCard 的每一条规则（含**对称性**断言）。前端行覆盖率 51.9% → 52.12%（+0.35pt 累计）。
   这些规则一旦错，恢复备份时会静默丢掉学习进度（复习次数/掌握度/收藏时间），界面毫无提示。
