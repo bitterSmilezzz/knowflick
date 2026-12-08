@@ -436,6 +436,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `f7c6610e`（2026-12-09） | [48127589941](https://github.com/bitterSmilezzz/knowflick/actions/runs/48127589941) | 第十七轮四项通过。该轮的真实 IMAP 用例在缺少测试账号时跳过，真实服务商收信仍待验。 |
 | `e3bd978c`（2026-12-09） | [48129906528](https://github.com/bitterSmilezzz/knowflick/actions/runs/48129906528) | 第十八轮四项全绿（IMAP 验收改用生产建库与手动同步入口之后）。该轮的「真实服务商收信」仍跳过，夹具那条在同一判据上跑通。 |
 | `78174223`（2026-12-09） | [48131406505](https://github.com/bitterSmilezzz/knowflick/actions/runs/48131406505) | 第十九轮四项全绿（E2 选型判据补反向测试、真人验收单补测验与重装两节之后）。 |
+| `6e7c559b`（2026-12-09） | [48132707657](https://github.com/bitterSmilezzz/knowflick/actions/runs/48132707657) | 第二十轮四项全绿（老库升级验收工具之后）。 |
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
