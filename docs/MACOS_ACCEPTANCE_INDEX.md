@@ -21,6 +21,8 @@
 | 产物体积与内存 | `python3 tools/verify_release_baseline.py --dmg <安装包> --app <解出的 .app>` | DMG 体积与 physical footprint 在基线内（同时报 RSS 口径并说明差异） | 冷启动到「窗口出现」（需 AX，本会话拿不到） |
 | **发布来源与完整性** | `python3 tools/verify_release_provenance.py --require <刚发布的 tag>`（`--all` 审计全部） | 已发布产物的 SHA-256 与 Release 记录的 digest 一致，且 `gh attestation verify` 通过——**两件事分开判** | 只覆盖 `workbench-v*` 的 macOS arm64 DMG；历史版本的 provenance 追溯不了（`0.1.0` 实测不可验证） |
 | Go 后端门禁 | `./tools/verify_workbench.sh go` | 单测、竞态、构建入口、桥接类型检查 | 真实 IMAP / WebDAV / S3 对端 |
+| 备份不打包凭据（结构） | `python3 tools/check_backup_no_walk.py` | 备份实现里没有「目录遍历 + 凭据目录」的组合 | 不证明备份内容正确（那是 `verify_backup_restore.py`）；不覆盖变量间接拼出的路径 |
+| 无遥测（结构） | `python3 tools/check_no_telemetry.py` | 生产代码里没有硬编码的名单外上报端点 | 本仓请求目标都是变量，它**看不到**——跑绿时会明说「本次没有可比对的字面量」 |
 
 ## 二、需要外部条件（有前提才跑）
 
