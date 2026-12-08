@@ -410,6 +410,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `a8f83140` | [47654555939](https://github.com/bitterSmilezzz/knowflick/actions/runs/47654555939) | 四项全绿（拼音评分档位 + 复盘建议补到 100% 行覆盖之后） |
 | `62806867` | [48072785589](https://github.com/bitterSmilezzz/knowflick/actions/runs/48072785589) | 四项全绿（导入主体搬成 `importOne.ts`、141 行 IO 首次有直接用例之后） |
 | `73e982c2`（2026-12-09） | [48115413614](https://github.com/bitterSmilezzz/knowflick/actions/runs/48115413614) | 第十五轮四项全绿。Linux runner 安装 GTK/WebKitGTK 耗时 26 分 06 秒，Go 门禁随后用时 2 分 40 秒并通过。 |
+| `0f5ffa54`（2026-12-09） | [48125674756](https://github.com/bitterSmilezzz/knowflick/actions/runs/48125674756) | 第十六轮四项全绿（验收脚本漏杀修复之后）。同一步 GTK/WebKitGTK 安装这次只用 29 秒——上一轮那 26 分钟是 runner 侧偶发，不是代码问题。 |
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
