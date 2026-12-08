@@ -77,6 +77,33 @@ KF_MODEL_E2E_MODEL=opendesign/deepseek-v4.1-flash-eco python3 tools/verify_model
 实测：出卡 3 张（`details` 均 ≥ 80 字）、问答命中原文两类细胞、引用逐字落在原文；
 Magpie 路由日志 `provider=opendesign status=200`。
 
+**三条判据都可复跑**（2026-12-09 复查确认）：Python 入口只负责探端点与选模型，
+真正的判据在 **Go 侧 `TestRealModelEndpointEndToEnd`**（`apps/workbench-go/real_model_e2e_test.go`），
+由 `verify_model_endpoint_e2e.py` 用 `go test -run ^TestRealModelEndpointEndToEnd$` 调起：
+
+```
+1. 出卡：真实提示词 + 3200 token 预算，解析必须得到至少一张卡；每张 `details` ≥ 80 字
+2. 问答：只依据原文回答，答案必须同时含「叶肉」与「维管束鞘」（编造会红）
+3. 引用：要求逐字摘一句，结果必须真的出现在原文里（编造来源会红）
+```
+
+**这里我犯过一次错，值得记**：复查时只搜了 `tools/*.py` 就写下"这三条没有可复跑的脚本"，
+差点把 E2 降级成"不可复跑"。实际判据在后端 Go 用例里——**判断"有没有工具"要看整条调用链，
+不能只看自己顺手搜的那一层**。
+
+**实跑发现一个真实缺陷并已修（2026-12-09）**：引用判据原来只给 500 token。
+推理档会先把额度花在 `reasoning_content` 上，正文拿到 `finish_reason=length`、`content: null`，
+判据就报「引用没有逐字落在原文上」——**这是误诊**：模型没编造，是预算不够。
+而 `CompleteChat` 只返回 `string`、看不到 `finish_reason`，判据无法分辨"空"是编造还是截断。
+
+已把引用判据的预算从 500 提到 3200（与出卡同档），并在代码里写明为什么不能靠空字符串判断。
+修后实跑：`EXIT=0`、`PASS`，输出为「出卡 3 张（details 均 ≥ 80 字）、问答引用了原文两类细胞、
+引用逐字落在原文」。
+
+**但要如实说明：这条判据是偶发的**。修之前跑两次：一次因预算截断失败、一次因为
+推理档输出较短而侥幸通过。修之后一次通过，但**我没有跑够次数去量化它的稳定性**——
+所以这里只能说"当前能过"，不能说"稳定通过"。商用上游的稳定性另有指标，不在这一条里。
+
 **官方直连的那一半**（同日测）：`https://amr-link.open-design.ai/v1/models` 用同一凭据返回 HTTP 200
 （模型名是 `deepseek-v4.1-flash`，与经中转看到的 `-eco` 后缀不同）；但 `/chat/completions` 返回
 **HTTP 402 `insufficient_balance`**。所以「中转能跑」与「直连能跑」是**两件不同的事**，不能互相代替。

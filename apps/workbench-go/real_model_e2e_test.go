@@ -107,10 +107,14 @@ func TestRealModelEndpointEndToEnd(t *testing.T) {
 	}
 
 	// 3. 引用：要求逐字摘一句，结果必须真的出现在原文里（编造来源会在这里红）。
+	// **预算必须给推理档留余量**：实测 500 token 时，推理档先把额度花在 reasoning_content 上，
+	// 正文拿到 finish_reason=length、content 为 null，判据会报"引用没有逐字落在原文上"——
+	// 那是**误诊**（真正的模型没编造，是预算不够）。CompleteChat 只返回 string、看不到
+	// finish_reason，所以这里不能靠"空字符串"来分辨，只能把预算给足（与出卡同为 3200）。
 	quote, err := service.CompleteChat(ctx, 1, endpoint, "", chatBody([]map[string]string{
 		{"role": "system", "content": "只从用户给出的原文里逐字摘一句，不要改写，不要加解释。"},
 		{"role": "user", "content": "原文：" + acceptanceNote + "\n\n请摘出讲光反应位置的那一句。"},
-	}, 500))
+	}, 3200))
 	if err != nil {
 		t.Fatalf("引用请求失败：%v", err)
 	}
