@@ -44,9 +44,10 @@ func TestMigrationFailureRollsBackEntirely(t *testing.T) {
 
 	// 失败点定在「已经成功追加过表/列之后」：否则建表批次是幂等的，看不出回滚与否。
 	boom := fmt.Errorf("注入的迁移失败")
-	migrationFailAfter = 2
-	migrationBoom = boom
-	defer func() { migrationFailAfter = 0; migrationBoom = nil }()
+	migrationWrap = func(inner execQuerier) execQuerier {
+		return &failingQuerier{inner: inner, failAfter: 2, boom: boom}
+	}
+	defer func() { migrationWrap = nil }()
 	if err := ensureSchema(ctx, raw); err == nil {
 		t.Fatal("注入失败后 ensureSchema 应当返回错误")
 	}

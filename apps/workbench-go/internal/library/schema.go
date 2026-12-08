@@ -683,17 +683,18 @@ type execQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// 测试注入用：非测试运行恒为 0，不会触发（见 schema_migration_rollback_test.go）。
-var (
-	migrationFailAfter = 0
-	migrationBoom      error
-)
+// migrationWrap 是测试注入点：生产恒为 nil（见 schema_migration_rollback_test.go）。
+//
+// **为什么做成「包装函数」而不是在包内引用测试类型**：一开始写的是 migrateSchemaWithHook 里
+// 直接 new 一个 failingQuerier，而那个类型只定义在 _test.go 里——非测试构建编不过
+// （go build 报 undefined: failingQuerier），CI 的竞态 job 当场红。
+// 改成注入函数后，生产代码不引用任何测试符号。
+var migrationWrap func(execQuerier) execQuerier
 
-// migrateSchemaWithHook 是 migrateSchema 的薄包装：只在测试注入时才换成会失败的实现。
-// 生产代码里两个钩子恒为 0/nil，走的就是 migrateSchema 本身。
+// migrateSchemaWithHook 走包装函数（若测试设置了它），否则就是 migrateSchema 本身。
 func migrateSchemaWithHook(ctx context.Context, db execQuerier) error {
-	if migrationFailAfter > 0 {
-		return migrateSchema(ctx, &failingQuerier{inner: db, calls: 0, failAfter: migrationFailAfter, boom: migrationBoom})
+	if migrationWrap != nil {
+		db = migrationWrap(db)
 	}
 	return migrateSchema(ctx, db)
 }

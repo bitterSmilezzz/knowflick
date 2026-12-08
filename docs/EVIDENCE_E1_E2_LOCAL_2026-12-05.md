@@ -441,6 +441,11 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `20734183`（2026-12-09） | [48136129780](https://github.com/bitterSmilezzz/knowflick/actions/runs/48136129780) | 第二十二轮四项全绿（关于/隐私入口守卫之后）。 |
 | `6cf409b5`（2026-12-09） | [48137378554](https://github.com/bitterSmilezzz/knowflick/actions/runs/48137378554) | 第二十三轮四项全绿（验收工具索引与守卫之后）。 |
 
+**同一分支连开两轮会互相取消**（2026-12-09 实测）：`workbench.yml` 的 `concurrency.cancel-in-progress: true`
+按 `workflow-ref` 分组，后一轮启动时会取消前一轮正在跑的 job。本轮 `48138631655` 的 Go 单测
+就停在 `go vet + go test` 那一步被**取消**（不是失败）。两次都退了 run，但只有后一次有完整结论。
+所以：**每推一个提交只 dispatch 一轮**，并且看到 `conclusion=cancelled` 时不能记成失败或通过。
+
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
 
