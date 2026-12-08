@@ -149,6 +149,11 @@ if [ "$SCOPE" != web ]; then
   # 于是「只改 Go 代码、只跑 go 分片」时漏检——实测就是这样让半中半英的消息过了本机、
   # 到云端 web job 才被拦下。守卫本身不依赖前端产物，两个分片都跑它是对的。
   run_step "Go 错误文案全中文" python3 "$ROOT/tools/check_go_error_messages.py"
+  # 这两道也守 **Go 代码**（backup.go 的目录遍历、Go 侧硬编码上报端点），
+  # 与上一条同源：只改 Go 代码、只跑 go 分片时必须能被拦住。
+  # 之前它们只挂在 web 分片里，正是「结构性漏检」——同一类问题我上一轮刚修过。
+  run_step "备份不遍历库目录" python3 "$ROOT/tools/check_backup_no_walk.py"
+  run_step "无遥测（硬编码端点）" python3 "$ROOT/tools/check_no_telemetry.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
@@ -309,10 +314,12 @@ fi
   # 「不内置遥测」是对用户的承诺；悄悄加一个上报端点，没有任何测试会红。
   # 这条只认字面量（动态目标看不到），跑绿时它会明说"本次没有可比对的字面量"，
   # 不许把它读成"已证明无遥测"。
-  python3 tools/check_no_telemetry.py
+  # **守卫本体在 go 分片跑**（它扫的是 Go 与前端生产代码，Go 侧改动走 go 分片）；
+  # 这里不再重复跑它，避免同一道检查在两个分片各跑一遍。
   # 备份「按清单采集、不遍历库目录」是个很脆的结构保证：现有用例在两种实现下都通过，
   # 而一旦有人把备份改成扫目录，凭据（credentials/）会静默进包，没有任何测试会红。
-  python3 tools/check_backup_no_walk.py
+  # **守卫本体在 go 分片跑**（它守的是 Go 代码）；这里只跑它的反向测试，
+  # 免得同一道守卫在两个分片里各跑一遍。
   python3 -m unittest discover -s tools -p test_check_backup_no_walk.py
   python3 -m unittest discover -s tools -p test_check_release_notes_present.py
   # 「未公证会被拦下、xattr 之后能启动」这两句一直只写在指南里，没被执行过——
