@@ -441,6 +441,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `20734183`（2026-12-09） | [48136129780](https://github.com/bitterSmilezzz/knowflick/actions/runs/48136129780) | 第二十二轮四项全绿（关于/隐私入口守卫之后）。 |
 | `6cf409b5`（2026-12-09） | [48137378554](https://github.com/bitterSmilezzz/knowflick/actions/runs/48137378554) | 第二十三轮四项全绿（验收工具索引与守卫之后）。 |
 | `8737f2d7`（2026-12-09） | [48141050623](https://github.com/bitterSmilezzz/knowflick/actions/runs/48141050623) | 第二十四轮四项全绿。**这一轮之前有一轮红过**：`244b5a02` 让生产代码引用了测试文件里的类型，`48139934390` 的竞态 job 报 `undefined: failingQuerier`；本机 `go test` 当时是绿的（测试构建里符号可见），修正后复绿。 |
+| `54f9154f`（2026-12-09） | [48142457270](https://github.com/bitterSmilezzz/knowflick/actions/runs/48142457270) | 第二十五轮四项全绿（CI 步骤改名 + 事务内 PRAGMA 用例之后）。 |
 
 **同一分支连开两轮会互相取消**（2026-12-09 实测）：`workbench.yml` 的 `concurrency.cancel-in-progress: true`
 按 `workflow-ref` 分组，后一轮启动时会取消前一轮正在跑的 job。本轮 `48138631655` 的 Go 单测
