@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"knowflick.local/workbench-go/internal/errtext"
 	"log"
 	"net/url"
@@ -89,6 +90,12 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 	if err != nil {
 		return nil, err
 	}
+	// 打开**之前**先记下库是否已存在且有内容：这才是「用户已有的数据」的判据。
+	// 新建库（Create）此刻文件还不存在，哪怕随后跑了迁移，也没有可丢的东西。
+	preExisting := false
+	if info, statErr := os.Stat(path); statErr == nil && info.Mode().IsRegular() && info.Size() > 0 {
+		preExisting = true
+	}
 	uri, err := databaseURI(path)
 	if err != nil {
 		return nil, err
@@ -108,8 +115,23 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 		return nil, err
 	}
 	if migrate {
+		// 升级前先拷一份原样字节（2026-12-09）：迁移失败虽已整体回滚，但覆盖不了
+		// 「迁移把数据写坏却提交成功」。副本路径要能出现在失败提示里，用户才有退路。
+		needsMigration, versionErr := schemaNeedsMigration(ctx, db)
+		if versionErr != nil {
+			db.Close()
+			return nil, errtext.Wrap("读取资料库结构版本失败", versionErr)
+		}
+		snapshot, snapshotErr := snapshotBeforeMigration(ctx, db, path, filepath.Dir(path), needsMigration && preExisting)
+		if snapshotErr != nil {
+			db.Close()
+			return nil, snapshotErr
+		}
 		if err := ensureSchema(ctx, db); err != nil {
 			db.Close()
+			if snapshot != "" {
+				return nil, fmt.Errorf("初始化资料库结构失败，已保留升级前的副本（%s）：%w", snapshot, err)
+			}
 			return nil, errtext.Wrap("初始化资料库结构失败", err)
 		}
 	}

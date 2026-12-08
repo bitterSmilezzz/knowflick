@@ -30,6 +30,18 @@ func tooNewError(dbVersion int) error {
 	return fmt.Errorf("资料库由更新版本的应用创建（结构版本 %d，本程序支持到 %d），请升级后再打开", dbVersion, schemaBaselineVersion)
 }
 
+// schemaNeedsMigration 判断这次可写打开是否真的会跑迁移。
+//
+// 只有「版本低于基线」才需要：版本已等于基线时 ensureSchema 什么也不做，
+// 每次启动都拷一份副本只会把磁盘堆满，而绝大多数启动并不迁移。
+func schemaNeedsMigration(ctx context.Context, db execQuerier) (bool, error) {
+	v, err := schemaVersion(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	return v < schemaBaselineVersion, nil
+}
+
 // schemaVersion 读当前 user_version。
 func schemaVersion(ctx context.Context, db execQuerier) (int, error) {
 	var v int
