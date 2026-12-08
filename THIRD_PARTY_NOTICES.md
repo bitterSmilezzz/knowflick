@@ -49,10 +49,15 @@ macOS 包没有这两个；Go 标准库的许可来自构建机上的 Go 工具�
   `go-strftime`、`x/sys`）与内嵌 C 代码的来源，原文照收，不做摘要。
 - 二进制里只有**上表列出的模块**：用 `go version -m` 读 0.9.0-rc1 的 macOS 二进制可复核（12 个 dep），
   Windows / Linux 的差别仅在上表标注的三行。
+  **当前（2026-12-09）本机构建是 13 个 dep**——比 rc1 多一个，是因为后来引入了
+  `git.sr.ht/~jackmordaunt/go-toast/v2`（通知横幅要用）。这条数字随构建变化，
+  复核时以 `go version -m` 的实际输出为准，不要拿本文档的旧数字当判据。
 
 ## 随前端 bundle 分发的 npm 包
 
-前端由 Vite 构建，运行时依赖只有 React 家族，打进 `vendor-*.js`（包内保留各自的 `@license` 注释）：
+前端由 Vite 构建。**随包分发的运行时依赖不止 React 家族**——`MermaidBlock.tsx` 用
+`import("mermaid")` 动态加载 mermaid（用户查看图表时才拉取），它同样会被打进产物并在用户机器上执行。
+下面这三项是**每个构建都必然加载**的那部分（打进 `vendor-*.js`，包内保留各自的 `@license` 注释）：
 
 | 组件 | 版本 | 许可 | 说明 |
 | --- | --- | --- | --- |
