@@ -4,7 +4,8 @@
  * `type` 取值 'rss' | 'github_release' | 'github_trending' | 'tech_board'。
  *
  * 这里只做纯函数：解析 feed、算下次到期、生成去重键。
- * 真正的网络抓取走宿主已有的 `fetch_clip`（Rust reqwest，有 URL 白名单与体积上限）。
+ * 真正的网络抓取走宿主已有的 `fetch_clip`（**Go 侧 `internal/httpx`**，有 URL 校验与体积上限；
+ * Rust reqwest 已随 ADR-0042 删除，这个注释此前没跟着改）。
  */
 
 export type SubscriptionType = "rss" | "github_release" | "github_trending" | "tech_board";
