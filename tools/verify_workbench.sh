@@ -330,6 +330,9 @@ fi
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
   python3 tools/check_acceptance_index.py
   python3 tools/test_check_acceptance_index.py
+  # 文档里写的"N 个工具"必须与索引实际列出一致——这个数字已经过期过一次（18 vs 20）。
+  python3 tools/check_tool_count_claims.py
+  python3 tools/test_check_tool_count_claims.py
   # 真人单每一项都要在差距表里有落点——OCR 与其余五项都曾因"不属于任何一格"而漏掉。
   python3 tools/check_human_gap_coverage.py
   python3 tools/test_check_human_gap_coverage.py

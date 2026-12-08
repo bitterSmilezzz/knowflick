@@ -142,6 +142,6 @@ IMAP 所需（用户给条件即可）：`KF_IMAP_E2E=1` + `KF_IMAP_HOST/USER/FO
 
 ## 结论
 
-**能自动验的，除 IMAP 外都已验过并有可复跑入口**（18 个工具，索引见
+**能自动验的，除 IMAP 外都已验过并有可复跑入口**（20 个工具，索引见
 [MACOS_ACCEPTANCE_INDEX](MACOS_ACCEPTANCE_INDEX.md)）。
 剩下四件都需要用户参与：真实 IMAP 账号、E3 真人 6 项、打 tag 的真发布、以及合并 350 个提交到 main。
