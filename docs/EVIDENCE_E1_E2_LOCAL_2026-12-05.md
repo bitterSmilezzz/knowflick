@@ -970,6 +970,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `14cd38f7`（2026-12-09） | [48144078749](https://github.com/bitterSmilezzz/knowflick/actions/runs/48144078749) | **失败**：前端守卫 `check_go_error_messages.py` 报 `library.go` 把底层错误直接拼进用户消息（`…（%s）：%w`，会半中半英）。根因是我为「提示带上副本路径」自拼了字符串，绕过了 `errtext.Wrap` 的口径。修正提交 `1728c982`。**该轮 run 的最终结论是 `cancelled`，要分三段读**：前端守卫在 19:38:18 就已失败（真实红灯，根因如上）；Go 单测跑到 19:43:18 被下一轮 `48145333716` 按 `concurrency.cancel-in-progress` 取消——**不是失败，也不是通过，不能算作结论**；同轮竞态与冒烟 success。 |
 | `a0280c22`（2026-12-09） | [48145333716](https://github.com/bitterSmilezzz/knowflick/actions/runs/48145333716) | 第二十七轮**四项全绿**（`errtext.Wrap` 修正之后）。这一轮把上一轮被取消的 Go 单测补上了：`1728c982` 修好文案、`9931a0b3` 把 Go 文案守卫也放进 go 分片，两项在同一轮一起验过。 |
 | `316f057c`（2026-12-09） | [48150504824](https://github.com/bitterSmilezzz/knowflick/actions/runs/48150504824) | 第二十八轮**四项全绿**（从已发布版本升级 + 逐字比对之后）。 |
+| `eaaa36e8`（2026-12-09） | [48180820313](https://github.com/bitterSmilezzz/knowflick/actions/runs/48180820313) | 第四十七轮**四项全绿**（过时 Rust 注释修正之后）。 |
 | `f7f4ab48`（2026-12-09） | [48179236445](https://github.com/bitterSmilezzz/knowflick/actions/runs/48179236445) | 第四十六轮**四项全绿**（web 门禁 414 行记录 + 版本号交叉引用之后）。 |
 | `7f55cf5f`（2026-12-09） | [48177575814](https://github.com/bitterSmilezzz/knowflick/actions/runs/48177575814) | 第四十五轮**四项全绿**（旧日志误判更正 + 覆盖策略记录之后）。 |
 | `d4cdbc57`（2026-12-09） | [48175507400](https://github.com/bitterSmilezzz/knowflick/actions/runs/48175507400) | 第四十四轮**四项全绿**（真人单覆盖守卫 + 差距表 4b 修正之后）。 |
