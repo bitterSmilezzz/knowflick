@@ -97,6 +97,7 @@ go version -m apps/workbench-go/bin/knowflick
 cd apps/workbench-go && GOOS=windows GOARCH=amd64 go list -deps -tags production \
   -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}' . | sort -u
 
-# 前端生产依赖（应为 react / react-dom / scheduler 三个）
-cd apps/workbench && npm ls --omit=dev --all --parseable
+# 前端生产依赖（**实测 120 个**：react / react-dom 之外还有 mermaid、chevrotain、
+# iconify、d3 等一整串；2026-12-09 实测，此前这里误写成"应为三个"）
+cd apps/workbench && npm ls --omit=dev --all --parseable | wc -l
 ```
