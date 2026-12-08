@@ -122,6 +122,12 @@
 
 - 用 0.1.0 产出的库做升级样本：启动 1.0 → 数据、附件、复习进度一致；失败时给出可回滚提示。
 - 备份到新目录 → 恢复 → 校验；写入中 `kill -9` → 重开 → `PRAGMA integrity_check`；双开行为。
+  **备份→恢复已有可复跑命令**（2026-12-09）：`python3 tools/verify_backup_restore.py`——两个隔离库，
+  源库经 `WriteSystemBackupV4` 导出到新目录，目标库经 `ReadSystemBackup` 校验后 `RestoreCoreBackup` 恢复；
+  比对逐表行数、标题与正文逐字一致，并**专门检查恢复后 `note_chunks` 非空**：漏建不会报错，
+  只会让「按片段召回」静默落空（正文仍能被 LIKE 兜底搜到）。
+  实测：备份 4,584 字节、`notes=1`、`note_chunks=1`。退化验证：恢复后清空 `note_chunks`，工具立刻报
+  「按片段召回会静默落空」并退出 1。**不覆盖**：合并冲突策略、跨设备恢复。
   **强杀与双开现在有可复跑命令**（2026-12-09）：`tools/verify_wal_crash.py` 在隔离库里起一个持续提交的写进程，
   写入中途 SIGKILL，再要求库能只读打开且 `quick_check=ok`；随后两个进程同时改同一行，
   要求都不崩、最终值属于某一方（A 或 B，不是混合态）、`quick_check=ok` 且无外键违例。

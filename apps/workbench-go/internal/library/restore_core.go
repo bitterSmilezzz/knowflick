@@ -48,7 +48,10 @@ type CoreRestoreCounts struct {
 
 // RestoreCoreBackup 把校验过的备份写入目标库：素材、卡片、产物、附件与设置。
 // 同标识记录已存在时按主键冲突跳过并计数——恢复是合并，不是覆盖。
-// 笔记、知识库、历史、订阅、邮箱、回收站与 R4 仍未迁移。
+// **笔记会恢复**（含 `notes.json`、`note_revisions.json`，并重建整篇 FTS 与分块索引——
+// 派生索引不重建的话「按片段召回」会落空，正文仍能被 LIKE 兜底搜到，是静默降级）。
+// 更新于 2026-12-09：早先这里写「笔记、知识库、历史…仍未迁移」，与实现不符——
+// 代码已经恢复笔记，注释滞后，会让读者以为恢复是残缺的、从而不敢用或重复实现一遍。
 func (l *Library) RestoreCoreBackup(ctx context.Context, backup archive.SystemBackup, dir string) (CoreRestoreCounts, error) {
 	var counts CoreRestoreCounts
 	var materials []backupMaterial
