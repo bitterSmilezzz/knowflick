@@ -344,7 +344,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `1a843ef5` | [47587137115](https://github.com/bitterSmilezzz/knowflick/actions/runs/47587137115) | 四项全绿（Nextcloud 前缀验收之后） |
 | `5a39596e` | [47589343928](https://github.com/bitterSmilezzz/knowflick/actions/runs/47589343928) | 四项全绿（reviewHistory 补齐测试之后） |
 | `137b7b16` | [47591341499](https://github.com/bitterSmilezzz/knowflick/actions/runs/47591341499) | 四项全绿（mergeCard 补齐规则测试之后） |
-| `a8f83140`（tip） | [47654555939](https://github.com/bitterSmilezzz/knowflick/actions/runs/47654555939) | 四项全绿（拼音评分档位 + 复盘建议补到 100% 行覆盖之后） |
+| `a8f83140` | [47654555939](https://github.com/bitterSmilezzz/knowflick/actions/runs/47654555939) | 四项全绿（拼音评分档位 + 复盘建议补到 100% 行覆盖之后） |
+| `62806867`（tip） | [48072785589](https://github.com/bitterSmilezzz/knowflick/actions/runs/48072785589) | 四项全绿（导入主体搬成 `importOne.ts`、141 行 IO 首次有直接用例之后） |
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
