@@ -261,7 +261,8 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 
 **仍然不能证明什么**：不证明每个组件的许可文本与实际使用方式相符（那要法务读）；
 不覆盖前端 npm 依赖的许可（本文件主要收 Go 侧）；不覆盖图标与底图的美术来源——
-那一项在 `THIRD_PARTY_NOTICES.md` 里仍标为"来源与授权记录缺失，项目所有者确认前不按 MIT 再许可"。
+那一项在 [第三方组件与许可](https://github.com/bitterSmilezzz/knowflick/blob/workbench/p3-multidevice/THIRD_PARTY_NOTICES.md)
+（**仓库根目录**，不在 `docs/`）里仍标为"来源与授权记录缺失，项目所有者确认前不按 MIT 再许可"。
 
 ## go 分片的守卫数量与开销（2026-12-09 实测）
 
