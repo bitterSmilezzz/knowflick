@@ -1,11 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KnowledgeCard } from "../../domain/card";
-import { cardFromJson } from "../../domain/card";
 import { normalizePaperTheme, parseSettings, personalizationEnabled, type SettingsFile } from "../../domain/settings";
 import { shortcutHint } from "../../domain/shortcuts";
 import { askModel } from "../../domain/aiChat";
 import { requiresKey } from "../../domain/ingest";
-import { autoEnqueueFailure, shouldAutoEnqueueOCR } from "../../domain/ocrQueue";
 import { digest } from "../../domain/clipEngine";
 import {
   dbBackfillMaterialFts,
@@ -118,25 +116,17 @@ import { ArtifactsView } from "./ArtifactsView";
 import { StatsView } from "./StatsView";
 import { setSoundEffectsEnabled } from "../../shell/sounds";
 import { parseNotesFile } from "../../domain/notes";
-import { parseEml } from "./emlParser";
-import { imageMimeOf } from "../../domain/mediaMime";
 import { mergeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
 import { InkPad, VoiceRecorder } from "./NotePads";
 import { formatDuration, type InkDocument } from "../../domain/ink";
 import { existingKeys } from "../../domain/contentHash";
-import { sha256Hex } from "../../domain/sha256";
-import { findNearDuplicates, nearDupeMessages } from "../../domain/nearDuplicate";
-import { assertImportable, documentFallback, emlDedupeKey, imageDedupeKey, isEmlFile, isImageFile, isJsonFile, isAlreadySeen, rememberSeen, retainedFileKey, writeThenRemember, planJsonBackup } from "./importPolicy";
-import { applyJsonBackup } from "./jsonImport";
-import { buildImageMaterial, loadImageMedia } from "./imagePayload";
-import { buildEmailMaterial } from "./emailPayload";
 import { BatchBar } from "./BatchBar";
 import { ListHeader } from "./ListHeader";
 import { ListFilterBar } from "./ListFilterBar";
 import { EntryList } from "./EntryList";
-import { assertDocExtractorEnabled, planDocImport } from "./docImportPolicy";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
+import { importOneFile as importOneFileCore } from "./importOne";
 import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
 import { mailSyncDueAccounts } from "../../shell/mail";
@@ -153,7 +143,6 @@ import {
   formatGitHubPayload,
   formatBilibiliPayload,
 } from "../../domain/sniffer";
-import { parseDocumentFile } from "../../domain/documentParser";
 import { saveSnapshot } from "../../shell/store";
 import { EmbeddingEngine, syncCardEmbeddings, syncNoteChunkEmbeddings } from "../../domain/embeddingEngine";
 import { useModalFocus } from "./useModalFocus";
@@ -1240,111 +1229,28 @@ export function Workspace() {
     }
   };
 
-  /** 处理单个文件；成功时往 `ok` 里追加标题。失败由调用方收集。 */
-  const importOneFile = async (f: File, ok: string[], skipped: string[], seen: Set<string>, nearDupeHints: string[]) => {
-    // 大小上限与格式判定收在 importPolicy（有断言）；顺序仍是「大小在前」。
-    assertImportable(f.name, f.size, { inShell: inShell() });
-    if (isImageFile(f.name)) {
-      // f.type 不是总有的：浏览器对某些扩展名给不出 MIME（HEIC 尤其常见），
-      // 给空时一律当成 PNG 会把 JPEG / HEIC 存成 .png 文件——内容与扩展名不符，
-      // 有些查看器直接打不开。所以先按扩展名推断，再退回 f.type。
-      const mime = imageMimeOf(f.name, f.type);
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      // 存储方式（桌面端落文件 / 浏览器端内嵌）由 loadImageMedia 决定，
-      // 它有断言钉住「桌面端必须调 saveMedia、浏览器端不得调」。
-      const { mediaPath, payload } = await loadImageMedia({
-        fileName: f.name, mime, bytes, inShell: inShell(), dir, saveMedia,
-      });
-      const m = buildImageMaterial(payload, makeMaterial, f.name);
-      // 图片按「同名 + 同大小」判重：只比文本指纹会把不同的截图当成同一张。
-      const imageKey = imageDedupeKey(f.name, bytes.byteLength);
-      // 图片按原实现：**写库前**登记（同批里同一张图只处理一次）。
-      if (isAlreadySeen(seen, imageKey, f.name, skipped)) return;
-      rememberSeen(seen, imageKey);
-      await updateMaterial(m);
-      ok.push(f.name);
-      // 入口 1（自动）：入库成功即入队，回执**不等**识别结果。
-      // 关上开关时什么也不做——开关要改变执行，不是只把界面按钮藏起来。
-      if (shouldAutoEnqueueOCR({ inShell: inShell(), mediaPath, ocrEnabled })) {
-        void enqueueOCR("material", m.id, mediaPath as string, 1).catch((err) => {
-          console.warn(autoEnqueueFailure(f.name, String(err)));
-        });
-      }
-      return;
-    }
-    if (isEmlFile(f.name)) {
-      // 邮件文件：导回知识库是「数据完全归你所有」的自然一环。
-      // 产出 sourceType="email" 的素材，才能进邮箱视图、参与来源洞察。
-      const raw = new TextDecoder("utf-8").decode(new Uint8Array(await f.arrayBuffer()));
-      // 先解析一次：去重键要用 messageId 与正文长度。
-      const mail = parseEml(raw);
-      // 素材构建与「空正文必须抛错」都在 emailPayload（有断言）。
-      const m = buildEmailMaterial(mail, f.name);
-      const key = emlDedupeKey(mail.messageId, f.name, mail.text.length);
-      if (isAlreadySeen(seen, key, f.name, skipped)) return;
-      rememberSeen(seen, key);
-      await updateMaterial(m);
-      ok.push(f.name);
-      return;
-    }
-    // 不支持的格式已在 assertImportable 里拦下，这里只剩 JSON 与文档两支。
-    if (isJsonFile(f.name)) {
-      const text = await f.text();
-      const data = JSON.parse(text) as unknown;
-      // 分派判定收在 planJsonBackup（有断言）：工作区备份只有素材时**不能**抛「须包含卡片数组」，
-      // 否则同一份文件会既报成功又报失败，而素材其实已经进去了。
-      // 分派（planJsonBackup）与执行（applyJsonBackup）都已抽成可测单元：
-      // 后者断言**两种写入各被调用**、两类标题都进 ok——只测 plan 形状锁不住调用点。
-      // 端口类型用真实类型（parseCard → KnowledgeCard、updateCard 收 KnowledgeCard），
-      // 所以这里**不需要任何 as**：早先 `card as never` 是在掩盖 ports 类型写窄了的缺口。
-      await applyJsonBackup(planJsonBackup(data), ok, {
-        updateMaterial,
-        updateCard,
-        parseCard: (raw) => cardFromJson(raw),
-      });
-      return;
-    }
-    // **顺序与原实现一致**：先读字节，再判模块开关（否则「模块关闭 + 文件读不出来」
-    // 的错误会从「读文件失败」变成「模块已关闭」，那是错误优先级的改变）。
-    const buffer = await f.arrayBuffer();
-    assertDocExtractorEnabled(docExtractorEnabled);
-    const retainOriginal = planDocImport({ name: f.name, inShell: inShell() }).kind === "retained";
-    const bytes = new Uint8Array(buffer);
-    const fileKey = retainOriginal ? retainedFileKey(f.name, sha256Hex(bytes)) : null;
-    // 保留原件的文档：检查在写库前，**登记在 importDocument 成功之后**（原实现如此）。
-    // 提前登记的话，写入抛错会让键留在 seen 里，同批后续同内容文件被误判「已跳过」。
-    if (isAlreadySeen(seen, fileKey, f.name, skipped)) return;
-    const doc = await parseDocumentFile(f.name, buffer).catch((error: unknown) => {
-      if (!retainOriginal) throw error;
-      // 解析失败但仍保留原件时，不假装有位置：分段留空，索引照常写素材行。
-      return documentFallback(f.name);
+  /**
+   * 单个文件的导入主体已搬到 `importOne.ts`（批 2-C2 第三十一步）。
+   *
+   * 这里只做**接线**：把 IO 与平台事实作为端口注入，规则与分支顺序全在那边（有直接用例）。
+   * 之所以必须注入而不是让那边自己 import：`updateMaterial` / `saveMedia` / `enqueueOCR`
+   * 都经 `shell/store` 门面，界面层直接依赖它会被 `check_data_entry` 拦下。
+   */
+  const importOneFile = async (f: File, ok: string[], skipped: string[], seen: Set<string>, nearDupeHints: string[]) =>
+    importOneFileCore(f, { ok, skipped, seen, nearDupeHints }, {
+      inShell,
+      dir,
+      ocrEnabled,
+      docExtractorEnabled,
+      materials,
+      saveMedia,
+      updateMaterial,
+      updateCard,
+      importDocument,
+      setMaterials,
+      enqueueOCR,
+      reportAutoEnqueueFailure: (message) => console.warn(message),
     });
-    let m: RawMaterial;
-    if (fileKey) {
-      // 「写成功才登记」由 writeThenRemember 承载（有断言）；顺序不能反过来。
-      m = await writeThenRemember(seen, fileKey, () =>
-        importDocument(f.name, doc.title, doc.markdown, bytes, doc.indexSegments ?? []));
-      setMaterials((old) => [m, ...old.filter((x) => x.id !== m.id)]);
-    } else {
-      m = { ...makeMaterial({ title: doc.title, text: doc.markdown, url: "" }), sourceType: "document" };
-      // contentHash 为空时**不得跳过**（isAlreadySeen 对空键一律返回 false）。
-      if (isAlreadySeen(seen, m.contentHash ?? null, f.name, skipped)) return;
-      // 登记只在写入成功后发生（抛错时键不能留在 seen 里，否则同批后续同内容文件会被误判已跳过）。
-      await writeThenRemember(seen, m.contentHash ?? null, () => updateMaterial(m));
-    }
-    ok.push(m.title);
-    // C04 近似重复候选：只提示、不自动删——两个相似观点可能时间/立场/项目
-    // 不同。列给用户，去留由用户决定（候选保留双方独立出处）。
-    const dupes = findNearDuplicates(
-      m.rawText,
-      materials
-        .filter((x) => x.id !== m.id)
-        .map((x) => ({ id: x.id, title: x.title, body: x.rawText }))
-    );
-    // 只提示、不自动删；限 3 条的口径在 nearDupeMessages 里（有断言）。
-    nearDupeHints.push(...nearDupeMessages(m.title, dupes));
-  };
-
   /**
    * 订阅源自动轮询。
    *
