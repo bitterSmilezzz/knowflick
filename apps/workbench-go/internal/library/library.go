@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"knowflick.local/workbench-go/internal/errtext"
 	"log"
 	"net/url"
@@ -130,7 +129,10 @@ func openWith(ctx context.Context, path, query string, migrate, create bool) (*L
 		if err := ensureSchema(ctx, db); err != nil {
 			db.Close()
 			if snapshot != "" {
-				return nil, fmt.Errorf("初始化资料库结构失败，已保留升级前的副本（%s）：%w", snapshot, err)
+				// 带上副本路径：只说「失败」等于让用户自己去找退路。
+				// **走 errtext.Wrap**，不自己拼「：%w」——那样会把底层英文原文拼进用户消息，
+				// check_go_error_messages.py 当场拦下（本轮云端就是这条红）。
+				return nil, errtext.Wrap("初始化资料库结构失败（已保留升级前的副本："+snapshot+"）", err)
 			}
 			return nil, errtext.Wrap("初始化资料库结构失败", err)
 		}
