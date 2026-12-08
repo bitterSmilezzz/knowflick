@@ -24,13 +24,17 @@ Get-FileHash .\KnowFlick-Workbench-<版本>-windows-x64.exe -Algorithm SHA256
 # 与 SHA256SUMS.txt 中对应行比对
 ```
 
-0.9 起 Release 还会带 GitHub 构建 provenance，可用：
+每个 Workbench Release 还带 GitHub 构建 provenance，可以用它核对**这个文件确实由本仓 CI 构建**，
+而不是别人上传的同一份名字：
 
 ```sh
 gh attestation verify KnowFlick-Workbench-<版本>-macos-arm64.dmg --repo bitterSmilezzz/knowflick
 ```
 
-（0.1.0 尚无 attestation；该命令从 0.9 起可用。）
+（2026-12-09 逐个**跑过**`gh attestation verify`：`workbench-v0.9.0-rc1`、`workbench-v0.9.0-rc2`
+两个 Release 验得通；**`workbench-v0.1.0` 验不通**——产物本身没问题（它的 SHA-256 与 Release
+记录的 digest 一致），缺的是那一刻没有产生 provenance，所以对它只能说「没有可验证的来源」。
+链路上的分界是 0.9 第一批（rc1 / rc2），不是 0.1.0。）
 
 ## macOS
 

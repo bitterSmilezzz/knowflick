@@ -182,3 +182,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./tools/assemble_workbench_release.sh --tag "$GITHUB_REF_NAME" --artifacts-dir artifacts --out out --publish
+
+      # 上传成功 ≠ 用户能核对来源。0.1.0 就是这样漏掉的：产物传上去了，
+      # `gh attestation verify` 对它返回 404，而没有任何一步在发布后验过。
+      # 这里对刚发布的 tag 真跑一次，两项都必须过（完整性 + 来源）。
+      - name: 核对已发布产物的完整性与来源
+        if: startsWith(github.ref, 'refs/tags/workbench-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/verify_release_provenance.py --require "$GITHUB_REF_NAME"

@@ -189,6 +189,29 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 `internal/library/upgrade_snapshot.go`，且产品目前**没有**「装回旧版」这条路——`user_version`
 更高会被直接拒绝）。
 
+## 发布来源可验证性：三个版本，三种结论（2026-12-09）
+
+WP11 的门槛写着「attestation 验证命令成功」，但发布 workflow 里**没有任何一步在发布之后
+真的跑过这条命令**。补上 `tools/verify_release_provenance.py` 之后，第一次跑就把话说清楚了：
+
+| Release | 产物完整性（SHA-256 对得上 Release 的 digest） | 来源（`gh attestation verify`） |
+| --- | --- | --- |
+| `workbench-v0.1.0` | **一致** | **不可验证**（HTTP 404，那个版本没产生 provenance） |
+| `workbench-v0.9.0-rc1` | 一致 | 可验证 |
+| `workbench-v0.9.0-rc2` | 一致 | 可验证 |
+
+**这两列必须分开读**，而且我中途读错过一次：先按「Release 有没有 attestation」去查，
+三个都显示有，就写进了安装指南说「0.1.0 也能验证」；改成真的跑 `gh attestation verify`
+才发现 0.1.0 返回 404——查询接口能查到 bundle，不等于 verify 能通过。
+安装指南已改回准确说法（`docs/INSTALL_UNSIGNED.md`）：链路上的分界是 0.9 第一批，
+不是 0.1.0；对 0.1.0 只能说「没有可验证的来源」，不能说「产物有问题」（它的字节没问题）。
+
+工具的判据也按这个分：历史版本验不通**不报红**（追溯不了），但必须点名；
+只有 `--require` 指定的版本（发布流程里就是刚发的那个）两项都必须过。
+退化验证：`--require workbench-v0.1.0` 立刻报「是本次必须可验证的版本，但 provenance 验不通」并退出 1。
+
+**它不覆盖**：Windows / Linux 产物（ADR-0044 下暂缓）；attestation 之外的双重签名或公证。
+
 ## E3 macOS arm64：自动取证能覆盖到哪
 
 两个脚本分别管「安装/首启」与「首启五步业务闭环」，都只认 AX 树、文件系统、数据库三种证据。
@@ -477,6 +500,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `54f9154f`（2026-12-09） | [48142457270](https://github.com/bitterSmilezzz/knowflick/actions/runs/48142457270) | 第二十五轮四项全绿（CI 步骤改名 + 事务内 PRAGMA 用例之后）。 |
 | `14cd38f7`（2026-12-09） | [48144078749](https://github.com/bitterSmilezzz/knowflick/actions/runs/48144078749) | **失败**：前端守卫 `check_go_error_messages.py` 报 `library.go` 把底层错误直接拼进用户消息（`…（%s）：%w`，会半中半英）。根因是我为「提示带上副本路径」自拼了字符串，绕过了 `errtext.Wrap` 的口径。修正提交 `1728c982`。**该轮 run 的最终结论是 `cancelled`，要分三段读**：前端守卫在 19:38:18 就已失败（真实红灯，根因如上）；Go 单测跑到 19:43:18 被下一轮 `48145333716` 按 `concurrency.cancel-in-progress` 取消——**不是失败，也不是通过，不能算作结论**；同轮竞态与冒烟 success。 |
 | `a0280c22`（2026-12-09） | [48145333716](https://github.com/bitterSmilezzz/knowflick/actions/runs/48145333716) | 第二十七轮**四项全绿**（`errtext.Wrap` 修正之后）。这一轮把上一轮被取消的 Go 单测补上了：`1728c982` 修好文案、`9931a0b3` 把 Go 文案守卫也放进 go 分片，两项在同一轮一起验过。 |
+| `316f057c`（2026-12-09） | [48150504824](https://github.com/bitterSmilezzz/knowflick/actions/runs/48150504824) | 第二十八轮**四项全绿**（从已发布版本升级 + 逐字比对之后）。 |
 
 **同一分支连开两轮会互相取消**（2026-12-09 实测）：`workbench.yml` 的 `concurrency.cancel-in-progress: true`
 按 `workflow-ref` 分组，后一轮启动时会取消前一轮正在跑的 job。本轮 `48138631655` 的 Go 单测

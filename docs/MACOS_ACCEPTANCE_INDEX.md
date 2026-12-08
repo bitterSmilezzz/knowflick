@@ -16,6 +16,7 @@
 | **从已发布版本升级** | `python3 tools/verify_published_upgrade.py --from-tag workbench-v0.1.0 --new-binary <产物二进制>` | 下载 Release 里已发布的 DMG（默认 `workbench-v0.1.0`）→ 用**那个版本自己的二进制**建库（表结构由它决定，不是照文档仿的）→ 按该版本表结构写入内容 → 换当前产物升级 → 逐字比对；同时证明老产物是 arm64 且可执行 | 只验 `--from-tag` 指定的那一版（不是所有历史版本）；不经过 GUI 点击；升级失败后的回退靠升级前字节快照 |
 | 写入中强杀 / 双开 | `python3 tools/verify_wal_crash.py --binary <产物二进制>` | SIGKILL 后库可只读打开且完整；两进程同写最终值属于某一方 | 真实磁盘写满、断电、跨机器双开 |
 | 产物体积与内存 | `python3 tools/verify_release_baseline.py --dmg <安装包> --app <解出的 .app>` | DMG 体积与 physical footprint 在基线内（同时报 RSS 口径并说明差异） | 冷启动到「窗口出现」（需 AX，本会话拿不到） |
+| **发布来源与完整性** | `python3 tools/verify_release_provenance.py --require <刚发布的 tag>`（`--all` 审计全部） | 已发布产物的 SHA-256 与 Release 记录的 digest 一致，且 `gh attestation verify` 通过——**两件事分开判** | 只覆盖 `workbench-v*` 的 macOS arm64 DMG；历史版本的 provenance 追溯不了（`0.1.0` 实测不可验证） |
 | Go 后端门禁 | `./tools/verify_workbench.sh go` | 单测、竞态、构建入口、桥接类型检查 | 真实 IMAP / WebDAV / S3 对端 |
 
 ## 二、需要外部条件（有前提才跑）
