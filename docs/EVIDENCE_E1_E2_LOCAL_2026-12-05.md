@@ -811,6 +811,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `14cd38f7`（2026-12-09） | [48144078749](https://github.com/bitterSmilezzz/knowflick/actions/runs/48144078749) | **失败**：前端守卫 `check_go_error_messages.py` 报 `library.go` 把底层错误直接拼进用户消息（`…（%s）：%w`，会半中半英）。根因是我为「提示带上副本路径」自拼了字符串，绕过了 `errtext.Wrap` 的口径。修正提交 `1728c982`。**该轮 run 的最终结论是 `cancelled`，要分三段读**：前端守卫在 19:38:18 就已失败（真实红灯，根因如上）；Go 单测跑到 19:43:18 被下一轮 `48145333716` 按 `concurrency.cancel-in-progress` 取消——**不是失败，也不是通过，不能算作结论**；同轮竞态与冒烟 success。 |
 | `a0280c22`（2026-12-09） | [48145333716](https://github.com/bitterSmilezzz/knowflick/actions/runs/48145333716) | 第二十七轮**四项全绿**（`errtext.Wrap` 修正之后）。这一轮把上一轮被取消的 Go 单测补上了：`1728c982` 修好文案、`9931a0b3` 把 Go 文案守卫也放进 go 分片，两项在同一轮一起验过。 |
 | `316f057c`（2026-12-09） | [48150504824](https://github.com/bitterSmilezzz/knowflick/actions/runs/48150504824) | 第二十八轮**四项全绿**（从已发布版本升级 + 逐字比对之后）。 |
+| `fa5f8b43`（2026-12-09） | [48172246502](https://github.com/bitterSmilezzz/knowflick/actions/runs/48172246502) | 第四十二轮**四项全绿**（跨端守卫进 go 分片 + 门禁全绿记录之后）。 |
 | `f9661fc1`（2026-12-09） | [48170855973](https://github.com/bitterSmilezzz/knowflick/actions/runs/48170855973) | 第四十一轮**四项全绿**（33 道守卫补全测试之后）。 |
 | `f359a30b`（2026-12-09） | [48169702647](https://github.com/bitterSmilezzz/knowflick/actions/runs/48169702647) | 第四十轮**四项全绿**（分片归属守卫两次失效修正 + 补测试 + 测验三节分工之后）。 |
 | `be3322f2`（2026-12-09） | [48168438002](https://github.com/bitterSmilezzz/knowflick/actions/runs/48168438002) | 第三十九轮**四项全绿**（剪藏 Cookie 守卫 + 隐私逐条核对之后）。 |
