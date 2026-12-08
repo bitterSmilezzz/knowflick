@@ -59,7 +59,19 @@ def main() -> int:
              "本守卫按\"go 分片延伸到文件尾\"取范围，该假设已不成立，请先核对结构。",
              file=sys.stderr)
         return 1
-    go_block = text[go_start:]
+    # go 分片**不延伸到文件尾**：它在自己的 `fi` 处结束（2026-12-09 实测：139–204 行），
+    # 之后还有 web 分片的其它段落（例如 check_go_error_messages 在 371 行也跑一次）。
+    # 上一版取 text[go_start:] 到文件尾，于是"移除 go 分片里那一行"仍能通过——
+    # 因为 371 行那处把名字又补了回来。这个反向验证救了这条守卫。
+    go_end = -1
+    for line in text[go_start:].splitlines(keepends=True):
+        go_end = (go_end + len(line)) if go_end >= 0 else len(line)
+        if line.strip() == "fi":
+            break
+    if go_end <= 0:
+        emit("::error::找不到 go 分片结尾的 fi", file=sys.stderr)
+        return 1
+    go_block = text[go_start:go_start + go_end]
     web_block = text[web_start:go_start]
     problems = []
     for guard in GO_SCOPE_GUARDS:
