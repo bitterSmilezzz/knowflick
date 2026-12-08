@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""产物体积与常驻内存基线：给 WP10 一条可复跑的命令。
+
+为什么需要：发布记录里写着「冷启动 775 ms、常驻内存 73 MB、DMG 13.1 MB」，
+但那是 2026-12-02 的一次性实测，没有脚本。包体与内存是**每次发版都该重测**的数字——
+一个依赖升级或一张底图复制两份，就会让它变，而没人会为此重跑记录里那句「13.1 MB」。
+
+判据（与发布记录同口径，超了就红）：
+  · DMG 体积 ≤ 上限（默认 20 MB；当前 13 MB 量级，留出余量但不留一个数量级）
+  · 启动 10 秒后的主进程 RSS ≤ 上限（默认 200 MB；当前 73 MB）
+冷启动到「窗口出现」需要 AX 读窗口，本会话拿不到窗口级 AX（连 Finder 都返回 -1719），
+所以那一项**不在这里测**，仍以发布记录里的记录为准，并标明它无法自动复跑。
+"""
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from windows_console import emit  # noqa: E402
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="产物体积与常驻内存基线")
+    parser.add_argument("--dmg", required=True, help="安装包路径")
+    parser.add_argument("--app", required=True, help="已解出的 .app 路径")
+    parser.add_argument("--max-dmg-mb", type=float, default=20.0)
+    parser.add_argument("--max-rss-mb", type=float, default=120.0, help="physical footprint 上限（MB）")
+    parser.add_argument("--settle-seconds", type=float, default=10.0)
+    args = parser.parse_args()
+
+    dmg = Path(args.dmg)
+    app = Path(args.app)
+    if not dmg.exists():
+        emit(f"::error::找不到安装包：{dmg}", file=sys.stderr)
+        return 1
+    binary = app / "Contents" / "MacOS" / "KnowFlick"
+    if not binary.exists():
+        emit(f"::error::找不到可执行文件：{binary}", file=sys.stderr)
+        return 1
+
+    dmg_mb = dmg.stat().st_size / (1024 * 1024)
+    problems = []
+    if dmg_mb > args.max_dmg_mb:
+        problems.append(f"DMG {dmg_mb:.1f} MB 超过上限 {args.max_dmg_mb} MB")
+
+    # 常驻内存：隔离数据目录启动，等它稳定后读主进程 RSS。
+    workdir = Path(tempfile.mkdtemp(prefix="kf-mem-"))
+    env = dict(os.environ, KNOWFLICK_DEBUG_DATA_ROOT=str(workdir))
+    process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(args.settle_seconds)
+        if process.poll() is not None:
+            problems.append(f"应用在 {args.settle_seconds:.0f} 秒内退出了（退出码 {process.returncode}）")
+            rss_mb = 0.0
+        else:
+            # **用 physical footprint 而不是 ps 的 RSS**（2026-12-09 实测更正）：
+            # 这个构建的 WebView 在进程内，ps 的 RSS 会把 WebKit 预留的 4 GB JS VM 地址空间
+            # 计入，报出 121 MB；而 vmmap 的 physical footprint 只有 38 MB。
+            # 拿 RSS 做验收会得出「内存涨了 47 MB」的错误结论，也会让上限设得毫无意义。
+            rss_mb = 0.0
+            footprint_mb = 0.0
+            result = subprocess.run(["vmmap", "-summary", str(process.pid)],
+                                    capture_output=True, text=True, timeout=60)
+            for line in result.stdout.splitlines():
+                if line.startswith("Physical footprint:") and "peak" not in line:
+                    raw = line.split(":")[-1].strip().rstrip("M").strip()
+                    try:
+                        footprint_mb = float(raw)
+                    except ValueError:
+                        footprint_mb = 0.0
+            ps_result = subprocess.run(["ps", "-o", "rss=", "-p", str(process.pid)],
+                                       capture_output=True, text=True, timeout=20)
+            ps_raw = ps_result.stdout.strip()
+            rss_mb = int(ps_raw) / 1024 if ps_raw.isdigit() else 0.0
+            if footprint_mb == 0.0:
+                problems.append("读不到 physical footprint（vmmap 失败），不能改用 RSS 冒充")
+            elif footprint_mb > args.max_rss_mb:
+                problems.append(f"物理占用 {footprint_mb:.0f} MB 超过上限 {args.max_rss_mb} MB")
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+    if problems:
+        for problem in problems:
+            emit(f"::error::{problem}", file=sys.stderr)
+        return 1
+    emit(f"DMG {dmg_mb:.1f} MB、物理占用 {footprint_mb:.0f} MB（均在基线内；"
+         f"；同为 RSS 口径为 {rss_mb:.0f} MB——WebKit 预留的地址空间会计入 RSS，"
+         "与发布记录里的 73 MB 不是同一口径，比较时要说清；冷启动到窗口出现需 AX，本会话拿不到)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
