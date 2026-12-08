@@ -8,11 +8,21 @@
 比对用户可见的内容抽样 → 确认源库字节未变。任何一步不符就红。
 
 **绝不写用户库**：脚本只拷贝，最后用 SHA-256 证明源文件没被动过。
+2026-12-09 对真实用户库实测：跑前跑后 SHA-256 都是 65e133d3…，完全一致。
 
 用法：
   python3 tools/verify_library_upgrade.py \\
     --library "$HOME/Library/Application Support/KnowFlick/store/knowflick.db" \\
     --binary apps/workbench-go/bin/knowflick
+
+**证明什么**：给定的这份老库经当前二进制的可写入口升级后，用户可见字段逐字未变、
+行数一致、`quick_check=ok`、无外键违例，且源文件字节没被动过。
+
+**不能证明什么**：
+- 不证明「从某个已发布版本」升级——那要 `tools/verify_published_upgrade.py`（用老版本自己的二进制建库）；
+- 不证明迁移失败后的回退（那靠升级前字节快照，见 `tools/verify_upgrade_rollback.py`）；
+- 不覆盖迁移中途写坏数据的情形（快照只能回到打开前的状态）；
+- 不经过 GUI。
 """
 import argparse
 import contextlib

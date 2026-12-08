@@ -18,6 +18,16 @@
 用法：
   python3 tools/verify_release_provenance.py --require workbench-v0.9.0-rc2
   python3 tools/verify_release_provenance.py --all      # 审计所有历史版本
+
+**证明什么**：某个 Release 的 macOS arm64 DMG —— 下载后字节与 Release 记录的 digest 一致，
+且 `gh attestation verify` 通过（即确由本仓 CI 在该 tag 上构建）。
+
+**不能证明什么**：
+- 不覆盖 Windows / Linux 产物（ADR-0044 下暂缓，本仓不产出）；
+- 不覆盖「产物与本 tag 的源码是否一致」——attestation 绑的是构建 workflow 与 commit，
+  不是源码审阅；
+- 不证明产物**安全**或有签名（ad-hoc 签名仍在，公证没有）；
+- 历史版本 404 是追溯不了，不说明当时构建有问题。
 """
 import argparse
 import hashlib
