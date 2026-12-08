@@ -45,7 +45,10 @@ def probe(model):
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": "只回复两个字：可用"}], "max_tokens": 64}).encode()
     try:
         payload = get(ENDPOINT, body)
-    except (urllib.error.URLError, json.JSONDecodeError):
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+        # TimeoutError 不是 URLError 的子类（socket 层抛的），只捕 URLError 会让
+        # 「中转一时慢」崩成 Traceback——2026-12-09 实测：门禁里的 test_windows_console
+        # 会实跑本脚本，中转超时就让整条 web 门禁无故红掉。探测不到应当是 0 分，不是崩。
         return 0
     for choice in payload.get("choices") or []:
         score = judge_message(choice.get("message") or {})

@@ -25,6 +25,44 @@ judge = MODULE.judge_message
 rank = MODULE.rank_models
 
 
+
+class ProbeFailureModeTest(unittest.TestCase):
+    """探测失败必须是 0 分，不能崩——门禁会实跑本脚本（test_windows_console）。
+
+    2026-12-09 实测：中转一时变慢，probe 只捕 URLError，而 socket 层抛的是 TimeoutError
+    （**不是** URLError 的子类），于是整条 web 门禁无故红掉。
+    """
+
+    def _with_get(self, fake):
+        original = MODULE.get
+        MODULE.get = fake
+        try:
+            return MODULE.probe("any/model")
+        finally:
+            MODULE.get = original
+
+    def test_timeout_returns_zero(self):
+        def boom(*args, **kwargs):
+            raise TimeoutError("timed out")
+        self.assertEqual(self._with_get(boom), 0)
+
+    def test_oserror_returns_zero(self):
+        def boom(*args, **kwargs):
+            raise OSError("network down")
+        self.assertEqual(self._with_get(boom), 0)
+
+    def test_urlerror_returns_zero(self):
+        import urllib.error
+
+        def boom(*args, **kwargs):
+            raise urllib.error.URLError("refused")
+        self.assertEqual(self._with_get(boom), 0)
+
+    def test_timeout_is_not_urlerror_subclass(self):
+        # 钉住根因：以为「捕 URLError 就够了」时，这里点明两者无关。
+        import urllib.error
+        self.assertFalse(issubclass(TimeoutError, urllib.error.URLError))
+
 class JudgeMessageTest(unittest.TestCase):
     def test_body_only_is_plain(self):
         self.assertEqual(judge({"content": "可用"}), 2)

@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""门禁实际调用的脚本，改了必须能触发云端门禁——否则「改完没人验」。
+"""门禁与 workflow 的 paths 必须互相对账——两个方向都要。
 
-为什么需要（2026-12-09 实测）：`workbench.yml` 的 `paths` 是**一份手写清单**，
-门禁里新增一道 `check_*.py` 时，没人会记得同步它。我加了六道新守卫、又挪过一道，
-结果其中五道根本不在触发路径里——**只改它们时云端门禁不会启动**，
-而本机门禁照样绿（它不看 paths），于是「本机绿、云端没跑」这件事没有任何东西会报。
+**方向一：门禁调用的脚本，改了要能触发云端门禁。**
+为什么需要（2026-12-09 实测）：`workbench.yml` 的 `paths` 是一份手写清单，
+门禁里新增一道 `check_*.py` 时没人会记得同步它。我加了六道新守卫、又挪过一道，
+结果 61 个里 26 个根本不在触发路径里——**只改它们时云端门禁不会启动**，
+而本机门禁照样绿（它不看 paths），于是「本机绿、云端没跑」没有任何东西会报。
 
-判据：`tools/verify_workbench.sh` 里出现的每个 `tools/(check|test|verify)_*.{py,sh,mjs}`
-脚本，必须被 `workbench.yml` 的 `push.paths` **或** `pull_request.paths` 覆盖；
-两者都不覆盖就报红并点名。
+**方向二：`tools/` 下的守卫与它们的测试，必须真被门禁执行。**
+这是同一类漏检的另一半：`test_check_go_error_messages.py`、`test_check_go_guard_coverage.py`、
+`test_check_no_cookie_jar.py` 三道**已经登记在 paths 里**，却从没被任何门禁步骤调用——
+登记了却不跑，比没登记更容易骗人（看到 paths 里有点头就走）。
+方向一只能看「门禁里出现了哪些脚本」，看不到「哪些脚本没进门禁」，所以两个方向都要。
 
-两类例外，各自要写理由（写在 `EXEMPT` 里，不许静默跳过）：
-  · 该脚本在门禁里是**显式开关**调用的（默认 skip），云端从来不会执行它；
-  · 该脚本只在 macOS 本机可用，云端即使触发了也跑不了（本机验收类）。
+两类例外各自写理由（`EXEMPT`），不许静默跳过：该脚本在门禁里由显式开关调用、
+或只在 macOS 本机可用（云端触发了也跑不了）。
 
 不写 `tools/**` 是刻意的：那会让任何工具改动都烧这条 workflow 的额度。
-所以这条守卫是「清单」与「门禁」之间的对账，不是诱惑大家偷懒放宽过滤。
+这条守卫是清单与门禁之间的对账，不是放宽过滤的许可。
 """
 import re
 import sys
@@ -29,6 +31,8 @@ from windows_console import emit  # noqa: E402
 GATE = ROOT / "tools" / "verify_workbench.sh"
 WORKFLOW = ROOT / ".github" / "workflows" / "workbench.yml"
 SCRIPT = re.compile(r"tools/(?:check|test|verify)_[A-Za-z0-9_]+[.]?(?:py|sh|mjs)")
+# 方向二只看守卫与守卫测试：verify_* 里多数是只能本机跑的验收，不在此列。
+GUARD_GLOB = ("check_*.py", "test_check_*.py")
 
 EXEMPT = {
     "tools/verify_unsigned_install.py":
@@ -48,8 +52,22 @@ def gate_scripts() -> list[str]:
     return sorted({match for match in SCRIPT.findall(text) if (ROOT / match).exists()})
 
 
+def guards_on_disk() -> list[str]:
+    """tools/ 下所有守卫与其测试（相对仓库根的路径）。"""
+    found = []
+    for pattern in GUARD_GLOB:
+        for path in sorted((ROOT / "tools").glob(pattern)):
+            found.append(f"tools/{path.name}")
+    return found
+
+
 def uncovered(scripts, patterns) -> list[str]:
     return [name for name in scripts if not any(matches(name, pattern) for pattern in patterns)]
+
+
+def unreferenced(candidates, referenced) -> list[str]:
+    """在磁盘上、却不被门禁引用的守卫/测试。"""
+    return [name for name in candidates if name not in referenced]
 
 
 def main() -> int:
@@ -71,25 +89,32 @@ def main() -> int:
 
     problems = []
     for name in uncovered(scripts, push + pull):
-        if name in EXEMPT:
+        if name in EXEMPT or name in LOCAL_ONLY:
             continue
-        if name in LOCAL_ONLY:
+        problems.append(f"{name} 被门禁实际调用，但改了它不会触发云端门禁"
+                        f"（既不在 push.paths 也不在 pull_request.paths）。"
+                        f"加进 workbench.yml 的 paths，或在 EXEMPT 里写明理由")
+
+    # 方向二：磁盘上的守卫必须真被门禁执行过——登记在 paths 里不等于跑过。
+    guard_text = GATE.read_text(encoding="utf-8")
+    for name in unreferenced(guards_on_disk(), scripts):
+        if name in EXEMPT or name in LOCAL_ONLY:
             continue
-        if name in EXEMPT:
+        # 只要求在门禁里出现（被 run_step 或 python3 -m unittest discover 调用）
+        if Path(name).name in guard_text:
             continue
-        problems.append(name)
+        problems.append(f"{name} 没有被任何门禁步骤调用——登记在 paths 里不等于跑过，"
+                        f"接进 verify_workbench.sh 或在 EXEMPT 里写明理由")
 
     if problems:
-        for name in problems:
-            emit(f"::error::{name} 被门禁实际调用，但改了它不会触发云端门禁"
-                 f"（既不在 push.paths 也不在 pull_request.paths）。"
-                 f"加进 workbench.yml 的 paths，或在 EXEMPT 里写明理由", file=sys.stderr)
+        for problem in problems:
+            emit(f"::error::{problem}", file=sys.stderr)
         return 1
 
     covered = [n for n in scripts if n not in EXEMPT and n not in LOCAL_ONLY]
-    emit(f"触发路径覆盖完整：门禁调用 {len(scripts)} 个脚本，"
-         f"{len(covered)} 个已登记在 paths 里，{len(EXEMPT)} 个显式豁免、"
-         f"{len(LOCAL_ONLY)} 个仅本机可用")
+    emit(f"门禁与 paths 双向对账通过：门禁调用 {len(scripts)} 个脚本，"
+         f"{len(covered)} 个已登记、{len(EXEMPT)} 个显式豁免、{len(LOCAL_ONLY)} 个仅本机；"
+         f"磁盘上 {len(guards_on_disk())} 道守卫与其测试全部被门禁执行")
     return 0
 
 

@@ -162,6 +162,11 @@ if [ "$SCOPE" != web ]; then
   run_step "门禁分片归属" python3 "$ROOT/tools/check_gate_scopes.py"
   # 那道守卫连续两次静默失效，两次都靠手工反向验证才发现——现在有可复跑的测试。
   run_step "分片归属守卫的反向测试" python3 "$ROOT/tools/test_check_gate_scopes.py"
+  # 这三道测试一直没接进门禁——它们已登记在 workflow 的 paths 里，却从没被执行过。
+  # 是 check_gate_paths_coverage 的「守卫与测试都要在门禁里」这条判据抓出来的。
+  run_step "注释引用守卫的反向测试（Go 侧守卫）" python3 "$ROOT/tools/test_check_go_error_messages.py"
+  run_step "无遥测守卫的 Go 侧归属测试" python3 "$ROOT/tools/test_check_go_guard_coverage.py"
+  run_step "剪藏不带 Cookie 守卫的反向测试" python3 "$ROOT/tools/test_check_no_cookie_jar.py"
   # 「读 Go 的守卫必须有归属结论」——靠印象找漏了四次，改成枚举。
   # 它自己也在 go 分片里跑（测试在 web 分片）。
   run_step "读 Go 的守卫都有归属结论" python3 "$ROOT/tools/check_go_guard_coverage.py"
@@ -361,6 +366,10 @@ fi
   # 门禁调用的脚本改了必须能触发云端门禁——2026-12-09 实测 61 个里 26 个没登记，
   # 只改它们时云端不会启动，而本机照样绿（本机不看 paths）。它自己也在 paths 里。
   python3 tools/check_gate_paths_coverage.py
+  # 门禁脚本自己必须语法正确：我用拼字符串的方式改它时漏过一个闭合引号，
+  # 结果整条脚本在 442 行报 unexpected EOF——而那道守卫当时是绿的（它只看调用了谁）。
+  # bash -n 只解析不执行，0.01 秒。
+  bash -n tools/verify_workbench.sh
   python3 -m unittest discover -s tools -p test_check_gate_paths_coverage.py
   # 「不内置遥测」是对用户的承诺；悄悄加一个上报端点，没有任何测试会红。
   # 这条只认字面量（动态目标看不到），跑绿时它会明说"本次没有可比对的字面量"，
