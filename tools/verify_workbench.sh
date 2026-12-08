@@ -300,6 +300,23 @@ fi
   # 老库升级的逐字比对：只比行数会放过「行数一样但字段被改」这类安静的损坏。
   # 反向测试里有一条钉住实测过的漏检（手写列清单漏了 cards.interval_days）。
   python3 -m unittest discover -s tools -p test_verify_library_upgrade.py
+  # 「未公证会被拦下、xattr 之后能启动」这两句一直只写在指南里，没被执行过——
+  # 之前装的是 curl 下载的包（不带隔离属性），"会被拦下"那一步根本没发生。
+  # 这里用打包缓存里的 DMG 跑一次；拿不到就跳过并说明（不让门禁变成必须有网才能跑）。
+  # 需要一次真实启动，所以给足超时，并与浏览器冒烟错开（门禁已按套件串行）。
+  # 需要一次真实 GUI 启动（约 20 秒）且依赖一个已发布安装包，所以**不进每次门禁**：
+  # 默认跳过，用 KF_UNSIGNED_INSTALL=1 显式请求。文档索引里仍列为可复跑条目。
+  if [ "${KF_UNSIGNED_INSTALL:-0}" = "1" ]; then
+    if [ -f "$ROOT/.scratch/published-upgrade/rc2.dmg" ]; then
+      run_step "无签名安装指南（隔离属性 + xattr 启动）" \
+        python3 "$ROOT/tools/verify_unsigned_install.py" --dmg "$ROOT/.scratch/published-upgrade/rc2.dmg"
+    else
+      echo "::error::KF_UNSIGNED_INSTALL=1 但找不到 .scratch/published-upgrade/rc2.dmg" >&2
+      exit 1
+    fi
+  else
+    echo "SKIP 无签名安装指南验收：默认不跑（设 KF_UNSIGNED_INSTALL=1 显式请求；需一次真实启动）"
+  fi
   python3 -m unittest discover -s tools -p test_check_about_entry.py
   python3 -m unittest discover -s tools -p test_check_release_notes_sections.py
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。

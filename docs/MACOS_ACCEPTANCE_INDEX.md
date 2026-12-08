@@ -8,6 +8,7 @@
 | 工具 | 命令 | 证明什么 | 不能证明什么 |
 | --- | --- | --- | --- |
 | 安装/首启/单实例/品牌/许可 | `./tools/verify_macos_acceptance.sh --dmg <安装包>` | DMG 能装、签名有效、隔离首启建库（`quick_check=ok`、`user_version=1`）、单实例含窗口、app 名与许可随包 | ⌥Space 真键盘、Finder 拖放、VoiceOver、标点排印（本会话拿不到窗口级 AX，记 SKIP） |
+| **无签名安装指南（可自动化那条）** | `python3 tools/verify_unsigned_install.py --dmg <安装包>` | 打上浏览器下载的隔离属性后 `spctl` 判 rejected；`xattr -dr com.apple.quarantine` 之后应用**能启动并建库** | 右键「打开」与「系统设置 → 仍要打开」两条 GUI 路径（需真人点系统弹窗）；`spctl` 清掉隔离属性后仍 rejected 属正常，不代表装不上 |
 | 单实例（独立入口） | `./tools/verify_single_instance_macos.sh` | 组装最小 `.app`，断言第二实例快速退出且只剩一个进程（与被测对象一致） | 窗口是否被前置（macOS 14+ 弃用了强制激活，自动化里 frontmost 不保证切换） |
 | 隔离重装 | `./tools/verify_macos_acceptance.sh --reinstall-only --dmg <安装包>` | 移走包再装回后，同一库的笔记/卡片读取一致、SHA-256 一致、`integrity_check=ok` | 经 Finder 安装、重装后由界面打开原库 |
 | 首启业务闭环 | `./tools/verify_firstrun_five_steps.sh` | 导入 → 转卡 → 牌堆 → 评分幂等 → 导出可读备份（走真实服务层） | 界面上的测验页与真人交互 |
