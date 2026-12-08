@@ -154,6 +154,8 @@ if [ "$SCOPE" != web ]; then
   # 之前它们只挂在 web 分片里，正是「结构性漏检」——同一类问题我上一轮刚修过。
   run_step "备份不遍历库目录" python3 "$ROOT/tools/check_backup_no_walk.py"
   run_step "无遥测（硬编码端点）" python3 "$ROOT/tools/check_no_telemetry.py"
+  # 这两道守卫此前只有代码没有可复跑用例（33 道 check_*.py 里缺测试的 4 道之一）。
+  run_step "无遥测守卫的反向测试" python3 "$ROOT/tools/test_check_no_telemetry.py"
   # 「守 Go 代码的检查必须在 go 分片里」这条规律我犯过两次（check_go_error_messages
   # 一次、backup_no_walk 与 no_telemetry 一次）。放错分片不会报错，只会静默不执行，
   # 而本机 all 分片照样跑——所以"本机绿"证明不了分片正确。交给守卫。
@@ -314,6 +316,7 @@ fi
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
   python3 tools/check_acceptance_index.py
+  python3 tools/test_check_acceptance_index.py
   # 老库升级的逐字比对：只比行数会放过「行数一样但字段被改」这类安静的损坏。
   # 反向测试里有一条钉住实测过的漏检（手写列清单漏了 cards.interval_days）。
   python3 -m unittest discover -s tools -p test_verify_library_upgrade.py
