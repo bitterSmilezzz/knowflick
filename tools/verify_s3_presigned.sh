@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # S3 预签名适配器在真实 S3 兼容服务上的验证（E1 的另一条腿）。
-# 只能验 GET：rclone link 只签发 GET，实测对该链接发 PUT 会 403。
+# GET 用 rclone link 签发的链接即可；**PUT 另走 tools/presign_s3_url.py**（标准库 SigV4），
+# 因为 rclone link 只签发 GET、对那条链接发 PUT 会 403——这曾让本脚本看起来"只验了 GET"，
+# 实际第 57 行起专门验了预签名 PUT（上传后读回，实测 20 字节）。
 # 用法：tools/verify_s3_presigned.sh（0 通过 / 1 失败 / 2 缺依赖）
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
