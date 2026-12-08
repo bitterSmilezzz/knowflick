@@ -37,6 +37,11 @@ GO_SCOPE_GUARDS = (
     "check_backup_no_walk.py",
     "check_no_telemetry.py",
     "check_no_cookie_jar.py",
+    # 跨端一致性：这几道同时对照 Go 表与前端表，改任一端都该跑。
+    # 它们原先只在 web 分片里，于是「只改 Go 的 shortcut_table.go / 服务方法名」
+    # 时不会被执行——与上面四道同类。实测耗时 0.02–0.03s，放进 go 分片几乎无成本。
+    "check_command_parity.py",
+    "check_shortcut_parity.py",
 )
 
 

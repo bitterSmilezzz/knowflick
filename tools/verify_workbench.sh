@@ -165,6 +165,10 @@ if [ "$SCOPE" != web ]; then
   # PRIVACY.md 写着剪藏「不带 Cookie」，靠的是 http.Client 不配 Jar 这个默认行为。
   # 有人为了记住登录态顺手加一个 Jar，第三方 Cookie 就会静默随请求出去。
   run_step "剪藏不带 Cookie" python3 "$ROOT/tools/check_no_cookie_jar.py"
+  # 跨端一致性：命令表要对照 Go 服务方法、快捷键要对照 Go 菜单表。
+  # 只改 Go 那半边时，这两道原先（只在 web 分片）不会跑。耗时 ~0.03s。
+  run_step "命令表与 Go 服务方法一致" python3 "$ROOT/tools/check_command_parity.py"
+  run_step "快捷键单一口径" python3 "$ROOT/tools/check_shortcut_parity.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
