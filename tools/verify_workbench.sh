@@ -169,6 +169,9 @@ if [ "$SCOPE" != web ]; then
   # 只改 Go 那半边时，这两道原先（只在 web 分片）不会跑。耗时 ~0.03s。
   run_step "命令表与 Go 服务方法一致" python3 "$ROOT/tools/check_command_parity.py"
   run_step "快捷键单一口径" python3 "$ROOT/tools/check_shortcut_parity.py"
+  # go.mod 依赖卫生与 Go 侧 source_type 写入同样只改 Go 就会变。
+  run_step "依赖卫生（go.mod）" python3 "$ROOT/tools/check_dependency_hygiene.py"
+  run_step "来源标签与 Go 写入类型" python3 "$ROOT/tools/check_source_labels.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。

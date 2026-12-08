@@ -42,7 +42,15 @@ GO_SCOPE_GUARDS = (
     # 时不会被执行——与上面四道同类。实测耗时 0.02–0.03s，放进 go 分片几乎无成本。
     "check_command_parity.py",
     "check_shortcut_parity.py",
+    # 这两道也直接读 Go 侧：go.mod（依赖卫生）与 Go 的 source_type 写入（来源标签）。
+    "check_dependency_hygiene.py",
+    "check_source_labels.py",
 )
+# 有意**不**放进来的（判断依据写在上面那段注释里，避免以后有人凭直觉补）：
+#   check_clip_parity       —— Kotlin ↔ TypeScript 规则表，改它由 shared/clip 触发，不由 Go 分片触发
+#   check_doc_consistency   —— 文档与门禁文案一致，属 web 分片
+#   check_doc_paths         —— 文档引用的仓库路径存在，属 web 分片
+#   check_capability_reality—— 文档声称 vs 实现存在，属 web 分片
 
 
 def main() -> int:
