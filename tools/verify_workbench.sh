@@ -158,6 +158,8 @@ if [ "$SCOPE" != web ]; then
   # 一次、backup_no_walk 与 no_telemetry 一次）。放错分片不会报错，只会静默不执行，
   # 而本机 all 分片照样跑——所以"本机绿"证明不了分片正确。交给守卫。
   run_step "门禁分片归属" python3 "$ROOT/tools/check_gate_scopes.py"
+  # 那道守卫连续两次静默失效，两次都靠手工反向验证才发现——现在有可复跑的测试。
+  run_step "分片归属守卫的反向测试" python3 "$ROOT/tools/test_check_gate_scopes.py"
   # PRIVACY.md 写着剪藏「不带 Cookie」，靠的是 http.Client 不配 Jar 这个默认行为。
   # 有人为了记住登录态顺手加一个 Jar，第三方 Cookie 就会静默随请求出去。
   run_step "剪藏不带 Cookie" python3 "$ROOT/tools/check_no_cookie_jar.py"
