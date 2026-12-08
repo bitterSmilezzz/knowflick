@@ -640,6 +640,67 @@ func ensureSchema(ctx context.Context, db *sql.DB) error {
 	if err := checkSchemaVersion(ctx, db); err != nil {
 		return err
 	}
+	// **整段迁移在一个事务里跑**（2026-12-09 补）：此前每一步各自自动提交，
+	// 中途任何一步失败（磁盘满、被锁、DDL 报错）都会留下「改了一半」的库，
+	// 而 user_version 还没盖章——下次打开会从中间重跑，用户既不知道发生了什么，也退不回去。
+	// 实测（sqlite3 内存库）：事务里 ALTER 成功后再执行一条必败的 DDL 并 ROLLBACK，
+	// 表结构完整回到迁移前，说明这条路径能真正提供「失败即回退」。
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	if err := migrateSchemaWithHook(ctx, tx); err != nil {
+		return err
+	}
+	// 迁移完成后再盖章，且与迁移**同一个事务**：提交成功才算升级成功。
+	current, err := schemaVersion(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if current < schemaBaselineVersion {
+		if err := stampSchemaVersion(ctx, tx, schemaBaselineVersion); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	return nil
+}
+
+// execQuerier 让迁移步骤既能跑在 *sql.DB（测试与兼容调用）上，也能跑在事务里。
+// 只有「整段在一个事务里」才能提供失败回退，所以生产路径一律传 *sql.Tx。
+type execQuerier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// 测试注入用：非测试运行恒为 0，不会触发（见 schema_migration_rollback_test.go）。
+var (
+	migrationFailAfter = 0
+	migrationBoom      error
+)
+
+// migrateSchemaWithHook 是 migrateSchema 的薄包装：只在测试注入时才换成会失败的实现。
+// 生产代码里两个钩子恒为 0/nil，走的就是 migrateSchema 本身。
+func migrateSchemaWithHook(ctx context.Context, db execQuerier) error {
+	if migrationFailAfter > 0 {
+		return migrateSchema(ctx, &failingQuerier{inner: db, calls: 0, failAfter: migrationFailAfter, boom: migrationBoom})
+	}
+	return migrateSchema(ctx, db)
+}
+
+// migrateSchema 是原先 ensureSchema 的主体：建表 + 逐列补齐 + 一次性的派生索引重建。
+// 抽出来是为了让它能被包在事务里（见 ensureSchema）。
+func migrateSchema(ctx context.Context, db execQuerier) error {
 	if _, err := db.ExecContext(ctx, SchemaSQL); err != nil {
 		return err
 	}
@@ -695,46 +756,20 @@ func ensureSchema(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if !verified {
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
+		// 整段已在外层事务里：这里用 db（即 *sql.Tx），不要再开内层事务。
+		if _, err := db.ExecContext(ctx, "INSERT OR IGNORE INTO meta VALUES ('note_chunk_revision_verified', '1')"); err != nil {
 			return err
 		}
-		inserted, err := tx.ExecContext(ctx,
-			"INSERT OR IGNORE INTO meta VALUES ('note_chunk_revision_verified', '1')")
-		if err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		affected, err := inserted.RowsAffected()
-		if err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if affected > 0 {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM note_chunk_embeddings"); err != nil {
-				_ = tx.Rollback()
-				return err
-			}
-		}
-		if err := tx.Commit(); err != nil {
+		if _, err := db.ExecContext(ctx, "DELETE FROM note_chunk_embeddings"); err != nil {
 			return err
 		}
 	}
-	// 迁移完成后再盖章（批 2-C4）：中途失败不会留下「说自己是新版、其实没迁完」的库。
-	// 只升不降：版本已经是更高值时上面 checkSchemaVersion 已经拒绝，走不到这里。
-	current, err := schemaVersion(ctx, db)
-	if err != nil {
-		return err
-	}
-	if current < schemaBaselineVersion {
-		if err := stampSchemaVersion(ctx, db, schemaBaselineVersion); err != nil {
-			return err
-		}
-	}
+	// 盖章在外层事务里完成（见 ensureSchema）：迁移与盖章同一事务，提交成功才算升级成功。
+	// 只升不降：版本已经是更高值时 checkSchemaVersion 已经拒绝，走不到这里。
 	return nil
 }
 
-func ensureColumn(ctx context.Context, db *sql.DB, table, column, ddl string) error {
+func ensureColumn(ctx context.Context, db execQuerier, table, column, ddl string) error {
 	ok, err := hasColumn(ctx, db, table, column)
 	if err != nil {
 		return err
@@ -746,7 +781,7 @@ func ensureColumn(ctx context.Context, db *sql.DB, table, column, ddl string) er
 	return err
 }
 
-func hasColumn(ctx context.Context, db *sql.DB, table, column string) (bool, error) {
+func hasColumn(ctx context.Context, db execQuerier, table, column string) (bool, error) {
 	rows, err := db.QueryContext(ctx, "PRAGMA table_info("+table+")")
 	if err != nil {
 		return false, err

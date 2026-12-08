@@ -31,7 +31,7 @@ func tooNewError(dbVersion int) error {
 }
 
 // schemaVersion 读当前 user_version。
-func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
+func schemaVersion(ctx context.Context, db execQuerier) (int, error) {
 	var v int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 		return 0, err
@@ -48,7 +48,7 @@ func readSchemaVersionForTest(ctx context.Context, db *sql.DB) (int, error) {
 //
 // PRAGMA user_version 不能用参数绑定（它是编译期常量语法），只能拼整数——
 // 这里的值来自本包常量，不接受调用方传入，避免注入面。
-func stampSchemaVersion(ctx context.Context, db *sql.DB, version int) error {
+func stampSchemaVersion(ctx context.Context, db execQuerier, version int) error {
 	if version < 0 {
 		return fmt.Errorf("结构版本不能为负：%d", version)
 	}
@@ -61,7 +61,7 @@ func stampSchemaVersion(ctx context.Context, db *sql.DB, version int) error {
 // 未来版本必须**拒绝**而不是硬跑：以后某版可能改过列的语义（例如把 is_deleted
 // 从 0/1 改成三态），按老语义写会静默写坏用户数据。**只读打开不检查**——
 // 看数据本身不写库，不该因为版本新就拒绝浏览。
-func checkSchemaVersion(ctx context.Context, db *sql.DB) error {
+func checkSchemaVersion(ctx context.Context, db execQuerier) error {
 	v, err := schemaVersion(ctx, db)
 	if err != nil {
 		return err
