@@ -8,6 +8,7 @@
 | 工具 | 命令 | 证明什么 | 不能证明什么 |
 | --- | --- | --- | --- |
 | 安装/首启/单实例/品牌/许可 | `./tools/verify_macos_acceptance.sh --dmg <安装包>` | DMG 能装、签名有效、隔离首启建库（`quick_check=ok`、`user_version=1`）、单实例含窗口、app 名与许可随包 | ⌥Space 真键盘、Finder 拖放、VoiceOver、标点排印（本会话拿不到窗口级 AX，记 SKIP） |
+| 单实例（独立入口） | `./tools/verify_single_instance_macos.sh` | 组装最小 `.app`，断言第二实例快速退出且只剩一个进程（与被测对象一致） | 窗口是否被前置（macOS 14+ 弃用了强制激活，自动化里 frontmost 不保证切换） |
 | 隔离重装 | `./tools/verify_macos_acceptance.sh --reinstall-only --dmg <安装包>` | 移走包再装回后，同一库的笔记/卡片读取一致、SHA-256 一致、`integrity_check=ok` | 经 Finder 安装、重装后由界面打开原库 |
 | 首启业务闭环 | `./tools/verify_firstrun_five_steps.sh` | 导入 → 转卡 → 牌堆 → 评分幂等 → 导出可读备份（走真实服务层） | 界面上的测验页与真人交互 |
 | 老库升级 | `python3 tools/verify_library_upgrade.py --library <老库> --binary <产物二进制>` | 真实旧库经可写入口升级后逐表行数一致、`quick_check=ok`、源库字节未变 | 从「已发布版本」升级（本机无那些安装包）、失败回滚 |
@@ -21,8 +22,12 @@
 | --- | --- | --- |
 | `tools/verify_model_endpoint_e2e.py` | 本机回环模型端点（默认 `127.0.0.1:3425`）；`KF_MODEL_E2E_MODEL` 可指定只验某一家 | 出卡、问答、原文引用三条判据；路由日志核对 `provider=… status=200` |
 | `tools/verify_sync_encryption_e2e.sh` | rclone（`serve webdav`）与可选的 wsgidav | 密文上行、服务端不见正文、另一库解密、错口令明确失败 |
-| `tools/verify_s3_presigned.sh` / `verify_webdav_prefix_e2e.sh` | rclone | 预签名 GET/PUT 真实锚点、Nextcloud 风格前缀 |
-| `apps/workbench-go/internal/mailrunner` 的真实 IMAP 用例 | 专用测试邮箱文件夹 + `KF_IMAP_E2E=1` 与账号变量 | 真实 TLS 登录、导入落库、元数据齐全、重复同步不新增 |
+| `tools/verify_s3_presigned.sh` | rclone（`serve s3`） | 预签名 GET/PUT 的真实锚点（rclone 真校验 SigV4） |
+| `tools/verify_webdav_prefix_e2e.sh` | rclone（`--baseurl`） | Nextcloud 风格的 `/remote.php/dav/files/...` 前缀下的上传/列举/读回 |
+| `tools/verify_rclone_webdav.sh` | rclone | WebDAV 备份主对象 + `.sha256` 校验文件的两个 PUT |
+| `tools/verify_sync_encryption_crossproc.sh` | rclone + 两个独立进程 | 推送端与拉取端分离：接收端现建空库、从磁盘读口令再解密拉取（更接近「另一台设备」） |
+| 真实 IMAP（`apps/workbench-go/internal/mailrunner/real_imap_e2e_test.go`） | 专用测试邮箱文件夹 + `KF_IMAP_E2E=1` 与 `KF_IMAP_HOST/USER/FOLDER/PASSWORD` | 真实 TLS 登录、导入落库、元数据（from/date/mailAccountId/uid）齐全、重复同步不新增、密码不进库 |
+| 同上：回环 TLS 夹具（`TestIMAPAcceptanceWithTLSFixture`） | 无 | **同一套判据**在自签 TLS 服务器上跑通——它证明判据本身执行过，不证明真实服务商可用 |
 
 ## 三、必须真人（自动化取不到证据）
 
