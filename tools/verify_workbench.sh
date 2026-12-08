@@ -297,6 +297,9 @@ fi
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
   python3 tools/check_acceptance_index.py
+  # 老库升级的逐字比对：只比行数会放过「行数一样但字段被改」这类安静的损坏。
+  # 反向测试里有一条钉住实测过的漏检（手写列清单漏了 cards.interval_days）。
+  python3 -m unittest discover -s tools -p test_verify_library_upgrade.py
   python3 -m unittest discover -s tools -p test_check_about_entry.py
   python3 -m unittest discover -s tools -p test_check_release_notes_sections.py
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。

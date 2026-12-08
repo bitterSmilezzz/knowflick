@@ -15,6 +15,7 @@
     --binary apps/workbench-go/bin/knowflick
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -62,9 +63,16 @@ func main() {
 
 INTERESTING = ("notes", "materials", "cards", "review_events", "note_revisions", "settings", "meta")
 
+# 逐字比对要覆盖整张表：只挑几列会漏掉「安静的改坏」。这不是推演——第一版手写列清单时
+# 漏了 cards.interval_days，把复习间隔改掉一格，比对照样报「一致」（2026-12-09 实测）。
+# 所以列不写死，取**升级前后表结构的交集**：迁移会预期地加列，新列在老库里不存在，
+# 比进来只会制造噪声；而老库原有的每一列都必须原样还在。排序键取主键，保证同序可对齐。
+CONTENT_TABLES = ("notes", "materials", "cards", "review_events", "note_revisions")
+# settings 是键值表、meta 会被迁移写入结构标记，两者都单独看，不进逐字比对。
+
 
 def tables(db: Path) -> list[str]:
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
+    with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
         rows = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
         ).fetchall()
@@ -73,7 +81,7 @@ def tables(db: Path) -> list[str]:
 
 def snapshot(db: Path, names: list[str]) -> dict[str, int]:
     out: dict[str, int] = {}
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
+    with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
         for name in names:
             try:
                 out[name] = conn.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
@@ -83,7 +91,7 @@ def snapshot(db: Path, names: list[str]) -> dict[str, int]:
 
 
 def user_version(db: Path) -> int:
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
+    with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
         return conn.execute("PRAGMA user_version").fetchone()[0]
 
 
@@ -95,11 +103,85 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def table_columns(db: Path, name: str) -> list[tuple[str, str]] | None:
+    """读一张表的（列名，声明类型）；表不存在时返回 None。"""
+    with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
+        try:
+            rows = conn.execute(f'PRAGMA table_info("{name}")').fetchall()
+        except sqlite3.DatabaseError:
+            return None
+    return [(row[1], (row[2] or "").upper()) for row in rows]
+
+
+def table_primary_key(db: Path, name: str) -> list[str]:
+    """主键列；没有显式主键时返回空列表，调用方退化成 rowid 排序。"""
+    with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
+        try:
+            return [row[1] for row in conn.execute(f'PRAGMA table_info("{name}")').fetchall() if row[5]]
+        except sqlite3.DatabaseError:
+            return []
+
+
+def content_rows(db: Path, name: str, columns: list[str], order: list[str]) -> list[tuple] | None:
+    """读一张表的内容行；表不存在（老版本没有这张表）时返回 None。"""
+    if not columns:
+        return None
+    order_sql = ", ".join(f'"{c}"' for c in order) if order else "rowid"
+    select_sql = ", ".join(f'"{c}"' for c in columns)
+    with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
+        try:
+            return [tuple(row) for row in conn.execute(
+                f'SELECT {select_sql} FROM "{name}" ORDER BY {order_sql}').fetchall()]
+        except sqlite3.DatabaseError:
+            return None
+
+
+def compare_content(before: Path, after: Path) -> tuple[list[str], list[str]]:
+    """逐字比对升级前后的用户数据。返回（不一致清单，比过的表名）。
+
+    只比**升级前后都有的表与列**：老库里没有的说明该功能是后来加的，没有「丢内容」可谈。
+    但凡是老库原有的列，都必须原样保留——漏掉一列，就等于给「升级把数据改坏」开了后门。
+    """
+    problems: list[str] = []
+    checked: list[str] = []
+    for name in CONTENT_TABLES:
+        old_columns = table_columns(before, name)
+        new_columns = table_columns(after, name)
+        if not old_columns or not new_columns:
+            continue
+        new_names = {column for column, _ in new_columns}
+        # BLOB 列不比：那些多是从正文派生的二进制（如向量），迁移重建派生索引时会合理地改写。
+        shared = [column for column, kind in old_columns
+                  if column in new_names and "BLOB" not in kind]
+        order = [column for column in table_primary_key(after, name) if column in shared]
+        old = content_rows(before, name, shared, order)
+        new = content_rows(after, name, shared, order)
+        if old is None or new is None:
+            continue
+        checked.append(name)
+        if len(old) != len(new):
+            problems.append(f"{name} 内容行数 {len(old)} → {len(new)}")
+            continue
+        for index, (left, right) in enumerate(zip(old, new)):
+            if left == right:
+                continue
+            # 只报第一处差异的列位与两边取值，避免把整表倒出来（正文可能很长且含私人内容）。
+            for pos, (a, b) in enumerate(zip(left, right)):
+                if a != b:
+                    problems.append(f"{name} 第 {index + 1} 行 {shared[pos]}：{a!r} → {b!r}")
+                    break
+            break
+    return problems, checked
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="在只读副本上验证老库升级")
     parser.add_argument("--library", required=True, help="要验证的老库（不会被修改）")
     parser.add_argument("--binary", required=True, help="当前发布产物的二进制")
     parser.add_argument("--keep", action="store_true", help="保留临时副本用于排查")
+    # 结构化结果：本工具只在**自己的**临时副本上升级，调用方（如 verify_published_upgrade.py）
+    # 拿不到那个副本，靠猜"版本推进了没有"必然误判（实测：外层读原库报 0 → 0 假红）。
+    parser.add_argument("--json-out", default="", help="把升级结果写成 JSON（供调用方读取）")
     args = parser.parse_args()
 
     library = Path(os.path.expanduser(args.library))
@@ -144,7 +226,6 @@ def main() -> int:
     if result.returncode != 0:
         emit(f"::error::可写打开失败（退出码 {result.returncode}）：{result.stderr.strip()[:500]}", file=sys.stderr)
         return 1
-    parsed = json.loads(result.stdout)
     try:
         parsed = json.loads(result.stdout)
     except json.JSONDecodeError:
@@ -166,13 +247,16 @@ def main() -> int:
             expected_meta.append(f"{old} → {new}")
             continue
         problems.append(f"{name} 行数 {old} → {new}")
-    with sqlite3.connect(f"file:{after}?mode=ro", uri=True) as conn:
+    with contextlib.closing(sqlite3.connect(f"file:{after}?mode=ro", uri=True)) as conn:
         quick = conn.execute("PRAGMA quick_check").fetchone()[0]
         fk = conn.execute("PRAGMA foreign_key_check").fetchall()
     if quick != "ok":
         problems.append(f"quick_check={quick}")
     if fk:
         problems.append(f"外键违例 {len(fk)} 条")
+    # 逐字比对：行数一致但字段被改，同样是「升级把库弄坏了」，只是坏得更安静。
+    content_problems, checked_tables = compare_content(before, after)
+    problems.extend(content_problems)
 
     if problems:
         emit("::error::升级后不一致：" + "；".join(problems), file=sys.stderr)
@@ -182,6 +266,8 @@ def main() -> int:
         emit("meta 新增结构标记（预期行为，非用户数据：" + "、".join(expected_meta) + "）")
     emit(f"升级后：user_version={new_version}，表 {len(tables(after))} 张，用户数据表逐表行数一致，"
          f"quick_check=ok，无外键违例，CLI 读到 {len(parsed.get('notes', []))} 篇笔记")
+    if checked_tables:
+        emit("逐字比对通过：" + "、".join(checked_tables) + " 的用户可见字段升级前后完全一致")
     if old_version != new_version and new_version < 1:
         emit("::error::升级没有盖章 user_version（仍为 0），说明迁移段没跑", file=sys.stderr)
         return 1
@@ -189,6 +275,17 @@ def main() -> int:
         emit("::error::源库字节被改动——本验收只允许在副本上跑", file=sys.stderr)
         return 1
     emit("源库 SHA-256 未变：升级只发生在副本上")
+    report = {
+        "old_version": old_version,
+        "new_version": new_version,
+        "tables_before": len(names),
+        "tables_after": len(tables(after)),
+        "content_checked": checked_tables,
+        "notes_read": len(parsed.get("notes", [])),
+        "expected_meta": expected_meta,
+    }
+    if args.json_out:
+        Path(args.json_out).write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
     if args.keep:
         emit(f"临时副本：{workdir}")
     else:

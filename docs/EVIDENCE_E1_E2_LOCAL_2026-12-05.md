@@ -154,7 +154,40 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 **踩到的坑**：第一版用 CLI 的 `notes`（只读命令）打开副本，`user_version` 一直是 0，
 看起来像「升级没发生」——其实只读入口本来就不迁移不盖章。验升级**必须用可写入口**。
 
-**它不覆盖**：从「已发布版本」升级（本机没有那些版本的安装包）、迁移失败后的回滚、双开竞争。
+**它不覆盖**：迁移失败后的回滚、双开竞争（双开见 `verify_wal_crash.py`）。
+
+### 从「已发布版本」升级：这台机器上能跑，而且跑了（2026-12-09）
+
+上面那条的软肋是「手上得先有一份老库」。计划里「0.1.0 → 0.9 升级不丢库」标着「未验」，
+理由一直是**本机没有那些版本的安装包**——这个理由站不住：Release 页上就有。
+
+`tools/verify_published_upgrade.py` 把缺的那一步补上，而且刻意用**老版本自己的二进制**建库：
+表结构由那个产物决定，不是我照文档仿出来的。
+
+| 步 | 实测（`workbench-v0.1.0` → 当前产物 `0.9.0-rc2` 的二进制） |
+| --- | --- |
+| 已发布产物 | `KnowFlick-Workbench-0.1.0-macos-arm64.dmg`，10,638,646 字节，SHA-256 `31b007127c7636b6…`，`lipo` 确认 arm64 |
+| 用它的二进制建库 | `user_version=0`、**45 张表**（这个版本真实的结构） |
+| 按该结构写入内容 | `notes=3`、`materials=2`、`cards=2`、`review_events=1`、`note_revisions=1` |
+| 换当前产物升级 | `user_version` 0 → 1，45 → **75 张表**，`quick_check=ok`，无外键违例，CLI 读到 2 篇笔记 |
+| 逐字比对 | `notes`/`materials`/`cards`/`review_events`/`note_revisions` **全部逐字一致** |
+| 源库 | SHA-256 未变（升级只发生在拷贝上） |
+
+**这条路径上修掉的两个真问题**：
+
+1. **「行数一致」不等于「内容没坏」**。第一版只比行数，而迁移完全可能保留行数、改掉字段
+   （时间戳归一化、JSON 重排、默认值回填）。补逐字比对时又踩到第二层：第一版手写了一份要比的列清单，
+   **漏了 `cards.interval_days`**——把复习间隔改掉一格，比对照样报「一致」。现在列不写死，
+   取升级前后表结构的**交集**：迁移会预期地加列，老库原有的每一列都必须原样还在。
+   反向测试 `tools/test_verify_library_upgrade.py`（9 条）里有一条专门钉住这次漏检。
+2. **不要用外层的东西猜内层的结果**。内层工具只在**自己的**临时副本上升级，
+   外层读原库判断「版本推进了没有」必然是 `0 → 0`，第一次跑就误报了一次红。
+   改成内层输出 JSON（`--json-out`），外层读它——判据只能来自真正发生过升级的那份库。
+
+**它不覆盖**：`--from-tag` 以外的历史版本；不经过 GUI 点击（建库与迁移走二进制自身的
+首启与 `OpenForWrite`，但没有人点过界面）；升级失败后的回退（那靠升级前字节快照，见
+`internal/library/upgrade_snapshot.go`，且产品目前**没有**「装回旧版」这条路——`user_version`
+更高会被直接拒绝）。
 
 ## E3 macOS arm64：自动取证能覆盖到哪
 
@@ -442,7 +475,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `6cf409b5`（2026-12-09） | [48137378554](https://github.com/bitterSmilezzz/knowflick/actions/runs/48137378554) | 第二十三轮四项全绿（验收工具索引与守卫之后）。 |
 | `8737f2d7`（2026-12-09） | [48141050623](https://github.com/bitterSmilezzz/knowflick/actions/runs/48141050623) | 第二十四轮四项全绿。**这一轮之前有一轮红过**：`244b5a02` 让生产代码引用了测试文件里的类型，`48139934390` 的竞态 job 报 `undefined: failingQuerier`；本机 `go test` 当时是绿的（测试构建里符号可见），修正后复绿。 |
 | `54f9154f`（2026-12-09） | [48142457270](https://github.com/bitterSmilezzz/knowflick/actions/runs/48142457270) | 第二十五轮四项全绿（CI 步骤改名 + 事务内 PRAGMA 用例之后）。 |
-| `14cd38f7`（2026-12-09） | [48144078749](https://github.com/bitterSmilezzz/knowflick/actions/runs/48144078749) | **失败**：前端守卫 `check_go_error_messages.py` 报 `library.go` 把底层错误直接拼进用户消息（`…（%s）：%w`，会半中半英）。根因是我为「提示带上副本路径」自拼了字符串，绕过了 `errtext.Wrap` 的口径。修正提交 `1728c982`。**同轮竞态与冒烟 success，Go 单测未出结论。** |
+| `14cd38f7`（2026-12-09） | [48144078749](https://github.com/bitterSmilezzz/knowflick/actions/runs/48144078749) | **失败**：前端守卫 `check_go_error_messages.py` 报 `library.go` 把底层错误直接拼进用户消息（`…（%s）：%w`，会半中半英）。根因是我为「提示带上副本路径」自拼了字符串，绕过了 `errtext.Wrap` 的口径。修正提交 `1728c982`。**该轮 run 的最终结论是 `cancelled`，要分三段读**：前端守卫在 19:38:18 就已失败（真实红灯，根因如上）；Go 单测跑到 19:43:18 被下一轮 `48145333716` 按 `concurrency.cancel-in-progress` 取消——**不是失败，也不是通过，不能算作结论**；同轮竞态与冒烟 success。 |
+| `a0280c22`（2026-12-09） | [48145333716](https://github.com/bitterSmilezzz/knowflick/actions/runs/48145333716) | 第二十七轮**四项全绿**（`errtext.Wrap` 修正之后）。这一轮把上一轮被取消的 Go 单测补上了：`1728c982` 修好文案、`9931a0b3` 把 Go 文案守卫也放进 go 分片，两项在同一轮一起验过。 |
 
 **同一分支连开两轮会互相取消**（2026-12-09 实测）：`workbench.yml` 的 `concurrency.cancel-in-progress: true`
 按 `workflow-ref` 分组，后一轮启动时会取消前一轮正在跑的 job。本轮 `48138631655` 的 Go 单测
