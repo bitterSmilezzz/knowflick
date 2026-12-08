@@ -4,6 +4,15 @@
 > 云端验收结果按提交记录在 [验收证据](EVIDENCE_E1_E2_LOCAL_2026-12-05.md#云端交叉验证2026-12-06)。
 > `apps/workbench/package.json` 目前为 `0.9.0-rc2`，准备 rc3 时再同步版本号与安装包名。
 > 发布时才建 tag 并把标题改成正式版本号。
+
+> **未签名说明**：本版是 ad-hoc 签名的公开测试版，未经 Apple 公证；首次打开需手动放行，步骤见
+> [安装和校验指南](INSTALL_UNSIGNED.md)。
+>
+> **校验方法**：下载后核对 Release 附带的 `SHA256SUMS.txt`（`shasum -a 256 -c SHA256SUMS.txt`），
+> 可用 `gh attestation verify <产物> --repo bitterSmilezzz/knowflick` 核对它确实由本仓 CI 构建。
+>
+> **回滚**：卸载当前版本、装回上一版即可；资料库在你自己的目录里，重装不会清空它，
+> 具体步骤与「出问题怎么报」见[指南的回滚一节](INSTALL_UNSIGNED.md#回滚)。
 > 已发布版本的说明在 `docs/workbench_RELEASE_<版本>.md`，**不要事后改写它们**——
 > 那是用户当初拿到的文案，改一个字都等于伪造历史（`tools/check_release_matrix.py` 只管待发布的那一份）。
 

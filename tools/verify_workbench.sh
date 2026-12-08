@@ -281,6 +281,10 @@ fi
   # 「菜单里不许出现加速器字面量」那三条判据要有反向测试，否则只是文档承诺。
   # （守卫本体在上面的快捷键盘点跑，这里只补它的测试，不重复跑守卫。）
   python3 tools/test_check_shortcut_parity.py
+  # 待发布的 Release 说明顶部必须固定带三段（未签名 / 校验 / 回滚）。
+  # 丢了的话用户被 Gatekeeper 拦住时既不知道原因，也不知道能不能退回去。
+  python3 tools/check_release_notes_sections.py
+  python3 -m unittest discover -s tools -p test_check_release_notes_sections.py
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。
   # 矩阵收窄而组装脚本仍要四档，会让打 tag 时在组装阶段直接失败——本仓真实发生过。
   python3 tools/check_release_matrix.py

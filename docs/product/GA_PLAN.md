@@ -177,7 +177,9 @@
   `gh attestation verify <产物> --repo bitterSmilezzz/knowflick` 核对该文件确实由本仓 CI 构建；
 - 新增 `docs/INSTALL_UNSIGNED.md`：macOS 右键打开 / `xattr -dr com.apple.quarantine`、
   Windows SmartScreen「更多信息 → 仍要运行」、三平台 `shasum -a 256` 校验命令；
-- Release notes 顶部固定「未签名说明 + 校验方法 + 回滚」三段；
+- Release notes 顶部固定「未签名说明 + 校验方法 + 回滚」三段；**已有守卫**：
+  `tools/check_release_notes_sections.py` 只查**待发布**的说明，缺任一段即报红，
+  反向测试 4 条（含「把三段搬到正文之后」）已接入本机门禁（2026-12-09）。
 - 可选：评估 [SignPath Foundation](https://signpath.org/) 等对开源项目的免费 Windows 签名；
   Apple 公证没有免费路径，不评估。申请结果未定前，文案不写「已签名」。
 - **验收**：新用户照指南三步内装好；attestation 验证命令成功；Release 说明与实际签名状态一致。
