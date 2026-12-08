@@ -64,7 +64,14 @@ type Session struct {
 }
 
 // writeOnly 是只允许的四类命令前缀。
-var writeOnlyPrefixes = []string{"STORE ", "DELETE ", "EXPUNGE", "COPY ", "APPEND", "MOVE ", "CREATE ", "RENAME ", "SUBSCRIBE", "UNSUBSCRIBE"}
+// 写类命令：一律拒绝。除了显式的写命令，这里还收了 **SELECT**——
+// 它会把邮箱置为读写选中态（EXAMINE 才是只读），一旦有人误用就会让后续行为
+// 与"只读"承诺不一致。2026-12-09 核对时它不在清单里，是补上的。
+var writeOnlyPrefixes = []string{
+	"STORE ", "DELETE ", "EXPUNGE", "COPY ", "APPEND", "MOVE ",
+	"CREATE ", "RENAME ", "SUBSCRIBE", "UNSUBSCRIBE",
+	"SELECT ", // 会置邮箱为读写态；本应用只用 EXAMINE
+}
 
 // EnsureReadOnly 拒绝任何写命令；命令名比较忽略大小写。
 func EnsureReadOnly(command string) error {

@@ -18,7 +18,7 @@ type pipeTransport struct {
 func nowFixed() time.Time { return time.Unix(0, 0) }
 
 func TestEnsureReadOnlyBlocksEveryWriteCommand(t *testing.T) {
-	blocked := []string{"STORE 1 +FLAGS \\Seen", "store 1 +flags", "DELETE 1", "EXPUNGE", "COPY 1 INBOX", "APPEND INBOX {5}", "MOVE 1 Trash", "CREATE X", "RENAME A B", "SUBSCRIBE X", "UNSUBSCRIBE X"}
+	blocked := []string{"STORE 1 +FLAGS \\Seen", "store 1 +flags", "DELETE 1", "EXPUNGE", "COPY 1 INBOX", "APPEND INBOX {5}", "MOVE 1 Trash", "CREATE X", "RENAME A B", "SUBSCRIBE X", "UNSUBSCRIBE X", "SELECT \"INBOX\"", "select inbox"}
 	for _, command := range blocked {
 		if err := EnsureReadOnly(command); !errors.Is(err, ErrUnsupportedCommand) {
 			t.Fatalf("write command allowed: %q", command)
