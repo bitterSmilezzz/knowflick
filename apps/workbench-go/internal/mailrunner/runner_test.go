@@ -82,7 +82,6 @@ type fakeImap struct {
 	validity uint32
 	uids     []uint32
 	bodies   map[uint32]string
-	seen     []string
 }
 
 func startFakeImap(t *testing.T, validity uint32, uids []uint32, bodies map[uint32]string) *fakeImap {
@@ -129,7 +128,6 @@ func (f *fakeImap) serve(conn net.Conn) {
 			}
 			line := pending[:index]
 			pending = pending[index+2:]
-			f.seen = append(f.seen, line)
 			f.respond(conn, line)
 		}
 		if readErr != nil {

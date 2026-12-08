@@ -73,11 +73,9 @@
 2. 无 IMAP IDLE：**真正的后台推送没有**，只有应用运行时按你选的间隔去取新邮件。
 3. 单封上限 2 MiB，附件只记文件名、不下载，界面不能调高上限。
 4. 传输客户端是手写的（`imap` crate 无法限制 literal 大小），覆盖常见服务器行为；非常规服务端可能需要微调。
-5. **真实账号的自动验收已就绪、尚未跑过**（2026-12-09）：`apps/workbench-go/real_imap_e2e_test.go`
-   走产品自己的装配层（`mailrunner.Run` + 真实 TLS），凭据只从 `KF_IMAP_HOST/PORT/USER/PASSWORD/FOLDER` 读，
-   缺失即 SKIP。它断言「首同步真的导入、元数据带 from/date/fileName、重复同步不新增、密码不进库」。
-   本机两条路径已实测：无凭据 SKIP、主机名解析失败 FAIL；**有凭据的成功路径还没有账号跑过**——
-   填一个真实邮箱（QQ/163 的授权码）就能给它一条真证据。此前用的是回环假 IMAP 服务器。
+5. **真实账号待验**：验收入口在 `apps/workbench-go/internal/mailrunner/real_imap_e2e_test.go`。
+   它使用生产建库、账号保存及手动同步入口，核对素材、导入台账和重复同步。回环 TLS 夹具已覆盖同一套断言。
+   真实服务商用例默认跳过，显式开启后必须提供连接参数。
 6. 隔离邮件的查看与重试只覆盖**当前 UIDVALIDITY 代次**；服务器重新编号前的旧隔离记录仍留在库里，
    但不会列出来重试（重取旧 UID 可能拿到另一封信，不安全）。想清理只能删账号重连。
 
@@ -95,6 +93,51 @@
 自动同步默认关闭且可选中、搜索与分类筛选、全选、AI 归纳面板、来源按模型编号标注、从摘要跳回原邮件、
 回到邮箱仍保留未保存摘要、摘要来源映射持久化、防重复保存、本地归档与筛回、窄屏无横向溢出、深色主题、
 刷新后仍可读。
+
+### 真实 IMAP 验收
+
+准备一个专用测试邮箱文件夹，放入至少一封普通测试邮件，验收过程中保持该文件夹内容稳定。
+在执行环境中设置 `KF_IMAP_HOST`、`KF_IMAP_USER`、`KF_IMAP_FOLDER` 和 `KF_IMAP_PASSWORD`。
+端口默认 993，可通过 `KF_IMAP_PORT` 修改。登录名与邮箱地址不同时，另设 `KF_IMAP_EMAIL`。
+授权码通过私密输入提供。
+
+```sh
+cd apps/workbench-go
+KF_IMAP_E2E=1 go test -count=1 -timeout=120s -v -run '^TestRealIMAPAccountEndToEnd
+
+保存摘要时把**发送给模型的来源清单**（含 `materialId`）和正文一起持久化。
+列表是请求那一刻固定下来的，之后筛选、勾选、归档都不会让 `[邮件 3]` 指向另一封信。
+解析时对长度、类型、重复 id 做严格校验，任何异常按「没有来源」处理——宁可显示「查不到来源」，
+也不给一份会指错邮件的清单。
+
+## 七、改动清单
+
+> 下面是**加邮箱那一轮**的清单，写的是当时的 Rust 壳文件；Rust 壳已随 ADR-0042 删除，
+> 路径保留作历史参照，**不要照着它去找现在的实现**（现在的入口见文首「实现位置」）。
+
+```
+新增  apps/workbench/src-tauri/src/mail.rs          IMAP 只读客户端 + 同步 + 隔离（历史）
+新增  apps/workbench/src/shell/mail.ts              Tauri 命令封装与类型
+新增  apps/workbench/src/domain/mail.ts             元数据、筛选、主题归组、本地分类、归纳
+新增  apps/workbench/src/domain/mail.test.ts        9 项域逻辑测试
+新增  apps/workbench/src/ui/workspace/MailboxView.tsx  邮箱页
+新增  apps/workbench/src/ui/workspace/mail.css      邮箱页样式（复用 tokens）
+新增  apps/workbench/src/ui/workspace/MailDigestSources.tsx   摘要来源列表（含跳转与缺失说明）
+新增  tools/mailbox_ui_smoke.mjs                    界面端到端回归
+修改  apps/workbench/src-tauri/src/lib.rs           9 个命令；同步/历史/重试后通知界面刷新
+修改  apps/workbench/src/ui/workspace/MailboxView.tsx  加载历史、隔离面板、自动同步字段、摘要来源
+修改  apps/workbench/src/ui/workspace/Workspace.tsx 邮箱页路由、导航入口、邮件提炼带来源头
+修改  apps/workbench/src/ui/workspace/EntryInspector.tsx  邮件阅读显示来源头（纯文本渲染）
+修改  apps/workbench/src/ui/workspace/MarkdownRenderer.tsx  任意层级标题不卡死；非 http(s) 链接不渲染成链接
+修改  apps/workbench/src/ui/workspace/Icon.tsx      邮件图标与来源标签
+修改  apps/workbench/src/ui/workspace/model.ts      邮件素材的分类名
+修改  apps/workbench/src/ui/workspace/workspace.css 邮件阅读区的来源头样式
+修改  apps/workbench/src-tauri/Cargo.toml            mailparse / html2text / native-tls
+```
+ ./internal/mailrunner
+```
+
+脚本使用系统根证书验证 IMAP TLS。邮件落入测试临时库，终端只报告计数及错误，测试结束清理临时库。
 
 ### 摘要溯源怎么保证引用不错位
 
