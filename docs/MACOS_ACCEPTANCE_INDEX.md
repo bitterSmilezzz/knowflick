@@ -1,0 +1,36 @@
+# macOS 验收工具索引（2026-12-09）
+
+> 目的：让接手的人一眼看到**哪些验收能自己跑、哪些要外部条件**，而不是翻十几份证据文档去拼。
+> 每条都写清「跑什么、要什么前提、证明到什么程度、不能证明什么」。
+
+## 一、无需外部条件（本机直接跑）
+
+| 工具 | 命令 | 证明什么 | 不能证明什么 |
+| --- | --- | --- | --- |
+| 安装/首启/单实例/品牌/许可 | `./tools/verify_macos_acceptance.sh --dmg <安装包>` | DMG 能装、签名有效、隔离首启建库（`quick_check=ok`、`user_version=1`）、单实例含窗口、app 名与许可随包 | ⌥Space 真键盘、Finder 拖放、VoiceOver、标点排印（本会话拿不到窗口级 AX，记 SKIP） |
+| 隔离重装 | `./tools/verify_macos_acceptance.sh --reinstall-only --dmg <安装包>` | 移走包再装回后，同一库的笔记/卡片读取一致、SHA-256 一致、`integrity_check=ok` | 经 Finder 安装、重装后由界面打开原库 |
+| 首启业务闭环 | `./tools/verify_firstrun_five_steps.sh` | 导入 → 转卡 → 牌堆 → 评分幂等 → 导出可读备份（走真实服务层） | 界面上的测验页与真人交互 |
+| 老库升级 | `python3 tools/verify_library_upgrade.py --library <老库> --binary <产物二进制>` | 真实旧库经可写入口升级后逐表行数一致、`quick_check=ok`、源库字节未变 | 从「已发布版本」升级（本机无那些安装包）、失败回滚 |
+| 写入中强杀 / 双开 | `python3 tools/verify_wal_crash.py --binary <产物二进制>` | SIGKILL 后库可只读打开且完整；两进程同写最终值属于某一方 | 真实磁盘写满、断电、跨机器双开 |
+| 产物体积与内存 | `python3 tools/verify_release_baseline.py --dmg <安装包> --app <解出的 .app>` | DMG 体积与 physical footprint 在基线内（同时报 RSS 口径并说明差异） | 冷启动到「窗口出现」（需 AX，本会话拿不到） |
+| Go 后端门禁 | `./tools/verify_workbench.sh go` | 单测、竞态、构建入口、桥接类型检查 | 真实 IMAP / WebDAV / S3 对端 |
+
+## 二、需要外部条件（有前提才跑）
+
+| 工具 | 前提 | 证明什么 |
+| --- | --- | --- |
+| `tools/verify_model_endpoint_e2e.py` | 本机回环模型端点（默认 `127.0.0.1:3425`）；`KF_MODEL_E2E_MODEL` 可指定只验某一家 | 出卡、问答、原文引用三条判据；路由日志核对 `provider=… status=200` |
+| `tools/verify_sync_encryption_e2e.sh` | rclone（`serve webdav`）与可选的 wsgidav | 密文上行、服务端不见正文、另一库解密、错口令明确失败 |
+| `tools/verify_s3_presigned.sh` / `verify_webdav_prefix_e2e.sh` | rclone | 预签名 GET/PUT 真实锚点、Nextcloud 风格前缀 |
+| `apps/workbench-go/internal/mailrunner` 的真实 IMAP 用例 | 专用测试邮箱文件夹 + `KF_IMAP_E2E=1` 与账号变量 | 真实 TLS 登录、导入落库、元数据齐全、重复同步不新增 |
+
+## 三、必须真人（自动化取不到证据）
+
+见 [MAC_ARM64_HUMAN_ACCEPTANCE](MAC_ARM64_HUMAN_ACCEPTANCE.md)：通知横幅、⌥Space 跨应用唤起、
+Finder 物理拖拽、VoiceOver 朗读、标点排印，以及安装版测验与重装后由界面打开原库。
+
+## 四、为什么有的项写「不能证明什么」
+
+本仓的证据口径是**代码闭环 ≠ 已验收**。一条命令跑绿只说明它覆盖的那一段成立；
+把「装了能起」写成「首启验收通过」，就等于用窄证据支撑宽结论。每条工具末尾都写明边界，
+是为了让后来人补证据时知道该往哪补，而不是误以为已经验完了。

@@ -286,6 +286,8 @@ fi
   python3 tools/check_release_notes_sections.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
+  # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
+  python3 tools/check_acceptance_index.py
   python3 -m unittest discover -s tools -p test_check_about_entry.py
   python3 -m unittest discover -s tools -p test_check_release_notes_sections.py
   # 发布档位：矩阵 / 组装脚本 / 发布说明三处对「发几个平台」的说法必须一致（ADR-0044）。

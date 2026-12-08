@@ -24,7 +24,8 @@
 
 **另有若干篇虽不在守卫名单、但仍是现行口径**（读的时候以代码为准，它们描述**设计意图与契约**）：
 
-`../CONTEXT.md`（领域语言）、`adr/*`（决策记录，见第三节）、`product/` 下的规划与路线
+`../CONTEXT.md`（领域语言）、`MACOS_ACCEPTANCE_INDEX.md`（**哪些验收能自己跑、哪些要外部条件**，见该页第一节）、
+`adr/*`（决策记录，见第三节）、`product/` 下的规划与路线
 （`product/README.md`、`GA_PLAN.md`、`SYSTEM_DESIGN.md`、`UI_SPEC.md`、`DELIVERY_ROADMAP.md`、
 `POST_MIGRATION_CHARTER.md`、`EVIDENCE_HYGIENE.md`、`LOCAL_DATA_AND_AI.md`、`MCP_SCOPED_ACCESS_DESIGN.md`、
 `BACKUP_COMPLETENESS_PLAN.md`、`ACCEPTANCE_RUN.md`、`PROJECT_REVIEW_2026-12-03.md` 与 `R1..R4_PROGRESS.md`）。
