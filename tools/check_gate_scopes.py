@@ -13,8 +13,14 @@
 `if [ "$SCOPE" != web ]` 块内（即 go 分片）。
 
 **证明什么**：给定的 Go 侧守卫确实挂在 go 分片里。
-**不能证明什么**：不证明它们也在 all 分片执行（那不是本意）；
-不覆盖将来新增、但没登记进本清单的守卫——新加守卫时要记得同时加到这里。
+
+**不能证明什么**（三条，都实际存在）：
+- 不覆盖**将来新增**、但没登记进本清单的守卫——新加守卫时要记得同时加到这里；
+- 不检查 web 侧守卫（如 `check_release_notes_present.py`）是否留在 web 分片。
+  那类守卫守的是文档与发布文案，放错分片的后果是"多跑一次"而不是"漏检"，
+  危害小一个数量级，所以这里不覆盖，免得清单变成第二个需要维护的真相源；
+- 不证明分片边界标记没被改坏（它靠 `if [ "$SCOPE" != web ]` 与 `!= go ]` 两个字面量定位，
+  改写法就会报告找不到边界——那是显式失败，不是静默通过）。
 """
 import re
 import sys
@@ -36,19 +42,32 @@ GO_SCOPE_GUARDS = (
 
 def main() -> int:
     text = SCRIPT.read_text(encoding="utf-8")
-    # go 分片是从 `if [ "$SCOPE" != web ]` 到同级的 fi；范围取到 web 分片起点为止。
-    web_marker = 'if [ "$SCOPE" != go ]'
-    start = text.find('if [ "$SCOPE" != web ]')
-    end = text.find(web_marker, start) if start >= 0 else -1
-    if start < 0 or end < 0:
+    # 文件里 **web 分片在前、go 分片在后**（2026-12-09 实测：web 块 125–136 行，
+    # go 块从 139 行到文件尾）。第一版定位写成"取 != web 与 != go 之间"，
+    # 那个区间在真实文件里是空的/错的——它能通过只是因为区间恰好覆盖了那些行。
+    # 现在按真实结构取：go 分片 = 从 `if [ "$SCOPE" != web ]` 到**文件末尾**。
+    go_start = text.find('if [ "$SCOPE" != web ]')
+    web_start = text.find('if [ "$SCOPE" != go ]')
+    if go_start < 0 or web_start < 0:
         emit("::error::在 verify_workbench.sh 里找不到 go / web 分片的边界标记",
              file=sys.stderr)
         return 1
-    go_block = text[start:end]
+    # 期望顺序：web 块在前、go 块在后（即 go_start > web_start）。
+    # 若反过来，说明文件结构动过——本守卫按"go 分片延伸到文件尾"取范围，那时就不成立。
+    if go_start < web_start:
+        emit("::error::分片顺序变了：go 分片现在位于 web 分片之前。"
+             "本守卫按\"go 分片延伸到文件尾\"取范围，该假设已不成立，请先核对结构。",
+             file=sys.stderr)
+        return 1
+    go_block = text[go_start:]
+    web_block = text[web_start:go_start]
     problems = []
     for guard in GO_SCOPE_GUARDS:
         if guard not in go_block:
             problems.append(f"{guard} 没有出现在 go 分片里")
+        elif guard in web_block:
+            # 同时出现在 web 分片里说明跑了两遍。不报红（无害），但要提示。
+            emit(f"注意：{guard} 也在 web 分片里执行了一次", file=sys.stderr)
     if problems:
         for problem in problems:
             emit(f"::error::{problem}——它守的是 Go 代码，只跑 go 分片时必须能拦住",
