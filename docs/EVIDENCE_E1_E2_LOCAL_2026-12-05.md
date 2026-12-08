@@ -439,6 +439,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `6e7c559b`（2026-12-09） | [48132707657](https://github.com/bitterSmilezzz/knowflick/actions/runs/48132707657) | 第二十轮四项全绿（老库升级验收工具之后）。 |
 | `39597408`（2026-12-09） | [48134869004](https://github.com/bitterSmilezzz/knowflick/actions/runs/48134869004) | 第二十一轮四项全绿（写入中强杀与双开验证之后）。 |
 | `20734183`（2026-12-09） | [48136129780](https://github.com/bitterSmilezzz/knowflick/actions/runs/48136129780) | 第二十二轮四项全绿（关于/隐私入口守卫之后）。 |
+| `6cf409b5`（2026-12-09） | [48137378554](https://github.com/bitterSmilezzz/knowflick/actions/runs/48137378554) | 第二十三轮四项全绿（验收工具索引与守卫之后）。 |
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
