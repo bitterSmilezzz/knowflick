@@ -245,6 +245,23 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 
 安装指南与发布说明草稿的回滚一节已按实测改写，不再只说「装回上一版即可」。
 
+## 两条 workflow 的并发组互不影响（2026-12-09 核对）
+
+`workbench.yml` 与 `workbench-release.yml` 的 concurrency 都写成
+`group: ${{ github.workflow }}-${{ github.ref }}`，组键里含 **workflow 名**，
+所以它们是两个不同的组——**同时跑一轮发布演练与一轮门禁不会互相取消**。本轮实测如此
+（`48164401609` 发布演练与 `48166796844` 门禁并行，互不干扰）。
+
+差别在取消策略：
+
+| workflow | `cancel-in-progress` | 含义 |
+| --- | --- | --- |
+| `workbench.yml` | `true` | **同一 workflow 同一 ref** 后一轮会取消前一轮——这条坑我踩过两次，现在由 `dispatch_workbench.py` 预检拦住 |
+| `workbench-release.yml` | `false` | 发布过程不允许被后来者打断 |
+
+**它不能证明什么**：不证明不同 ref 之间互不影响（组键含 ref，不同 ref 本来就是不同组）；
+也不证明 GitHub 侧的并行额度足够——那是账号级限制，不是仓库配置。
+
 ## 隐私文档那几条「靠默认行为」的承诺，逐条核对（2026-12-09）
 
 `PRIVACY.md` 的「什么时候会联网」是一份很具体的清单。逐条对着代码核过：
