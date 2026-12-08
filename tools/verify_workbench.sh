@@ -158,6 +158,9 @@ if [ "$SCOPE" != web ]; then
   # 一次、backup_no_walk 与 no_telemetry 一次）。放错分片不会报错，只会静默不执行，
   # 而本机 all 分片照样跑——所以"本机绿"证明不了分片正确。交给守卫。
   run_step "门禁分片归属" python3 "$ROOT/tools/check_gate_scopes.py"
+  # PRIVACY.md 写着剪藏「不带 Cookie」，靠的是 http.Client 不配 Jar 这个默认行为。
+  # 有人为了记住登录态顺手加一个 Jar，第三方 Cookie 就会静默随请求出去。
+  run_step "剪藏不带 Cookie" python3 "$ROOT/tools/check_no_cookie_jar.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。

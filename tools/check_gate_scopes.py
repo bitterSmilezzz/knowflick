@@ -30,6 +30,7 @@ GO_SCOPE_GUARDS = (
     "check_go_error_messages.py",
     "check_backup_no_walk.py",
     "check_no_telemetry.py",
+    "check_no_cookie_jar.py",
 )
 
 
