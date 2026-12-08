@@ -9,8 +9,17 @@
 check_acceptance_index.py 实际解析出的工具数比对，不一致就报红。
 
 **证明什么**：文档里声明的工具数与索引实际内容一致。
-**不能证明什么**：不检查其它形式的计数（如"33 道守卫"这类，由 check_go_guard_coverage 自己报）；
-不判断工具本身是否有效。
+
+**不能证明什么**：
+- 不检查其它形式的计数（如"33 道守卫"，由 check_go_guard_coverage 自己报）；
+- 不判断工具本身是否有效；
+- **不覆盖美术数量**（那由 check_dynamic_imports_declared 与人工核对分担，见下）。
+
+`THIRD_PARTY_NOTICES.md` 里另有两处具体数字：「42 张」底图与「120 个」前端生产依赖。
+前者 2026-12-09 实测 `ls shared/assets/bg/*.webp | wc -l` = 42，对得上；
+后者由 `npm ls --omit=dev --all --parseable | wc -l` 得出（去掉首行项目根目录）。
+这两个数字**没有自动化守卫**——它们随素材与依赖变化，加守卫会引入 npm/go 命令依赖，
+让本机门禁变慢且不可离线跑。所以这里如实说明：**它们是人工核对的**。
 """
 import re
 import sys
