@@ -123,7 +123,8 @@ DMG 的 `hdiutil verify` 为 VALID、`SHA256SUMS.txt` 自校验 OK。
 从同一份 arm64 DMG 拷贝应用、校验签名，用包内二进制读取笔记和卡片。移走首次安装的应用副本，
 从 DMG 再拷贝一份到原位置后，两次 `notes`、`cards` 的只读 JSON 输出逐字相同（各 1 条），
 SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
-该项取证覆盖隔离目录中的包文件替换和库读回。实际 Finder 安装、重装后通过界面打开原库、测验及真人交互仍待验。
+该项取证覆盖隔离目录中的包文件替换和库读回，可用 `./tools/verify_macos_acceptance.sh --reinstall-only --dmg <候选安装包路径>` 复跑。
+实际 Finder 安装、重装后通过界面打开原库、测验及真人交互仍待验。
 
 ### 物理麦克风：已有真机证据（0.9.0-rc1，不是本轮）
 

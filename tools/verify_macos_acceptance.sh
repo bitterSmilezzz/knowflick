@@ -11,7 +11,8 @@
 #
 # 不覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判、首启五步闭环。
 #
-# 用法：tools/verify_macos_acceptance.sh [--dmg <路径>]
+# 用法：tools/verify_macos_acceptance.sh [--dmg <路径>] [--reinstall-only]
+# --reinstall-only：在隔离目录重装应用，用安装包内的 CLI 读回同一资料库。
 #   不给 --dmg 时现场构建（tools/package_workbench_go.sh）。
 # 退出码：
 #   0  全部可自动项通过
@@ -24,23 +25,63 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DMG=""
+REINSTALL_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dmg) DMG="${2:?--dmg 需要值}"; shift 2 ;;
+    --reinstall-only) REINSTALL_ONLY=1; shift ;;
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
 done
 
 [ "$(uname -s)" = "Darwin" ] || { echo "仅支持 macOS" >&2; exit 2; }
 [ "$(uname -m)" = "arm64" ] || { echo "ADR-0044 只发 macOS arm64；当前 $(uname -m)" >&2; exit 2; }
-pgrep -x KnowFlick >/dev/null 2>&1 && { echo "已有 KnowFlick 在运行，先退出（进程计数会混入它）" >&2; exit 2; }
+if [ "$REINSTALL_ONLY" -eq 0 ] && pgrep -x KnowFlick >/dev/null 2>&1; then
+  # 上次验收被强杀时 cleanup 不一定跑完，会留下带隔离目录的孤儿进程。
+  # 只清理**带 KNOWFLICK_DEBUG_DATA_ROOT 且路径在本脚本 TMP 前缀**的那些；
+  # 用户自己打开的实例没有这个变量，绝不能动。
+  ORPHANS=""
+  for pid in $(pgrep -x KnowFlick); do
+    command="$(ps eww -o command= -p "${pid}" 2>/dev/null || true)"
+    case "${command}" in
+      # 只认**本仓验收脚本**留下的前缀；别的工具用自己的隔离目录一律不碰。
+      *KNOWFLICK_DEBUG_DATA_ROOT=*kf-mac-accept.*) ORPHANS="${ORPHANS} ${pid}" ;;
+    esac
+  done
+  if [ -n "${ORPHANS}" ]; then
+    echo "- 清理上次验收残留（带隔离数据目录的实例）：${ORPHANS}"
+    # shellcheck disable=SC2086
+    kill ${ORPHANS} 2>/dev/null || true
+    for _ in $(seq 1 20); do pgrep -x KnowFlick >/dev/null 2>&1 || break; sleep 0.25; done
+  fi
+  if pgrep -x KnowFlick >/dev/null 2>&1; then
+    echo "已有 KnowFlick 在运行（不是本脚本的残留），先退出它：进程计数会混入验收" >&2
+    exit 2
+  fi
+fi
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kf-mac-accept.XXXXXX")"
 DEAD_MOUNT=""
 SKIPPED=""
 cleanup() {
   if [ -n "${DEAD_MOUNT}" ]; then hdiutil detach "${DEAD_MOUNT}" -quiet 2>/dev/null || true; fi
-  pkill -f "${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick" 2>/dev/null || true
+  # 用环境变量里的隔离根定位实例，而不是匹配命令行路径：
+  # `open -n --env` 启动的进程命令行是 **Applications/KnowFlick.app**，
+  # 与 "${TMP}/KnowFlick.app" 不同，旧写法 pkill -f 实测漏杀，
+  # 留下一个 TMP 已被删、仍持有单实例锁的孤儿进程（79 分钟后才发现）。
+  for pid in $(pgrep -x KnowFlick); do
+    command="$(ps eww -o command= -p "${pid}" 2>/dev/null || true)"
+    case "${command}" in
+      *KNOWFLICK_DEBUG_DATA_ROOT=*kf-mac-accept.*) kill "${pid}" 2>/dev/null || true ;;
+    esac
+  done
+  # 清理历史遗留：TMPDIR 下没人再持有时目录可以安全删除。
+  for old in "${TMPDIR:-/tmp}"/kf-mac-accept.*; do
+    [ -d "${old}" ] || continue
+    [ "${old}" = "${TMP}" ] && continue
+    grep -qs . <<<"$(pgrep -f "${old}" 2>/dev/null)" && continue
+    rm -rf -- "${old}"
+  done
   rm -rf -- "${TMP}"
 }
 trap cleanup EXIT
@@ -58,14 +99,42 @@ fi
 echo "- 校验并安装 DMG"
 hdiutil verify "${DMG}" >"${TMP}/dmg-verify.log" 2>&1 || { echo "FAIL：DMG 校验失败" >&2; exit 1; }
 mkdir "${TMP}/mount"
-hdiutil attach "${DMG}" -readonly -nobrowse -mountpoint "${TMP}/mount" -quiet
-DEAD_MOUNT="${TMP}/mount"
-ditto "${TMP}/mount/KnowFlick.app" "${TMP}/KnowFlick.app"
-hdiutil detach "${TMP}/mount" -quiet
-DEAD_MOUNT=""
-codesign --verify --deep --strict "${TMP}/KnowFlick.app" || { echo "FAIL：签名校验失败" >&2; exit 1; }
-ARCH="$(file -b "${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick")"
-case "${ARCH}" in *arm64*) ;; *) echo "FAIL：二进制不是 arm64：${ARCH}" >&2; exit 1 ;; esac
+BIN="${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick"
+install_copy() {
+  hdiutil attach "${DMG}" -readonly -nobrowse -mountpoint "${TMP}/mount" -quiet
+  DEAD_MOUNT="${TMP}/mount"
+  ditto "${TMP}/mount/KnowFlick.app" "${TMP}/KnowFlick.app"
+  hdiutil detach "${TMP}/mount" -quiet
+  DEAD_MOUNT=""
+  codesign --verify --deep --strict "${TMP}/KnowFlick.app" || { echo "FAIL：签名校验失败" >&2; exit 1; }
+  local arch
+  arch="$(file -b "${BIN}")"
+  case "${arch}" in *arm64*) ;; *) echo "FAIL：二进制不是 arm64：${arch}" >&2; exit 1 ;; esac
+}
+install_copy
+
+if [ "$REINSTALL_ONLY" -eq 1 ]; then
+  export KNOWFLICK_DEBUG_DATA_ROOT="${TMP}/data"
+  DB="${KNOWFLICK_DEBUG_DATA_ROOT}/store/knowflick.db"
+  (cd "${ROOT}/apps/workbench-go" && KF_CLI_MAKE_LIB="${DB}" go test -count=1 -timeout=60s -run '^TestZZGenerateRealLibraryForManualCLI$' ./internal/cli)
+  for kind in notes cards; do
+    "${BIN}" "${kind}" -library "${DB}" >"${TMP}/before-${kind}.json"
+  done
+  shasum -a 256 "${DB}" >"${TMP}/db.sha256"
+  mv "${TMP}/KnowFlick.app" "${TMP}/first-copy.app"
+  test ! -e "${TMP}/KnowFlick.app"
+  test -s "${DB}"
+  install_copy
+  for kind in notes cards; do
+    "${BIN}" "${kind}" -library "${DB}" >"${TMP}/after-${kind}.json"
+    cmp "${TMP}/before-${kind}.json" "${TMP}/after-${kind}.json"
+    python3 -c 'import json, sys; assert json.load(sys.stdin)[sys.argv[1]], sys.argv[1]' "${kind}" <"${TMP}/after-${kind}.json"
+  done
+  shasum -a 256 -c "${TMP}/db.sha256"
+  test "$(sqlite3 -readonly "${DB}" 'PRAGMA integrity_check;')" = ok
+  echo "PASS：隔离目录重装前后笔记、卡片与数据库哈希一致，integrity_check=ok"
+  exit 0
+fi
 
 echo "- 隔离数据目录首启"
 DB="${TMP}/data/store/knowflick.db"
@@ -95,7 +164,8 @@ echo "  ok 资料库 quick_check=ok，user_version=${VERSION}"
 echo "- 单实例与窗口存在性"
 pgrep -x KnowFlick >/dev/null 2>&1 || { echo "FAIL：应用没在运行" >&2; exit 1; }
 sleep 3
-"${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick" >"${TMP}/second.log" 2>&1 &
+# 第二个实例会在拿到单实例锁前打开日志，启动时也要使用隔离目录。
+KNOWFLICK_DEBUG_DATA_ROOT="${TMP}/data" "${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick" >"${TMP}/second.log" 2>&1 &
 KILLER=$!
 for _ in $(seq 1 50); do kill -0 "${KILLER}" 2>/dev/null || break; sleep 0.2; done
 if kill -0 "${KILLER}" 2>/dev/null; then echo "FAIL：第二个实例 10 秒内没退出" >&2; kill "${KILLER}" 2>/dev/null || true; exit 1; fi
