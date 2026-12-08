@@ -140,6 +140,11 @@ if [ "$SCOPE" != web ]; then
   cd "$ROOT/apps/workbench-go"
   # 分片只守后端本身；前端与守卫仍走 web 分片，CI 两 job 并行。
   run_step "Go 静态检查" go vet -p "${KF_GO_PARALLEL:-2}" ./...
+  # **先构建再测试**（2026-12-09 实测教训）：测试构建里 _test.go 的符号可见，
+  # 所以「go test 全绿」并不代表能构建。我上一轮让生产代码引用了一个测试文件里的类型，
+  # 本机 go test 过、go build 才报 undefined——CI 的竞态 job 因此红了。
+  # 这一条把「能不能构建」放到测试之前，避免同类缺陷只能靠 CI 发现。
+  run_step "Go 构建（非测试）" go build ./...
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
