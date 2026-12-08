@@ -110,3 +110,32 @@ func TestMigrationFailureMessageCarriesSnapshotPath(t *testing.T) {
 		t.Fatalf("失败提示里没有副本文件名：%s", message)
 	}
 }
+
+// 升级前副本必须轮转（2026-12-09）：这份副本是**整个库的字节拷贝**，
+// 用户库上千兆时不轮转就会在每次「降级再升级」后多堆一份，最终吃光磁盘。
+func TestPreUpgradeSnapshotsArePrunedToRetention(t *testing.T) {
+	dir := t.TempDir()
+	// 造出比上限多 2 份的假副本。
+	for index := 0; index < PreUpgradeSnapshotRetention+2; index++ {
+		name := fmt.Sprintf("%s20260101-0000%02d.db", PreUpgradeSnapshotPrefix, index)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatalf("造副本失败：%v", err)
+		}
+	}
+	if err := prunePreUpgradeSnapshots(dir, PreUpgradeSnapshotRetention); err != nil {
+		t.Fatalf("轮转失败：%v", err)
+	}
+	left, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("读取目录失败：%v", err)
+	}
+	if len(left) != PreUpgradeSnapshotRetention {
+		t.Fatalf("应保留 %d 份，实际 %d 份", PreUpgradeSnapshotRetention, len(left))
+	}
+	// **保留最新**：被删的应当是最早的那两份。
+	for _, entry := range left {
+		if entry.Name() == fmt.Sprintf("%s20260101-000000.db", PreUpgradeSnapshotPrefix) {
+			t.Fatalf("最早的一份没有被裁掉：%s", entry.Name())
+		}
+	}
+}

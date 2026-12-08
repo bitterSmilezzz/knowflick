@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	"database/sql"
@@ -25,6 +27,13 @@ import (
 
 // PreUpgradeSnapshotPrefix 是升级前副本的文件名前缀（放库目录下的 backups/）。
 const PreUpgradeSnapshotPrefix = "pre-upgrade-"
+
+// PreUpgradeSnapshotRetention 是升级前副本的保留份数上限。
+//
+// 为什么必须有：这份副本是**整个库的字节拷贝**，不是逻辑备份；用户库上千兆时，
+// 不轮转就会在每次「降级再升级」之后多堆一份，最终吃光磁盘——而没人会去翻第 20 份。
+// 5 份足够覆盖「最近几次升级搞坏了」的情形；老副本留再多也只是占地方。
+const PreUpgradeSnapshotRetention = 5
 
 // preUpgradeDir 是升级前副本的存放目录。
 func preUpgradeDir(libDir string) string { return filepath.Join(libDir, "backups") }
@@ -66,6 +75,9 @@ func snapshotBeforeMigration(ctx context.Context, db *sql.DB, path, libDir strin
 		_ = os.Remove(target)
 		return "", errtext.Wrap("拷贝升级前副本失败", err)
 	}
+	// 轮转：**拷贝成功之后**才裁剪旧副本。反过来的话，拷贝失败会把有用的旧副本先删掉。
+	// 裁剪失败不影响本次升级：副本已写好，多留几份只是占地方。
+	_ = prunePreUpgradeSnapshots(dir, PreUpgradeSnapshotRetention)
 	return target, nil
 }
 
@@ -89,4 +101,31 @@ func copyFile(source, target string) error {
 		return err
 	}
 	return out.Close()
+}
+
+// prunePreUpgradeSnapshots 按份数轮转，**最新的 retention 份保留**。
+// 文件名带时间戳（同秒撞名时带序号），字典序即时间序。
+func prunePreUpgradeSnapshots(dir string, retention int) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, PreUpgradeSnapshotPrefix) && strings.HasSuffix(name, ".db") {
+			names = append(names, name)
+		}
+	}
+	if len(names) <= retention {
+		return nil
+	}
+	sort.Strings(names)
+	for _, name := range names[:len(names)-retention] {
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+	return nil
 }
