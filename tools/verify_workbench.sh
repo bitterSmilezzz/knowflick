@@ -313,6 +313,8 @@ fi
   # 备份「按清单采集、不遍历库目录」是个很脆的结构保证：现有用例在两种实现下都通过，
   # 而一旦有人把备份改成扫目录，凭据（credentials/）会静默进包，没有任何测试会红。
   python3 tools/check_backup_no_walk.py
+  python3 -m unittest discover -s tools -p test_check_backup_no_walk.py
+  python3 -m unittest discover -s tools -p test_check_release_notes_present.py
   # 「未公证会被拦下、xattr 之后能启动」这两句一直只写在指南里，没被执行过——
   # 之前装的是 curl 下载的包（不带隔离属性），"会被拦下"那一步根本没发生。
   # 需要一次真实 GUI 启动（约 20 秒）且依赖一个已发布安装包，所以**不进每次门禁**：
