@@ -178,6 +178,11 @@ if [ "$SCOPE" != web ]; then
   # 这两道守的是 Go 源码本身：占位符/坏转义污染、会落进用户数据的英文字面量。
   run_step "源码无占位符或坏转义" python3 "$ROOT/tools/check_source_pollution.py"
   run_step "落进用户数据的文案全中文" python3 "$ROOT/tools/check_user_facing_content.py"
+
+  # 它扫的是 apps/workbench-go 里 Go 文件头部的注释：核对注释引用的 tools/*.py 是否存在。
+  # 原先只在 web 分片跑，「只改 Go 注释」时不会执行——由 check_gate_scopes 的枚举抓出来的。
+  run_step "注释引用的工具存在" python3 "$ROOT/tools/check_comment_tool_refs.py"
+  run_step "注释引用守卫的反向测试" python3 "$ROOT/tools/test_check_comment_tool_refs.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
@@ -337,10 +342,6 @@ fi
   # 曾漏掉 mermaid（文档写"运行时依赖只有 React 家族"）。
   python3 tools/check_dynamic_imports_declared.py
   python3 tools/test_check_dynamic_imports_declared.py
-  # 注释引用的工具必须存在——check_rust_error_messages.py 已随 ADR-0042 删除，
-  # 两处注释却还写着"它盯着"，读者会据此以为有人管着。
-  python3 tools/check_comment_tool_refs.py
-  python3 tools/test_check_comment_tool_refs.py
   # 真人单每一项都要在差距表里有落点——OCR 与其余五项都曾因"不属于任何一格"而漏掉。
   python3 tools/check_human_gap_coverage.py
   python3 tools/test_check_human_gap_coverage.py
@@ -353,6 +354,10 @@ fi
   # dispatch 前的并发预检也要验它真拦得住：同分支连开两轮会让前一轮被取消，
   # 这条坑我踩了两次——所以判据不能只靠记性，得有可复跑的退化测试。
   python3 -m unittest discover -s tools -p test_dispatch_workbench.py
+  # 证据表里「这一轮验过某提交」必须真在那一轮历史里：run 的 headSha 只是分支顶端，
+  # 我两次把「写这行时手上的最新提交」当成「那一轮验过的提交」（eaaa36e8 / be3322f2）。
+  # 守卫本体要 gh 与网络，只在基准机跑；判据逻辑在这里守——用例里钉住了实测出现的那两处错配。
+  python3 -m unittest discover -s tools -p test_check_evidence_runs.py
   # 「不内置遥测」是对用户的承诺；悄悄加一个上报端点，没有任何测试会红。
   # 这条只认字面量（动态目标看不到），跑绿时它会明说"本次没有可比对的字面量"，
   # 不许把它读成"已证明无遥测"。

@@ -55,6 +55,9 @@ GO_SCOPE_GUARDS = (
     # 这两道也守 Go 源码本身：占位符/坏转义污染、以及会落进 Material/KnowledgeCard 的英文字面量。
     "check_source_pollution.py",
     "check_user_facing_content.py",
+    # 它扫 apps/workbench-go 里 Go 文件头部的注释，核对注释引用的 tools/*.py 是否存在。
+    # 原先只在 web 分片跑——「只改 Go 注释」时不会被执行，与上面几道同类。
+    "check_comment_tool_refs.py",
 )
 # 有意**不**放进来的（判断依据写在上面那段注释里，避免以后有人凭直觉补）：
 #   check_clip_parity       —— Kotlin ↔ TypeScript 规则表，改它由 shared/clip 触发，不由 Go 分片触发

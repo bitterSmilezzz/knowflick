@@ -1014,7 +1014,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `14cd38f7`（2026-12-09） | [48144078749](https://github.com/bitterSmilezzz/knowflick/actions/runs/48144078749) | **失败**：前端守卫 `check_go_error_messages.py` 报 `library.go` 把底层错误直接拼进用户消息（`…（%s）：%w`，会半中半英）。根因是我为「提示带上副本路径」自拼了字符串，绕过了 `errtext.Wrap` 的口径。修正提交 `1728c982`。**该轮 run 的最终结论是 `cancelled`，要分三段读**：前端守卫在 19:38:18 就已失败（真实红灯，根因如上）；Go 单测跑到 19:43:18 被下一轮 `48145333716` 按 `concurrency.cancel-in-progress` 取消——**不是失败，也不是通过，不能算作结论**；同轮竞态与冒烟 success。 |
 | `a0280c22`（2026-12-09） | [48145333716](https://github.com/bitterSmilezzz/knowflick/actions/runs/48145333716) | 第二十七轮**四项全绿**（`errtext.Wrap` 修正之后）。这一轮把上一轮被取消的 Go 单测补上了：`1728c982` 修好文案、`9931a0b3` 把 Go 文案守卫也放进 go 分片，两项在同一轮一起验过。 |
 | `316f057c`（2026-12-09） | [48150504824](https://github.com/bitterSmilezzz/knowflick/actions/runs/48150504824) | 第二十八轮**四项全绿**（从已发布版本升级 + 逐字比对之后）。 |
-| `eaaa36e8`（2026-12-09） | [48180820313](https://github.com/bitterSmilezzz/knowflick/actions/runs/48180820313) | 第四十七轮**四项全绿**（过时 Rust 注释修正之后）。 |
+| `eaaa36e8`（2026-12-09） | [48181887564](https://github.com/bitterSmilezzz/knowflick/actions/runs/48181887564) | 第四十七轮**四项全绿**（过时 Rust 注释修正、注释引用守卫、方法名抽查之后）。该轮顶端 `80bf8e62`，覆盖 `93eb035a`、`2de55575`、`eaaa36e8`、`9adf7e62`、`80bf8e62`。**原先写在 `48180820313` 是错的**——那一轮的顶端是 `cbadfc51`，历史里没有 `eaaa36e8`。 |
 | `f7f4ab48`（2026-12-09） | [48179236445](https://github.com/bitterSmilezzz/knowflick/actions/runs/48179236445) | 第四十六轮**四项全绿**（web 门禁 414 行记录 + 版本号交叉引用之后）。 |
 | `7f55cf5f`（2026-12-09） | [48177575814](https://github.com/bitterSmilezzz/knowflick/actions/runs/48177575814) | 第四十五轮**四项全绿**（旧日志误判更正 + 覆盖策略记录之后）。 |
 | `d4cdbc57`（2026-12-09） | [48175507400](https://github.com/bitterSmilezzz/knowflick/actions/runs/48175507400) | 第四十四轮**四项全绿**（真人单覆盖守卫 + 差距表 4b 修正之后）。 |
@@ -1022,7 +1022,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `fa5f8b43`（2026-12-09） | [48172246502](https://github.com/bitterSmilezzz/knowflick/actions/runs/48172246502) | 第四十二轮**四项全绿**（跨端守卫进 go 分片 + 门禁全绿记录之后）。 |
 | `f9661fc1`（2026-12-09） | [48170855973](https://github.com/bitterSmilezzz/knowflick/actions/runs/48170855973) | 第四十一轮**四项全绿**（33 道守卫补全测试之后）。 |
 | `f359a30b`（2026-12-09） | [48169702647](https://github.com/bitterSmilezzz/knowflick/actions/runs/48169702647) | 第四十轮**四项全绿**（分片归属守卫两次失效修正 + 补测试 + 测验三节分工之后）。 |
-| `be3322f2`（2026-12-09） | [48168438002](https://github.com/bitterSmilezzz/knowflick/actions/runs/48168438002) | 第三十九轮**四项全绿**（剪藏 Cookie 守卫 + 隐私逐条核对之后）。 |
+| `be3322f2`（2026-12-09） | [48169702647](https://github.com/bitterSmilezzz/knowflick/actions/runs/48169702647) | 第三十九轮**四项全绿**（剪藏 Cookie 守卫 + 隐私逐条核对之后）。该轮顶端 `f359a30b`，覆盖 `be3322f2`、`40e885de`、`1fb433d7`、`0a24d3a4`、`f359a30b`。**原先写在 `48168438002` 是错的**——那一轮的顶端是 `1e1306b3`，历史里没有 `be3322f2`。 |
 | `866e3a8c`（2026-12-09） | [48166796844](https://github.com/bitterSmilezzz/knowflick/actions/runs/48166796844) | 第三十八轮**四项全绿**（说明缺失守卫 + 边界文档之后）。 |
 | `1b8eb0e5`（2026-12-09） | [48165516948](https://github.com/bitterSmilezzz/knowflick/actions/runs/48165516948) | 第三十七轮**四项全绿**（备份结构守卫 + 索引登记之后）。该轮覆盖 `51845b60`、`1b8eb0e5`。 |
 | `e0ce16dd`（2026-12-09） | [48163080406](https://github.com/bitterSmilezzz/knowflick/actions/runs/48163080406) | 第三十六轮**四项全绿**（E2 引用判据补足 token 预算之后）。 |
@@ -1039,6 +1039,24 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 按 `workflow-ref` 分组，后一轮启动时会取消前一轮正在跑的 job。本轮 `48138631655` 的 Go 单测
 就停在 `go vet + go test` 那一步被**取消**（不是失败）。两次都退了 run，但只有后一次有完整结论。
 所以：**每推一个提交只 dispatch 一轮**，并且看到 `conclusion=cancelled` 时不能记成失败或通过。
+
+**比 `cancelled` 更隐蔽的一类：提交号不在那一轮的历史里**（2026-12-09 查出两处）。
+证据表每一行都写着「某提交四项全绿」，但 run 的 `headSha` 只是那一轮的分支顶端——
+我把「写这一行时手上的最新提交」当成了「那一轮验过的提交」：
+
+- `eaaa36e8` 被写进 run `48180820313`，而那一轮的顶端是 `cbadfc51`（`eaaa36e8` 在它之后才提交）；
+- `be3322f2` 被写进 run `48168438002`，而那一轮的顶端是 `1e1306b3`（同理）。
+
+两轮的 `conclusion` 都是 `success`，所以**从「run 绿不绿」根本看不出来**——
+这跟 `cancelled` 那类不一样：`cancelled` 至少结论本身可疑，这两轮是真的跑绿了，
+只是它验的不是我写的那个人。已改写到真正覆盖它们的 `48181887564`（顶端 `80bf8e62`）
+与 `48169702647`（顶端 `f359a30b`）。
+
+判据交给 `tools/check_evidence_runs.py`：行里声称的提交必须是该 run 的 `headSha` **本身或它的祖先**，
+并顺带核对「链接文字里的 run id」与「URL 里的 run id」是否一致——
+我做反向验证时只改了链接文字，第一版守卫只读 URL，**差点没抓住**（已补进判据与 16 条测试）。
+它要 `gh` 与网络，**只在基准机跑、不进 CI**；只能证明「那一轮历史包含该提交」，
+**不能**证明「那一轮的结论适用于它」（某轮可能在该提交之后才失败，那要读失败点）。
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
