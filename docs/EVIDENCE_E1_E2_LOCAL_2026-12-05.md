@@ -483,6 +483,35 @@ ADR-0044 已把 Windows 暂缓，安装指南里那一节也标着「0.9.0-rc2 �
 间接依赖（可能合并进上游包的许可，未必单独列出）。我没有做到"逐个 npm 包对应到一段许可"，
 所以**不能声称"前端依赖 100% 覆盖"**，只能说"主要依赖确实在列"。
 
+## IMAP「只读」承诺：检查设在唯一出口（2026-12-09 核对）
+
+`PRIVACY.md` 写着：客户端只发 `LOGIN` / `EXAMINE` / `UID SEARCH` / `UID FETCH BODY.PEEK[]`，
+写类命令（`STORE`/`DELETE`/`EXPUNGE`/`COPY`/`APPEND`/`MOVE` 等）**在协议层被拒绝**——
+"导入邮件不会在服务器上标记已读或改动邮箱内容"。
+
+核对结果，这段实现的方式值得记：
+
+```go
+var writeOnlyPrefixes = []string{"STORE ", "DELETE ", "EXPUNGE", "COPY ", "APPEND", "MOVE ",
+                                 "CREATE ", "RENAME ", "SUBSCRIBE", "UNSUBSCRIBE"}
+
+func (s *Session) Command(command string, allowLiteral bool, now func() time.Time) (Response, error) {
+    if err := EnsureReadOnly(command); err != nil {   // ← 唯一入口，最开头
+        return Response{}, err
+    }
+    ...
+    io.WriteString(s.raw, tag+" "+command+"\r\n")     // ← 实际写 socket
+}
+```
+
+**为什么这个设计是对的**：`Session.Command` 是唯一的命令发送出口，`EnsureReadOnly`
+在**写 socket 之前**就拦。如果检查散落在各调用点，新增一个写命令就可能绕过它；
+放在唯一出口则"绕过"在结构上不可能发生。
+
+**它不能证明什么**：不证明服务端不会因为其他原因改动邮箱（如服务端自身的保留策略）；
+不覆盖非 `Command` 路径发出的字节（当前代码里没有这样的路径，但这条靠的是"只有一个出口"
+这个结构，不是穷举）。
+
 ## 隐私承诺的第二轮抽查：无自动更新器、无账号注册（2026-12-09）
 
 `PRIVACY.md` 里两条"没有做什么"的承诺，这次对着代码核了一遍：
