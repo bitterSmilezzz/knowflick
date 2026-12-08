@@ -300,6 +300,9 @@ fi
   # 老库升级的逐字比对：只比行数会放过「行数一样但字段被改」这类安静的损坏。
   # 反向测试里有一条钉住实测过的漏检（手写列清单漏了 cards.interval_days）。
   python3 -m unittest discover -s tools -p test_verify_library_upgrade.py
+  # dispatch 前的并发预检也要验它真拦得住：同分支连开两轮会让前一轮被取消，
+  # 这条坑我踩了两次——所以判据不能只靠记性，得有可复跑的退化测试。
+  python3 -m unittest discover -s tools -p test_dispatch_workbench.py
   # 「未公证会被拦下、xattr 之后能启动」这两句一直只写在指南里，没被执行过——
   # 之前装的是 curl 下载的包（不带隔离属性），"会被拦下"那一步根本没发生。
   # 这里用打包缓存里的 DMG 跑一次；拿不到就跳过并说明（不让门禁变成必须有网才能跑）。

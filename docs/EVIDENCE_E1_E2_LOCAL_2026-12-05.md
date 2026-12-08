@@ -528,6 +528,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `14cd38f7`（2026-12-09） | [48144078749](https://github.com/bitterSmilezzz/knowflick/actions/runs/48144078749) | **失败**：前端守卫 `check_go_error_messages.py` 报 `library.go` 把底层错误直接拼进用户消息（`…（%s）：%w`，会半中半英）。根因是我为「提示带上副本路径」自拼了字符串，绕过了 `errtext.Wrap` 的口径。修正提交 `1728c982`。**该轮 run 的最终结论是 `cancelled`，要分三段读**：前端守卫在 19:38:18 就已失败（真实红灯，根因如上）；Go 单测跑到 19:43:18 被下一轮 `48145333716` 按 `concurrency.cancel-in-progress` 取消——**不是失败，也不是通过，不能算作结论**；同轮竞态与冒烟 success。 |
 | `a0280c22`（2026-12-09） | [48145333716](https://github.com/bitterSmilezzz/knowflick/actions/runs/48145333716) | 第二十七轮**四项全绿**（`errtext.Wrap` 修正之后）。这一轮把上一轮被取消的 Go 单测补上了：`1728c982` 修好文案、`9931a0b3` 把 Go 文案守卫也放进 go 分片，两项在同一轮一起验过。 |
 | `316f057c`（2026-12-09） | [48150504824](https://github.com/bitterSmilezzz/knowflick/actions/runs/48150504824) | 第二十八轮**四项全绿**（从已发布版本升级 + 逐字比对之后）。 |
+| `813560d8`（2026-12-09） | [48152145720](https://github.com/bitterSmilezzz/knowflick/actions/runs/48152145720) | **被取消（`cancelled`），不是通过也不是失败**：前端与竞态 success，Go 单测与浏览器冒烟在跑时，我为了验下一个提交又 dispatch 了一轮，按 `cancel-in-progress` 把它取消。`813560d8` 的内容随后由 `c3cc217c` 那轮覆盖验证。同一条坑第二次踩，见下。 |
 
 **同一分支连开两轮会互相取消**（2026-12-09 实测）：`workbench.yml` 的 `concurrency.cancel-in-progress: true`
 按 `workflow-ref` 分组，后一轮启动时会取消前一轮正在跑的 job。本轮 `48138631655` 的 Go 单测
