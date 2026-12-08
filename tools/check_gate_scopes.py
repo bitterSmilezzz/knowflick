@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """守住「门禁分片的归属」：守 Go 代码的检查必须在 go 分片里跑。
 
-为什么需要：这条规律我犯过两次。`check_go_error_messages.py` 当初只挂在 web 分片，
-于是「只改 Go 代码、只跑 go 分片」时漏检，直到云端 web job 才被拦下；
-后来 `check_backup_no_walk.py` 与 `check_no_telemetry.py` 又犯了同一件事——
-我把它们放进 web 分片，而它们扫的正是 Go 代码。
+为什么需要：这条规律我已经犯过**三次**（2026-12-09 逐一记下）：
+
+1. `check_go_error_messages.py` 当初只挂在 web 分片，于是「只改 Go 代码、只跑 go 分片」时
+   漏检，直到云端 web job 才被拦下；
+2. `check_backup_no_walk.py` 与 `check_no_telemetry.py` 又是同一件事——我把它们放进
+   web 分片，而它们扫的正是 Go 代码；
+3. **最隐蔽的一次**：`check_command_parity` / `check_shortcut_parity` /
+   `check_dependency_hygiene` / `check_source_labels` 这几道**原本就在** web 分片，
+   它们一直绿着、没人怀疑过归属，直到我按「哪些守卫真的读 Go 代码」重扫才发现。
+
+前两次是我新加守卫时放错，第三次是**存量守卫**一直错着——后者更难发现，因为绿就是绿。
 
 **放错分片不会报错，只会静默不执行**，比检查本身写错更难发现：
 本地全量跑（`all`）时它照样执行，所以「本机绿」证明不了分片正确。
