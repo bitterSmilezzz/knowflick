@@ -111,15 +111,26 @@ Magpie 路由日志 `provider=opendesign status=200`。
 所以这份产物的名字是 rc2 而不是 rc3。发 rc3 前必须先改 `package.json` 与 CHANGELOG，
 否则标签与产物名会不一致（`tools/check_release_matrix.py` 只守档位与已发布说明，不守这个版本号）。
 
-**这条证据不能证明**：卸载/重装、通知横幅、Finder 物理拖拽、VoiceOver、标点挤压眼判，
-以及 tag 触发的构建与 provenance（不打 tag 就产不出）。
+同一分支另通过 Go 服务层复跑了首启业务闭环（`tools/verify_firstrun_five_steps.sh`，隔离库）：
+导入素材 → 转卡 → 取牌堆 → 评分落库且重放幂等 → 导出可读备份包，退出码 0；
+DMG 的 `hdiutil verify` 为 VALID、`SHA256SUMS.txt` 自校验 OK。
+**要分清**：这是**本机**产物与其 SHA-256；发布门槛第 3 条要的 GitHub 构建 provenance
+只有 tag 触发的 CI 才产得出，本地无论怎么跑都替代不了。
+
+另跑 `./tools/verify_workbench.sh go`，本机 Go 门禁退出 0，包括单测、竞态、构建和桥接类型检查。
+
+**隔离重装（2026-12-09）**：由 `TestZZGenerateRealLibraryForManualCLI` 生成真实 SQLite 测试库。
+从同一份 arm64 DMG 拷贝应用、校验签名，用包内二进制读取笔记和卡片。移走首次安装的应用副本，
+从 DMG 再拷贝一份到原位置后，两次 `notes`、`cards` 的只读 JSON 输出逐字相同（各 1 条），
+SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
+该项取证覆盖隔离目录中的包文件替换和库读回。实际 Finder 安装、重装后通过界面打开原库、测验及真人交互仍待验。
 
 ### 物理麦克风：已有真机证据（0.9.0-rc1，不是本轮）
 
 这条**不是本轮跑的**，但发布门槛第 6 条要求「各有一项」，所以在这里给它一个落点，免得每次都被当成空白：
 0.9.0-rc1 在 MacBook Air 内置麦克风（macOS 27.2）上走完「安装包启动 → 系统授权 → 录制 → 停止 → 保存 →
 重启后附件仍在」，音频 opus/48 kHz 单声道、`ffprobe` 可解码，素材行带 `media_path` 与时长，
-`PRAGMA integrity_check` 为 ok。详见 [FIRST_VERSION_ACCEPTANCE](../FIRST_VERSION_ACCEPTANCE.md)「真实麦克风」条。
+`PRAGMA integrity_check` 为 ok。详见 [FIRST_VERSION_ACCEPTANCE](FIRST_VERSION_ACCEPTANCE.md)「真实麦克风」条。
 **仍未验**：Windows / Linux 的麦克风与权限路径（ADR-0044 下暂缓，不进门槛）。
 
 ## E3 macOS arm64：自动取证能覆盖到哪
@@ -396,7 +407,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `5a39596e` | [47589343928](https://github.com/bitterSmilezzz/knowflick/actions/runs/47589343928) | 四项全绿（reviewHistory 补齐测试之后） |
 | `137b7b16` | [47591341499](https://github.com/bitterSmilezzz/knowflick/actions/runs/47591341499) | 四项全绿（mergeCard 补齐规则测试之后） |
 | `a8f83140` | [47654555939](https://github.com/bitterSmilezzz/knowflick/actions/runs/47654555939) | 四项全绿（拼音评分档位 + 复盘建议补到 100% 行覆盖之后） |
-| `62806867`（tip） | [48072785589](https://github.com/bitterSmilezzz/knowflick/actions/runs/48072785589) | 四项全绿（导入主体搬成 `importOne.ts`、141 行 IO 首次有直接用例之后） |
+| `62806867` | [48072785589](https://github.com/bitterSmilezzz/knowflick/actions/runs/48072785589) | 四项全绿（导入主体搬成 `importOne.ts`、141 行 IO 首次有直接用例之后） |
+| `73e982c2`（2026-12-09） | [48115413614](https://github.com/bitterSmilezzz/knowflick/actions/runs/48115413614) | 第十五轮四项全绿。Linux runner 安装 GTK/WebKitGTK 耗时 26 分 06 秒，Go 门禁随后用时 2 分 40 秒并通过。 |
 
 它们不是为了「让本机脚本也云端跑」（它们默认 skip、也不需要跑），而是为了证明
 **新增代码没有把既有云端门禁弄红**。`3c98065d` 那一轮确实逮到过一次：
@@ -456,6 +468,6 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 ## 仍未验证（不与上面几条混为一谈）
 
 - E1：Nextcloud / S3 异构对端、跨物理设备全流程、外部密码学评审。
-- E2：真实商用端点凭据；IMAP 等其他端点。
-- E3：macOS arm64 的真人 7 项（通知横幅、单实例前置、⌥Space 唤起、Finder 真拖、首启五步、VoiceOver、标点挤压眼判）。
+- E2：IMAP 等其他端点；Open Design 官方直连的钱包与配额（经中转那条已验）。
+- E3：通知横幅、⌥Space 跨应用唤起、Finder 拖放、VoiceOver、标点排印、安装版测验与重装后的界面读回。
 - 发布 workflow：只在 `workbench-v*` tag 或带 `tag` 输入的手动 dispatch 下跑，本轮未触发。

@@ -1,12 +1,13 @@
 # KnowFlick Workbench 0.9.0-rc3（草稿，未发布）
 
-> **Status: not released.** 本文件是下一候选版的说明草稿。这些改动**已提交在分支 `workbench/p3-multidevice`，尚未推送、也未合并进 `main`**——
-> 所以既没发版，也没上过云端 CI。发布前必须先推送并让 CI 真正跑一遍。
+> **Status: not released.** 当前候选版在 `workbench/p3-multidevice` 分支验收。
+> 云端验收结果按提交记录在 [验收证据](EVIDENCE_E1_E2_LOCAL_2026-12-05.md#云端交叉验证2026-12-06)。
+> `apps/workbench/package.json` 目前为 `0.9.0-rc2`，准备 rc3 时再同步版本号与安装包名。
 > 发布时才建 tag 并把标题改成正式版本号。
 > 已发布版本的说明在 `docs/workbench_RELEASE_<版本>.md`，**不要事后改写它们**——
 > 那是用户当初拿到的文案，改一个字都等于伪造历史（`tools/check_release_matrix.py` 只管待发布的那一份）。
 
-## 相对 0.9.0-rc2 的变化（已合并，未发版）
+## 相对 0.9.0-rc2 的变化
 
 - **发布范围收窄到 macOS arm64 单档**（[ADR-0044](adr/0044-macos-only-for-now.md)）：
   Intel DMG、Windows EXE、Linux DEB 三档不再产出。发布矩阵、组装脚本与这份说明的一致性由
@@ -42,6 +43,7 @@
 ## 发布前还要做的事
 
 - 跑完整门禁（本机需 `KF_BROWSER_MIN_FREE_MB=64`，这是环境妥协，交付时必须写明）。
-- 真人验证 7 项（通知横幅、单实例前置、⌥Space 唤起、Finder 拖放、首启五步、VoiceOver 朗读、标点挤压眼判）。
-- ~~至少一个真实模型端点通过~~ **已完成（2026-12-08，见已知限制第 5 条）**；仍缺真实 IMAP 账号与五人真人验收。
+- 按 [macOS 真人验收单](MAC_ARM64_HUMAN_ACCEPTANCE.md) 完成通知横幅、⌥Space 唤起、Finder 拖放、VoiceOver 朗读与标点排印。
+- 真机补验测验及重装后的界面读回。首启五步服务层已通过，隔离目录里的重装前后库哈希和笔记、卡片读取结果一致。
+- 用真实 IMAP 测试账号验收收信。
 - 最后才建 tag：`python3 tools/check_release_matrix.py` 必须绿，它会在打 tag 前拦住三处档位不一致。
