@@ -145,6 +145,10 @@ if [ "$SCOPE" != web ]; then
   # 本机 go test 过、go build 才报 undefined——CI 的竞态 job 因此红了。
   # 这一条把「能不能构建」放到测试之前，避免同类缺陷只能靠 CI 发现。
   run_step "Go 构建（非测试）" go build ./...
+  # Go 侧错误文案也要中文（2026-12-09 补）：这条此前只在 web 分片里跑，
+  # 于是「只改 Go 代码、只跑 go 分片」时漏检——实测就是这样让半中半英的消息过了本机、
+  # 到云端 web job 才被拦下。守卫本身不依赖前端产物，两个分片都跑它是对的。
+  run_step "Go 错误文案全中文" python3 "$ROOT/tools/check_go_error_messages.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
