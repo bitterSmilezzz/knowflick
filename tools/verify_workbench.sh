@@ -358,6 +358,10 @@ fi
   # 我两次把「写这行时手上的最新提交」当成「那一轮验过的提交」（eaaa36e8 / be3322f2）。
   # 守卫本体要 gh 与网络，只在基准机跑；判据逻辑在这里守——用例里钉住了实测出现的那两处错配。
   python3 -m unittest discover -s tools -p test_check_evidence_runs.py
+  # 门禁调用的脚本改了必须能触发云端门禁——2026-12-09 实测 61 个里 26 个没登记，
+  # 只改它们时云端不会启动，而本机照样绿（本机不看 paths）。它自己也在 paths 里。
+  python3 tools/check_gate_paths_coverage.py
+  python3 -m unittest discover -s tools -p test_check_gate_paths_coverage.py
   # 「不内置遥测」是对用户的承诺；悄悄加一个上报端点，没有任何测试会红。
   # 这条只认字面量（动态目标看不到），跑绿时它会明说"本次没有可比对的字面量"，
   # 不许把它读成"已证明无遥测"。

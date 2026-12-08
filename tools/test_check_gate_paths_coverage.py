@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""check_gate_paths_coverage.py 的反向测试。
+
+守的是「门禁调用的脚本改了要能触发云端门禁」——2026-12-09 实测 61 个里有 26 个
+没登记，只改它们时云端门禁不会启动，而本机照样绿。
+"""
+import importlib.util
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location(
+        "check_gate_paths_coverage", ROOT / "tools" / "check_gate_paths_coverage.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+gpc = _load()
+
+
+class UncoveredTest(unittest.TestCase):
+    """纯函数判据：列表里有、patterns 里没有 → 点名。"""
+
+    def test_exact_path_covered(self):
+        self.assertEqual(gpc.uncovered(["tools/a.py"], ["tools/a.py"]), [])
+
+    def test_missing_path_reported(self):
+        self.assertEqual(gpc.uncovered(["tools/a.py"], ["tools/b.py"]), ["tools/a.py"])
+
+    def test_prefix_pattern_covers(self):
+        self.assertEqual(gpc.uncovered(["tools/sub/a.py"], ["tools/sub/**"]), [])
+
+    def test_prefix_pattern_does_not_cover_sibling(self):
+        self.assertEqual(gpc.uncovered(["tools/other/a.py"], ["tools/sub/**"]), ["tools/other/a.py"])
+
+    def test_empty_patterns_reports_everything(self):
+        self.assertEqual(gpc.uncovered(["tools/a.py", "tools/b.py"], []),
+                         ["tools/a.py", "tools/b.py"])
+
+
+class RealRepoTest(unittest.TestCase):
+    def test_gate_scripts_are_discovered(self):
+        scripts = gpc.gate_scripts()
+        self.assertGreater(len(scripts), 40, "门禁里应当解析出四十个以上的脚本")
+        self.assertIn("tools/check_gate_paths_coverage.py", scripts)
+
+    def test_every_script_exists(self):
+        missing = [name for name in gpc.gate_scripts() if not (ROOT / name).exists()]
+        self.assertEqual(missing, [], f"门禁引用了不存在的脚本：{missing}")
+
+    def test_exempt_entries_carry_reason(self):
+        for name, reason in gpc.EXEMPT.items():
+            self.assertTrue(reason.strip(), f"{name} 的豁免理由不能为空")
+
+    def test_guard_passes_on_repo(self):
+        result = subprocess.run([sys.executable, str(ROOT / "tools" / "check_gate_paths_coverage.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_new_guard_is_itself_registered(self):
+        """守卫自己也要在 paths 里，否则改它等于没人验——这就是它守的那条规律。"""
+        import json
+        text = (ROOT / ".github" / "workflows" / "workbench.yml").read_text(encoding="utf-8")
+        self.assertIn("tools/check_gate_paths_coverage.py", text)
+        self.assertIn("tools/test_check_gate_paths_coverage.py", text)
+        self.assertTrue(json is not None)
+
+
+if __name__ == "__main__":
+    unittest.main()
