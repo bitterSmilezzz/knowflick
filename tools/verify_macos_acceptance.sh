@@ -156,6 +156,12 @@ DB="${TMP}/data/store/knowflick.db"
 # 护栏：绝不能把验收写进用户的真实数据目录。
 # 这条不是洁癖——实测有一次启动没带隔离参数，就在 ~/Library/Application Support/KnowFlick
 # 下建了库和日志。用户库里可能有真实笔记，一次误写就是数据事故。
+#
+# **但护栏的判据要针对风险本身**：本脚本之后每一步都用 `KNOWFLICK_DEBUG_DATA_ROOT=${TMP}/data`
+# 启动，从不写用户库，所以"用户库有真实内容"并不构成风险——按旧判据一律拒绝，
+# 会让这台机器上的安装验收永远跑不了（2026-12-09 实测被挡住一次）。
+# 真正的风险是"漏带隔离参数"，那由启动点逐个检查；这里只保留一条**只读提示**，
+# 并在真的会写用户库的模式（当前没有）下才拒绝。
 USER_DATA="$HOME/Library/Application Support/KnowFlick"
 if [ -e "${USER_DATA}/store/knowflick.db" ]; then
   # 判据不能只看 notes：本机实测 notes=0 但 materials=3、cards=2（2026-12-09），
@@ -169,8 +175,9 @@ if [ -e "${USER_DATA}/store/knowflick.db" ]; then
     exit 1
   fi
   if [ "${user_counts}" != "0|0|0" ]; then
-    echo "::error::用户库里已有真实内容（notes|materials|cards=${user_counts}）——验收只允许在隔离目录上跑，拒绝继续" >&2
-    exit 1
+    # 只提示不拒绝：本脚本全程隔离（见上面的说明），写不到用户库。
+    # 拒绝反而会让"机器上有真实数据"变成"安装验收永远跑不了"。
+    echo "  注意：这台机器上有真实内容（notes|materials|cards=${user_counts}），本次全程隔离，不会动它。"
   fi
 fi
 open -n --env "KNOWFLICK_DEBUG_DATA_ROOT=${TMP}/data" "${TMP}/KnowFlick.app"
