@@ -14,6 +14,7 @@
 | 首启业务闭环 | `./tools/verify_firstrun_five_steps.sh` | 导入 → 转卡 → 牌堆 → 评分幂等 → 导出可读备份（走真实服务层） | 界面上的测验页与真人交互 |
 | 备份 → 恢复 | `python3 tools/verify_backup_restore.py` | 导出到新目录的 `.kfbackup`，恢复到**另一个库**后逐表行数一致、标题与正文逐字一致、笔记分块索引已重建 | 合并冲突策略（同 id 跳过计数的语义）、跨设备恢复 |
 | 老库升级 | `python3 tools/verify_library_upgrade.py --library <老库> --binary <产物二进制>` | 真实旧库经可写入口升级后逐表行数一致、**用户可见字段逐字一致**、`quick_check=ok`、源库字节未变 | 从「已发布版本」升级（见下一行，已补）、失败回滚 |
+| **升级后的退路** | `python3 tools/verify_upgrade_rollback.py --old-library <老库> --binary <产物二进制>` | 升级时确实写出 `store/backups/pre-upgrade-*.db`；把该快照放回原位能被再次打开，可见笔记数与升级前一致 | 不证明「装回旧版」可行（更新的库会被旧版拒绝，这是设计）；不覆盖迁移中途写坏数据 |
 | **从已发布版本升级** | `python3 tools/verify_published_upgrade.py --from-tag workbench-v0.1.0 --new-binary <产物二进制>` | 下载 Release 里已发布的 DMG（默认 `workbench-v0.1.0`）→ 用**那个版本自己的二进制**建库（表结构由它决定，不是照文档仿的）→ 按该版本表结构写入内容 → 换当前产物升级 → 逐字比对；同时证明老产物是 arm64 且可执行 | 只验 `--from-tag` 指定的那一版（不是所有历史版本）；不经过 GUI 点击；升级失败后的回退靠升级前字节快照 |
 | 写入中强杀 / 双开 | `python3 tools/verify_wal_crash.py --binary <产物二进制>` | SIGKILL 后库可只读打开且完整；两进程同写最终值属于某一方 | 真实磁盘写满、断电、跨机器双开 |
 | 产物体积与内存 | `python3 tools/verify_release_baseline.py --dmg <安装包> --app <解出的 .app>` | DMG 体积与 physical footprint 在基线内（同时报 RSS 口径并说明差异） | 冷启动到「窗口出现」（需 AX，本会话拿不到） |

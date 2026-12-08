@@ -74,6 +74,11 @@ DEB 未做 GPG 签名；用 `dpkg-deb -I` 查看 control 字段，用上面的 S
 ## 回滚
 
 - 安装包回滚：卸载当前版本，装回上一版（Release 历史里保留 0.1.0 与 0.9.0）。
+  **但装回旧版打不开新库**：资料库结构版本比旧版认识的高时，旧版会明确拒绝
+  （「资料库由更新版本的应用创建…请升级后再打开」），而不是按旧语义冒险跑。
+- **真正可用的退路是升级前快照**：升级那一刻应用会把老库按字节复制到
+  `store/backups/pre-upgrade-<时间戳>.db`（保留最近 5 份）。要退回去，把其中一份改名成
+  `store/knowflick.db` 覆盖即可。这条已有可复跑验证：`python3 tools/verify_upgrade_rollback.py`。
 - 回退应用时使用升级前的资料库副本，并单独保留升级后的库。资料库默认在
   - macOS：`~/Library/Application Support/KnowFlick`
   - Windows：`%APPDATA%\KnowFlick`（以应用内「打开资料库」显示的路径为准）
