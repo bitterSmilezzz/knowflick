@@ -333,6 +333,9 @@ fi
   # 真人单每一项都要在差距表里有落点——OCR 与其余五项都曾因"不属于任何一格"而漏掉。
   python3 tools/check_human_gap_coverage.py
   python3 tools/test_check_human_gap_coverage.py
+  # 门槛里提到暂缓平台必须标"暂缓"——第 3 条曾漏标 Windows，读起来像它还在门槛内。
+  python3 tools/check_gate_platform_scope.py
+  python3 tools/test_check_gate_platform_scope.py
   # 老库升级的逐字比对：只比行数会放过「行数一样但字段被改」这类安静的损坏。
   # 反向测试里有一条钉住实测过的漏检（手写列清单漏了 cards.interval_days）。
   python3 -m unittest discover -s tools -p test_verify_library_upgrade.py
