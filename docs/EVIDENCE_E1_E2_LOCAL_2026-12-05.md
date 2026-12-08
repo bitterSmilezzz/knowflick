@@ -245,6 +245,21 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 
 安装指南与发布说明草稿的回滚一节已按实测改写，不再只说「装回上一版即可」。
 
+## 本机完整 web 门禁：EXIT=0（2026-12-09，含本轮全部新增守卫）
+
+在这几轮加了大量守卫与测试之后，完整跑一遍 web 分片（不是子集）：
+
+```
+./tools/verify_workbench.sh web   →  Command exited with code 0
+失败行（FAIL / Traceback）：0
+```
+
+覆盖的包括本轮新增的：剪藏不带 Cookie、发布说明可选中、说明三段、分片归属（含 4 条测试）、
+无遥测与验收索引的反向测试，以及既有的文档/契约/职责/设计令牌等。
+
+**它不能证明什么**：web 分片不含浏览器冒烟与 Go 单测——那两项在 `all` 分片或云端
+job 里；本机这次只跑了 web，所以"本机绿"不等于"全部绿"。
+
 ## 两条 workflow 的并发组互不影响（2026-12-09 核对）
 
 `workbench.yml` 与 `workbench-release.yml` 的 concurrency 都写成
