@@ -113,6 +113,21 @@ install_copy() {
 }
 install_copy
 
+# 品牌收口（WP1）与许可正文随包分发（WP9）：这两条此前只在发布记录里写「已完成」，
+# 没有任何东西会在产物变化后重新检查——改个名字、漏拷许可文件，谁都发现不了。
+echo "- 产物品牌与随包许可"
+APP_NAME="$(basename "$(find "${TMP}" -maxdepth 1 -name '*.app' -print -quit)")"
+[ "${APP_NAME}" = "KnowFlick.app" ] || { echo "FAIL：DMG 里的 app 名应为 KnowFlick.app，实际 ${APP_NAME}" >&2; exit 1; }
+[ -x "${BIN}" ] || { echo "FAIL：可执行文件名应为 KnowFlick（在 Contents/MacOS/ 下）" >&2; exit 1; }
+BUNDLE_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleName" "${TMP}/KnowFlick.app/Contents/Info.plist")"
+[ "${BUNDLE_NAME}" = "KnowFlick" ] || { echo "FAIL：CFBundleName 应为 KnowFlick，实际 ${BUNDLE_NAME}" >&2; exit 1; }
+[ -s "${TMP}/KnowFlick.app/Contents/Resources/KnowFlick-Licenses.txt" ] || { echo "FAIL：缺少随包许可正文 KnowFlick-Licenses.txt" >&2; exit 1; }
+if strings "${BIN}" | grep -qE 'KnowFlick preview|预览版|Go 版'; then
+  echo "FAIL：二进制里仍有用户可见的 preview / 预览版 / Go 版 字样" >&2
+  exit 1
+fi
+echo "  ok app 名、二进制名、CFBundleName 一致，许可正文随包，无 preview 残留"
+
 if [ "$REINSTALL_ONLY" -eq 1 ]; then
   export KNOWFLICK_DEBUG_DATA_ROOT="${TMP}/data"
   DB="${KNOWFLICK_DEBUG_DATA_ROOT}/store/knowflick.db"
