@@ -52,6 +52,9 @@ GO_SCOPE_GUARDS = (
     # 这两道也直接读 Go 侧：go.mod（依赖卫生）与 Go 的 source_type 写入（来源标签）。
     "check_dependency_hygiene.py",
     "check_source_labels.py",
+    # 这两道也守 Go 源码本身：占位符/坏转义污染、以及会落进 Material/KnowledgeCard 的英文字面量。
+    "check_source_pollution.py",
+    "check_user_facing_content.py",
 )
 # 有意**不**放进来的（判断依据写在上面那段注释里，避免以后有人凭直觉补）：
 #   check_clip_parity       —— Kotlin ↔ TypeScript 规则表，改它由 shared/clip 触发，不由 Go 分片触发

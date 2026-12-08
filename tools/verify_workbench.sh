@@ -172,6 +172,9 @@ if [ "$SCOPE" != web ]; then
   # go.mod 依赖卫生与 Go 侧 source_type 写入同样只改 Go 就会变。
   run_step "依赖卫生（go.mod）" python3 "$ROOT/tools/check_dependency_hygiene.py"
   run_step "来源标签与 Go 写入类型" python3 "$ROOT/tools/check_source_labels.py"
+  # 这两道守的是 Go 源码本身：占位符/坏转义污染、会落进用户数据的英文字面量。
+  run_step "源码无占位符或坏转义" python3 "$ROOT/tools/check_source_pollution.py"
+  run_step "落进用户数据的文案全中文" python3 "$ROOT/tools/check_user_facing_content.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
