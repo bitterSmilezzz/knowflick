@@ -191,3 +191,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/verify_release_provenance.py --require "$GITHUB_REF_NAME"
+
+      # 这条步骤在真 tag 之外跑不到（上面两条都带 refs/tags 条件），而它一旦有 bug，
+      # 失败会发生在**上传之后**——Release 已公开但核对红。所以给一个**不发布任何东西**
+      # 的演练入口：手动 dispatch 填 tag 时，对那个**既有** tag 核一遍，验证脚本本身可用。
+      # 它不覆盖「刚发布时 attestation 是否已就绪」（那只能在真发布时才知道）。
+      - name: 演练：核对既有 tag 的来源（不发布任何东西）
+        if: startsWith(github.ref, 'refs/tags/workbench-v') == false && inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/verify_release_provenance.py --require "${{ inputs.tag }}"
