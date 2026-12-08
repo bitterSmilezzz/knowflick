@@ -154,6 +154,10 @@ if [ "$SCOPE" != web ]; then
   # 之前它们只挂在 web 分片里，正是「结构性漏检」——同一类问题我上一轮刚修过。
   run_step "备份不遍历库目录" python3 "$ROOT/tools/check_backup_no_walk.py"
   run_step "无遥测（硬编码端点）" python3 "$ROOT/tools/check_no_telemetry.py"
+  # 「守 Go 代码的检查必须在 go 分片里」这条规律我犯过两次（check_go_error_messages
+  # 一次、backup_no_walk 与 no_telemetry 一次）。放错分片不会报错，只会静默不执行，
+  # 而本机 all 分片照样跑——所以"本机绿"证明不了分片正确。交给守卫。
+  run_step "门禁分片归属" python3 "$ROOT/tools/check_gate_scopes.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
   # 数据竞争检测（批 3-D1）：与 CI 的 go-race job **同一个脚本**，避免两边口径分叉。
