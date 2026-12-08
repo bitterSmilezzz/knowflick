@@ -1,7 +1,8 @@
 /**
  * 用户看到的第一句错误，**一定是中文**。
  *
- * 背景：Rust 侧的错误现在都有中文（守卫 `tools/check_rust_error_messages.py` 盯着），
+ * 背景：Go 侧的错误现在都有中文（守卫 `tools/check_go_error_messages.py` 盯着；
+ * Rust 那版守卫随 ADR-0042 删了，这条注释此前没跟着改），
  * 但前端还有一类漏洞——`setError(String(err))`，一点中文都没有，
  * 用户看到的就是底层库抛的原始字符串（多半是英文）。
  *

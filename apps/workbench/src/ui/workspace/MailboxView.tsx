@@ -48,7 +48,8 @@ const formatTime = (value: number | null) => value ? new Date(value).toLocaleStr
  * 而这里只做脱敏、**不翻译**——于是英文原样显示。中文软件里冒一句英文，
  * 用户既看不懂也不知道下一步该做什么。
  *
- * 现在 Rust 侧已全部改成中文（守卫 `tools/check_rust_error_messages.py` 盯着），
+ * 现在 Go 侧已全部改成中文（守卫 `tools/check_go_error_messages.py` 盯着；Rust 那版守卫
+ * 随 ADR-0042 一起删了，这条注释此前没跟着改），
  * 这里再加一道**兜底**：万一将来又有英文漏过来，也不直接显示——
  * 换成一句中文的「操作未完成」，好过给用户一句看不懂的话。
  */

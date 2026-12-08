@@ -337,6 +337,10 @@ fi
   # 曾漏掉 mermaid（文档写"运行时依赖只有 React 家族"）。
   python3 tools/check_dynamic_imports_declared.py
   python3 tools/test_check_dynamic_imports_declared.py
+  # 注释引用的工具必须存在——check_rust_error_messages.py 已随 ADR-0042 删除，
+  # 两处注释却还写着"它盯着"，读者会据此以为有人管着。
+  python3 tools/check_comment_tool_refs.py
+  python3 tools/test_check_comment_tool_refs.py
   # 真人单每一项都要在差距表里有落点——OCR 与其余五项都曾因"不属于任何一格"而漏掉。
   python3 tools/check_human_gap_coverage.py
   python3 tools/test_check_human_gap_coverage.py

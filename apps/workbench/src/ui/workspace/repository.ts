@@ -412,7 +412,7 @@ function browserNotesWrite(state: NotesState) {
  * 两份实现同一语义：都只构造草稿，再走各自的 upsert（base=0）——修订号、时间与冲突
  * 判定都留在那一处，复制不自己拼「已保存」的记录。
  */
-/** 笔记对象 → Rust 命令入参。两条写入路径（保存、复制）共用一份，避免字段各写一遍。 */
+/** 笔记对象 → 宿主命令入参（原 Rust 命令入参，迁 Go 后结构未变）。两条写入路径（保存、复制）共用一份。 */
 function notePayload(note: Note) {
   return {
     id: note.id,
@@ -808,7 +808,7 @@ export async function saveNote(note: Note, baseRevision: number, dir: string): P
     try {
       return await noteUpsert(notePayload(note), baseRevision, dir);
     } catch (err) {
-      // Rust 侧冲突消息带「当前修订 N」——还原成带结构的错误，界面才能给出
+      // 宿主侧（Go 的 errtext）冲突消息带「当前修订 N」——还原成带结构的错误，界面才能给出
       // 「内容已在别处更新」而不是一句英文异常。
       const message = err instanceof Error ? err.message : String(err);
       const m = message.match(/当前修订 (\d+)/);
@@ -907,7 +907,7 @@ export interface MembershipRestoreOutcome { kbId: string; noteId: string; action
 
 /**
  * 备份恢复专用：按包内 addedAt 挂成员关系（T04，审计 KF-006）。
- * 逐条处置上报；浏览器路径先确认库与笔记都存在（与 Rust 同语义），再幂等写入。
+ * 逐条处置上报；浏览器路径先确认库与笔记都存在（与原 Rust 层同语义），再幂等写入。
  */
 export async function restoreMembershipFromBackup(
   entries: MembershipRestoreEntry[],

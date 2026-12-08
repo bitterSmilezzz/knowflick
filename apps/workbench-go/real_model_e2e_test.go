@@ -9,7 +9,9 @@ package main
 // 为什么不在测试里手拼一个「像真实请求」的 body：那样验的是我们对手册的理解，
 // 不是这条链路的真实行为——温度、max_tokens、系统提示都会影响能不能出卡。
 //
-// 用法：tools/verify_model_endpoint_e2e.sh（从本机回环端点取模型列表，逐个试到成功）。
+// 用法：tools/verify_model_endpoint_e2e.py（从本机回环端点取模型列表，逐个试到成功）。
+// 注：这里原先写的是 .sh，实际文件名是 .py——注释写错导致接手的人照着找不到工具
+// （由 tools/check_comment_tool_refs.py 逮到）。
 //
 // **不覆盖**：直连商用端点的配额、限流与退避（本机走的是回环中转，看不到这些）；模型质量评估（那要人读）。
 
@@ -53,7 +55,7 @@ func TestRealModelEndpointEndToEnd(t *testing.T) {
 	endpoint := os.Getenv("KF_MODEL_E2E_ENDPOINT")
 	model := os.Getenv("KF_MODEL_E2E_MODEL")
 	if !strings.HasPrefix(endpoint, "http://127.0.0.1:") || model == "" {
-		t.Skip("需要 tools/verify_model_endpoint_e2e.sh 提供的本机回环端点与模型名")
+		t.Skip("需要 tools/verify_model_endpoint_e2e.py 提供的本机回环端点与模型名")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Second)
 	defer cancel()
