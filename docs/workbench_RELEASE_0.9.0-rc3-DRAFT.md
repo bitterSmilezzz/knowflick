@@ -64,6 +64,38 @@
 用 RSS 做验收会得出"内存涨了"的结论，而物理占用一直是 37 MB 左右——**两个口径不要混用**。
 冷启动到「窗口出现」需 AX，本会话拿不到，这一项以原记录为准（775 ms）。
 
+## 发 rc3 之前必须先改版本号（2026-12-09 核对）
+
+`apps/workbench/package.json` 当前是 `0.9.0-rc2`，而 `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md`
+已经写好了。组装脚本第 45 行会硬性检查「tag 里的版本 == package.json 的版本」：
+
+```
+::error::tag 里的版本 $VERSION 与 apps/workbench/package.json 的 $PKG_VERSION 不一致
+```
+
+所以**直接打 `workbench-v0.9.0-rc3` 会在组装阶段失败**，原因不是代码，而是版本号没同步。
+发 rc3 的正确顺序：
+
+1. 改 `apps/workbench/package.json` 的 version 为 `0.9.0-rc3`；
+2. 把 `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md` 改成正式文案（去掉顶部 `Status: not released`，
+   或改名为 `workbench_RELEASE_0.9.0-rc3.md`）；
+3. 跑 `python3 tools/check_release_notes_present.py`——它会按 package.json 版本号确认能选中说明；
+4. 再打 tag。
+
+**为什么加这条守卫**：组装脚本在「两份说明都不存在」时会退用 `--generate-notes`，
+只有一行 `::warning::`。那一刻 Release 页里就没有「未签名说明 / 校验方法 / 回滚」三段，
+而门槛第 7 条要求这些齐全。`check_release_notes_sections.py` 只查**存在的那份**，
+管不到「发布时会选中哪一份」——这个缺口由 `check_release_notes_present.py` 补上
+（反向测试：把版本号改成不存在的版本，它立刻报「没有任何发布说明」）。
+
+### 当前三条守卫的分工（别混）
+
+| 守卫 | 管什么 |
+| --- | --- |
+| `check_release_notes_present.py` | 按 package.json 版本号，**能选中**一份说明（防静默退用 generate-notes） |
+| `check_release_notes_sections.py` | 选中的那份说明**三段齐全**（未签名 / 校验 / 回滚） |
+| `check_release_matrix.py` | 平台档位在三处一致（ADR-0044 只发 macOS arm64） |
+
 ## 发布前还要做的事
 
 - 跑完整门禁（本机需 `KF_BROWSER_MIN_FREE_MB=64`，这是环境妥协，交付时必须写明）。
