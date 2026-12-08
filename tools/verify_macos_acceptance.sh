@@ -158,10 +158,18 @@ DB="${TMP}/data/store/knowflick.db"
 # 下建了库和日志。用户库里可能有真实笔记，一次误写就是数据事故。
 USER_DATA="$HOME/Library/Application Support/KnowFlick"
 if [ -e "${USER_DATA}/store/knowflick.db" ]; then
-  user_notes="$(sqlite3 -readonly "${USER_DATA}/store/knowflick.db" "SELECT count(*) FROM notes;" 2>/dev/null || echo "?")"
-  echo "提示：用户真实数据目录已存在（notes=${user_notes}）。本脚本通过 KNOWFLICK_DEBUG_DATA_ROOT 隔离，不会写入它。"
-  if [ "${user_notes}" != "0" ]; then
-    echo "::error::用户库里已有 ${user_notes} 篇笔记——验收只允许在隔离目录上跑，拒绝继续" >&2
+  # 判据不能只看 notes：本机实测 notes=0 但 materials=3、cards=2（2026-12-09），
+  # 只查笔记会把"已经有真实剪藏与卡片的机器"判成空库而放行。这里把用户内容表都数一遍。
+  user_counts="$(sqlite3 -readonly "${USER_DATA}/store/knowflick.db" \
+    "SELECT (SELECT count(*) FROM notes) || '|' || (SELECT count(*) FROM materials) || '|' || (SELECT count(*) FROM cards);" \
+    2>/dev/null || echo "?")"
+  echo "提示：用户真实数据目录已存在（notes|materials|cards=${user_counts}）。本脚本通过 KNOWFLICK_DEBUG_DATA_ROOT 隔离，不会写入它。"
+  if [ "${user_counts}" = "?" ]; then
+    echo "::error::读不出用户库的内容计数——无法判断这台机器上有没有真实数据，拒绝继续" >&2
+    exit 1
+  fi
+  if [ "${user_counts}" != "0|0|0" ]; then
+    echo "::error::用户库里已有真实内容（notes|materials|cards=${user_counts}）——验收只允许在隔离目录上跑，拒绝继续" >&2
     exit 1
   fi
 fi

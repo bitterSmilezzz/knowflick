@@ -590,7 +590,10 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 ## 真机验收必须隔离用户真实数据目录（2026-12-06 复查）
 
 这台机器上 `~/Library/Application Support/KnowFlick/store/knowflick.db` **是存在的**
-（创建于 10-19，`quick_check=ok`，`notes=0` —— 空库，不是真实内容）。
+（创建于 10-19，`quick_check=ok`）。**2026-12-09 复查更正**：它不再是空库——
+`user_version=0`、49 张表、`notes=0` 但 **`materials=3`、`cards=2`**，已经有真实内容
+（剪藏素材与卡片，只是没建笔记）。此前那句「空库，不是真实内容」已经不成立，
+护栏的含义也随之变了：现在这台机器**就是**"用户有数据的机器"，跑验收必须真隔离。
 
 验收脚本一律用 `KNOWFLICK_DEBUG_DATA_ROOT` 指向临时目录；已核对 `verify_macos_acceptance.sh`
 与 `verify_single_instance_macos.sh` 都显式传了这个环境变量。
@@ -599,6 +602,12 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 `logs/knowflick-2026-12-06.log`（已确认库没被写入，该日志已清掉）。
 现在 `verify_macos_acceptance.sh` 里加了一道护栏：**发现用户库有真实笔记（`notes != 0`）就拒绝继续**，
 避免「在别人有数据的机器上跑验收」。
+
+**这道护栏有盲区**（2026-12-09 发现）：它只看 `notes`。本机 `notes=0` 但有
+`materials=3`、`cards=2`——按现在这条判据，"有真实内容的机器"会被判成"空库"而放行。
+`verify_library_upgrade.py` 这类只读拷贝的工具不受影响（它对源库只读、末尾用 SHA-256 证明未改，
+2026-12-09 对真实库实测：前 `65e133d3…`、后 `65e133d3…` 完全一致），
+但**任何会启动应用或写库的验收，不能靠这条只认 `notes` 的护栏来判断安全**。
 
 ## 通知横幅为什么必须真人看（也说清它刻意不弹的情况）
 
