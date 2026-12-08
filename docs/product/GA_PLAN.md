@@ -24,7 +24,8 @@
    ~~macOS x64、Windows x64、Linux amd64~~ 暂缓（ADR-0044）。x64 仍可由本机交叉编译产出，
    但不进门槛、不作验收证据。
 3. **来源可验证**：Release 附 `SHA256SUMS.txt` + GitHub 构建 provenance（attestation），并配一页「无签名安装指南」
-   （macOS Gatekeeper、Windows SmartScreen 的具体放行步骤）。不假装「已签名」。
+   （**当前只涉 macOS Gatekeeper**：`~~Windows SmartScreen~~` 随 ADR-0044 暂缓，指南里那一节已标
+   「0.9.0-rc2 及更早版本；其后暂缓」）。不假装「已签名」。
 4. **macOS arm64 首启验收**：走完「安装 → 首启 → 导入 → 刷卡 → 测验 → 导出 → 卸载/重装」。
    ~~Windows / Linux 档~~ 暂缓（ADR-0044），不再计入「缺一不发布」。
 5. **数据安全**：0.1.0 → 0.9 升级不丢库；备份到新目录可恢复；写入中强杀进程后库可打开；双开不互相破坏。
