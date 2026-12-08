@@ -56,7 +56,7 @@
 | Windows 签名 | 无，SmartScreen 会拦 | 0.9 用 [安装指南](../INSTALL_UNSIGNED.md) + SHA256 + provenance；1.0 前接 Authenticode + `signtool` |
 | Windows/Linux 首启 | **暂缓，CI 不再覆盖该档**：2026-12-03 起 `workbench-release.yml` 只出 macOS arm64，Windows/Linux 的安装与首启 job 已移除（ADR-0044）。0.1.0/rc2 当时确实做过 | **暂缓**，不再计入「缺一不发布」；恢复时须连同安装冒烟一起补回 |
 | 数据升级 | 未验 0.1.0 → 1.0 | 老库样本升级、失败回滚、备份/恢复、强杀恢复、双开 |
-| 真实依赖 | 模型/IMAP/麦克风均待验 | 真端点 + 真账号 + 物理麦克风，各留一条证据 |
+| 真实依赖 | **模型已通过**（Open Design 经 Magpie，2026-12-08）；**麦克风已通过**（0.9.0-rc1 真机内置麦克风，见 [FIRST_VERSION_ACCEPTANCE]）；**IMAP 仍待验** | IMAP 需真账号；模型质量需人读 |
 | 法务/隐私 | 只有 MIT LICENSE | THIRD_PARTY_NOTICES、隐私说明（本地优先、会联网的场景逐条列） |
 | 可靠性 | 单实例已开（2026-12-02，Wails 内置；崩溃处理仍未做） | SQLite 完整性检查、异常退出提示 |
 | 可访问性 | WebView 内容不在 AX 树 | 评估 Wails/WebView 可访问性方案，或写明限制 |
@@ -124,9 +124,13 @@
 - 真实模型：一个 OpenAI 兼容端点或本地 Ollama/vLLM，验出卡、问答、引用。
 
 > 0.9.0-rc1 已用本地 llama.cpp（Qwen2.5-1.5B-Instruct）跑通出卡与问答。
-> **仍待补**：真实商用端点的密钥与内容质量对比——本地小模型不代表服务商质量。
+> **2026-12-08 补充**：真实商用上游已通过本机 Magpie 验通（Open Design / DeepSeek V4.1 Flash，
+> 出卡、问答、原文引用三条判据全过，路由日志 `provider=opendesign status=200`）。
+> **仍待补**：内容质量的人工对比（机器只能判「合格」，判不了「好不好」）；直连商用端点的钱包与配额。
 - 真实 IMAP：QQ（授权码+TLS）、163；Gmail/Microsoft 若 LOGIN 不适用标 OAuth 待接。
-- 物理麦克风：桌面录音 → 保存 → 重启 → 回放 → 导出。
+- 物理麦克风：桌面录音 → 保存 → 重启 → 回放 → 导出。**已通过**：0.9.0-rc1 真机（MacBook Air 内置麦克风，macOS 27.2）
+  录音 → 保存 → 重启后附件仍在，opus/48 kHz，`ffprobe` 可解码；见 [FIRST_VERSION_ACCEPTANCE](../FIRST_VERSION_ACCEPTANCE.md)「真实麦克风」条。
+  本轮 macOS 自动取证另确认：当前分支的 DMG 可装、隔离首启建库（`quick_check=ok`、`user_version=1`）、单实例含窗口存在。
 - **验收**：每条都有等级（可用/有限可用/待验/失败）与证据链接，不回填「支持」二字。
 
 ### WP9 法务、隐私与可访问性（0.5–1 天）

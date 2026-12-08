@@ -65,11 +65,62 @@ python3 tools/verify_model_endpoint_e2e.py
 
 它**仍不能证明**：直连商用端点时的配额、限流与退避（中转层把这些抹掉了）；模型质量（要人读）。
 
+### Open Design / DeepSeek V4.1 Flash（2026-12-08）
+
+```sh
+KF_MODEL_E2E_MODEL=opendesign/deepseek-v4.1-flash-eco python3 tools/verify_model_endpoint_e2e.py
+```
+
+`KF_MODEL_E2E_MODEL` 指定完整模型名后**只验该模型**；名不在列表里就报错退出，不会静默改用别家
+（端点后面挂的是路由组，各家额度分开计费，「碰巧选中一个能用的」证明不了指定那家能用）。
+
+实测：出卡 3 张（`details` 均 ≥ 80 字）、问答命中原文两类细胞、引用逐字落在原文；
+Magpie 路由日志 `provider=opendesign status=200`。
+
+**官方直连的那一半**（同日测）：`https://amr-link.open-design.ai/v1/models` 用同一凭据返回 HTTP 200
+（模型名是 `deepseek-v4.1-flash`，与经中转看到的 `-eco` 后缀不同）；但 `/chat/completions` 返回
+**HTTP 402 `insufficient_balance`**。所以「中转能跑」与「直连能跑」是**两件不同的事**，不能互相代替。
+直连的钱包余额、配额与限流仍待验。
+
+**它仍不能证明**：经中转时看到的配额与限流（被中转层抹掉了）；模型输出质量（要人读）。
+
 **踩到的坑（已写进脚本）**：端点上第一个可用档是推理档，它会把 `max_tokens` 先花在
 `reasoning_content` 上，3200 token 的 JSON 到不了最后的 `]`，表现为「模型输出里没有合格卡片」。
 那是**档位选型问题，不是代码问题**——所以脚本会跳过推理档并打印跳过了哪几个。
 
 **这条证据不能替代的**：商用付费端点的配额、限流与退避；模型输出质量的人工评估。
+
+### 现有分支的 macOS arm64 自动取证（2026-12-09）
+
+```sh
+./tools/package_workbench_go.sh --out .scratch/macos-release/candidate-389ccce9
+./tools/verify_macos_acceptance.sh --dmg .scratch/macos-release/candidate-389ccce9/KnowFlick-Workbench-0.9.0-rc2-macos-arm64.dmg
+```
+
+| 判据 | 实测结果 |
+| --- | --- |
+| 产物 | 13 MB DMG；`Mach-O 64-bit executable arm64`；`Signature=adhoc`（无证书，与 0.9 口径一致） |
+| 安装与签名 | `hdiutil verify` 与 `codesign --verify --deep --strict` 均通过 |
+| 隔离首启建库 | `PRAGMA quick_check=ok`、`user_version=1`（写进 `KNOWFLICK_DEBUG_DATA_ROOT`，未碰用户库） |
+| 单实例 | 第二实例退出码 0、进程数 1、窗口数 1 |
+
+脚本退出码 **2**（「含跳过项」）：安装/首启/单实例通过；**胶囊窗口可创建性**因本会话读不到菜单栏、
+**⌥Space 唤起**因会话不接收注入按键各自 SKIP。两项都必须由人在真键盘上确认——不记失败，也不记通过。
+
+**产物命名要注意**：脚本读 `apps/workbench/package.json` 的版本（当前 `0.9.0-rc2`），
+所以这份产物的名字是 rc2 而不是 rc3。发 rc3 前必须先改 `package.json` 与 CHANGELOG，
+否则标签与产物名会不一致（`tools/check_release_matrix.py` 只守档位与已发布说明，不守这个版本号）。
+
+**这条证据不能证明**：卸载/重装、通知横幅、Finder 物理拖拽、VoiceOver、标点挤压眼判，
+以及 tag 触发的构建与 provenance（不打 tag 就产不出）。
+
+### 物理麦克风：已有真机证据（0.9.0-rc1，不是本轮）
+
+这条**不是本轮跑的**，但发布门槛第 6 条要求「各有一项」，所以在这里给它一个落点，免得每次都被当成空白：
+0.9.0-rc1 在 MacBook Air 内置麦克风（macOS 27.2）上走完「安装包启动 → 系统授权 → 录制 → 停止 → 保存 →
+重启后附件仍在」，音频 opus/48 kHz 单声道、`ffprobe` 可解码，素材行带 `media_path` 与时长，
+`PRAGMA integrity_check` 为 ok。详见 [FIRST_VERSION_ACCEPTANCE](../FIRST_VERSION_ACCEPTANCE.md)「真实麦克风」条。
+**仍未验**：Windows / Linux 的麦克风与权限路径（ADR-0044 下暂缓，不进门槛）。
 
 ## E3 macOS arm64：自动取证能覆盖到哪
 

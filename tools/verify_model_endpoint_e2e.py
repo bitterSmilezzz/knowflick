@@ -4,7 +4,7 @@
 只做三件事：探测本机回环端点的模型列表、逐个试到一次能直接返回正文的、
 再交给 Go 侧的端到端用例（它打的是项目自己的 CompleteChat / 出卡提示词）。
 
-**不写死模型名**：端点后面的路由会变，写死会得到「昨天能过、今天过不了」的假证据。
+默认自动选模型。设置 KF_MODEL_E2E_MODEL 可指定完整模型名，只验该模型。
 """
 import json
 import os
@@ -46,7 +46,17 @@ def probe(model):
         return 1 if message.get("reasoning_content") else 2
     return 0
 
+def auto_select_model(models):
+    scored = [(probe(model), model) for model in models]
+    # 维持自动选型时的偏好，明确指定模型时直接跑端到端验收。
+    return next((model for score, model in scored if score == 2), None) or next(
+        (model for score, model in scored if score == 1), None
+    )
+
 def main():
+    if not ENDPOINT.startswith("http://127.0.0.1:"):
+        emit("::error::此验收入口需要本机回环端点（http://127.0.0.1:端口）", file=sys.stderr)
+        return 1
     try:
         models = [item["id"] for item in get(BASE + "/models").get("data", [])]
     except Exception as exc:
@@ -55,15 +65,16 @@ def main():
     if not models:
         emit(f"::error::{BASE} 没有返回任何模型", file=sys.stderr)
         return 1
-    scored = [(probe(m), m) for m in models]
-    # 先挑「直接返回正文、不夹 reasoning_content」的档，退而求其次才用推理档。
-    chosen = next((m for score, m in scored if score == 2), None) or next((m for score, m in scored if score == 1), None)
+    chosen = os.environ.get("KF_MODEL_E2E_MODEL", "").strip()
+    if chosen:
+        if chosen not in models:
+            emit(f"::error::端点没有列出指定模型 {chosen}，请核对模型名称", file=sys.stderr)
+            return 1
+    else:
+        chosen = auto_select_model(models)
     if chosen is None:
         emit("::error::端点上的模型都没能返回正文——端点不可用，或需要更大的 max_tokens", file=sys.stderr)
         return 1
-    reasoning = [m for score, m in scored if score == 1]
-    if reasoning:
-        emit(f"跳过 {len(reasoning)} 个推理档（会把 max_tokens 先花在 reasoning_content 上，正文到不了数组末尾）：" + "、".join(reasoning))
     emit(f"端到端用例选中的模型：{chosen}（端点共 {len(models)} 个）")
     env = {**os.environ, "KF_MODEL_E2E_ENDPOINT": ENDPOINT, "KF_MODEL_E2E_MODEL": chosen}
     rc = subprocess.run(["go", "test", "-count=1", "-timeout", "300s", "-v", "-run", "^TestRealModelEndpointEndToEnd$", "."], cwd=GO, env=env).returncode
