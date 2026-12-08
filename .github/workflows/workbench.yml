@@ -335,7 +335,9 @@ jobs:
         working-directory: .
         run: ./tools/build_workbench_go.sh
 
-      - name: Go 门禁（go vet + go test）
+      # 含 `go build`：测试构建里 _test.go 的符号可见，只跑 go test 抓不到「生产代码引用了测试符号」
+      # 这类缺陷（2026-12-09 实测：本机 go test 全绿、CI 竞态 job 红）。
+      - name: Go 门禁（vet + build + test）
         run: ./tools/verify_workbench.sh go
         working-directory: .
 
