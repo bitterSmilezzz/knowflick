@@ -245,6 +245,34 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 
 安装指南与发布说明草稿的回滚一节已按实测改写，不再只说「装回上一版即可」。
 
+## 隐私文档那几条「靠默认行为」的承诺，逐条核对（2026-12-09）
+
+`PRIVACY.md` 的「什么时候会联网」是一份很具体的清单。逐条对着代码核过：
+
+| 文档说 | 代码实际 | 结论 |
+| --- | --- | --- |
+| 硬编码域名只有 `api.github.com` / `raw.githubusercontent.com` / `api.bilibili.com` / `huggingface.co` | 扫描生产代码，正是这四个，无多余 | **一致** |
+| 剪藏「只发 GET」 | `fetchraw.go` 只有 `http.MethodGet`（唯一一处 NewRequest） | **一致** |
+| 剪藏「不带 Cookie」 | 全仓无 `CookieJar` / `Jar:` 字段 | **一致**，但**靠默认行为**——已加 `check_no_cookie_jar.py` |
+| 「HTTP 只允许本机回环」 | `ValidateURL` 只放行 https 或回环 http，且拒绝带凭据的地址 | **一致**，且**比重定向更严** |
+| 回环判定与三端同口径 | `isLoopbackHost` 只认 `localhost` / `127.0.0.1` / `::1`，`::ffff:127.0.0.1` 不算 | 由 `check_loopback_parity.mjs` 守着 |
+
+**一处比文档更强的实现**：抓取剪藏的重定向策略是每一跳都重新 `ValidateURL`，并限制 5 跳：
+
+```go
+client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+    if len(via) >= 5 { return errors.New("跳转次数过多") }
+    if _, err := ValidateURL(req.URL.String()); err != nil { return err }
+    return nil
+}
+```
+
+也就是说「HTTP 只允许本机回环」不只对初始 URL 成立，**跟随跳转之后仍然成立**——
+一个 `https` 页面跳到 `http://` 的第三方地址会被直接拒掉。文档没写这一层，实现比它更严。
+
+**仍然不能证明什么**：没有运行时抓包；「不发 Cookie」靠的是静态扫描加默认行为，
+显式 `Header.Set("Cookie", ...)` 这种写法扫不到（但在代码评审里一眼可见）。
+
 ## 单实例独立入口：2026-12-09 实跑 PASS（`EXIT=0`）
 
 `tools/verify_single_instance_macos.sh` 单独跑一次：
