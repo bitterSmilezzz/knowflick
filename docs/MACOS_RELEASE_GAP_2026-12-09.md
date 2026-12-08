@@ -89,17 +89,31 @@ IMAP 所需（用户给条件即可）：`KF_IMAP_E2E=1` + `KF_IMAP_HOST/USER/FO
 | **tag 触发的真发布全绿** | **未验**：只在真 tag 上跑，本轮未触发 |
 | **发布后核验那一步** | **未演练过**（详见下） |
 
-**关于"手动 dispatch 能不能演练上传与核验"——不能**（2026-12-09 核对）：
-`release` job 的条件是 `refs/tags/workbench-v* || inputs.tag != ''`，所以填 `tag` 能跑"组装"，
-但**上传到 Release** 与**发布后核验**这两步各自还带 `if: startsWith(github.ref, 'refs/tags/workbench-v')`，
-在手动 dispatch 下会被跳过。也就是说 `tools/verify_release_provenance.py --require` 那一步
-**至今没有任何一次执行记录**，它只能在真发布时第一次跑。
+**关于"手动 dispatch 能不能演练上传与核验"——上传不能，核验现在能了**（2026-12-09 更新）：
 
-风险是真实的：如果这一步有 bug（`GH_TOKEN` 权限不足、attestation 写入有传播延迟导致刚发布时查不到），
-失败会发生在**上传之后**——Release 已经公开，但核对红。缓解方式只有两条：
-- 真发布前把这一步当作"可能失败"来预期，别假设它会自动通过；
-- 或者先发一个**预发布 tag**（比如 `workbench-v0.9.0-rc3`）把它跑通，再发正式版。
-这两条都需要所有者授权打 tag，所以我停在这里。
+`release` job 的条件是 `refs/tags/workbench-v* || inputs.tag != ''`，所以填 `tag` 能跑"组装"。
+但**上传到 Release** 那一步带 `if: startsWith(github.ref, 'refs/tags/workbench-v')`，
+在手动 dispatch 下会被跳过（这是对的，不能演练发布）。
+
+**核验那一步原来也演练不到，现在加了独立入口并已实测通过**：新增的
+`演练：核对既有 tag 的来源（不发布任何东西）` 会在手动 dispatch 填 tag 时执行。
+
+实测（run [48164401609](https://github.com/bitterSmilezzz/knowflick/actions/runs/48164401609)，
+`--require workbench-v0.9.0-rc2`）：
+
+```
+上传到 Release                          → skipped（正确）
+核对已发布产物的完整性与来源            → skipped（只在真 tag 上跑）
+演练：核对既有 tag 的来源（不发布）      → success
+  workbench-v0.9.0-rc2：完整性=一致，来源=可验证
+  核对完成：1 个版本的产物完整性一致；其中 1 个来源可验证
+```
+
+这消除了两个最大的不确定性：**`GH_TOKEN` 权限足够**、**`--require` 对既有 tag 的语义正确**。
+
+**仍然未验的那一小段**：真发布那一刻 attestation 是否**已经就绪**。这次核的是一个发了两周的
+老 tag，attestation 早就写完了；刚发布的产物可能存在传播延迟，导致这一步在上传后立刻跑时查不到。
+这一段只能靠真发布（建议先用预发布 tag）暴露，需要所有者授权打 tag。
 | 打 tag | **需用户授权**（会产公开 Release 与 provenance） |
 
 ## 建议门槛（不阻塞，但要记录结论）
