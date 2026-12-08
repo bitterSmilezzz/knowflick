@@ -330,6 +330,9 @@ fi
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
   python3 tools/check_acceptance_index.py
   python3 tools/test_check_acceptance_index.py
+  # 真人单每一项都要在差距表里有落点——OCR 与其余五项都曾因"不属于任何一格"而漏掉。
+  python3 tools/check_human_gap_coverage.py
+  python3 tools/test_check_human_gap_coverage.py
   # 老库升级的逐字比对：只比行数会放过「行数一样但字段被改」这类安静的损坏。
   # 反向测试里有一条钉住实测过的漏检（手写列清单漏了 cards.interval_days）。
   python3 -m unittest discover -s tools -p test_verify_library_upgrade.py
