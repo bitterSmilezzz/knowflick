@@ -137,6 +137,25 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 `PRAGMA integrity_check` 为 ok。详见 [FIRST_VERSION_ACCEPTANCE](FIRST_VERSION_ACCEPTANCE.md)「真实麦克风」条。
 **仍未验**：Windows / Linux 的麦克风与权限路径（ADR-0044 下暂缓，不进门槛）。
 
+## 数据升级（2026-12-09）
+
+发布门槛要求「0.1.0 → 0.9 升级不丢库」。此前只有 schema 迁移的单测，从没拿真实老库跑过。
+现在有 `tools/verify_library_upgrade.py`：只读拷贝 → 用产品的**可写入口**打开（跑真实迁移）→
+逐表比行数 → `quick_check` / 外键 → 源库 SHA-256 未变才算过。
+
+| 项 | 实测 |
+| --- | --- |
+| 老库（用户真实库副本） | `user_version=0`、49 张表、`materials=3`、`cards=2`、`meta=1` |
+| 升级后 | `user_version=1`、79 张表、用户数据表逐表行数一致、`quick_check=ok`、无外键违例 |
+| 预期写入 | `meta` 多一条 `note_chunk_revision_verified`（结构标记，非用户数据） |
+| 源库 | SHA-256 未变（只改副本） |
+| 退化验证 | 升级后删一行卡片 → 立刻报 `cards 行数 2 → 1` 并退出 1 |
+
+**踩到的坑**：第一版用 CLI 的 `notes`（只读命令）打开副本，`user_version` 一直是 0，
+看起来像「升级没发生」——其实只读入口本来就不迁移不盖章。验升级**必须用可写入口**。
+
+**它不覆盖**：从「已发布版本」升级（本机没有那些版本的安装包）、迁移失败后的回滚、双开竞争。
+
 ## E3 macOS arm64：自动取证能覆盖到哪
 
 两个脚本分别管「安装/首启」与「首启五步业务闭环」，都只认 AX 树、文件系统、数据库三种证据。

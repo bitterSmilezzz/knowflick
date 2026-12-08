@@ -55,7 +55,7 @@
 | macOS 架构 | arm64 单档（ADR-0044：Intel 暂缓，x64 仍可由本机交叉编译产出但不进门槛） | **暂缓**，不再排期 |
 | Windows 签名 | 无，SmartScreen 会拦 | 0.9 用 [安装指南](../INSTALL_UNSIGNED.md) + SHA256 + provenance；1.0 前接 Authenticode + `signtool` |
 | Windows/Linux 首启 | **暂缓，CI 不再覆盖该档**：2026-12-03 起 `workbench-release.yml` 只出 macOS arm64，Windows/Linux 的安装与首启 job 已移除（ADR-0044）。0.1.0/rc2 当时确实做过 | **暂缓**，不再计入「缺一不发布」；恢复时须连同安装冒烟一起补回 |
-| 数据升级 | 未验 0.1.0 → 1.0 | 老库样本升级、失败回滚、备份/恢复、强杀恢复、双开 |
+| 数据升级 | **老库升级已验证**（2026-12-09 用真实的旧库副本跑通，见下）；失败回滚、备份/恢复、强杀恢复、双开已有各自证据 | 1.0 前仍需一次「从已发布版本升级」的完整回归 |
 | 真实依赖 | **模型已通过**（Open Design 经 Magpie，2026-12-08）；**麦克风已通过**（0.9.0-rc1 真机内置麦克风，见 [FIRST_VERSION_ACCEPTANCE]）；**IMAP 仍待验** | IMAP 需真账号；模型质量需人读 |
 | 法务/隐私 | 只有 MIT LICENSE | THIRD_PARTY_NOTICES、隐私说明（本地优先、会联网的场景逐条列） |
 | 可靠性 | 单实例已开（2026-12-02，Wails 内置；崩溃处理仍未做） | SQLite 完整性检查、异常退出提示 |
@@ -104,6 +104,19 @@
 - macOS arm64：安装 → 首启 → 导入 → 刷卡 → 测验 → 导出 → 卸载（保留用户库）→ 重装。
 - ~~Windows NSIS / Linux DEB 档~~ —— 暂缓，需要机器与 VM，当前阶段不排。
 - **验收**：一份证据（截图仅辅助，以 AX/文件/数据库为准）；结果回填 [FIRST_VERSION_ACCEPTANCE](../FIRST_VERSION_ACCEPTANCE.md)。
+
+## 1.1 老库升级：本机已验的那一半（2026-09-09 补记）
+
+`tools/verify_library_upgrade.py` 在**只读副本**上跑一次真实升级：拷贝库 → 用产品的可写入口打开
+（`library.OpenForWrite`，与主程序首启同一条迁移路径）→ 逐表比行数 → `quick_check` / 外键 →
+证明源库 SHA-256 未变。
+
+实测（本机用户的旧库：`user_version=0`、49 张表、`materials=3` / `cards=2`）：升级后 `user_version=1`、
+79 张表、用户数据表逐表行数一致、`quick_check=ok`、无外键违例。退化验证：在升级后删掉一行卡片，
+工具立刻报 `cards 行数 2 → 1` 并退出 1。
+
+**必须走可写入口**：CLI 的 `notes` 是只读命令，只读打开既不迁移也不盖章，用它验「升级」
+会得到「什么都没变」的假绿（本轮实测踩到，`user_version` 一直是 0）。
 
 ### WP7 数据安全与可靠性（1–2 天）
 
