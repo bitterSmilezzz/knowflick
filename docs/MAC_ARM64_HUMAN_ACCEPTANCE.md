@@ -131,10 +131,16 @@ open dist/workbench/KnowFlick.app          # 首次打开会要求确认
 | 导入 → 转卡 → 牌堆 → 评分（幂等）→ 导出可读备份包 | `tools/verify_firstrun_five_steps.sh`（通过，3 条反向探针报红） |
 | 同步密文往返（含异构服务端） | `tools/verify_sync_encryption_e2e.sh --both`（通过） |
 | 模型端点出卡 / 问答 / 引用 | `tools/verify_model_endpoint_e2e.py`（通过） |
+| 老库升级不丢数据（含逐字比对） | `tools/verify_library_upgrade.py`、`tools/verify_published_upgrade.py`（通过） |
+| 升级后的退路（升级前快照放回可再打开） | `tools/verify_upgrade_rollback.py`（通过） |
+| 备份 → 恢复（含 `note_chunks` 非空） | `tools/verify_backup_restore.py`（通过） |
+| 写入中强杀 / 双开 | `tools/verify_wal_crash.py`（通过） |
+| 无签名安装指南（`xattr` 之后能启动并建库） | `tools/verify_unsigned_install.py`（通过） |
+| 已发布产物的完整性与来源可验证 | `tools/verify_release_provenance.py`（rc1/rc2 可验证；0.1.0 不可验证已查明） |
 
 ## 把结果告诉我
 
-五项各回一句「过 / 不过 + 现象」就够。不过的项请附：**当时屏幕上的原话** 或
+**七节**各回一句「过 / 不过 + 现象」就够（第 1–7 节；不是五项）。不过的项请附：**当时屏幕上的原话** 或
 `~/Library/Application Support/KnowFlick/logs/` 里当天的日志。
 
 > 提醒：不要只看截图判断「有没有成功回执」——本仓踩过视觉模型编造回执的坑。
