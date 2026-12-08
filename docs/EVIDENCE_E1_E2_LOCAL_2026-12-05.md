@@ -245,6 +245,28 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 
 安装指南与发布说明草稿的回滚一节已按实测改写，不再只说「装回上一版即可」。
 
+## OCR：引擎在本机可用，但小字号准确率有限（2026-12-09 实测）
+
+`internal/library/ocr.go` 的图片导入依赖**系统 Vision**（`exec.LookPath("swift")` 找不到就返回
+`ErrEngineMissing`，功能降级而不是崩溃）。这条路径此前**只有单元测试**
+（`TestEmbeddedScriptsAreNotEmpty`、`TestParseLinesKeepsConfidenceAndText`），
+没有拿真实图片跑过一次。
+
+本机实测（`swift 6.4.2`，`VNRecognizeTextRequest`，`zh-Hans` + `accurate`）：
+
+| 项 | 结果 |
+| --- | --- |
+| 引擎是否存在 | **是**（`/usr/bin/swift` 存在，Vision 可用） |
+| 识别一张合成图（原文 `KnowFlick OCR 验收 2026`） | 得到 `KnovFlick OeR5 2026`——**部分字符错认** |
+
+**这说明什么**：引擎能跑、能出文字，本机不是"降级到 ErrEngineMissing"的状态；
+但 12px 级的小字在合成图上就会把 `w` 读成 `v`、`C` 读成 `e`、中文「验收」整个丢掉。
+所以**不能拿"OCR 有实现"当成"图片里的文字能被可靠提取"**。
+
+**它不能证明什么**：没有验真实文档照片、扫描件、倾斜/低对比度图片，也没有验
+产品把识别结果并入笔记与检索的那段链路（`library/ocr.go` 落库部分只被单元测试覆盖）。
+要验这条，需要真人拿一份实际扫描件走一遍导入。
+
 ## 安装验收的 `EXIT=2` 是"通过但有跳过"，不是失败（2026-12-09 实跑）
 
 修完护栏之后，安装验收在本机第一次真正跑起来（同一份候选 DMG）：
