@@ -88,6 +88,29 @@
 管不到「发布时会选中哪一份」——这个缺口由 `check_release_notes_present.py` 补上
 （反向测试：把版本号改成不存在的版本，它立刻报「没有任何发布说明」）。
 
+### 发布流程里「演练得到」与「只能真发才知」的分界（2026-12-09）
+
+`--publish` 分支的代码是从上到下读过的（不是推演）：
+
+```
+if gh release view "$TAG" 成功 → gh release upload --clobber
+否则 → gh release create --verify-tag --title ... [--prerelease] [--notes-file | --generate-notes]
+发布前还会 cd 到 out 目录跑 sha256 -c SHA256SUMS.txt 自校验
+```
+
+| 环节 | 演练能不能覆盖 |
+| --- | --- |
+| 说明文件选择（精确版本 → DRAFT → generate-notes） | **能**（`--print-notes` 已验过选中 rc2.md） |
+| SHA256SUMS 生成与自校验 | **能**（本地 `check_release_assembly.py` + 演练里都过了） |
+| provenance 生成（`actions/attest`） | **能**（演练里该步骤 success） |
+| 核验脚本本身（权限 / `--require` 语义） | **能**（run 48164401609 已验） |
+| **`gh release create` / `upload --clobber` 真的成功** | **不能**——必须真发 |
+| **刚发布那一刻 attestation 是否已就绪** | **不能**——可能存在传播延迟 |
+
+后两条是唯一剩下的未知。参数拼接本身已核对过（`--verify-tag`、含 `-` 的版本自动标
+`--prerelease`、`--notes-file` 与 `--generate-notes` 互斥），所以真发时若失败，
+更可能是服务端问题（tag 已存在、权限、attestation 时序），而不是命令写错。
+
 ### 当前三条守卫的分工（别混）
 
 | 守卫 | 管什么 |
