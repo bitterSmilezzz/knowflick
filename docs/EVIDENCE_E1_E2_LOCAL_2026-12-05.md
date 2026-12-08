@@ -245,6 +245,19 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 
 安装指南与发布说明草稿的回滚一节已按实测改写，不再只说「装回上一版即可」。
 
+## 单实例独立入口：2026-12-09 实跑 PASS（`EXIT=0`）
+
+`tools/verify_single_instance_macos.sh` 单独跑一次：
+
+```
+PASS：第二个实例已退出（退出码 0），只剩 1 个 KnowFlick 进程
+```
+
+这条与 `verify_macos_acceptance.sh` 里的单实例检查**不是重复**：前者组装最小 `.app` 单独验锁，
+后者在完整安装包里验「第二实例退出 + 窗口数 ≥ 1」。两条都过，说明锁在两种装配下都成立。
+
+**它不能证明什么**：不证明窗口被前置（macOS 14+ 弃用了强制激活，自动化里 frontmost 不保证切换）。
+
 ## OCR：引擎在本机可用，但小字号准确率有限（2026-12-09 实测）
 
 `internal/library/ocr.go` 的图片导入依赖**系统 Vision**（`exec.LookPath("swift")` 找不到就返回
