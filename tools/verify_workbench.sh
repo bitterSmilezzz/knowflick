@@ -162,6 +162,9 @@ if [ "$SCOPE" != web ]; then
   run_step "门禁分片归属" python3 "$ROOT/tools/check_gate_scopes.py"
   # 那道守卫连续两次静默失效，两次都靠手工反向验证才发现——现在有可复跑的测试。
   run_step "分片归属守卫的反向测试" python3 "$ROOT/tools/test_check_gate_scopes.py"
+  # 「读 Go 的守卫必须有归属结论」——靠印象找漏了四次，改成枚举。
+  # 它自己也在 go 分片里跑（测试在 web 分片）。
+  run_step "读 Go 的守卫都有归属结论" python3 "$ROOT/tools/check_go_guard_coverage.py"
   # PRIVACY.md 写着剪藏「不带 Cookie」，靠的是 http.Client 不配 Jar 这个默认行为。
   # 有人为了记住登录态顺手加一个 Jar，第三方 Cookie 就会静默随请求出去。
   run_step "剪藏不带 Cookie" python3 "$ROOT/tools/check_no_cookie_jar.py"
