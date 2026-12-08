@@ -333,6 +333,10 @@ fi
   # 文档里写的"N 个工具"必须与索引实际列出一致——这个数字已经过期过一次（18 vs 20）。
   python3 tools/check_tool_count_claims.py
   python3 tools/test_check_tool_count_claims.py
+  # 动态 import 的外部包最容易漏声明：它不在启动时的 vendor 清单里，但许可义务照旧。
+  # 曾漏掉 mermaid（文档写"运行时依赖只有 React 家族"）。
+  python3 tools/check_dynamic_imports_declared.py
+  python3 tools/test_check_dynamic_imports_declared.py
   # 真人单每一项都要在差距表里有落点——OCR 与其余五项都曾因"不属于任何一格"而漏掉。
   python3 tools/check_human_gap_coverage.py
   python3 tools/test_check_human_gap_coverage.py
