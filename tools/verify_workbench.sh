@@ -246,6 +246,9 @@ fi
   python3 -m unittest discover -s tools -p test_check_design_tokens.py
   python3 -m unittest discover -s tools -p test_check_source_labels.py
   python3 -m unittest discover -s tools -p test_windows_console.py
+  # E2 的模型选型判据：带推理的档必须排在纯正文之后、且**要打印出来**。
+  # 这条曾经静默跳过后来的 provider，让「E2 通过的是谁」说不清。
+  python3 -m unittest discover -s tools -p test_verify_model_endpoint_e2e.py
   python3 tools/check_doc_consistency.py
   # 文档引用的仓库文件必须真实存在：Rust 壳删掉后，现状文档仍拿已删的
   # notes.rs / db.rs 当现行证据——那是伪证据，读者照着找不到东西。

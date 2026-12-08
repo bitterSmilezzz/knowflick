@@ -27,31 +27,45 @@ def get(url, data=None, timeout=30):
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read())
 
-def probe(model):
-    """返回 0=不可用，1=能用但有 reasoning_content，2=直接返回正文。
+def judge_message(message):
+    """判定一条响应消息：0 不可用，1 正文出来了但带 reasoning_content，2 纯正文。
 
-    为什么区分推理档：推理档会把 max_tokens 先花在 reasoning_content 上，
-    端到端用例里的 JSON 到不了最后的 ]，于是「模型坏了」而不是「档位选错了」。
-    前端真实使用时也一样——这是端点选型问题，不是代码问题。
+    **为什么保留这一档**：带推理的档会把 max_tokens 先花在 reasoning_content 上；
+    64 token 的温和探测里正文很短，3200 token 的真实出卡才够。所以它们仍可作候选，
+    只是排在纯正文档之后，并且**要打印出被排后的名字**——静默跳过会让
+    「E2 用的是哪家」永远说不清（实测默认跑曾因此选中 codex，而真正要验的 OpenDesign 连试都没试）。
     """
+    content = (message.get("content") or "").strip()
+    if not content:
+        return 0
+    return 1 if (message.get("reasoning_content") or "").strip() else 2
+
+def probe(model):
+    """探测一个模型能否返回正文，返回 judge_message 的判定结果。"""
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": "只回复两个字：可用"}], "max_tokens": 64}).encode()
     try:
         payload = get(ENDPOINT, body)
     except (urllib.error.URLError, json.JSONDecodeError):
         return 0
     for choice in payload.get("choices") or []:
-        message = choice.get("message") or {}
-        if not (message.get("content") or "").strip():
-            continue
-        return 1 if message.get("reasoning_content") else 2
+        score = judge_message(choice.get("message") or {})
+        if score:
+            return score
     return 0
+
+def rank_models(scored):
+    """按 (纯正文优先, 带推理次之) 排序，返回 (候选列表, 被排后的带推理档)。
+
+    **纯函数**：不碰网络，便于被反向测试钉住（见 tools/test_verify_model_endpoint_e2e.py）。
+    """
+    plain = [model for score, model in scored if score == 2]
+    reasoned = [model for score, model in scored if score == 1]
+    return plain + reasoned, reasoned
 
 def auto_select_model(models):
     scored = [(probe(model), model) for model in models]
-    # 维持自动选型时的偏好，明确指定模型时直接跑端到端验收。
-    return next((model for score, model in scored if score == 2), None) or next(
-        (model for score, model in scored if score == 1), None
-    )
+    ordered, _ = rank_models(scored)
+    return ordered[0] if ordered else None
 
 def main():
     if not ENDPOINT.startswith("http://127.0.0.1:"):
@@ -71,7 +85,12 @@ def main():
             emit(f"::error::端点没有列出指定模型 {chosen}，请核对模型名称", file=sys.stderr)
             return 1
     else:
-        chosen = auto_select_model(models)
+        scored = [(probe(model), model) for model in models]
+        ordered, reasoned = rank_models(scored)
+        chosen = ordered[0] if ordered else None
+        if reasoned:
+            emit("以下档带 reasoning_content，排在纯正文档之后（探测只给 64 token，真实出卡用 3200）："
+                 + "、".join(reasoned))
     if chosen is None:
         emit("::error::端点上的模型都没能返回正文——端点不可用，或需要更大的 max_tokens", file=sys.stderr)
         return 1
