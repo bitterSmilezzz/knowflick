@@ -377,6 +377,10 @@ fi
   # 改了没暂存（44175227 那次云端红灯的形态）、未跟踪文件没入库。
   # 工具本身要在提交前手动跑（门禁运行时工作树本来就带着改动）。
   python3 -m unittest discover -s tools -p test_check_staged_completeness.py
+  # 文档给的命令必须能照抄执行：裸工具名（少 tools/ 前缀）会在仓库根 no such file。
+  # 判据只看命令上下文，正文随文提到工具名不算。
+  python3 tools/check_doc_tool_paths.py
+  python3 -m unittest discover -s tools -p test_check_doc_tool_paths.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
