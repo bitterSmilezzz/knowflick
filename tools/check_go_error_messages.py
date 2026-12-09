@@ -90,6 +90,15 @@ def problems_in(root: Path, display: str = "") -> list[str]:
 
 
 def main() -> int:
+    # 空扫描必须报错：2026-12-10 实测把 apps/workbench-go 整个移走后，这个守卫仍打印
+    # 「Go 侧错误消息全中文」并退出 0。扫描根失效时，那句结论没有依据。
+    if not GO_ROOT.is_dir():
+        emit(f"::error::找不到 Go 源码目录 {GO_ROOT.relative_to(ROOT)}——扫描根失效", file=sys.stderr)
+        return 1
+    if not any(GO_ROOT.rglob("*.go")):
+        emit("::error::一个 Go 源文件都没扫到——扫描根失效，这条守卫的「通过」没有意义",
+             file=sys.stderr)
+        return 1
     problems = problems_in(GO_ROOT, "apps/workbench-go")
     if problems:
         emit("面向用户的错误消息里混着英文：")

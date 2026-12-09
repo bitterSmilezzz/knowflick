@@ -88,6 +88,12 @@ def problems_in() -> list[str]:
 
 
 def main() -> int:
+    # 空扫描必须报错，不能报通过：2026-12-10 实测把 apps/workbench/src 整个移走后，
+    # 这个守卫仍然打印「源码没有占位符或坏转义残留」并退出 0——那是恒绿。
+    scanned = sum(1 for _ in iter_src_files())
+    if scanned == 0:
+        emit("::error::一个源文件都没扫到——扫描根失效，这条守卫的「通过」没有意义", file=sys.stderr)
+        return 1
     problems = problems_in()
     if problems:
         emit("源码里有「生成时被吃掉」的残留：")

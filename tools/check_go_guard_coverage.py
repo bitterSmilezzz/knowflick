@@ -40,6 +40,10 @@ NOT_GO_SCOPE = {
     "check_clip_parity.py": "Kotlin ↔ TypeScript 剪藏规则表——由 shared/clip 触发",
     "check_doc_consistency.py": "文档与门禁文案一致——由文档改动触发",
     "check_doc_paths.py": "文档引用的仓库路径存在——由文档改动触发",
+    "check_empty_scan_guards.py":
+        "空扫描自检——由守卫判据的改动触发；它只是把 Go 目录移走再跑别的守卫，"
+        "不编译也不跑 Go 测试，所以放 web 分片（Go 单测分片本来也跑不到它）。为使它有效，"
+        "在 web 分片里加一步「扫描根失效时四个守卫都要报错」的下限检查",
     "check_no_auto_update.py":
         "隐私承诺的结构侧（更新 feed 键 / 自动更新依赖 / 广告 SDK）——由隐私页与去依赖的改动触发；"
         "它扫 Go 侧只为找有没有把 Sparkle 之类接进来，不编译也不跑 Go 测试，放 web 分片就够",

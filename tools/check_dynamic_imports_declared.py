@@ -48,6 +48,12 @@ def main() -> int:
         emit("::error::找不到 THIRD_PARTY_NOTICES.md", file=sys.stderr)
         return 1
     notices = NOTICES.read_text(encoding="utf-8")
+    # 空扫描必须报错：2026-12-10 实测把 apps/workbench/src 整个移走后，这个守卫
+    # 仍打印「动态加载的外部包都有声明：0 个（无）」并退出 0——扫描根失效时那是恒绿。
+    if not SRC.is_dir():
+        emit(f"::error::找不到源码目录 {SRC.relative_to(ROOT)}——扫描根失效，这条守卫的「通过」没有意义",
+             file=sys.stderr)
+        return 1
     packages = sorted(external_packages())
     missing = [p for p in packages if p not in notices]
     if missing:

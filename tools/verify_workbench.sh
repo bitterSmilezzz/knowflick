@@ -381,6 +381,12 @@ fi
   # 判据只看命令上下文，正文随文提到工具名不算。
   python3 tools/check_doc_tool_paths.py
   python3 -m unittest discover -s tools -p test_check_doc_tool_paths.py
+  # 恒绿自检：把源码目录移走后，依赖源码的守卫必须报错而不是报通过。
+  # 2026-12-10 实测四个守卫在空扫描时仍报「通过」——那种绿比没有守卫更糟。
+  # 门禁跑的是工作树，所以这里必须带 --worktree；否则自检取的是 HEAD 版本，
+  # 修复未提交时会误报红（本轮实测踩过）。
+  python3 tools/check_empty_scan_guards.py --worktree
+  python3 -m unittest discover -s tools -p test_check_empty_scan_guards.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。

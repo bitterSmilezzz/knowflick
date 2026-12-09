@@ -88,6 +88,13 @@ def problems_in(root: Path, display: str = "") -> list[str]:
 
 
 def main() -> int:
+    # 空扫描必须报错：2026-12-10 实测把 apps/workbench/src 整个移走后，这个守卫仍报
+    # 「会落进用户数据的文案全中文」并退出 0——扫描根失效时那句结论没有依据。
+    scanned = sum(1 for _ in GO_ROOT.rglob("*.go")) if GO_ROOT.is_dir() else 0
+    if scanned == 0:
+        emit("::error::一个 Go 源文件都没扫到——扫描根失效，这条守卫的「通过」没有意义",
+             file=sys.stderr)
+        return 1
     problems = problems_in(GO_ROOT, "apps/workbench-go")
     if problems:
         emit("会落进用户数据的英文字面量：")
