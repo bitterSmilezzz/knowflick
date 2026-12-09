@@ -347,6 +347,10 @@ fi
   # 退用 --generate-notes，那一刻 Release 页里没有未签名/校验/回滚三段。
   python3 tools/check_release_notes_present.py
   python3 tools/check_release_notes_sections.py
+  # 上面两道都**有意容许草稿**（版本没 bump 时草稿是唯一可选项）。这道只管一件事：
+  # 真要发版时选中项不能是草稿——否则 Release 页会带着「Status: not released」上线。
+  python3 tools/check_release_note_is_final.py
+  python3 -m unittest discover -s tools -p test_check_release_note_is_final.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
