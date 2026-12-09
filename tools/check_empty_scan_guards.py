@@ -40,7 +40,12 @@ def main() -> int:
     work = Path(tempfile.mkdtemp(prefix='kf-empty-scan-'))
     # 两条路径**必须分开**：--worktree 直接复制工作树，不经过 tar。
     # 2026-12-10 云端实测：第一版把 worktree 指向 copy/ 之后仍无条件跑 tar -x，
-    # 而 archive.stdout 是空 b""，于是报「解包失败」——本机没复现，云端每次都红。
+    # 而 archive.stdout 是空 b""，于是报「解包失败」。
+    #
+    # **为什么本机没复现**：macOS 的 tar 是 bsdtar（实测空 stdin 返回 0），
+    # GitHub runner 上是 GNU tar，对空归档的处理不同。这是「本地绿、云端红」
+    # 的确切机制，不是偶发。本机没有 GNU tar，无法本地复现——所以判据不能依赖
+    # 「本地跑过」，只能依赖「worktree 路径根本不碰 tar」这个结构事实（有用例守着）。
     if "--worktree" in sys.argv[1:]:
         import shutil
         shutil.copytree(ROOT, work / "copy", ignore=shutil.ignore_patterns(
