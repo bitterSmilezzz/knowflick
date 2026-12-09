@@ -96,6 +96,9 @@ Go 侧构建产物另有位置：`apps/workbench-go/bin/`（可执行文件）�
 ## 会话工作区与文档纪律
 
 - **临时产物写 `.scratch/<主题>/`**（已 gitignore），不要散落在仓库根目录；不要提交 `.scratch/` 内容。
+  **这条同样管 `/tmp`**：验收脚本常把整个仓库副本放到 `/tmp/kf-*`（`git archive` 或 `copytree`），
+  一次几十 MB、跑十几次就上 GB（2026-12-10 实测一轮下来 196 MB / 11 个目录）。跑完就删自己造的那些；
+  `/tmp` 里认不清归属的**不要动**（可能是别处仍在用的，也可能存着证据）。
 - 跨会话的结论要**落到仓库**（`docs/` 或代码注释），只写在 `.scratch/` 的结论另一台机器看不到。
 - 发布记录写 `docs/<端>_RELEASE_<版本>.md`；CHANGELOG 顶部对应端的分节登记。**两端的 CHANGELOG 与 docs 是同仓文件——这就是为什么禁止长期分叉分支，也是为什么改动要小步合回。**
 - 修改领域语言（新词条、口径变化）→ 同步更新 [CONTEXT.md](CONTEXT.md)；架构决策 → `docs/adr/`。当前活计划是 [ADR-0002](docs/adr/0002-desktop-web-split-from-android.md)；[ADR-0001](docs/adr/0001-desktop-tri-platform-shared-kotlin.md) 已被它替代。

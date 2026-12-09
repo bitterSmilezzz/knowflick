@@ -42,6 +42,9 @@ EXEMPT = {
     "tools/check_evidence_runs.py":
         "要 gh 已登录与网络（读各 run 的 headSha），只在基准机跑；"
         "判据逻辑由 test_check_evidence_runs.py 的 16 条用例守住",
+    "tools/check_tmp_artifacts.py":
+        "本机维护用：报 /tmp 下本仓验收副本的存量。门禁里的 /tmp 与本地无关，"
+        "接进去只会报与代码无关的红；判据由 test_check_tmp_artifacts.py 的 4 条用例守",
     "tools/check_staged_completeness.py":
         "提交前自查工具，由人/agent 在提交前手动跑：门禁运行时工作树本来就带着改动，"
         "把它接进门禁必然报红。判据由 test_check_staged_completeness.py 的 6 条用例守",

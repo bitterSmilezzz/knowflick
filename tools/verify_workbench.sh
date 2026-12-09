@@ -387,6 +387,9 @@ fi
   # 修复未提交时会误报红（本轮实测踩过）。
   python3 tools/check_empty_scan_guards.py --worktree
   python3 -m unittest discover -s tools -p test_check_empty_scan_guards.py
+  # /tmp 存量自检的**判据**（不是它本身）：那工具要在本机手动跑，
+  # 云端 /tmp 与本地无关，接进门禁会报与代码无关的红。
+  python3 -m unittest discover -s tools -p test_check_tmp_artifacts.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
