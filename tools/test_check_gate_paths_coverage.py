@@ -45,6 +45,28 @@ class UncoveredTest(unittest.TestCase):
                          ["tools/a.py", "tools/b.py"])
 
 
+
+class PatternWideningTest(unittest.TestCase):
+    """判据不能退回前缀白名单——2026-12-09 实测前缀只认 check|test|verify，
+    漏掉了 12 个脚本（assert_go_test_matched.sh、run_all_smokes.sh、run_benchmarks.sh、
+    build_workbench_go.sh、五个 mcp_* 冒烟等），它们改了同样不触发云端门禁却不被发现。
+    """
+
+    def test_non_prefixed_script_is_recognised(self):
+        found = gpc.SCRIPT.findall("bash tools/assert_go_test_matched.sh Foo")
+        self.assertEqual(found, ["tools/assert_go_test_matched.sh"])
+
+    def test_mjs_smoke_is_recognised(self):
+        found = gpc.SCRIPT.findall("node tools/mcp_smoke.mjs")
+        self.assertEqual(found, ["tools/mcp_smoke.mjs"])
+
+    def test_run_entry_is_recognised(self):
+        self.assertEqual(gpc.SCRIPT.findall("bash tools/run_all_smokes.sh"),
+                         ["tools/run_all_smokes.sh"])
+
+    def test_extensionless_ref_ignored(self):
+        self.assertEqual(gpc.SCRIPT.findall("tools/foo"), [])
+
 class RealRepoTest(unittest.TestCase):
     def test_gate_scripts_are_discovered(self):
         scripts = gpc.gate_scripts()

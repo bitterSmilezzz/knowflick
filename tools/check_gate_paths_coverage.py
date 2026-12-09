@@ -30,7 +30,7 @@ from windows_console import emit  # noqa: E402
 
 GATE = ROOT / "tools" / "verify_workbench.sh"
 WORKFLOW = ROOT / ".github" / "workflows" / "workbench.yml"
-SCRIPT = re.compile(r"tools/(?:check|test|verify)_[A-Za-z0-9_]+[.]?(?:py|sh|mjs)")
+SCRIPT = re.compile(r"tools/[A-Za-z0-9_]+[.](?:py|sh|mjs)")
 # 方向二只看守卫与守卫测试：verify_* 里多数是只能本机跑的验收，不在此列。
 GUARD_GLOB = ("check_*.py", "test_check_*.py")
 

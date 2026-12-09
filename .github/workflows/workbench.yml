@@ -115,6 +115,10 @@ on:
       - 'tools/test_check_tool_count_claims.py'
       - 'tools/test_check_workflow_exec_bits.py'
       - 'tools/verify_go_race.sh'
+      - 'tools/assert_go_test_matched.sh'
+      - 'tools/lint_shell_vars.sh'
+      - 'tools/mcp_install_smoke.mjs'
+      - 'tools/run_benchmarks.sh'
       - 'tools/check_gate_paths_coverage.py'
       - 'tools/test_check_gate_paths_coverage.py'
       # 证据表轮次守卫的测试（守卫本体要 gh 与网络，只在基准机跑）。
@@ -253,6 +257,10 @@ on:
       - 'tools/test_check_tool_count_claims.py'
       - 'tools/test_check_workflow_exec_bits.py'
       - 'tools/verify_go_race.sh'
+      - 'tools/assert_go_test_matched.sh'
+      - 'tools/lint_shell_vars.sh'
+      - 'tools/mcp_install_smoke.mjs'
+      - 'tools/run_benchmarks.sh'
       - 'tools/check_gate_paths_coverage.py'
       - 'tools/test_check_gate_paths_coverage.py'
       # 证据表轮次守卫的测试（守卫本体要 gh 与网络，只在基准机跑）。
