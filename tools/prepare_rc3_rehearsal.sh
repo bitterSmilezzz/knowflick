@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# 在**隔离树**里把「版本对齐到 rc3」的每一步跑通，产出一份可复跑的步骤清单。
+#
+# 为什么要有这个：改版本号不是一个文件的事——package.json、草稿改名、
+# workflow 两处 paths、守卫测试里写死的草稿路径、以及指向草稿的文档引用，
+# 漏一处就会有东西报红或指向不存在的文件。2026-12-09 实测：
+# 只改 package.json + 不动测试 → test_check_release_notes_sections 4 条全错。
+#
+# 用法：bash tools/prepare_rc3_rehearsal.sh <仓库根> <临时目录>
+# 它**不修改仓库**：git archive HEAD 到临时目录，在那里改。
+set -euo pipefail
+
+src="${1:?用法: prepare_rc3_rehearsal.sh <仓库根> <临时目录>}"
+work="${2:?用法: prepare_rc3_rehearsal.sh <仓库根> <临时目录>}"
+version="${KF_RC_VERSION:-0.9.0-rc3}"
+tag="workbench-v${version}"
+draft="docs/workbench_RELEASE_${version}-DRAFT.md"
+final="docs/workbench_RELEASE_${version}.md"
+
+rm -rf "$work"
+mkdir -p "$work"
+cd "$src"
+git archive HEAD | tar -x -C "$work"
+cd "$work"
+
+echo "① package.json → $version"
+python3 - "$version" <<'PY'
+import json, pathlib, sys
+version = sys.argv[1]
+p = pathlib.Path("apps/workbench/package.json")
+d = json.loads(p.read_text(encoding="utf-8"))
+d["version"] = version
+p.write_text(json.dumps(d, ensure_ascii=False, indent=2) + chr(10), encoding="utf-8")
+print("   ->", json.loads(p.read_text(encoding="utf-8"))["version"])
+PY
+
+echo "② 草稿改为正式文案"
+mv "$draft" "$final"
+echo "   -> $final"
+
+echo "③ 守卫测试里写死的草稿路径"
+python3 - "$draft" "$final" <<'PY'
+import pathlib, sys
+draft, final = sys.argv[1], sys.argv[2]
+# 测试里写的是 ROOT / "docs" / "<文件名>"——路径拆成两段，
+# 所以只替换文件名；第一次拿整条相对路径去匹配，一处都没换到。
+draft_name = pathlib.PurePath(draft).name
+final_name = pathlib.PurePath(final).name
+p = pathlib.Path("tools/test_check_release_notes_sections.py")
+s = p.read_text(encoding="utf-8")
+n = s.count(draft_name)
+assert n >= 1, "测试里没找到草稿文件名，先核对写法"
+p.write_text(s.replace(draft_name, final_name), encoding="utf-8")
+print(f"   -> {n} 处")
+PY
+
+echo "④ workflow 的 paths（push 与 pull_request 各一处）"
+python3 - "$draft" "$final" <<'PY'
+import pathlib, sys
+draft, final = sys.argv[1], sys.argv[2]
+p = pathlib.Path(".github/workflows/workbench.yml")
+s = p.read_text(encoding="utf-8")
+old = f"      - '{draft}'\n"
+new = f"      - '{final}'\n"
+n = s.count(old)
+assert n == 2, f"期望两处 paths，实际 {n}"
+p.write_text(s.replace(old, new), encoding="utf-8")
+print(f"   -> {n} 处")
+PY
+
+echo "⑤ 指向草稿的文档引用"
+python3 - "$draft" "$final" <<'PY'
+import pathlib, sys
+draft, final = sys.argv[1], sys.argv[2]
+live = [
+    pathlib.Path("docs/README.md"),
+    pathlib.Path("docs/MACOS_RELEASE_GAP_2026-12-09.md"),
+    pathlib.Path(final),
+]
+for p in live:
+    s = p.read_text(encoding="utf-8")
+    n = s.count(draft)
+    if n:
+        p.write_text(s.replace(draft, final), encoding="utf-8")
+        print(f"   {p}: {n} 处")
+
+# 历史评审文档：那一行记录的是「当时新建了草稿」。改成正式名并标注改名，
+# 不改写结论。守卫按**同一行上下文**判断「是否已声明该文件没了」，所以标记要在该行里。
+hist = pathlib.Path("docs/product/PROJECT_REVIEW_2026-12-03.md")
+s = hist.read_text(encoding="utf-8")
+old_row = f"| `{draft}`（新增） |"
+new_row = f"| `{final}`（原 rc3-DRAFT，已随 rc3 发布准备改名） |"
+if old_row in s:
+    hist.write_text(s.replace(old_row, new_row, 1), encoding="utf-8")
+    print("   PROJECT_REVIEW: 该行改为正式名并标注已随改名")
+PY
+
+echo "⑥ 相关守卫"
+bash -n tools/verify_workbench.sh
+python3 tools/check_release_matrix.py
+python3 tools/check_release_notes_present.py
+python3 tools/check_release_notes_sections.py
+python3 -m unittest discover -s tools -p test_check_release_notes_sections.py
+python3 -m unittest discover -s tools -p test_check_release_notes_present.py
+python3 tools/check_doc_paths.py
+python3 tools/check_doc_consistency.py
+python3 tools/check_gate_paths_coverage.py
+
+echo "⑦ 组装脚本的版本关卡（仍会因缺安装包失败，但会先过版本检查）"
+bash tools/assemble_workbench_release.sh --tag "$tag" > /tmp/rc3-assemble.log 2>&1 || true
+head -2 /tmp/rc3-assemble.log
+if ! grep -q "与 package.json 的版本一致" /tmp/rc3-assemble.log; then
+  echo "::error::版本关卡没通过——先别打 tag" >&2
+  exit 1
+fi
+echo "版本关卡通过（后续失败只应是「缺少安装包」）"

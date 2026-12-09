@@ -90,7 +90,8 @@ $ bash tools/assemble_workbench_release.sh --tag workbench-v0.9.0-rc2   # → �
 （要先跑 `./tools/package_workbench_go.sh`）。写清楚这一点，免得看到「都是红」以为是同一个问题。
 顺带记一个踩过的坑：这两条最初我用 `| head -6` 看输出，`$?` 拿到的是 `head` 的退出码（恒为 0），
 差点把「失败」记成「通过」——测退出码时不能让管道截断它。
-发 rc3 的正确顺序：
+发 rc3 的正确顺序（**已用 `tools/prepare_rc3_rehearsal.sh` 在隔离树里整条跑通**，
+2026-12-09 实测：9 项守卫与测试全过、组装脚本版本关卡通过、只剩「缺少安装包」）：
 
 1. 改 `apps/workbench/package.json` 的 version 为 `0.9.0-rc3`；
 2. 把 `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md` 改成正式文案（去掉顶部 `Status: not released`，
