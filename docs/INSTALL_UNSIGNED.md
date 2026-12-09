@@ -84,12 +84,25 @@ gh attestation verify KnowFlick-Workbench-<版本>-macos-arm64.dmg --repo bitter
 
 ```sh
 sudo dpkg -i KnowFlick-Workbench-<版本>-linux-amd64.deb
-# 若缺依赖：
+# 若缺依赖，先看清缺的是什么（见下），再补：
 sudo apt-get -f install
 knowflick
 ```
 
 DEB 未做 GPG 签名；用 `dpkg-deb -I` 查看 control 字段，用上面的 SHA256 校验文件。
+
+**2026-12-09 实地解包 `workbench-v0.9.0-rc2` 的 `.deb` 核对过 control 字段**
+（用 `ar` + zstd 解 `control.tar.zst`；注意 rc2 用的是 zstd 而不是 gzip，
+写死 `control.tar.gz` 会解不开）：
+
+```
+Package: knowflick    Version: 0.9.0~rc2    Architecture: amd64
+Installed-Size: 19040
+Depends: libgtk-4-1, libwebkitgtk-6.0-4
+```
+
+`dpkg -i` 报依赖缺失时，缺的一般就是这两个：`libgtk-4-1`（GTK4）与 `libwebkitgtk-6.0-4`（WebKitGTK 6.0）。
+发行版包名不同时（如较老的发行版），按你装的那个版本打包时的依赖名为准。
 
 ## 回滚
 
