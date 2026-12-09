@@ -1030,6 +1030,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `d8274d5a`（2026-12-09） | [48200175128](https://github.com/bitterSmilezzz/knowflick/actions/runs/48200175128) | 第五十五轮**四项全绿**（第五十四轮归档之后）。 |
 | `a98d42a9`（2026-12-09） | [48234048739](https://github.com/bitterSmilezzz/knowflick/actions/runs/48234048739) | 第六十五轮之后同提交的又一轮（我多开的重复派发），四项全绿，不另算轮次。 |
 | `de369adc`（2026-12-09） | [48242190542](https://github.com/bitterSmilezzz/knowflick/actions/runs/48242190542) | 第六十七轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
+| `7631f5c7`（2026-12-09） | [48279096590](https://github.com/bitterSmilezzz/knowflick/actions/runs/48279096590) | 第八十轮**四项全绿**（deb 依赖说明之后）。 |
 | `1a25df2c`（2026-12-09） | [48276807200](https://github.com/bitterSmilezzz/knowflick/actions/runs/48276807200) | 第七十九轮**四项全绿**（更新放行说明之后）。 |
 | `4bd96bee`（2026-12-09） | [48274629512](https://github.com/bitterSmilezzz/knowflick/actions/runs/48274629512) | 第七十八轮**四项全绿**（校验命令按「只下载一档」改写之后）。 |
 | `9bde4bbe`（2026-12-09） | [48271994199](https://github.com/bitterSmilezzz/knowflick/actions/runs/48271994199) | 第七十七轮**四项全绿**（第七十六轮归档之后）。 |
@@ -1124,6 +1125,17 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 它拦的不是「格式问题」，而是 Windows 上会真的崩的写法。
 本地对应的完整性证据：第六轮 `KF_BROWSER_MIN_FREE_MB=64 ./tools/verify_workbench.sh`
 **19 套浏览器冒烟全绿、0 失败行**，唯一 SKIP 是需要显式授权的 `desktop_external_write_smoke`。
+
+#### 验收索引里的工具都能启动（2026-12-09 程序化核对）
+
+把 `docs/MACOS_ACCEPTANCE_INDEX.md` 里出现的 18 个 `tools/verify_*` 逐个探测：
+`.py` 跑 `--help`、`.sh` 跑 `bash -n`，结果 **18/18 可用、0 个失败**。
+
+这条核对本身出过两次错，记下来免得再犯：
+  · 第一次用并列正则抓工具名，把「同一格列两个命令」的行截断，报了 8 个「缺失」；
+  · 第二次抓对了名字，却拿文件名当仓库相对路径去判断（少了 `tools/` 前缀），
+    于是 18 个全报「缺失」。
+**两次都是判据的锅，不是工具的锅**——「检查脚本报红」也要先怀疑检查本身。
 #### 「19 套全绿」这句话曾经可能一套都没跑（2026-12-09 修）
 
 `tools/run_all_smokes.sh` 原先有三处会**静默少跑**，而退出码都是 0：
