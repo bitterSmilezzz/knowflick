@@ -358,6 +358,10 @@ fi
   # 留下 PPID 已变 1、握着单实例锁 8 小时的孤儿；`--reinstall-only` 当时还整段跳过清理。
   # 用例用真进程钉住这两条（忽略 TERM 的进程只能被兜底 KILL 结束），不需要启动应用。
   python3 -m unittest discover -s tools -p test_verify_macos_acceptance.py
+  # 底图清单与文件必须一一对应：themeImageUrl 直接拼 /bg/<key>.webp，缺文件不会报错，
+  # 只在运行时得到一个 404 和空背景；反过来多一张没人用的 webp 只是白占安装包体积。
+  python3 tools/check_background_assets.py
+  python3 -m unittest discover -s tools -p test_check_background_assets.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
