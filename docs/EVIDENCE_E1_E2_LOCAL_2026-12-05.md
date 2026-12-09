@@ -608,7 +608,15 @@ tools/check_*.py 共 36 道
 
 ## 云端验证的覆盖策略：哪些提交被单独验过（2026-12-09）
 
-分支相对 `origin/main` 有 **409 个提交**，本会话占 **106 个**，云端 `workbench.yml` 共跑了 **50 轮**。
+这些数字**会随时漂**，所以不写死——给测量基准与重算命令，谁读谁核：
+
+- 提交总数：`git rev-list --count origin/main..HEAD`
+- 云端轮次：`gh run list --branch workbench/p3-multidevice --limit 200 --json databaseId` 的行数
+- 各类提交数：`git log --format=%s origin/main..HEAD | grep -cE '^(docs|test)'`（`fix|ci` 同理）
+
+2026-12-09 第二次核对（HEAD `f58d50b9`）：提交 444、云端轮次 71、
+全分支 `docs`/`test` 类 230、`fix`/`ci` 类 78。
+（上一版写的是 409 / 106 / 50 / 84 / 22——那时只统计了本会话的提交，口径不同。）
 数字对不上是必然的——**不是每个提交都值得单独跑一轮**。实际策略：
 
 | 提交类型 | 本会话数量 | 是否单独跑云端 |
