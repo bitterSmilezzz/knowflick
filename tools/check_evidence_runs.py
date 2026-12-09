@@ -87,7 +87,10 @@ def report(failures) -> None:
         emit(f"::error::第 {number} 行链接文字写 run {run_id}，URL 指向 {url_run_id}"
              f"——读者点进去看的是另一个 run，两处必须一致", file=sys.stderr)
     for sha, run_id, number in missing_run:
-        emit(f"::error::第 {number} 行声称 run {run_id} 验过 `{sha}`，但该分支下查不到这个 run",
+        # 刚 dispatch 的 run 可能还没进列表接口（实测隔十几秒才出现）——**这不算假绿**，
+        # 等一下重跑即可。只有「稳定地查不到」才是问题。
+        emit(f"::error::第 {number} 行声称 run {run_id} 验过 `{sha}`，但该分支下查不到这个 run"
+             f"（若它是刚启动的一轮，等十几秒再跑一次）",
              file=sys.stderr)
     for sha, run_id, number in missing_sha:
         emit(f"::error::第 {number} 行声称 run {run_id} 验过 `{sha}`，但本机 git 里没有这个提交",
