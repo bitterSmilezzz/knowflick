@@ -118,6 +118,15 @@ IMAP 所需（用户给条件即可）：`KF_IMAP_E2E=1` + `KF_IMAP_HOST/USER/FO
 候选包的隔离重装保留了测试笔记、卡片与数据库哈希，`integrity_check=ok`。
 这批结果适用于该本机构建，发布工作流生成的产物与来源证明仍待验证。
 
+**2026-12-10 追加：当前 HEAD 仍能产出安装包**（此前 rc3 候选包是 20 多个提交之前的构建，
+一直没人验证过大量守卫改动之后构建链是否还好）。以 `ee220be1` 实跑
+`tools/package_workbench_go.sh`：产出 `KnowFlick-Workbench-0.9.0-rc2-macos-arm64.dmg`
+（14,000,729 字节，版本仍取 package.json 的 rc2），`hdiutil verify` 通过、arm64、
+SHA-256 `8104a69fe9cd8cd58db32a6387927def2b12675b75763a6a8c0a85379c3fefb5`。
+用这个新包（不是旧候选包）重跑了三项：**产物体积与内存基线** 13.4 MB / physical 37 MB /
+RSS 119 MB 均在基线内；**启动期网络观测** 12 次采样零条非回环连接（方法先做分辨力对照）；
+**包内 webp 数为 0**，与「底图不随包分发」的更正一致。全程无进程与临时目录残留。
+
 **关于"手动 dispatch 能不能演练上传与核验"——上传不能，核验现在能了**（2026-12-09 更新）：
 
 `release` job 的条件是 `refs/tags/workbench-v* || inputs.tag != ''`，所以填 `tag` 能跑"组装"。
