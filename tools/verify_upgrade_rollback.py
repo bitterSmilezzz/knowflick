@@ -12,8 +12,8 @@
 也就是说「装回旧版」这条路在当前版本之后其实走不通（新库拒绝旧版），
 真正可用的退路是**升级前自动写下的字节快照**。本工具把这条退路跑一遍：
 
-  老库 → 当前产物升级（此刻应写出 backups/pre-upgrade-*.db）→
-  把快照放回原位 → 当前产物能再次打开且读到同样的笔记。
+  老库 → 当前源码的可写入口升级并生成快照 → 在隔离目录放回快照 →
+  用源码探针重开，再由指定二进制的只读 CLI 核对读回。
 
 **证明什么**：升级确实在升级前留下了一份可用的字节副本；把它放回去能被正常打开，
 并且笔记数与未删除条数与升级前一致（软删的仍保持软删，不是被丢掉）。
@@ -29,15 +29,13 @@ import json
 import os
 import shutil
 import sqlite3
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verify_library_upgrade import check_binary_notes, run_go_probe  # noqa: E402
 from windows_console import emit  # noqa: E402
-
-ROOT = Path(__file__).resolve().parent.parent
 PROBE = """package main
 
 import (
@@ -68,16 +66,8 @@ func main() {
 """
 
 
-def run_probe(db: Path, timeout: int) -> tuple[bool, str]:
-    probe = ROOT / "apps" / "workbench-go" / "rollback_probe_tmp.go"
-    probe.unlink(missing_ok=True)
-    probe.write_text(PROBE, encoding="utf-8")
-    try:
-        result = subprocess.run(["go", "run", str(probe), str(db)],
-                                cwd=ROOT / "apps" / "workbench-go",
-                                capture_output=True, text=True, timeout=timeout)
-    finally:
-        probe.unlink(missing_ok=True)
+def run_probe(db: Path, env: dict[str, str], timeout: int) -> tuple[bool, str]:
+    result = run_go_probe(PROBE, db, env, timeout)
     if result.returncode != 0:
         return False, result.stderr.strip().splitlines()[-1][:300] if result.stderr.strip() else "未知错误"
     try:
@@ -100,7 +90,7 @@ def user_version(db: Path) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="验证升级后退路（升级前快照）")
     parser.add_argument("--old-library", required=True, help="老库（不会被修改）")
-    parser.add_argument("--binary", required=True, help="当前发布产物的二进制")
+    parser.add_argument("--binary", required=True, help="当前二进制，用其只读 CLI 验证恢复后的资料库")
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--keep", action="store_true")
     args = parser.parse_args()
@@ -110,7 +100,13 @@ def main() -> int:
         emit(f"::error::找不到老库：{library}", file=sys.stderr)
         return 1
 
+    binary = Path(args.binary).expanduser().resolve()
+    if not os.access(binary, os.X_OK):
+        emit(f"::error::二进制不可执行：{binary}", file=sys.stderr)
+        return 1
+
     workdir = Path(tempfile.mkdtemp(prefix="kf-rollback-"))
+    env = dict(os.environ, KNOWFLICK_DEBUG_DATA_ROOT=str(workdir / "data"))
     try:
         store = workdir / "data" / "store"
         store.mkdir(parents=True)
@@ -124,7 +120,7 @@ def main() -> int:
         before_visible = visible_notes(db)
         emit(f"老库：user_version={before_version}，未删除笔记 {before_visible} 条")
 
-        ok, detail = run_probe(db, args.timeout)
+        ok, detail = run_probe(db, env, args.timeout)
         if not ok:
             emit(f"::error::升级没跑通：{detail}", file=sys.stderr)
             return 1
@@ -156,7 +152,7 @@ def main() -> int:
         shutil.copy2(snapshot, rolled)
         with sqlite3.connect(rolled) as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        ok, detail = run_probe(rolled, args.timeout)
+        ok, detail = run_probe(rolled, env, args.timeout)
         if not ok:
             emit(f"::error::把快照放回原位后打不开：{detail}", file=sys.stderr)
             return 1
@@ -166,8 +162,13 @@ def main() -> int:
                  f"升级前是 {before_visible} 条——退路丢内容", file=sys.stderr)
             return 1
 
+        try:
+            check_binary_notes(binary, rolled, int(detail), env, timeout=30)
+        except (RuntimeError, ValueError) as error:
+            emit(f"::error::{error}", file=sys.stderr)
+            return 1
         emit(f"退路成立：快照放回后能打开，可见笔记 {rolled_visible} 条与升级前一致"
-             f"（探针读到 {detail} 条）")
+             f"（二进制只读 CLI 读到 {detail} 条）")
         emit("注意：装回更老的版本并不等于退路——更新的库会被旧版拒绝，"
              "真正可用的是这份升级前快照")
         return 0

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""在**只读副本**上验证「老库能被当前的二进制打开并升级，且一行不少」。
+"""在隔离副本上验证当前源码能升级老库，且指定二进制能通过只读 CLI 读回。
 
 为什么需要这条：发布门槛要求「0.1.0 → 0.9 升级不丢库」，而计划里这一项长期标着「未验」——
 不是没测过 schema 迁移（有单测），而是**没拿真实的老库跑过一次**。
 
-做法：拷贝一份库 → 用发布产物里的二进制打开它（会跑 ensureSchema）→ 逐表比行数 →
-比对用户可见的内容抽样 → 确认源库字节未变。任何一步不符就红。
+做法：把已关闭的资料库复制到隔离目录，用 go run 执行当前源码的 OpenForWrite。
+迁移后逐表比较行数与用户可见字段，并用指定产物的只读 notes 命令核对读回。
 
 **绝不写用户库**：脚本只拷贝，最后用 SHA-256 证明源文件没被动过。
 2026-12-09 对真实用户库实测：跑前跑后 SHA-256 都是 65e133d3…，完全一致。
@@ -15,14 +15,14 @@
     --library "$HOME/Library/Application Support/KnowFlick/store/knowflick.db" \\
     --binary apps/workbench-go/bin/knowflick
 
-**证明什么**：给定的这份老库经当前二进制的可写入口升级后，用户可见字段逐字未变、
+**证明什么**：给定的这份老库经当前源码的可写入口升级后，用户可见字段逐字未变、
 行数一致、`quick_check=ok`、无外键违例，且源文件字节没被动过。
 
 **不能证明什么**：
 - 不证明「从某个已发布版本」升级——那要 `tools/verify_published_upgrade.py`（用老版本自己的二进制建库）；
 - 不证明迁移失败后的回退（那靠升级前字节快照，见 `tools/verify_upgrade_rollback.py`）；
 - 不覆盖迁移中途写坏数据的情形（快照只能回到打开前的状态）；
-- 不经过 GUI。
+- 不经过 GUI，也不让已打包二进制执行可写迁移。
 """
 import argparse
 import contextlib
@@ -65,7 +65,7 @@ func main() {
 		os.Exit(1)
 	}
 	_ = lib.Close()
-	if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"notes": notes}); err != nil {
+	if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"notes": notes.Notes}); err != nil {
 		os.Exit(1)
 	}
 }
@@ -184,10 +184,33 @@ def compare_content(before: Path, after: Path) -> tuple[list[str], list[str]]:
     return problems, checked
 
 
+def run_go_probe(source: str, db: Path, env: dict[str, str], timeout: int) -> subprocess.CompletedProcess:
+    module = ROOT / "apps" / "workbench-go"
+    # 显式传文件给 go run，目录仍在 Go 模块内，便于引用 internal/library。
+    with tempfile.TemporaryDirectory(prefix=".library-probe-", dir=module) as directory:
+        probe = Path(directory) / "main.go"
+        probe.write_text(source, encoding="utf-8")
+        return subprocess.run(["go", "run", str(probe), str(db)], cwd=module, env=env,
+                              capture_output=True, text=True, timeout=timeout)
+
+
+def check_binary_notes(binary: Path, db: Path, expected: int, env: dict[str, str], timeout: int) -> None:
+    try:
+        result = subprocess.run([str(binary), "notes", "-library", str(db)], env=env,
+                                capture_output=True, text=True, timeout=timeout)
+        if result.returncode != 0:
+            raise RuntimeError(f"二进制只读回读失败（退出码 {result.returncode}）：{result.stderr.strip()[:300]}")
+        notes = json.loads(result.stdout)["notes"]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError(f"无法读取二进制的笔记输出：{error}") from error
+    if not isinstance(notes, list) or len(notes) != expected:
+        raise RuntimeError(f"二进制读回的笔记与源码探针不一致（期望 {expected} 篇）")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="在只读副本上验证老库升级")
     parser.add_argument("--library", required=True, help="要验证的老库（不会被修改）")
-    parser.add_argument("--binary", required=True, help="当前发布产物的二进制")
+    parser.add_argument("--binary", required=True, help="当前二进制，用只读 CLI 回读已经迁移的副本")
     parser.add_argument("--keep", action="store_true", help="保留临时副本用于排查")
     # 结构化结果：本工具只在**自己的**临时副本上升级，调用方（如 verify_published_upgrade.py）
     # 拿不到那个副本，靠猜"版本推进了没有"必然误判（实测：外层读原库报 0 → 0 假红）。
@@ -220,19 +243,7 @@ def main() -> int:
     # 用它来验「升级」会得到「一切都没变」的假绿（实测 user_version 仍是 0）。
     # 这里直接调产品的 library.OpenForWrite，与主程序首启时走的是同一条迁移路径。
     env = dict(os.environ, KNOWFLICK_DEBUG_DATA_ROOT=str(workdir / "data"))
-    # 文件名不能以 `_` 或 `.` 开头：go 忽略这类文件，go run 会报「no Go files」。
-    probe = ROOT / "apps" / "workbench-go" / "upgrade_probe_tmp.go"
-    try:
-        probe.unlink()
-    except FileNotFoundError:
-        pass
-    probe.write_text(UPGRADE_PROBE)
-    result = subprocess.run(
-        # 探针必须落在 **Go 模块内**才能 import internal 包；放在库目录外面 go run 找不到模块。
-        ["go", "run", str(probe), str(after)],
-        cwd=ROOT / "apps" / "workbench-go", capture_output=True, text=True, env=env, timeout=300,
-    )
-    probe.unlink(missing_ok=True)
+    result = run_go_probe(UPGRADE_PROBE, after, env, timeout=300)
     if result.returncode != 0:
         emit(f"::error::可写打开失败（退出码 {result.returncode}）：{result.stderr.strip()[:500]}", file=sys.stderr)
         return 1
@@ -272,10 +283,17 @@ def main() -> int:
         emit("::error::升级后不一致：" + "；".join(problems), file=sys.stderr)
         return 1
 
+    notes_read = len(parsed.get("notes") or [])
+    try:
+        check_binary_notes(binary, after, notes_read, env, timeout=30)
+    except RuntimeError as error:
+        emit(f"::error::{error}", file=sys.stderr)
+        return 1
+
     if expected_meta:
         emit("meta 新增结构标记（预期行为，非用户数据：" + "、".join(expected_meta) + "）")
     emit(f"升级后：user_version={new_version}，表 {len(tables(after))} 张，用户数据表逐表行数一致，"
-         f"quick_check=ok，无外键违例，CLI 读到 {len(parsed.get('notes', []))} 篇笔记")
+         f"quick_check=ok，无外键违例，二进制只读 CLI 读到 {notes_read} 篇笔记")
     if checked_tables:
         emit("逐字比对通过：" + "、".join(checked_tables) + " 的用户可见字段升级前后完全一致")
     if old_version != new_version and new_version < 1:
@@ -291,7 +309,7 @@ def main() -> int:
         "tables_before": len(names),
         "tables_after": len(tables(after)),
         "content_checked": checked_tables,
-        "notes_read": len(parsed.get("notes", [])),
+        "notes_read": notes_read,
         "expected_meta": expected_meta,
     }
     if args.json_out:

@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """真跑一次「已发布的老版本 → 当前版本」的升级回归，并逐字比对内容。
 
-`verify_library_upgrade.py` 验的是「一份老库能被当前二进制升级、且内容不变」，
+`verify_library_upgrade.py` 用当前源码迁移老库，再用指定二进制只读回读，
 但它要人自己准备老库。计划里「0.1.0 → 0.9 升级不丢库」这一项长期标着「未验」，
 原因是**手上没有那些版本的安装包**——其实有：Release 页上就有。
 
 这条工具把缺的那一步补上：下载已发布的 DMG → 用**那个版本自己的二进制**建库
 （这样表结构一定是那个版本的，不是我照文档仿的）→ 按该版本的表结构写入真实内容
-→ 换当前二进制升级 → 逐字比对 → 再确认老库副本的字节没被动过。
+→ 用当前源码的可写入口迁移 → 逐字比对并用当前产物的只读 CLI 回读。
 
-**这条工具证明什么**：给定这份已发布产物建出的库，当前产物能把它升上来，且
-用户可见内容一字未变；老版本那个二进制确实能跑（架构与签名都有效）。
+**这条工具证明什么**：老版产物建出的隔离库经当前源码迁移后，用户可见内容保留，
+指定的当前产物可以通过只读 CLI 读回迁移后的库。
 
 **不能证明什么**：
-- 不证明从「更多历史版本」升级（只跑 `--from-version` 指定的那一版）；
+- 只覆盖 `--from-tag` 指定的那一版；
 - 不证明升级失败后的回退（那靠升级前字节快照，见 `internal/library/upgrade_snapshot.go`）；
-- 不经过 GUI：建库与迁移都走二进制自身首启与 `OpenForWrite` 路径，但没点过界面。
+- 老版产物通过启动建库，当前版通过 `go run` 执行 `OpenForWrite`，不验当前安装包首启。
 
 用法：
   python3 tools/verify_published_upgrade.py --from-tag workbench-v0.1.0 \\
@@ -299,9 +299,9 @@ def main() -> int:
             return 1
         checked_after = report.get("content_checked") or []
         emit(f"逐字比对通过（{len(checked_after)} 张表）：{', '.join(checked_after)}")
-        emit(f"结论：{args.from_tag} 建出的库经当前产物升级 {old_version} → {new_version}，"
+        emit(f"结论：{args.from_tag} 建出的库经当前源码迁移 {old_version} → {new_version}，"
              f"{report.get('tables_before')} → {report.get('tables_after')} 张表，"
-             f"用户可见内容逐字一致，CLI 读到 {report.get('notes_read')} 篇笔记")
+             f"用户可见内容逐字一致，当前产物的只读 CLI 读到 {report.get('notes_read')} 篇笔记")
     finally:
         if args.keep:
             emit(f"临时目录保留：{workdir}")
