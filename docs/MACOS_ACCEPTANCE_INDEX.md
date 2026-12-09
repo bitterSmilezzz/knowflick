@@ -21,9 +21,10 @@
 | 产物体积与内存 | `python3 tools/verify_release_baseline.py --dmg <安装包> --app <解出的 .app>` | DMG 体积与 physical footprint 在基线内（同时报 RSS 口径并说明差异） | 冷启动到「窗口出现」（需 AX，本会话拿不到） |
 | **发布来源与完整性** | `python3 tools/verify_release_provenance.py --require <刚发布的 tag>`（`--all` 审计全部） | 已发布产物的 SHA-256 与 Release 记录的 digest 一致，且 `gh attestation verify` 通过——**两件事分开判** | 只覆盖 `workbench-v*` 的 macOS arm64 DMG；历史版本的 provenance 追溯不了（`0.1.0` 实测不可验证） |
 | Go 后端门禁 | `./tools/verify_workbench.sh go` | 单测、竞态、构建入口、桥接类型检查 | 真实 IMAP / WebDAV / S3 对端 |
-| 备份不打包凭据（结构） | `python3 tools/check_backup_no_walk.py` | 备份实现里没有「目录遍历 + 凭据目录」的组合 | 不证明备份内容正确（那是 `verify_backup_restore.py`）；不覆盖变量间接拼出的路径 |
+| 备份不打包凭据（结构） | `python3 tools/check_backup_no_walk.py` | 备份实现里没有「目录遍历 + 凭据目录」的组合 | 不证明备份内容正确（那是 `tools/verify_backup_restore.py`）；不覆盖变量间接拼出的路径 |
 | 无遥测（结构） | `python3 tools/check_no_telemetry.py` | 生产代码里没有硬编码的名单外上报端点 | 本仓请求目标都是变量，它**看不到**——跑绿时会明说「本次没有可比对的字面量」 |
 | **无遥测（运行时）** | `python3 tools/verify_no_network_on_start.py --app <解出的 .app>` | 用隔离数据根启动安装包，每秒采样进程实际建立的连接；**实测 20 次采样、零条非回环连接**。先做对照：对已知在监听的进程跑同一命令，测不到就判「观测方法失效」而不是「应用很干净」 | 用户配置模型 / IMAP / WebDAV 之后的连接（那时联网是预期行为）、依赖库内部短连接、流量层面。与上一条是**两种不同证据** |
+| **隐私承诺（结构与自动更新）** | `python3 tools/check_no_auto_update.py` | 打包配置与生产代码里没有更新 feed 键、自动更新依赖（Sparkle / autoUpdater）或广告 SDK；实测扫 835 个文件零命中 | 运行时动态引入、依赖库内部行为、流量层面 |
 
 ## 二、需要外部条件（有前提才跑）
 
@@ -49,21 +50,26 @@ Finder 物理拖拽、VoiceOver 朗读、标点排印，以及安装版测验与
 门禁里那三十多道 `check_*.py` 大多是**结构守卫**（分片归属、文档一致、源码污染等），
 它们的结论是"门禁自己没坏"，不是"产品达标"，所以不逐个列在这里。
 
-只有两类 `check_` 会出现在本索引，因为它们守的是**对用户的承诺**：
+只有**三类** `check_` 会出现在本索引，因为它们守的是**对用户的承诺**（原来写「两类」，
+加第三类时这句没跟着改——那种过期声明比没有更糟，读的人会以为只有两条）：
 
 | 已列入的 `check_` | 为什么算验收 |
 | --- | --- |
-| `check_backup_no_walk.py` | 备份不打包凭据——泄露是静默的，用户把包发给别人时会中招 |
-| `check_no_telemetry.py` | 无硬编码上报端点——`PRIVACY.md` 对用户的直接承诺 |
+| `tools/check_backup_no_walk.py` | 备份不打包凭据——泄露是静默的，用户把包发给别人时会中招 |
+| `tools/check_no_telemetry.py` | 无硬编码上报端点——`PRIVACY.md` 对用户的直接承诺 |
+| `tools/check_no_auto_update.py` | 没有自动更新器与广告 SDK——`PRIVACY.md` 同一条承诺的另一半，`tools/check_no_telemetry.py` 覆盖不到 |
+
+`tools/check_background_assets.py`（主题资源 ↔ 嵌入目录）**不算**这一类：它守的是产品内部一致，
+不是对用户的承诺，所以只作为门禁守卫存在。
 
 其余（如 `check_gate_scopes`、`check_go_guard_coverage`、`check_release_notes_present`）
 属于门禁结构，跑它们证明的是"检查体系本身有效"，写在这里只会稀释索引的用途。
 
-**`check_evidence_runs.py` 也属于这一类，但它守的是另一种伪证据**：证据表里每一轮都写着
+**`tools/check_evidence_runs.py` 也属于这一类，但它守的是另一种伪证据**：证据表里每一轮都写着
 "某提交四项全绿"，而 run 的 `headSha` 只是那一轮的分支顶端——把"写这一行时手上的最新提交"
 当成"那一轮验过的提交"，run 照样是绿的，肉眼看不出来（2026-12-09 真出现两处）。
 它要 `gh` 与网络，所以**只在基准机跑**，不进 CI 门禁；纯判据逻辑由
-`test_check_evidence_runs.py`（与守卫同目录）守（13 条，其中一条就钉住实测的那两处错配）。
+`tools/test_check_evidence_runs.py`（与守卫同目录）守（13 条，其中一条就钉住实测的那两处错配）。
 它只能证明"那一轮的历史包含该提交"，**不能**证明"那一轮的结论适用于它"。
 
 ## 五、为什么有的项写「不能证明什么」

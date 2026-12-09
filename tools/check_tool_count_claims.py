@@ -37,8 +37,19 @@ TOOL_REF = re.compile(r"tools/[A-Za-z0-9_./-]+")
 CLAIM = re.compile(r"(\d+)\s*个工具")
 
 
+# 第四节把 check_* 单列说明「它们不是这里的验收工具」，所以计数必须**只统计
+# 第一、二节的验收条目**。原来数全文引用，一旦正文提到守卫就虚高——实测把工具路径
+# 补全后从 22 变成 25，差的三处全是第四节正文（含证据表守卫与主题资源守卫），
+# 那不是「工具数变了」，而是数法把说明文字算进了清单。
+SECTION_END = "## 三、必须真人"
+
+
 def actual_count() -> int:
-    refs = sorted(set(TOOL_REF.findall(INDEX.read_text(encoding="utf-8"))))
+    text = INDEX.read_text(encoding="utf-8")
+    cut = text.find(SECTION_END)
+    if cut < 0:
+        cut = len(text)
+    refs = sorted(set(TOOL_REF.findall(text[:cut])))
     return len(refs)
 
 
