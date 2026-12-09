@@ -42,7 +42,11 @@ EXEMPT = {
         "判据逻辑由 test_check_evidence_runs.py 的 16 条用例守住",
 }
 
-# 这些前缀说明脚本只在 macOS 本机可用：云端触发了也跑不了，靠本机验收。
+# 只在 macOS 本机可跑的验收脚本：云端触发了也跑不了。
+# **这张表当前是空转的**（这 3 个脚本从不出现在门禁里，所以 local_used 恒为 0）。
+# 保留它是因为下面第 102/112 行要按它跳过；由 test_check_gate_paths_coverage.py
+# 的一条用例校验「表里每一项确实不在门禁里」——哪天某个脚本被接进门禁，测试会红，
+# 逼着同步这张表和计数口径，而不是留着一条永远不生效的分支。
 LOCAL_ONLY = (
     "tools/verify_macos_acceptance.sh",
     "tools/verify_single_instance_macos.sh",

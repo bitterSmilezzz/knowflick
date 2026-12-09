@@ -209,10 +209,22 @@ COUNT="$(pgrep -x KnowFlick | wc -l | tr -d " ")"
 
 AX="${TMP}/ax_probe"
 KEYINJECT="${TMP}/ax_key"
-if ! swiftc -O "${ROOT}/tools/ax_probe_macos.swift" -o "${AX}" 2>"${TMP}/swiftc.log"; then
-  echo "FAIL：AX 探针编译失败（需要 Xcode 命令行工具）" >&2; tail -5 "${TMP}/swiftc.log" >&2; exit 1
+# swiftc 在本机实测**不能**用非 ASCII 的 TMPDIR：Swift 6.4.2 会以 133（Trace/BPT trap: 5）崩溃，
+# 而默认目录与 ASCII 路径都正常。TMPDIR 可能被外部设成含中文的路径（本仓 .scratch 就在中文目录下），
+# 那种情况下报"需要 Xcode 命令行工具"会把环境问题误标成工具链缺陷——所以编译时改用 ASCII 临时目录。
+SWIFT_TMP="/tmp/kf-swift-build.$$"
+mkdir -p "${SWIFT_TMP}"
+cleanup_swift_tmp() { rm -rf -- "${SWIFT_TMP}"; }
+trap 'cleanup_swift_tmp' EXIT
+swift_compile() {
+  local src="$1" out="$2"
+  TMPDIR="${SWIFT_TMP}" swiftc -O "${src}" -o "${out}"
+}
+if ! swift_compile "${ROOT}/tools/ax_probe_macos.swift" "${AX}" 2>"${TMP}/swiftc.log"; then
+  echo "FAIL：AX 探针编译失败（exit=$?；见下，非 ASCII TMPDIR 已规避）" >&2
+  tail -5 "${TMP}/swiftc.log" >&2; exit 1
 fi
-if ! swiftc -O "${ROOT}/tools/ax_key_macos.swift" -o "${KEYINJECT}" 2>>"${TMP}/swiftc.log"; then
+if ! swift_compile "${ROOT}/tools/ax_key_macos.swift" "${KEYINJECT}" 2>>"${TMP}/swiftc.log"; then
   echo "SKIP：按键注入器编译失败，⌥Space 唤起这项无法自动判定" >&2; exit 2
 fi
 BUNDLE="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${TMP}/KnowFlick.app/Contents/Info.plist")"
@@ -223,7 +235,7 @@ echo "  ok 单实例：第二实例退出码 0，进程数 1，窗口数 ${WCOUN
 echo "- 胶囊窗口可创建性（菜单栏路径，不依赖合成按键）"
 # 这一项与 ⌥Space 独立：它验的是「胶囊窗口能不能被创建」，按键只是触发方式之一。
 # 走菜单项 AXPress：不需要窗口在前台，也不受「鼠标/键盘事件只发给前台应用」那条坑影响。
-if ! swiftc -O "${ROOT}/tools/ax_press_macos.swift" -o "${TMP}/ax_press" 2>>"${TMP}/swiftc.log"; then
+if ! swift_compile "${ROOT}/tools/ax_press_macos.swift" "${TMP}/ax_press" 2>>"${TMP}/swiftc.log"; then
   echo "  SKIP：菜单项点击器编译失败，胶囊窗口可创建性无法判定" >&2
   SKIPPED="$SKIPPED 胶囊窗口可创建性"
 elif ! "${TMP}/ax_press" "${BUNDLE}" "快速捕捉" >"${TMP}/press.log" 2>&1; then

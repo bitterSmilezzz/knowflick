@@ -124,5 +124,22 @@ class RealRepoTest(unittest.TestCase):
         self.assertTrue(json is not None)
 
 
+
+
+class LocalOnlyTruthTest(unittest.TestCase):
+    """LOCAL_ONLY 必须名副其实：表里每一项都**不能**出现在门禁里。
+
+    这张表在 2026-12-09 审计时是空转的（三个脚本从不出现在 verify_workbench.sh），
+    local_used 恒为 0。留一条校验，免得某个脚本被接进门禁后它还在这里、
+    把一条永远不生效的分支当成"豁免"继续挂着。
+    """
+
+    def test_local_only_entries_真的不在门禁里(self):
+        gate = (gpc.ROOT / "tools" / "verify_workbench.sh").read_text(encoding="utf-8")
+        for name in gpc.LOCAL_ONLY:
+            self.assertFalse(gpc.invoked(name, gate),
+                             f"{name} 已出现在门禁里，LOCAL_ONLY 该删这一项并更新计数口径")
+
+
 if __name__ == "__main__":
     unittest.main()
