@@ -243,7 +243,11 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 退化验证：拿一个`user_version=1`（不需要迁移）的库跑同一套流程，立刻报
 「升级时没有写出升级前快照——退路不存在，这条承诺不成立」并退出 1。
 
-安装指南与发布说明草稿的回滚一节已按实测改写，不再只说「装回上一版即可」。
+安装指南的回滚一节已按实测改写。**但发布说明草稿的顶部摘要当时并没有改**——
+它仍写着「回滚：卸载当前版本、装回上一版即可」，与同一份草稿引用的指南自相矛盾，
+而读者最先看到的就是摘要。2026-12-09 复查时才发现并改掉：现在摘要直接写明
+「装回上一版打不开新库」以及真正可用的退路是升级前快照。
+**教训**：正文改对不等于承诺改对——要按读者实际阅读顺序（先摘要后细节）检查。
 
 ## 包内许可文件的内容核实（2026-12-09，不止"非空"）
 
@@ -1026,6 +1030,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `d8274d5a`（2026-12-09） | [48200175128](https://github.com/bitterSmilezzz/knowflick/actions/runs/48200175128) | 第五十五轮**四项全绿**（第五十四轮归档之后）。 |
 | `a98d42a9`（2026-12-09） | [48234048739](https://github.com/bitterSmilezzz/knowflick/actions/runs/48234048739) | 第六十五轮之后同提交的又一轮（我多开的重复派发），四项全绿，不另算轮次。 |
 | `de369adc`（2026-12-09） | [48242190542](https://github.com/bitterSmilezzz/knowflick/actions/runs/48242190542) | 第六十七轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
+| `e83d0037`（2026-12-09） | [48259144062](https://github.com/bitterSmilezzz/knowflick/actions/runs/48259144062) | 第七十三轮**四项全绿**（第七十二轮归档之后）。 |
 | `2aa57e70`（2026-12-09） | [48255917721](https://github.com/bitterSmilezzz/knowflick/actions/runs/48255917721) | 第七十二轮**四项全绿**（安装指南标注验证状态之后）。 |
 | `fb1bf9de`（2026-12-09） | [48254081070](https://github.com/bitterSmilezzz/knowflick/actions/runs/48254081070) | 第七十一轮**四项全绿**（第七十轮归档之后）。 |
 | `4905253e`（2026-12-09） | [48251992803](https://github.com/bitterSmilezzz/knowflick/actions/runs/48251992803) | 第七十轮**四项全绿**（swiftc 环境修复 + 空转豁免校验之后）。 |
