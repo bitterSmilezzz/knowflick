@@ -50,11 +50,25 @@ def selected(version: str) -> Path:
 
 def problems_for(path: Path) -> list[str]:
     issues = []
+    text = path.read_text(encoding="utf-8")
     if path.name.endswith("-DRAFT.md"):
         issues.append(f"会被发布的说明是草稿文件名：{path.name}")
-    head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:20])
-    if DRAFT_STATUS in head or "草稿" in path.read_text(encoding="utf-8")[:600]:
+    head = "\n".join(text.splitlines()[:20])
+    if DRAFT_STATUS in head or "草稿" in text[:600]:
         issues.append(f"说明开头仍带草稿标记（{DRAFT_STATUS} / 「草稿」字样）")
+    # 三段检查的边界要想清：check_release_notes_sections 只查「待发布」（-DRAFT 或带 Status），
+    # 正式化之后它把这份当历史跳过——于是「正式文案缺三段」谁都不管。
+    # 但**已发布**的说明按仓库规则不许改写，对它报三段缺失是死锁（rc1/rc2 实测就缺回滚段）。
+    # 所以只在「这份还没发布过」时补查：正文标 Status: released 的视为历史，跳过。
+    if "Status: released" in text[:400]:
+        return issues
+    try:
+        import check_release_notes_sections as sections
+    except ImportError:  # pragma: no cover - 只在文件缺失时发生
+        return issues
+    missing = sections.check(path)
+    if missing:
+        issues.append(f"待发布文案顶部缺三段：{'、'.join(missing)}")
     return issues
 
 

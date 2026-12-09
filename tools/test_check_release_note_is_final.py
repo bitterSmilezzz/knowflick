@@ -36,9 +36,29 @@ class ProblemsTest(unittest.TestCase):
                            f"> **{DRAFT_STATUS}.**\n正文\n")
             self.assertTrue(any("草稿标记" in i for i in guard.problems_for(p)))
 
-    def test_final_note_is_clean(self):
+    def test_final_note_with_three_sections_is_clean(self):
+        body = (
+            "# 0.9.0-rc3\n\n"
+            "> 未签名说明：ad-hoc 签名、未经 Apple 公证。\n"
+            "> 校验方法：核对 SHA256SUMS.txt。\n"
+            "> 回滚：装回上一版打不开新库，改用升级前快照。\n"
+        )
         with tempfile.TemporaryDirectory() as tmp:
-            p = self._note(Path(tmp), "workbench_RELEASE_0.9.0-rc3.md", "# 0.9.0-rc3\n正式文案\n")
+            p = self._note(Path(tmp), "workbench_RELEASE_0.9.0-rc3.md", body)
+            self.assertEqual(guard.problems_for(p), [])
+
+    def test_final_note_without_sections_is_problem(self):
+        """正式化之后 check_release_notes_sections 会把这份当历史跳过——这里必须补查。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._note(Path(tmp), "workbench_RELEASE_0.9.0-rc3.md", "# 0.9.0-rc3\n正文\n")
+            issues = guard.problems_for(p)
+            self.assertTrue(any("缺三段" in i for i in issues), issues)
+
+    def test_published_note_skips_sections_check(self):
+        """已发布说明不许改写：对它报三段缺失是死锁（rc1/rc2 实测就缺回滚段）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._note(Path(tmp), "workbench_RELEASE_0.9.0-rc2.md",
+                           "# 0.9.0-rc2\n\n> **Status: released.** 已发布。\n")
             self.assertEqual(guard.problems_for(p), [])
 
 
