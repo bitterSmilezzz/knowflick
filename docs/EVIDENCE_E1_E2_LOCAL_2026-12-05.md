@@ -572,7 +572,7 @@ Rust 壳已随 [ADR-0042](../adr/0042-remove-tauri-rust.md) 整体删除，现�
 
 | 位置 | 内容 | 是否需要同步 |
 | --- | --- | --- |
-| `MACOS_RELEASE_GAP_2026-12-09.md:145` | 20 个工具 | **是**——已由 `check_tool_count_claims.py` 守着 |
+| `MACOS_RELEASE_GAP_2026-12-09.md:145` | 21 个工具 | **是**——已由 `check_tool_count_claims.py` 守着 |
 | `FEATURE_COMPLETION_TRACKER_2026-10-19.md:37` | MCP 暴露 5 个工具 | 否——是历史快照，不是当前声明的计数 |
 | `product/ACCEPTANCE_RUN.md:1219` | 1 个项目/目标/画像声明… | 否——是某次验收运行的记录 |
 | `product/R4_PROGRESS.md:19` | 备份包编号里的日期数字 | 否——不是计数 |
