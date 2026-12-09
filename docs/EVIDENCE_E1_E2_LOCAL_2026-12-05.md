@@ -1035,6 +1035,9 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `c4eacb23`（2026-12-10） | [48380663620](https://github.com/bitterSmilezzz/knowflick/actions/runs/48380663620) | 第九十四轮**四项全绿**（「不内置遥测」补运行时证据 + 工具计数同步 21 之后）。 |
 | `7d1be0ab`（2026-12-10） | [48387922947](https://github.com/bitterSmilezzz/knowflick/actions/runs/48387922947) | 第九十六轮**四项全绿**（底图守卫登记 Go 归属之后）。 |
 | `62e2ce33`（2026-12-10） | [48390901620](https://github.com/bitterSmilezzz/knowflick/actions/runs/48390901620) | 第九十七轮**四项全绿**（隐私承诺结构守卫 + 契约文件与随包素材的区分之后）。 |
+| `01780187`（2026-12-10） | [48396334615](https://github.com/bitterSmilezzz/knowflick/actions/runs/48396334615) | 第九十九轮**四项全绿**（补交差距表计数之后）。 |
+| `44175227`（2026-12-10） | [48394585895](https://github.com/bitterSmilezzz/knowflick/actions/runs/48394585895) | **失败（真实红灯）**：前端守卫报 `MACOS_RELEASE_GAP_2026-12-09.md:171 写 21 个工具，实际 22 个`。根因是**我改了工作树却没把它加进那次提交**——脚本把差距表 21 改 22，`git add` 只列了索引/守卫/测试三个文件。本地门禁读工作树（22，绿），云端读提交（21，红）。这轮其余三项 success（浏览器冒烟、Go 单测、Go 竞态均通过）。修正提交 `01780187`。 |
+| `06b7cadd`（2026-12-10） | [48393320837](https://github.com/bitterSmilezzz/knowflick/actions/runs/48393320837) | 第九十七轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `3c08174a`（2026-12-10） | [48389841659](https://github.com/bitterSmilezzz/knowflick/actions/runs/48389841659) | 第九十六轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `f93c4e7f`（2026-12-10） | [48385424603](https://github.com/bitterSmilezzz/knowflick/actions/runs/48385424603) | **失败（真实红灯）**：Go 单测报 `check_background_assets.py 读 Go 代码，但既不在 GO_SCOPE_GUARDS 也不在 NOT_GO_SCOPE`——我给底图守卫加了产物侧判据，却没同步分片归属清单。其余三项 success。同提交另有一轮 [48386741743](https://github.com/bitterSmilezzz/knowflick/actions/runs/48386741743) 同样红，属预期复现。修正提交 `7d1be0ab`。 |
 | `56e70f6f`（2026-12-10） | [48379055070](https://github.com/bitterSmilezzz/knowflick/actions/runs/48379055070) | 第九十三轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
