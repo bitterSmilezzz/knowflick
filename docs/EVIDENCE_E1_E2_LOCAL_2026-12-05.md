@@ -1030,6 +1030,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `d8274d5a`（2026-12-09） | [48200175128](https://github.com/bitterSmilezzz/knowflick/actions/runs/48200175128) | 第五十五轮**四项全绿**（第五十四轮归档之后）。 |
 | `a98d42a9`（2026-12-09） | [48234048739](https://github.com/bitterSmilezzz/knowflick/actions/runs/48234048739) | 第六十五轮之后同提交的又一轮（我多开的重复派发），四项全绿，不另算轮次。 |
 | `de369adc`（2026-12-09） | [48242190542](https://github.com/bitterSmilezzz/knowflick/actions/runs/48242190542) | 第六十七轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
+| `92466bf1`（2026-12-10） | [48368799363](https://github.com/bitterSmilezzz/knowflick/actions/runs/48368799363) | 第九十二轮**四项全绿**（新增底图清单↔文件一一对应守卫之后）。 |
+| `dd32e401`（2026-12-10） | [48366005244](https://github.com/bitterSmilezzz/knowflick/actions/runs/48366005244) | 第九十一轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `1d49ea4c`（2026-12-10） | [48357423387](https://github.com/bitterSmilezzz/knowflick/actions/runs/48357423387) | 第九十一轮**四项全绿**（合并 EXIT trap——后设的 swift 临时目录 trap 曾覆盖 cleanup，完整验收每跑一次就留一个孤儿）。 |
 | `9c04055a`（2026-12-09） | [48348929033](https://github.com/bitterSmilezzz/knowflick/actions/runs/48348929033) | 第九十轮**四项全绿**（验收脚本孤儿清理 + 门禁覆盖守卫补 test_verify 盲区 + paths 登记之后）。 |
 | `55b17c99`（2026-12-09） | [48346259130](https://github.com/bitterSmilezzz/knowflick/actions/runs/48346259130) | 第八十九轮之后同提交的又一轮（推分支时自动触发），四项全绿，不另算轮次。 |
