@@ -380,6 +380,7 @@ fi
   python3 tools/check_gate_paths_coverage.py
   # 全量冒烟不许「缺环境 exit 0」：那样本机 all 分片全绿可能一套都没跑。
   python3 tools/check_smoke_skip_trap.py
+  python3 -m unittest discover -s tools -p test_check_smoke_skip_trap.py
   # 门禁脚本自己必须语法正确：我用拼字符串的方式改它时漏过一个闭合引号，
   # 结果整条脚本在 442 行报 unexpected EOF——而那道守卫当时是绿的（它只看调用了谁）。
   # bash -n 只解析不执行，0.01 秒。

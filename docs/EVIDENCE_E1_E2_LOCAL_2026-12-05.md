@@ -1120,6 +1120,26 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 `project_memory_smoke`）常在条件不满足时自己 SKIP（后者只跑「浏览器模式 1 项」），
 第一版收尾把它们算进了「21 套全部通过」。现在分开计数，如实写成
 「19 套通过 + 2 套跳过」。**同一类错误（把跳过说成通过）在两个地方各犯了一次。**
+#### 起 Vite 后立刻跑冒烟会批量假红（2026-12-09 实测）
+
+我启动 Vite 后只等 10 秒就开跑，19 套里有 4 套失败，日志都是：
+
+```
+✗ Evaluation error: TypeError: Failed to fetch dynamically imported module:
+  http://localhost:1420/node_modules/.vite/deps/react.js
+```
+
+同一份代码，前两次（等了更久）运行时这个错误出现 **0 次**，全部通过。
+所以这是**依赖预构建还没完成**，不是产品缺陷——`curl` 拿到 200 只说明服务在听端口，
+不代表 `deps/` 已经就绪。
+
+判定方法：在批量失败里搜 `Failed to fetch dynamically imported module`（那是依赖未就绪）；
+再搜 `流程图渲染失败` 这类局部渲染错误——**两者都可能只是 `.vite` 缓存陈旧**。
+
+2026-12-09 第二次实测：清掉 `apps/workbench/node_modules/.vite` 并重启 Vite 后，同一份代码的 `formula_diagram_smoke` 从 FAIL（mermaid 渲染失败）变成 **14 项全过**。而云端同一提交（第六十四轮 `48223577050`）里这套是 `PASS 流程图真实渲染成 SVG`——**所以本机那次失败是缓存问题，不是产品缺陷**；反过来说，本机报红先清缓存再下结论。
+
+正确顺序：`pkill -f vite` → `rm -rf node_modules/.vite` → 重起 Vite → 等 20 秒以上 → 再跑。
+别去改代码。（这也说明「一次失败」不足以定罪：同一提交前后两次的差异只在等待时长。）
 
 ### 为什么「通知横幅」这一项没法自动化（2026-12-06 复查）
 
