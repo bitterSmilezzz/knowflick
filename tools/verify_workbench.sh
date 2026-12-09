@@ -456,7 +456,9 @@ fi
   python3 tools/check_design_tokens.py
 
   # 全部浏览器冒烟：19 套界面级回归。
-  # 它们要真实浏览器与运行中的 Vite，CI 环境两者都没有（脚本会 SKIP）；
-  # 但在本机，门禁应当把它们一起跑完——否则界面退化只在「谁记得手动跑」时才被发现。
+  # 它们要真实浏览器与运行中的 Vite；**缺任一个现在算失败**（2026-12-09 改，原先 exit 0），
+  # 确需跳过要显式设 KF_ALLOW_SMOKE_SKIP=1。所以 CI 只跑 web/go 分片、不跑 all；
+  # 在本机，门禁应当把它们一起跑完——否则界面退化只在「谁记得手动跑」时才被发现。
+  # 本机跑前记得先起 Vite 并等依赖预热（缺预热会大片报 Failed to fetch …/.vite/deps/）。
   if [ "$SCOPE" = all ]; then ./tools/run_all_smokes.sh; fi
 fi

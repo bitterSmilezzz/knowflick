@@ -1137,7 +1137,19 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 判定方法：在批量失败里搜 `Failed to fetch dynamically imported module`（那是依赖未就绪）；
 再搜 `流程图渲染失败` 这类局部渲染错误——**两者都可能只是 `.vite` 缓存陈旧**。
 
-2026-12-09 第二次实测：清掉 `apps/workbench/node_modules/.vite` 并重启 Vite 后，同一份代码的 `formula_diagram_smoke` 从 FAIL（mermaid 渲染失败）变成 **14 项全过**。而云端同一提交（第六十四轮 `48223577050`）里这套是 `PASS 流程图真实渲染成 SVG`——**所以本机那次失败是缓存问题，不是产品缺陷**；反过来说，本机报红先清缓存再下结论。
+2026-12-09 第二次实测：清掉 `apps/workbench/node_modules/.vite` 并重启 Vite 后，同一份代码的 `formula_diagram_smoke` 从 FAIL（mermaid 渲染失败）变成 **14 项全过**。而云端同一提交（第六十四轮 `48223577050`）里这套是 `PASS 流程图真实渲染成 SVG`——**所以本机那次 formula_diagram 失败是缓存问题，不是产品缺陷**；反过来说，本机报红先清缓存再下结论。
+
+**注意这句话的适用范围（2026-12-09 自查收紧）**：清缓存后我只**单独**复验了 `formula_diagram_smoke`（14 项全过），
+另外三套（`notes_editor` / `goal_scope` / `settings_plugins`）报的是 `Failed to fetch dynamically imported module`，
+**我没有在干净环境里把整轮 19 套重跑一遍**，所以「四套全是缓存问题」当时只是推断。
+
+补充（同日晚些时候的干净复跑）：起 Vite 后等 35 秒（`deps/_metadata.json` 已生成）、全程不干预，
+再跑一次全量，结果是 **19 套浏览器级全部通过、0 处失败、EXIT=0**；收尾文案如实写成
+「真机专有 2 套中实跑 0、跳过 2（跳过的没验过，不算通过）」。这条推断到此才算有证据。
+
+**另记一次自己制造的假红**：复跑前我为了验证「无 Vite 时 all 分片的行为」执行了 `pkill -f vite`——
+而那正好杀了正在跑全量的那个服务，于是那一轮 19 套大面积报 `net::ERR_CONNECTION_REFUSED`。
+那次的红**完全是我自己造成的，不是证据**。教训：跑长任务时不要去动它依赖的共享服务。
 **同一天我还犯了一个更基础的错误**：判断这次失败是否与预热有关时，
 我用 `grep -c "Failed to fetch" /tmp/all4.log` 得到 **0**，据此说「这次与预热无关」——
 其实那一刻**日志还没写完**（后台任务仍在跑）。它的结论是反的：实际有 3 套就是那条错误。
