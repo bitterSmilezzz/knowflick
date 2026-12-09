@@ -20,6 +20,11 @@ final="docs/workbench_RELEASE_${version}.md"
 rm -rf "$work"
 mkdir -p "$work"
 cd "$src"
+if [ -n "$(git status --porcelain)" ]; then
+  echo "::error::工作树有未提交改动——演练用的是 git archive HEAD，与实际状态不一致。" >&2
+  echo "先提交或 stash，再跑这条。" >&2
+  exit 1
+fi
 git archive HEAD | tar -x -C "$work"
 cd "$work"
 
