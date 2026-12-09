@@ -373,6 +373,10 @@ fi
   # check_no_telemetry 只查硬编码上报端点，**不覆盖自动更新器**。这条补结构侧另一半个。
   python3 tools/check_no_auto_update.py
   python3 -m unittest discover -s tools -p test_check_no_auto_update.py
+  # 提交前自查工具的**判据**（不是它本身）：两种漏法各有用例——
+  # 改了没暂存（44175227 那次云端红灯的形态）、未跟踪文件没入库。
+  # 工具本身要在提交前手动跑（门禁运行时工作树本来就带着改动）。
+  python3 -m unittest discover -s tools -p test_check_staged_completeness.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
