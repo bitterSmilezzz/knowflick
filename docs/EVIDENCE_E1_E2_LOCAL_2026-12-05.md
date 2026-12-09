@@ -1030,7 +1030,9 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `d8274d5a`（2026-12-09） | [48200175128](https://github.com/bitterSmilezzz/knowflick/actions/runs/48200175128) | 第五十五轮**四项全绿**（第五十四轮归档之后）。 |
 | `a98d42a9`（2026-12-09） | [48234048739](https://github.com/bitterSmilezzz/knowflick/actions/runs/48234048739) | 第六十五轮之后同提交的又一轮（我多开的重复派发），四项全绿，不另算轮次。 |
 | `de369adc`（2026-12-09） | [48242190542](https://github.com/bitterSmilezzz/knowflick/actions/runs/48242190542) | 第六十七轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
+| `29333883`（2026-12-09） | [48327892028](https://github.com/bitterSmilezzz/knowflick/actions/runs/48327892028) | 第八十九轮**四项全绿**（来源核验的可传播失败重试与四个假 gh 用例之后）。 |
 | `6bfdec11`（2026-12-09） | [48320717428](https://github.com/bitterSmilezzz/knowflick/actions/runs/48320717428) | 第八十八轮**四项全绿**（剪藏放行第 5 跳、升级前快照要求 WAL 检查点完成、发布入口强制正式说明、升级验收工具改用二进制只读回读之后）。 |
+| `1a51c062`（2026-12-09） | [48326353304](https://github.com/bitterSmilezzz/knowflick/actions/runs/48326353304) | 第八十八轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
 | `3c10c124`（2026-12-09） | [48303016244](https://github.com/bitterSmilezzz/knowflick/actions/runs/48303016244) | 第八十七轮四项通过（已发布版本升级验收的记录更新）。 |
 | `6156b344`（2026-12-09） | [48299610744](https://github.com/bitterSmilezzz/knowflick/actions/runs/48299610744) | 第八十六轮**四项全绿**（attestation 无输出说明之后）。 |
 | `e3f94e51`（2026-12-09） | [48294913536](https://github.com/bitterSmilezzz/knowflick/actions/runs/48294913536) | 第八十五轮**四项全绿**（发布链路核对之后）。 |
