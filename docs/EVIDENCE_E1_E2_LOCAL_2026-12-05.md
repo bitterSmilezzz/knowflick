@@ -1015,8 +1015,9 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `a0280c22`（2026-12-09） | [48145333716](https://github.com/bitterSmilezzz/knowflick/actions/runs/48145333716) | 第二十七轮**四项全绿**（`errtext.Wrap` 修正之后）。这一轮把上一轮被取消的 Go 单测补上了：`1728c982` 修好文案、`9931a0b3` 把 Go 文案守卫也放进 go 分片，两项在同一轮一起验过。 |
 | `316f057c`（2026-12-09） | [48150504824](https://github.com/bitterSmilezzz/knowflick/actions/runs/48150504824) | 第二十八轮**四项全绿**（从已发布版本升级 + 逐字比对之后）。 |
 | `d26c8d02`（2026-12-09） | [48188228941](https://github.com/bitterSmilezzz/knowflick/actions/runs/48188228941) | 第四十九轮**四项全绿**（触发路径守卫 + 补登 30 条 paths 之后）。同提交另有一轮 [48189462539] 也是四项全绿——那是我在同一分支多开的一轮，属于重复派发（见下），不额外算一轮结论。 |
+| `c8c61723`（2026-12-09） | [48196012064](https://github.com/bitterSmilezzz/knowflick/actions/runs/48196012064) | 第五十三轮**四项全绿**（第五十一轮归档 + 新启动 run 的时序说明之后）。 |
 | `21f6cc40`（2026-12-09） | [48192958265](https://github.com/bitterSmilezzz/knowflick/actions/runs/48192958265) | 第五十一轮**四项全绿**（首启五步进 go 分片 + 「-run 写错静默通过」补断言之后）。 |
-| `b3197583`（2026-12-09） | [48194268260](https://github.com/bitterSmilezzz/knowflick/actions/runs/48194268260) | 第五十二轮（枚举判据从前缀白名单改成全量之后）。 |
+| `b3197583`（2026-12-09） | [48194268260](https://github.com/bitterSmilezzz/knowflick/actions/runs/48194268260) | 第五十二轮**四项全绿**（枚举判据从前缀白名单改成全量之后）。 |
 | `0dc8683c`（2026-12-09） | [48190696441](https://github.com/bitterSmilezzz/knowflick/actions/runs/48190696441) | 第五十轮（双向对账 + 模型端点超时修复 + 门禁 bash -n 之后）。 |
 | `f3548012`（2026-12-09） | [48187180610](https://github.com/bitterSmilezzz/knowflick/actions/runs/48187180610) | 第四十八轮**四项全绿**（证据表轮次守卫 + 分片判据收紧之后）。该轮顶端 `f3548012`，覆盖上文 `eaaa36e8`、`9adf7e62`、`80bf8e62` 与本次两处修正。 |
 | `eaaa36e8`（2026-12-09） | [48181887564](https://github.com/bitterSmilezzz/knowflick/actions/runs/48181887564) | 第四十七轮**四项全绿**（过时 Rust 注释修正、注释引用守卫、方法名抽查之后）。该轮顶端 `80bf8e62`，覆盖 `93eb035a`、`2de55575`、`eaaa36e8`、`9adf7e62`、`80bf8e62`。**原先写在 `48180820313` 是错的**——那一轮的顶端是 `cbadfc51`，历史里没有 `eaaa36e8`。 |
