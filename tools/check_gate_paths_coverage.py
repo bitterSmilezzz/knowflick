@@ -37,6 +37,9 @@ GUARD_GLOB = ("check_*.py", "test_check_*.py")
 EXEMPT = {
     "tools/verify_unsigned_install.py":
         "门禁里由 KF_UNSIGNED_INSTALL=1 显式请求（默认 skip，要一次真实 GUI 启动）",
+    "tools/check_evidence_runs.py":
+        "要 gh 已登录与网络（读各 run 的 headSha），只在基准机跑；"
+        "判据逻辑由 test_check_evidence_runs.py 的 16 条用例守住",
 }
 
 # 这些前缀说明脚本只在 macOS 本机可用：云端触发了也跑不了，靠本机验收。
@@ -70,6 +73,18 @@ def unreferenced(candidates, referenced) -> list[str]:
     return [name for name in candidates if name not in referenced]
 
 
+def invoked(name: str, text: str) -> bool:
+    """脚本**本身**被门禁调用过（不是「名字出现在别人的文件名里」）。
+
+    为什么不用子串：`check_evidence_runs.py` 是 `test_check_evidence_runs.py` 的子串，
+    而门禁里只有后者（守卫本体要 gh 与网络，只在基准机跑）。子串匹配会把前者判成
+    「已执行」——那正是这道守卫要防的假绿，却出现在它自己身上（2026-12-09 自查）。
+    判据：名字两侧不能紧邻字母/数字/下划线，这样 test_ 前缀、.py 后缀都不会误判。
+    """
+    base = Path(name).name
+    pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(base) + r"(?![A-Za-z0-9_])")
+    return bool(pattern.search(text))
+
 def main() -> int:
     if not GATE.exists() or not WORKFLOW.exists():
         emit("::error::找不到门禁入口或 workflow——先确认路径", file=sys.stderr)
@@ -100,8 +115,7 @@ def main() -> int:
     for name in unreferenced(guards_on_disk(), scripts):
         if name in EXEMPT or name in LOCAL_ONLY:
             continue
-        # 只要求在门禁里出现（被 run_step 或 python3 -m unittest discover 调用）
-        if Path(name).name in guard_text:
+        if invoked(name, guard_text):
             continue
         problems.append(f"{name} 没有被任何门禁步骤调用——登记在 paths 里不等于跑过，"
                         f"接进 verify_workbench.sh 或在 EXEMPT 里写明理由")
@@ -112,8 +126,10 @@ def main() -> int:
         return 1
 
     covered = [n for n in scripts if n not in EXEMPT and n not in LOCAL_ONLY]
+    exempt_used = [n for n in scripts if n in EXEMPT]
+    local_used = [n for n in scripts if n in LOCAL_ONLY]
     emit(f"门禁与 paths 双向对账通过：门禁调用 {len(scripts)} 个脚本，"
-         f"{len(covered)} 个已登记、{len(EXEMPT)} 个显式豁免、{len(LOCAL_ONLY)} 个仅本机；"
+         f"{len(covered)} 个已登记、{len(exempt_used)} 个显式豁免、{len(local_used)} 个仅本机；"
          f"磁盘上 {len(guards_on_disk())} 道守卫与其测试全部被门禁执行")
     return 0
 

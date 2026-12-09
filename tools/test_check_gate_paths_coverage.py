@@ -67,6 +67,35 @@ class PatternWideningTest(unittest.TestCase):
     def test_extensionless_ref_ignored(self):
         self.assertEqual(gpc.SCRIPT.findall("tools/foo"), [])
 
+
+class InvokedMatchTest(unittest.TestCase):
+    """不能靠子串判断「这个脚本被门禁调用过」。
+
+    2026-12-09 自查出来的假绿：check_evidence_runs.py 是 test_check_evidence_runs.py 的子串，
+    而门禁里只有后者——子串匹配把前者判成「已执行」，那正是这道守卫要防的东西。
+    """
+
+    def test_substring_of_test_file_is_not_invoked(self):
+        text = "python3 -m unittest discover -s tools -p test_check_evidence_runs.py"
+        self.assertFalse(gpc.invoked("tools/check_evidence_runs.py", text))
+        self.assertTrue(gpc.invoked("tools/test_check_evidence_runs.py", text))
+
+    def test_real_invocation_is_detected(self):
+        text = '  python3 tools/check_gate_scopes.py\n'
+        self.assertTrue(gpc.invoked("tools/check_gate_scopes.py", text))
+
+    def test_run_step_form_is_detected(self):
+        text = '  run_step "注释引用的工具存在" python3 "$ROOT/tools/check_comment_tool_refs.py"\n'
+        self.assertTrue(gpc.invoked("tools/check_comment_tool_refs.py", text))
+
+    def test_absent_script_is_not_invoked(self):
+        self.assertFalse(gpc.invoked("tools/check_no_such_guard.py", "python3 tools/other.py"))
+
+    def test_evidence_guard_is_exempt_with_reason(self):
+        # 它要 gh 与网络，只在基准机跑——所以必须登记豁免，而不是假装它在门禁里。
+        self.assertIn("tools/check_evidence_runs.py", gpc.EXEMPT)
+        self.assertTrue(gpc.EXEMPT["tools/check_evidence_runs.py"].strip())
+
 class RealRepoTest(unittest.TestCase):
     def test_gate_scripts_are_discovered(self):
         scripts = gpc.gate_scripts()
