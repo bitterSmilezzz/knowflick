@@ -43,6 +43,13 @@ gh attestation verify KnowFlick-Workbench-<版本>-macos-arm64.dmg --repo bitter
    - 右键（或按住 Control 点击）App →「打开」→ 在弹窗里再点「打开」；
    - 「系统设置 → 隐私与安全性」→ 页面底部「仍要打开」；
    - 终端执行：`xattr -dr com.apple.quarantine /Applications/KnowFlick.app`
+
+   **三条的验证状态不同（2026-12-09）**：只有第三条被自动化验过——
+   `tools/verify_unsigned_install.py` 给已发布产物打上浏览器下载的隔离属性、确认
+   `spctl --assess` 判 rejected，再 `xattr -dr` 清掉，然后应用**能启动并建出资料库**。
+   前两条要真人点系统弹窗，自动化取不到，**没有实测记录**（不是「大概也行」）。
+   另注意 `spctl` 与「能不能打开」是两件事：本仓是 ad-hoc 签名，清掉隔离属性后
+   `spctl` 仍然 rejected，但应用照常运行——别把前者当成「装不上」。
 3. 装好后从「应用程序」正常启动即可；后续更新重复步骤 1–2。
 
 **不要**在系统设置里全局关闭 Gatekeeper 来绕过——只对这一个 App 放行。
