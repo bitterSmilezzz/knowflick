@@ -54,6 +54,18 @@ class ProblemsTest(unittest.TestCase):
             issues = guard.problems_for(p)
             self.assertTrue(any("缺三段" in i for i in issues), issues)
 
+    def test_sections_must_be_in_lead_before_first_h2(self):
+        """三段的「顶部」= 文件名之后、第一个 `## ` 之前的导言区（不是固定行数）。"""
+        lead = ("# 0.9.0-rc3\n\n> 未签名说明：ad-hoc。\n> 校验方法：SHA256SUMS。\n"
+                "> 回滚：装回上一版。\n\n## 版本变化\n正文\n")
+        moved = ("# 0.9.0-rc3\n\n导言。\n\n## 版本变化\n\n> 未签名说明：ad-hoc。\n"
+                 "> 校验方法：SHA256SUMS。\n> 回滚：装回上一版。\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            self.assertEqual(guard.problems_for(self._note(tmp, "workbench_RELEASE_0.9.0-rc4.md", lead)), [])
+            issues = guard.problems_for(self._note(tmp, "workbench_RELEASE_0.9.0-rc5.md", moved))
+            self.assertTrue(any("缺三段" in i for i in issues), issues)
+
     def test_published_note_skips_sections_check(self):
         """已发布说明不许改写：对它报三段缺失是死锁（rc1/rc2 实测就缺回滚段）。"""
         with tempfile.TemporaryDirectory() as tmp:
