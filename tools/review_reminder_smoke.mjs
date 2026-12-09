@@ -198,8 +198,22 @@ await check(
 const hour = new Date().getHours();
 // 覆盖当前时刻的那一小时（start=h, end=h+1）：此刻必在安静时段里
 await selectOption('select[aria-label="安静时段开始"]', String(hour));
+// 「结束」在 quietHours 为空时是 **disabled** 的：只设开始之后要等 React 重新渲染，
+// 否则 el.value 赋值会被受控值重置回 -1，结束时间静默没写进去——
+// start==end 时 inQuietHours 恒 false，data-due-quiet 自然不出现。
+// 2026-12-09 云端实测：这条在 runner 上偶发失败，根因就是少了一次等待。
+await new Promise(r => setTimeout(r, 500));
 await selectOption('select[aria-label="安静时段结束"]', String((hour + 1) % 24));
 await new Promise(r => setTimeout(r, 700));
+const quietWritten = await b("eval", `(() => {
+  const s = document.querySelector('select[aria-label="安静时段开始"]');
+  const e = document.querySelector('select[aria-label="安静时段结束"]');
+  if (!s || !e || e.disabled) return false;
+  return Number(s.value) >= 0 && Number(s.value) === Number(e.value) - 1 % 24;
+})()`);
+if (!quietWritten) {
+  throw new Error('安静时段没有写入（结束控件仍 disabled 或被重置）——先修这个再谈到期状态');
+}
 await check(
   "!!document.querySelector('[data-due-quiet]') && !document.querySelector('[data-due]')",
   "安静时段内的到期状态单独说明"
