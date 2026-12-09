@@ -187,6 +187,13 @@ if [ "$SCOPE" != web ]; then
   # 它扫的是 apps/workbench-go 里 Go 文件头部的注释：核对注释引用的 tools/*.py 是否存在。
   # 原先只在 web 分片跑，「只改 Go 注释」时不会执行——由 check_gate_scopes 的枚举抓出来的。
   run_step "注释引用的工具存在" python3 "$ROOT/tools/check_comment_tool_refs.py"
+
+  # 首启五步（导入→转卡→牌堆→评分幂等→导出备份）一直只是一条 go test，却从没进门禁：
+  # 「服务层已验」那条证据只能靠谁记得手动跑。它自己 1.3 秒，没理由不带上。
+  # 注意：go test 的 -run 写成不存在的用例名时**返回成功**，只打印 [no tests to run]。
+  # 2026-12-09 实测：改成 TestNoSuchTestExists 仍然 exit 0——那一步等于什么都没验。
+  run_step "首启五步用例确实存在" bash "$ROOT/tools/assert_go_test_matched.sh" TestFirstRunFiveSteps
+  run_step "首启五步业务闭环" env KF_FIRSTRUN_E2E=1 go test -count=1 -timeout 180s -run '^TestFirstRunFiveSteps$' .
   run_step "注释引用守卫的反向测试" python3 "$ROOT/tools/test_check_comment_tool_refs.py"
   # 限并发：整棵服务代码的测试并行跑会同时吃 CPU 与内存（本机曾把可用内存压到几百 MB）。
   run_step "Go 单测" go test -p "${KF_GO_PARALLEL:-2}" -parallel "${KF_GO_PARALLEL:-2}" ./...
