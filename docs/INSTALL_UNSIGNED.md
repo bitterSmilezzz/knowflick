@@ -13,15 +13,24 @@
 
 ## 先校验文件（按你手上的产物选命令）
 
-Release 里附 `SHA256SUMS.txt`。下载后在同一目录执行：
+Release 里附 `SHA256SUMS.txt`。**它列的是该 Release 的全部产物**，一条一行；
+你通常只下载自己那档，这时**直接跑整份清单会失败**——缺失的文件会报 `FAILED open or read`
+并让退出码变成 1，看起来像文件坏了。（2026-12-09 用真实 `workbench-v0.9.0-rc2` 附件实测：
+只下 arm64 DMG 时整份校验输出 `WARNING: 3 listed files could not be read`、`EXIT=1`；
+四档全下时才是全 OK。）
+
+所以按你的情况选：
 
 ```sh
-# macOS / Linux
+# macOS / Linux：只校验你下载的那一个（推荐）——用文件名过滤清单，再交给 -c -
+grep 'KnowFlick-Workbench-<版本>-macos-arm64.dmg' SHA256SUMS.txt | shasum -a 256 -c -
+
+# 若你把该 Release 的产物全下了，也可以整份校验
 shasum -a 256 -c SHA256SUMS.txt
 
-# Windows（PowerShell）
+# Windows（PowerShell）：输出一个裸哈希值，需要自己与清单里的对应行比对
 Get-FileHash .\KnowFlick-Workbench-<版本>-windows-x64.exe -Algorithm SHA256
-# 与 SHA256SUMS.txt 中对应行比对
+# 清单行形如「<哈希>  <文件名>」（两个空格分隔），比对前半段
 ```
 
 每个 Workbench Release 还带 GitHub 构建 provenance，可以用它核对**这个文件确实由本仓 CI 构建**，
