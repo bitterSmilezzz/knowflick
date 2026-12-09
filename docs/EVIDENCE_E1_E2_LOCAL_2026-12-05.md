@@ -1024,6 +1024,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `316f057c`（2026-12-09） | [48150504824](https://github.com/bitterSmilezzz/knowflick/actions/runs/48150504824) | 第二十八轮**四项全绿**（从已发布版本升级 + 逐字比对之后）。 |
 | `d26c8d02`（2026-12-09） | [48188228941](https://github.com/bitterSmilezzz/knowflick/actions/runs/48188228941) | 第四十九轮**四项全绿**（触发路径守卫 + 补登 30 条 paths 之后）。同提交另有一轮 [48189462539] 也是四项全绿——那是我在同一分支多开的一轮，属于重复派发（见下），不额外算一轮结论。 |
 | `d8274d5a`（2026-12-09） | [48200175128](https://github.com/bitterSmilezzz/knowflick/actions/runs/48200175128) | 第五十五轮**四项全绿**（第五十四轮归档之后）。 |
+| `01441acd`（2026-12-09） | [48229125191](https://github.com/bitterSmilezzz/knowflick/actions/runs/48229125191) | 第六十五轮**四项全绿**（静默少跑守卫扩到全目录 + Vite 缓存根因记录之后）。 |
 | `3a0530f8`（2026-12-09） | [48215881636](https://github.com/bitterSmilezzz/knowflick/actions/runs/48215881636) | 第六十三轮**四项全绿**（第六十二轮归档之后；同提交另有一轮 `48222653365` 也全绿，属重复派发，不另算轮次）。 |
 | `1348feb3`（2026-12-09） | [48223577050](https://github.com/bitterSmilezzz/knowflick/actions/runs/48223577050) | 第六十四轮**四项全绿**（全量冒烟静默少跑修复之后）。 |
 | `3810b795`（2026-12-09） | [48208948547](https://github.com/bitterSmilezzz/knowflick/actions/runs/48208948547) | 第六十轮**浏览器冒烟失败**（真实红灯，不是取消也不是通过）：`review_reminder_smoke` 的「安静时段内的到期状态单独说明」失败，现场看不到 `data-due-quiet`。根因候选（**代码路径成立、本机未能复现**）：结束下拉框在 `quietHours` 为空时是 disabled，而冒烟的 `selectOption` 不检查 disabled——先设开始、紧接着设结束时若 React 尚未重渲染，赋值会被受控值重置回 -1，于是 `start === end`、`inQuietHours` 恒 false。修法 `5dd791bf`：设完开始先等 500ms，并显式断言「结束真的写进去」。同轮 Go 单测卡在 Linux GTK/WebKitGTK 安装（重试 3 次失败），属 runner 侧问题。修复后连续两轮复跑都全绿：第六十一轮 [48212695690](https://github.com/bitterSmilezzz/knowflick/actions/runs/48212695690)、第六十二轮 [48213954879](https://github.com/bitterSmilezzz/knowflick/actions/runs/48213954879)；两轮的云端日志里那条断言都是 **PASS**，主动回顾 smoke 各 22 项全过。**口径**：连续两轮通过把「偶发」的可能性压低，但仍**不足以证明根因**——原失败只出现过一次，且本机无法复现；新增的显式检查（「结束是否真的写进去」）才是以后同类型失败能被立刻定位的保证。 |
@@ -1137,6 +1138,13 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 再搜 `流程图渲染失败` 这类局部渲染错误——**两者都可能只是 `.vite` 缓存陈旧**。
 
 2026-12-09 第二次实测：清掉 `apps/workbench/node_modules/.vite` 并重启 Vite 后，同一份代码的 `formula_diagram_smoke` 从 FAIL（mermaid 渲染失败）变成 **14 项全过**。而云端同一提交（第六十四轮 `48223577050`）里这套是 `PASS 流程图真实渲染成 SVG`——**所以本机那次失败是缓存问题，不是产品缺陷**；反过来说，本机报红先清缓存再下结论。
+**同一天我还犯了一个更基础的错误**：判断这次失败是否与预热有关时，
+我用 `grep -c "Failed to fetch" /tmp/all4.log` 得到 **0**，据此说「这次与预热无关」——
+其实那一刻**日志还没写完**（后台任务仍在跑）。它的结论是反的：实际有 3 套就是那条错误。
+
+教训：**不要拿还在写入的日志下「没有某样东西」的结论**。
+`grep -c` 返回 0 只说明「当前写进去的部分里没有」，不说明「整份日志里没有」。
+要判断「有没有」，得等进程结束（或看文件的最后一行是不是收尾行）。
 
 正确顺序：`pkill -f vite` → `rm -rf node_modules/.vite` → 重起 Vite → 等 20 秒以上 → 再跑。
 别去改代码。（这也说明「一次失败」不足以定罪：同一提交前后两次的差异只在等待时长。）
