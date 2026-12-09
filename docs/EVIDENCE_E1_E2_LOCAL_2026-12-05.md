@@ -1042,6 +1042,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `b840b73f`（2026-12-10） | [48413683206](https://github.com/bitterSmilezzz/knowflick/actions/runs/48413683206) | **失败（真实红灯，第二轮）**：编码修好后前端仍红，报 `解包失败——无法构造空扫描场景`——`--worktree` 分支把 work 指向 copy/ 后仍无条件跑 `tar -x`，而 `archive.stdout` 是空 `b""`。本机 bsdtar 对空 stdin 返回 0，云端 GNU tar 不是，所以本地从未复现。修正提交 `ca5d4088`。Go 单测在本轮长时间未结束（超过 29 分钟），该轮结论以前端失败为准。 |
 | `a519ac16`（2026-12-10） | [48419217578](https://github.com/bitterSmilezzz/knowflick/actions/runs/48419217578) | 第一百零二轮**四项全绿**（两处平台修复都验证：cp1252 编码 + worktree/ tar 分支分开之后）。 |
 | `80593558`（2026-12-10） | [48425700877](https://github.com/bitterSmilezzz/knowflick/actions/runs/48425700877) | 第一百零三轮**四项全绿**（\`/tmp\` 存量自检 + AGENTS 规则补全之后）。 |
+| `44e5ae6d`（2026-12-10） | [48427295844](https://github.com/bitterSmilezzz/knowflick/actions/runs/48427295844) | 第一百零四轮**四项全绿**（当前 HEAD 产出安装包并用新包复跑三项验收之后）。 |
 | `830d906c`（2026-12-10） | [48421445471](https://github.com/bitterSmilezzz/knowflick/actions/runs/48421445471) | 第一百零二轮之后同提交的又一轮（推分支自动触发），四项全绿；该轮 Go 单测耗时约 24 分钟，不另算轮次。 |
 | `2047a828`（2026-12-10） | [48402438252](https://github.com/bitterSmilezzz/knowflick/actions/runs/48402438252) | 第一百轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `16e1d24c`（2026-12-10） | [48399052335](https://github.com/bitterSmilezzz/knowflick/actions/runs/48399052335) | 第九十九轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
