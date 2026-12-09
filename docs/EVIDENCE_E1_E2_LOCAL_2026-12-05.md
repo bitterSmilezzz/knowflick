@@ -1032,6 +1032,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `de369adc`（2026-12-09） | [48242190542](https://github.com/bitterSmilezzz/knowflick/actions/runs/48242190542) | 第六十七轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
 | `92466bf1`（2026-12-10） | [48368799363](https://github.com/bitterSmilezzz/knowflick/actions/runs/48368799363) | 第九十二轮**四项全绿**（新增底图清单↔文件一一对应守卫之后）。 |
 | `0354d8b3`（2026-12-10） | [48375668583](https://github.com/bitterSmilezzz/knowflick/actions/runs/48375668583) | 第九十三轮**四项全绿**（D05 画像建议的真实模型验收 + 素材授权待答项之后）。 |
+| `c4eacb23`（2026-12-10） | [48380663620](https://github.com/bitterSmilezzz/knowflick/actions/runs/48380663620) | 第九十四轮**四项全绿**（「不内置遥测」补运行时证据 + 工具计数同步 21 之后）。 |
+| `56e70f6f`（2026-12-10） | [48379055070](https://github.com/bitterSmilezzz/knowflick/actions/runs/48379055070) | 第九十三轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `b6e7b1af`（2026-12-10） | [48374249276](https://github.com/bitterSmilezzz/knowflick/actions/runs/48374249276) | 第九十二轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `dd32e401`（2026-12-10） | [48366005244](https://github.com/bitterSmilezzz/knowflick/actions/runs/48366005244) | 第九十一轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `1d49ea4c`（2026-12-10） | [48357423387](https://github.com/bitterSmilezzz/knowflick/actions/runs/48357423387) | 第九十一轮**四项全绿**（合并 EXIT trap——后设的 swift 临时目录 trap 曾覆盖 cleanup，完整验收每跑一次就留一个孤儿）。 |
