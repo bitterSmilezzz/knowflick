@@ -40,6 +40,9 @@ NOT_GO_SCOPE = {
     "check_clip_parity.py": "Kotlin ↔ TypeScript 剪藏规则表——由 shared/clip 触发",
     "check_doc_consistency.py": "文档与门禁文案一致——由文档改动触发",
     "check_doc_paths.py": "文档引用的仓库路径存在——由文档改动触发",
+    "check_no_auto_update.py":
+        "隐私承诺的结构侧（更新 feed 键 / 自动更新依赖 / 广告 SDK）——由隐私页与去依赖的改动触发；"
+        "它扫 Go 侧只为找有没有把 Sparkle 之类接进来，不编译也不跑 Go 测试，放 web 分片就够",
     "check_background_assets.py":
         "前端主题资源 ↔ 嵌入目录是否一致——由 shared/assets 与改前端的改动触发；"
         "它只读 apps/workbench-go/assets/dist 这个**构建产物目录**（不编译 Go、不读 Go 源码），"

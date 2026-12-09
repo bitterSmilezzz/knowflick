@@ -369,6 +369,10 @@ fi
   # 「不能据此认为已证明无遥测」。真实那条要启动安装包、几十秒，不进默认门禁；
   # 这里守住过滤判据（回环必须被忽略、公网必须被抓到）与「方法没有分辨力就报错」。
   python3 -m unittest discover -s tools -p test_verify_no_network_on_start.py
+  # 隐私页的否定式承诺（「不内置遥测/广告」「更新是手动，没有自动更新器」）:
+  # check_no_telemetry 只查硬编码上报端点，**不覆盖自动更新器**。这条补结构侧另一半个。
+  python3 tools/check_no_auto_update.py
+  python3 -m unittest discover -s tools -p test_check_no_auto_update.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。

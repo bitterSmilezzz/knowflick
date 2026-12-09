@@ -61,6 +61,11 @@ KnowFlick 是**本地优先**的桌面应用：默认不注册账号、不做云
 应用**没有**内建遥测、崩溃上报、广告或账号登录。**更新也是手动**：没有自动更新器，
 新版本从 [GitHub Releases](https://github.com/bitterSmilezzz/knowflick/releases/latest) 手动下载。
 
+**这几条也有结构检查**：`tools/check_no_auto_update.py` 扫打包配置与生产代码，
+不出现 `SUFeedURL` 一类更新 feed 键、Sparkle / autoUpdater 一类自动更新依赖、
+或广告 SDK 的典型标识（实测扫 835 个文件、零命中）。它与上面那条运行时观测是两种证据：
+一条看「启动时不联网」，一条看「没有把更新器或广告接进来」。
+
 **这句话有可复跑的运行时证据**（2026-12-10）：`tools/verify_no_network_on_start.py` 用隔离数据根
 启动安装包，每秒采样一次进程实际建立的网络连接。实测结果：**20 次采样、零条非回环连接**
 （回环与其他本机连接不计入）。这条工具先做一个对照——对一个已知在监听的进程跑同一命令，
