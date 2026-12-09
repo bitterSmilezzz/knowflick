@@ -1030,6 +1030,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `d8274d5a`（2026-12-09） | [48200175128](https://github.com/bitterSmilezzz/knowflick/actions/runs/48200175128) | 第五十五轮**四项全绿**（第五十四轮归档之后）。 |
 | `a98d42a9`（2026-12-09） | [48234048739](https://github.com/bitterSmilezzz/knowflick/actions/runs/48234048739) | 第六十五轮之后同提交的又一轮（我多开的重复派发），四项全绿，不另算轮次。 |
 | `de369adc`（2026-12-09） | [48242190542](https://github.com/bitterSmilezzz/knowflick/actions/runs/48242190542) | 第六十七轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
+| `e3f94e51`（2026-12-09） | [48294913536](https://github.com/bitterSmilezzz/knowflick/actions/runs/48294913536) | 第八十五轮**四项全绿**（发布链路核对之后）。 |
 | `96e646b6`（2026-12-09） | [48291894089](https://github.com/bitterSmilezzz/knowflick/actions/runs/48291894089) | 第八十四轮**四项全绿**（导言区边界测试之后）。 |
 | `b36273ea`（2026-12-09） | [48287686142](https://github.com/bitterSmilezzz/knowflick/actions/runs/48287686142) | 第八十三轮**四项全绿**（三段空档补齐之后）。 |
 | `c99c53c3`（2026-12-09） | [48284459293](https://github.com/bitterSmilezzz/knowflick/actions/runs/48284459293) | 第八十二轮**四项全绿**（草稿发布守卫之后）。 |

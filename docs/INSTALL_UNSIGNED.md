@@ -40,6 +40,9 @@ Get-FileHash .\KnowFlick-Workbench-<版本>-windows-x64.exe -Algorithm SHA256
 gh attestation verify KnowFlick-Workbench-<版本>-macos-arm64.dmg --repo bitterSmilezzz/knowflick
 ```
 
+（**成功时它什么都不打印、退出码为 0**——2026-12-09 实测：对一个无关文件 `/etc/hosts` 跑同一条
+命令会退出 1，说明「空输出 + 0」确实是「验过了」，不是「没执行」。别把空白当成没生效。）
+
 （2026-12-09 逐个**跑过**`gh attestation verify`：`workbench-v0.9.0-rc1`、`workbench-v0.9.0-rc2`
 两个 Release 验得通；**`workbench-v0.1.0` 验不通**——产物本身没问题（它的 SHA-256 与 Release
 记录的 digest 一致），缺的是那一刻没有产生 provenance，所以对它只能说「没有可验证的来源」。
