@@ -168,7 +168,7 @@ IMAP 所需（用户给条件即可）：`KF_IMAP_E2E=1` + `KF_IMAP_HOST/USER/FO
 
 ## 结论
 
-可复跑的验收入口见 [macOS 验收工具索引](MACOS_ACCEPTANCE_INDEX.md)（21 个工具）。
+可复跑的验收入口见 [macOS 验收工具索引](MACOS_ACCEPTANCE_INDEX.md)（22 个工具）。
 发布前仍需完成第 4 节的 7 项真人验收、真实 IMAP、真实扫描件 OCR、真实 Nextcloud/S3 对端验证与外部密码学评审，
 并确认**应用图标**的再分发授权。打 tag 发布与合并开发分支到 `main` 均需所有者授权。
 
