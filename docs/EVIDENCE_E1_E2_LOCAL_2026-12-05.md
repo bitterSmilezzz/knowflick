@@ -1014,6 +1014,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `14cd38f7`（2026-12-09） | [48144078749](https://github.com/bitterSmilezzz/knowflick/actions/runs/48144078749) | **失败**：前端守卫 `check_go_error_messages.py` 报 `library.go` 把底层错误直接拼进用户消息（`…（%s）：%w`，会半中半英）。根因是我为「提示带上副本路径」自拼了字符串，绕过了 `errtext.Wrap` 的口径。修正提交 `1728c982`。**该轮 run 的最终结论是 `cancelled`，要分三段读**：前端守卫在 19:38:18 就已失败（真实红灯，根因如上）；Go 单测跑到 19:43:18 被下一轮 `48145333716` 按 `concurrency.cancel-in-progress` 取消——**不是失败，也不是通过，不能算作结论**；同轮竞态与冒烟 success。 |
 | `a0280c22`（2026-12-09） | [48145333716](https://github.com/bitterSmilezzz/knowflick/actions/runs/48145333716) | 第二十七轮**四项全绿**（`errtext.Wrap` 修正之后）。这一轮把上一轮被取消的 Go 单测补上了：`1728c982` 修好文案、`9931a0b3` 把 Go 文案守卫也放进 go 分片，两项在同一轮一起验过。 |
 | `316f057c`（2026-12-09） | [48150504824](https://github.com/bitterSmilezzz/knowflick/actions/runs/48150504824) | 第二十八轮**四项全绿**（从已发布版本升级 + 逐字比对之后）。 |
+| `d26c8d02`（2026-12-09） | [48188228941](https://github.com/bitterSmilezzz/knowflick/actions/runs/48188228941) | 第四十九轮**四项全绿**（触发路径守卫 + 补登 30 条 paths 之后）。同提交另有一轮 [48189462539] 也是四项全绿——那是我在同一分支多开的一轮，属于重复派发（见下），不额外算一轮结论。 |
+| `0dc8683c`（2026-12-09） | [48190696441](https://github.com/bitterSmilezzz/knowflick/actions/runs/48190696441) | 第五十轮（双向对账 + 模型端点超时修复 + 门禁 bash -n 之后）。 |
 | `f3548012`（2026-12-09） | [48187180610](https://github.com/bitterSmilezzz/knowflick/actions/runs/48187180610) | 第四十八轮**四项全绿**（证据表轮次守卫 + 分片判据收紧之后）。该轮顶端 `f3548012`，覆盖上文 `eaaa36e8`、`9adf7e62`、`80bf8e62` 与本次两处修正。 |
 | `eaaa36e8`（2026-12-09） | [48181887564](https://github.com/bitterSmilezzz/knowflick/actions/runs/48181887564) | 第四十七轮**四项全绿**（过时 Rust 注释修正、注释引用守卫、方法名抽查之后）。该轮顶端 `80bf8e62`，覆盖 `93eb035a`、`2de55575`、`eaaa36e8`、`9adf7e62`、`80bf8e62`。**原先写在 `48180820313` 是错的**——那一轮的顶端是 `cbadfc51`，历史里没有 `eaaa36e8`。 |
 | `f7f4ab48`（2026-12-09） | [48179236445](https://github.com/bitterSmilezzz/knowflick/actions/runs/48179236445) | 第四十六轮**四项全绿**（web 门禁 414 行记录 + 版本号交叉引用之后）。 |
@@ -1042,6 +1044,10 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 所以：**每推一个提交只 dispatch 一轮**，并且看到 `conclusion=cancelled` 时不能记成失败或通过。
 
 **比 `cancelled` 更隐蔽的一类：提交号不在那一轮的历史里**（2026-12-09 查出两处）。
+**第三处是它自己抓出来的**：我给 `6bc2b82f` 补轮次行时，守卫立刻报「那一轮顶端是 `0dc8683c`，
+历史里没有 `6bc2b82f`」——因为我在提交后用 `git commit --amend` 改了提交信息（去掉一处笔误），
+**amend 会重写 SHA**，而我记的是 amend 之前的号。同一份代码两个哈希，写错的那个在历史里再也找不到。
+教训：`--amend` 之后必须重新取 `git log -1`，不能沿用之前的号。
 证据表每一行都写着「某提交四项全绿」，但 run 的 `headSha` 只是那一轮的分支顶端——
 我把「写这一行时手上的最新提交」当成了「那一轮验过的提交」：
 
