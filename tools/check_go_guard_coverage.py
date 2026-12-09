@@ -40,6 +40,10 @@ NOT_GO_SCOPE = {
     "check_clip_parity.py": "Kotlin ↔ TypeScript 剪藏规则表——由 shared/clip 触发",
     "check_doc_consistency.py": "文档与门禁文案一致——由文档改动触发",
     "check_doc_paths.py": "文档引用的仓库路径存在——由文档改动触发",
+    "check_background_assets.py":
+        "前端主题资源 ↔ 嵌入目录是否一致——由 shared/assets 与改前端的改动触发；"
+        "它只读 apps/workbench-go/assets/dist 这个**构建产物目录**（不编译 Go、不读 Go 源码），"
+        "在 web 分片跑就够了，放进 go 分片会让资源改动也拖慢 Go 那一半",
 }
 
 PATH_LITERAL = "apps/workbench-go"
