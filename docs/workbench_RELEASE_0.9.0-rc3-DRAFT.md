@@ -74,6 +74,22 @@
 ```
 
 所以**直接打 `workbench-v0.9.0-rc3` 会在组装阶段失败**，原因不是代码，而是版本号没同步。
+
+**2026-12-09 实测（不是推断）**：空跑组装脚本，两条对照——
+
+```
+$ bash tools/assemble_workbench_release.sh --tag workbench-v0.9.0-rc3   # → 退出码 1
+::error::tag 里的版本 0.9.0-rc3 与 apps/workbench/package.json 的 0.9.0-rc2 不一致
+
+$ bash tools/assemble_workbench_release.sh --tag workbench-v0.9.0-rc2   # → 退出码 1，但卡在下一步
+✓ tag workbench-v0.9.0-rc2 与 package.json 的版本一致：0.9.0-rc2
+::error::缺少安装包或文件为空：artifacts/workbench-dmg/...-0.9.0-rc2-macos-arm64.dmg
+```
+
+两条都是退出码 1，但**原因完全不同**：前者是版本没同步（改一行就好），后者是本机没有安装包
+（要先跑 `./tools/package_workbench_go.sh`）。写清楚这一点，免得看到「都是红」以为是同一个问题。
+顺带记一个踩过的坑：这两条最初我用 `| head -6` 看输出，`$?` 拿到的是 `head` 的退出码（恒为 0），
+差点把「失败」记成「通过」——测退出码时不能让管道截断它。
 发 rc3 的正确顺序：
 
 1. 改 `apps/workbench/package.json` 的 version 为 `0.9.0-rc3`；

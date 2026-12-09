@@ -102,7 +102,8 @@ IMAP 所需（用户给条件即可）：`KF_IMAP_E2E=1` + `KF_IMAP_HOST/USER/FO
 
 | 项 | 状态 |
 | --- | --- |
-| 版本号随 `package.json` | 已验（当前 `0.9.0-rc2`）。**直接打 rc3 tag 会在组装阶段失败**——先改版本号，步骤见[rc3 草稿的「发 rc3 之前」](workbench_RELEASE_0.9.0-rc3-DRAFT.md) |
+| 版本号随 `package.json` | 已验（当前 `0.9.0-rc2`）。**2026-12-09 实测**（空跑组装脚本）：`--tag workbench-v0.9.0-rc3` 退出码 1 并报版本不一致；`--tag workbench-v0.9.0-rc2` 过了版本关卡、卡在「缺安装包」。两条都是 1 但原因不同。
+发 rc3 前先改版本号，步骤见[rc3 草稿的「发 rc3 之前」](workbench_RELEASE_0.9.0-rc3-DRAFT.md) |
 | 待发布说明三段（未签名 / 校验 / 回滚） | 已验（`check_release_notes_sections.py`，4 条反向测试） |
 | SHA256SUMS 生成与校验 | 已验（`check_release_assembly.py`） |
 | 回滚说明 | **已按实测改写**：装回旧版打不开新库，真正可用的是升级前快照 |
