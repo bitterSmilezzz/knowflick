@@ -390,6 +390,11 @@ fi
   # /tmp 存量自检的**判据**（不是它本身）：那工具要在本机手动跑，
   # 云端 /tmp 与本地无关，接进门禁会报与代码无关的红。
   python3 -m unittest discover -s tools -p test_check_tmp_artifacts.py
+  # 文档引用的**界面按钮原文**必须能在代码里找到。实测两次踩坑：真人单曾要求
+  # 「选项能选、交卷后给出对错与解析」（代码里根本没有），评分档位也写成
+  # 「较难/一般/简单」而实际是「重来/较难/良好/容易」四档。照错判据验收会记成产品坏了。
+  python3 tools/check_doc_ui_phrases.py
+  python3 -m unittest discover -s tools -p test_check_doc_ui_phrases.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
