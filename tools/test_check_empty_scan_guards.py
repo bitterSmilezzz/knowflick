@@ -41,6 +41,36 @@ class ListTest(unittest.TestCase):
             self.assertTrue(has_bound, f"{name} 看不到扫描下限——它可能在扫描根失效时恒绿")
 
 
+class ConsoleEncodingTest(unittest.TestCase):
+    """本脚本要能在 cp1252 控制台下跑完——云端 test_windows_console 就是这么跑的。
+
+    2026-12-10 云端实测：subprocess.run(..., text=True) 在 cp1252 下解码中文子进程
+    输出抛 UnicodeDecodeError，整条前端门禁红在**我们自己的自检**上。这条用例把它钉住。
+    """
+
+    def test_no_text_true_on_subprocess(self):
+        """判据要**只看出现在代码行里的** text=True——注释里写「不能用 text=True」
+        是解释，不是违规（第一版用例就因为把注释也算进去而误报）。"""
+        text = (ROOT / "tools" / "check_empty_scan_guards.py").read_text(encoding="utf-8")
+        offenders = []
+        for number, line in enumerate(text.splitlines(), 1):
+            code = line.split("#", 1)[0]
+            if "text=True" in code:
+                offenders.append(f"{number}: {line.strip()[:80]}")
+        self.assertEqual(offenders, [],
+                         "自检不能对子进程用 text=True——cp1252 下会抛 UnicodeDecodeError")
+
+    def test_runs_under_cp1252(self):
+        """真的在 cp1252 里跑一次（--worktree 模式，不依赖 HEAD）。"""
+        import subprocess
+        env = {**__import__("os").environ, "PYTHONIOENCODING": "cp1252"}
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_empty_scan_guards.py"), "--worktree"],
+            capture_output=True, text=True, timeout=600, env=env,
+            errors="replace")
+        self.assertEqual(result.returncode, 0, (result.stdout or "")[-800:])
+
+
 class RealRepoTest(unittest.TestCase):
     def test_worktree_self_check_passes(self):
         """用 --worktree 跑一次，确认当前工作树里这四个守卫都会报错。"""

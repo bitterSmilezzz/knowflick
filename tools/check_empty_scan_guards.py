@@ -66,8 +66,11 @@ def main() -> int:
 
     failed = []
     for name in SOURCE_DEPENDENT:
+        # **不能用 text=True**：cp1252 控制台下解码中文子进程输出会抛
+        # UnicodeDecodeError（云端实测：test_windows_console 会以 cp1252 跑本脚本，
+        # 于是整条前端门禁红在我们自己的自检上）。只看退出码就够了。
         result = subprocess.run([sys.executable, str(work / 'tools' / name)],
-                                cwd=work, capture_output=True, text=True)
+                                cwd=work, capture_output=True)
         if result.returncode == 0:
             failed.append(name)
 
