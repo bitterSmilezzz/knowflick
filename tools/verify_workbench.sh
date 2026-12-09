@@ -350,6 +350,10 @@ fi
   # 真要发版时选中项不能是草稿——否则 Release 页会带着「Status: not released」上线。
   python3 tools/check_release_note_is_final.py
   python3 -m unittest discover -s tools -p test_check_release_note_is_final.py
+  # 上传成功后立刻核对来源时，provenance 可能还在传播：`gh attestation verify` 会短暂报
+  # 「no attestation found / 404」。可传播的失败有上限重试，权限/网络这类立刻判红——
+  # 边界由假 gh 的四个用例钉住，两种变异（全重试 / 全不重试）实测都会报红。
+  python3 -m unittest discover -s tools -p test_verify_release_provenance.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。

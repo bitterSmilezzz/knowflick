@@ -28,6 +28,11 @@
   不是源码审阅；
 - 不证明产物**安全**或有签名（ad-hoc 签名仍在，公证没有）；
 - 历史版本 404 是追溯不了，不说明当时构建有问题。
+
+上传后立刻核对时，来源证明可能还没传播完，verify 会短暂返回「没有 attestation」。
+因此 `--attestation-retries`（默认 3，退避 5 秒起）只对**这一种**可传播的失败重试，
+次数有上限；其它失败（token 权限、网络、产物不符）立刻判红，不重试也不掩盖。
+重试不能消除「刚发布的产物在传播完成前确实查不到」这个事实，只是不把它误报成产物坏。
 """
 import argparse
 import hashlib
@@ -35,6 +40,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -73,7 +79,19 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def check(tag: str, cache: Path) -> dict:
+def attestation(state: str) -> bool:
+    """只看「这次失败是不是可能自己恢复」。
+
+    GitHub 在 provenance 尚未传播完时，`gh attestation verify` 报的是
+    「no attestation found / HTTP 404」——这一类等一会儿会好；权限或网络问题不会。
+    分开判断是为了不把偶发传播延迟当成产物有问题，也不把真问题当偶发。
+    """
+    lowered = state.lower()
+    return ("no attestation" in lowered or "404" in lowered
+            or "not found" in lowered)
+
+
+def check(tag: str, cache: Path, retries: int = 3, delay: float = 5.0) -> dict:
     """返回 {tag, asset, digest_match, verify_ok, note}。失败不抛，交给调用方决定严不严。"""
     asset = asset_of(tag)
     if not asset:
@@ -90,9 +108,17 @@ def check(tag: str, cache: Path) -> dict:
     recorded = (asset.get("digest") or "").removeprefix("sha256:")
     digest_match = bool(recorded) and recorded == sha256(dmg)
     verify = gh(["attestation", "verify", str(dmg), "--repo", REPO])
+    attempts = 1
+    while verify.returncode != 0 and attempts <= retries and attestation(verify.stderr):
+        emit(f"{tag}：来源证明暂时查不到（第 {attempts} 次），{delay:g} 秒后重试")
+        time.sleep(delay)
+        verify = gh(["attestation", "verify", str(dmg), "--repo", REPO])
+        attempts += 1
     note = ""
     if verify.returncode != 0:
         note = (verify.stderr.strip().splitlines() or [""])[0][:160]
+        if attempts > 1:
+            note += f"（共试 {attempts} 次）"
     return {"tag": tag, "asset": name, "digest_match": digest_match,
             "verify_ok": verify.returncode == 0, "note": note}
 
@@ -105,6 +131,10 @@ def main() -> int:
     parser.add_argument("--cache", default=str(Path(__file__).resolve().parent.parent
                                                / ".scratch" / "provenance"),
                         help="下载缓存目录")
+    parser.add_argument("--attestation-retries", type=int, default=3,
+                        help="来源证明尚未传播完时的重试次数（默认 3，只对可传播的失败生效）")
+    parser.add_argument("--attestation-delay", type=float, default=5.0,
+                        help="重试之间的等待秒数（默认 5）")
     args = parser.parse_args()
 
     if not args.require and not args.all:
@@ -124,7 +154,7 @@ def main() -> int:
     cache = Path(os.path.expanduser(args.cache))
     cache.mkdir(parents=True, exist_ok=True)
     required = set(args.require)
-    rows = [check(tag, cache) for tag in tags]
+    rows = [check(tag, cache, args.attestation_retries, args.attestation_delay) for tag in tags]
     for row in rows:
         integrity = "一致" if row["digest_match"] else "不一致或未知"
         origin = "可验证" if row["verify_ok"] else "不可验证"
