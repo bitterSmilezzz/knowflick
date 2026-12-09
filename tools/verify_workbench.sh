@@ -362,6 +362,9 @@ fi
   # 只在运行时得到一个 404 和空背景；反过来多一张没人用的 webp 只是白占安装包体积。
   python3 tools/check_background_assets.py
   python3 -m unittest discover -s tools -p test_check_background_assets.py
+  # D05 画像建议的判据（不需要模型）：模型编造证据 id、非数组、重复证据都必须被拒。
+  # 真实模型那条要回环中转，不进默认门禁；这里守住「拒绝了什么」这一半。
+  python3 -m unittest discover -s tools -p test_verify_profile_learning_e2e.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
