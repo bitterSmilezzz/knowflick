@@ -60,6 +60,30 @@ class ConsoleEncodingTest(unittest.TestCase):
         self.assertEqual(offenders, [],
                          "自检不能对子进程用 text=True——cp1252 下会抛 UnicodeDecodeError")
 
+    def test_worktree_mode_does_not_extract_tarball(self):
+        """--worktree 分支不能走 tar：空 stdout 喂给 tar 会报「解包失败」。
+
+        2026-12-10 云端实测：第一版在 worktree 模式下仍无条件跑 tar -x，
+        本机不报（tar 读空 stdin 也能退 0），云端每次都红。判据看源码结构：
+        tar 的调用必须缩进在 else 分支里。
+        """
+        lines = (ROOT / "tools" / "check_empty_scan_guards.py").read_text(
+            encoding="utf-8").splitlines()
+        tar_lines = [i for i, line in enumerate(lines) if "'tar'" in line]
+        self.assertTrue(tar_lines, "找不到 tar 调用——判据失效")
+        tar_index = tar_lines[0]
+        # 往上找最近的 else:，中间不能再出现同级的 if。
+        else_index = None
+        for i in range(tar_index, -1, -1):
+            if lines[i].strip() == "else:":
+                else_index = i
+                break
+        self.assertIsNotNone(else_index, "tar 不在 else 分支里")
+        tar_indent = len(lines[tar_index]) - len(lines[tar_index].lstrip())
+        else_indent = len(lines[else_index]) - len(lines[else_index].lstrip())
+        self.assertGreater(tar_indent, else_indent,
+                           "tar 必须缩进在 else 分支内，否则 --worktree 也会跑它")
+
     def test_runs_under_cp1252(self):
         """真的在 cp1252 里跑一次（--worktree 模式，不依赖 HEAD）。"""
         import subprocess

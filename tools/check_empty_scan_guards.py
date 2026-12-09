@@ -38,25 +38,25 @@ SOURCE_DEPENDENT = (
 
 def main() -> int:
     work = Path(tempfile.mkdtemp(prefix='kf-empty-scan-'))
-    # 默认用 HEAD（受版本控制的形态）；--worktree 用当前工作树——
-    # 修完还没提交时要能立刻自检，否则测到的是旧版（本轮实测踩过）。
+    # 两条路径**必须分开**：--worktree 直接复制工作树，不经过 tar。
+    # 2026-12-10 云端实测：第一版把 worktree 指向 copy/ 之后仍无条件跑 tar -x，
+    # 而 archive.stdout 是空 b""，于是报「解包失败」——本机没复现，云端每次都红。
     if "--worktree" in sys.argv[1:]:
         import shutil
         shutil.copytree(ROOT, work / "copy", ignore=shutil.ignore_patterns(
             ".git", "node_modules", ".scratch", "dist", "bin"))
         work = work / "copy"
-        archive = subprocess.CompletedProcess([], 0, b"")
     else:
         archive = subprocess.run(['git', 'archive', 'HEAD'], cwd=ROOT,
                                  capture_output=True)
-    if archive.returncode != 0:
-        emit('::error::git archive HEAD 失败——无法构造空扫描场景', file=sys.stderr)
-        return 1
-    extract = subprocess.run(['tar', '-x', '-C', str(work)], input=archive.stdout,
-                             capture_output=True)
-    if extract.returncode != 0:
-        emit('::error::解包失败——无法构造空扫描场景', file=sys.stderr)
-        return 1
+        if archive.returncode != 0:
+            emit('::error::git archive HEAD 失败——无法构造空扫描场景', file=sys.stderr)
+            return 1
+        extract = subprocess.run(['tar', '-x', '-C', str(work)], input=archive.stdout,
+                                 capture_output=True)
+        if extract.returncode != 0:
+            emit('::error::解包失败——无法构造空扫描场景', file=sys.stderr)
+            return 1
 
     # 移走源码与 Go 目录：模拟「扫描根失效」。
     for relative in ('apps/workbench/src', 'apps/workbench-go'):
