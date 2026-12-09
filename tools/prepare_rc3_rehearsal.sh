@@ -6,27 +6,41 @@
 # 漏一处就会有东西报红或指向不存在的文件。2026-12-09 实测：
 # 只改 package.json + 不动测试 → test_check_release_notes_sections 4 条全错。
 #
-# 用法：bash tools/prepare_rc3_rehearsal.sh <仓库根> <临时目录>
-# 它**不修改仓库**：git archive HEAD 到临时目录，在那里改。
+# 用法：bash tools/prepare_rc3_rehearsal.sh <仓库根> <尚不存在的演练目录>
+# 从仓库的 HEAD 提取副本，在演练目录中修改文件。
 set -euo pipefail
 
-src="${1:?用法: prepare_rc3_rehearsal.sh <仓库根> <临时目录>}"
-work="${2:?用法: prepare_rc3_rehearsal.sh <仓库根> <临时目录>}"
+src="${1:?用法: prepare_rc3_rehearsal.sh <仓库根> <尚不存在的演练目录>}"
+work="${2:?用法: prepare_rc3_rehearsal.sh <仓库根> <尚不存在的演练目录>}"
 version="${KF_RC_VERSION:-0.9.0-rc3}"
+# 点必须转义：`[[ =~ ]]` 里未转义的 `.` 匹配任意字符，`0a9b0-rc3` 也能混过去。
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]]; then
+  echo "::error::无效的候选版本号：$version" >&2
+  exit 2
+fi
 tag="workbench-v${version}"
 draft="docs/workbench_RELEASE_${version}-DRAFT.md"
 final="docs/workbench_RELEASE_${version}.md"
 
-rm -rf "$work"
-mkdir -p "$work"
-cd "$src"
+case "$work" in
+  /*) ;;
+  *) work="$PWD/$work" ;;
+esac
+cd -- "$src"
 if [ -n "$(git status --porcelain)" ]; then
-  echo "::error::工作树有未提交改动——演练用的是 git archive HEAD，与实际状态不一致。" >&2
-  echo "先提交或 stash，再跑这条。" >&2
+  echo "::error::工作树有未提交改动，演练基于 git archive HEAD。" >&2
   exit 1
 fi
-git archive HEAD | tar -x -C "$work"
-cd "$work"
+commit="$(git rev-parse --verify HEAD)"
+# 不使用 mkdir -p 创建目标本身，以便原子拒绝已存在的目录、文件和符号链接。
+mkdir -p -- "$(dirname -- "$work")"
+if ! mkdir -- "$work"; then
+  echo "::error::无法创建演练目录，请指定尚不存在的路径：$work" >&2
+  exit 1
+fi
+printf "演练源提交：%s\n演练目录：%s\n" "$commit" "$work"
+git archive "$commit" | tar -x -C "$work"
+cd -- "$work"
 
 echo "① package.json → $version"
 python3 - "$version" <<'PY'
@@ -111,11 +125,12 @@ python3 tools/check_doc_paths.py
 python3 tools/check_doc_consistency.py
 python3 tools/check_gate_paths_coverage.py
 
-echo "⑦ 组装脚本的版本关卡（仍会因缺安装包失败，但会先过版本检查）"
-bash tools/assemble_workbench_release.sh --tag "$tag" > /tmp/rc3-assemble.log 2>&1 || true
-head -2 /tmp/rc3-assemble.log
-if ! grep -q "与 package.json 的版本一致" /tmp/rc3-assemble.log; then
-  echo "::error::版本关卡没通过——先别打 tag" >&2
+echo "⑦ 核对组装脚本的版本与发布说明"
+selection="$(bash tools/assemble_workbench_release.sh --tag "$tag" --print-notes)"
+printf "%s\n" "$selection"
+selected="${selection##*$'\n'}"
+if [ "$selected" != "${final##*/}" ]; then
+  echo "::error::组装未选中正式文件 ${final##*/}，实际选择：$selected" >&2
   exit 1
 fi
-echo "版本关卡通过（后续失败只应是「缺少安装包」）"
+echo "版本与发布说明校验通过。实际 DMG 组装另行验证。"

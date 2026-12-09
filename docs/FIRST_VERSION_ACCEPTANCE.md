@@ -57,7 +57,9 @@
 >
 > `workbench.yml` 的 `browser-smokes` job 通过 `tools/ci_run_browser_smokes.sh`
 > 启动 Vite 并执行 19 套浏览器冒烟。文档守卫会核对两套执行清单及 CI 路径触发。
-> 本机脚本缺浏览器或 Vite 时会报 `SKIP`，因此实际结果按每次运行的日志登记。
+> 本机运行 `./tools/verify_workbench.sh all` 前，需安装 `agent-browser`，并启动 Vite
+> （默认 `http://localhost:1420`，可用 `KNOWFLICK_UI_URL` 指定）。缺少任一前提时门禁默认失败。
+> 显式设置 `KF_ALLOW_SMOKE_SKIP=1` 可跳过缺环境的浏览器冒烟，运行日志会标记 `SKIP`。
 >
 > 仍**不在** CI 上跑的：真机逐页验证（`real_app_pages.mjs`，需要真实 macOS 窗口）。
 
