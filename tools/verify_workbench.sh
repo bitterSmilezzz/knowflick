@@ -365,6 +365,10 @@ fi
   # D05 画像建议的判据（不需要模型）：模型编造证据 id、非数组、重复证据都必须被拒。
   # 真实模型那条要回环中转，不进默认门禁；这里守住「拒绝了什么」这一半。
   python3 -m unittest discover -s tools -p test_verify_profile_learning_e2e.py
+  # 运行时观测「启动后是否对外联网」：check_no_telemetry 只查硬编码端点，自己就写着
+  # 「不能据此认为已证明无遥测」。真实那条要启动安装包、几十秒，不进默认门禁；
+  # 这里守住过滤判据（回环必须被忽略、公网必须被抓到）与「方法没有分辨力就报错」。
+  python3 -m unittest discover -s tools -p test_verify_no_network_on_start.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
