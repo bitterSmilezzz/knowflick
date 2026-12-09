@@ -9,6 +9,8 @@
 > [安装和校验指南](INSTALL_UNSIGNED.md)。
 >
 > **校验方法**：下载后核对 Release 附带的 `SHA256SUMS.txt`（`shasum -a 256 -c SHA256SUMS.txt`），
+> 2026-12-09 拿本机构建的 rc3 附件实测过：照抄这条命令输出 `…dmg: OK`；
+> 把 DMG 追加一个字节后重跑变成 `FAILED`、退出码 1——**这条校验真的有区分度**，不是恒打印 OK。
 > 可用 `gh attestation verify <产物> --repo bitterSmilezzz/knowflick` 核对它确实由本仓 CI 构建。
 >
 > **回滚**：卸载当前版本、装回上一版即可；资料库在你自己的目录里，重装不会清空它，
