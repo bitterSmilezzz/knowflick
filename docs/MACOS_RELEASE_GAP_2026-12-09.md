@@ -82,7 +82,7 @@
 | 0.1.0 → 当前版升级不丢库 | `tools/verify_published_upgrade.py`（用老版本自己的二进制建库，逐字比对） |
 | 备份到新目录可恢复 | `tools/verify_backup_restore.py`（含 `note_chunks` 非空）。**已进门禁**（go 分片） |
 | 写入中强杀后库可打开 | `tools/verify_wal_crash.py`（含双开最终值属于某一方）。**已进门禁**（go 分片，用构建入口刚产出的 `bin/knowflick`） |
-| 升级后的退路 | `tools/verify_upgrade_rollback.py`（升级前快照放回可再打开） |
+| 升级后的退路 | `tools/verify_upgrade_rollback.py` 验证独立快照可重开。本机 SQLite 夹具另验证了有残留 WAL 时的恢复方式，以及检查点未完成会阻止生成快照。 |
 
 **注意**：`verify_macos_acceptance.sh` 的"有真实数据就拒绝"护栏原先只看 `notes`，
 本机 `notes=0` 但有 `materials=3`、`cards=2`，会被误判成空库放行——**已修为数三张表**。

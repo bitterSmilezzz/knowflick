@@ -207,7 +207,7 @@ SQLite 库的 SHA-256 一致，`PRAGMA integrity_check` 为 `ok`。
 | 已发布产物 | `KnowFlick-Workbench-0.1.0-macos-arm64.dmg`，10,638,646 字节，SHA-256 `31b007127c7636b6…`，`lipo` 确认 arm64 |
 | 用它的二进制建库 | `user_version=0`、**45 张表**（这个版本真实的结构） |
 | 按该结构写入内容 | `notes=3`、`materials=2`、`cards=2`、`review_events=1`、`note_revisions=1` |
-| 换当前产物升级 | `user_version` 0 → 1，45 → **75 张表**，`quick_check=ok`，无外键违例，CLI 读到 2 篇笔记 |
+| 用当前源码的可写入口迁移 | `user_version` 0 → 1，45 → **75 张表**，`quick_check=ok`，无外键违例。原日志的「CLI 读到 2 篇笔记」实际统计了分页对象的字段，且当时没有调用指定二进制；该读数不能用作 CLI 证据。 |
 | 逐字比对 | `notes`/`materials`/`cards`/`review_events`/`note_revisions` **全部逐字一致** |
 | 源库 | SHA-256 未变（升级只发生在拷贝上） |
 
@@ -346,18 +346,18 @@ job 里；本机这次只跑了 web，所以"本机绿"不等于"全部绿"。
 | 「HTTP 只允许本机回环」 | `ValidateURL` 只放行 https 或回环 http，且拒绝带凭据的地址 | **一致**，且**比重定向更严** |
 | 回环判定与三端同口径 | `isLoopbackHost` 只认 `localhost` / `127.0.0.1` / `::1`，`::ffff:127.0.0.1` 不算 | 由 `check_loopback_parity.mjs` 守着 |
 
-**一处比文档更强的实现**：抓取剪藏的重定向策略是每一跳都重新 `ValidateURL`，并限制 5 跳：
+**重定向的 URL 策略与跳数**：桌面抓取剪藏时，每一跳都重新调用 `ValidateURL`。原来的 `len(via) >= 5` 把初始请求计入上限，实际只跟随 4 跳。修正后允许第 5 跳，第 6 跳返回「跳转次数过多」。本地 HTTP 夹具覆盖了这个边界、最终地址和跳转地址的协议检查。
 
 ```go
 client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-    if len(via) >= 5 { return errors.New("跳转次数过多") }
+    if len(via) > 5 { return errors.New("跳转次数过多") }
     if _, err := ValidateURL(req.URL.String()); err != nil { return err }
     return nil
 }
 ```
 
-也就是说「HTTP 只允许本机回环」不只对初始 URL 成立，**跟随跳转之后仍然成立**——
-一个 `https` 页面跳到 `http://` 的第三方地址会被直接拒掉。文档没写这一层，实现比它更严。
+从实现可以确认，初始请求与跳转目标使用同一套 URL 策略。非回环 HTTP 的判定由 `ValidateURL` 单测覆盖，
+跳转时重新检查协议由回环夹具覆盖。真实网页经外网抓取并解析入库仍需单独验收。
 
 **仍然不能证明什么**：没有运行时抓包；「不发 Cookie」靠的是静态扫描加默认行为，
 显式 `Header.Set("Cookie", ...)` 这种写法扫不到（但在代码评审里一眼可见）。
@@ -1030,6 +1030,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `d8274d5a`（2026-12-09） | [48200175128](https://github.com/bitterSmilezzz/knowflick/actions/runs/48200175128) | 第五十五轮**四项全绿**（第五十四轮归档之后）。 |
 | `a98d42a9`（2026-12-09） | [48234048739](https://github.com/bitterSmilezzz/knowflick/actions/runs/48234048739) | 第六十五轮之后同提交的又一轮（我多开的重复派发），四项全绿，不另算轮次。 |
 | `de369adc`（2026-12-09） | [48242190542](https://github.com/bitterSmilezzz/knowflick/actions/runs/48242190542) | 第六十七轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
+| `3c10c124`（2026-12-09） | [48303016244](https://github.com/bitterSmilezzz/knowflick/actions/runs/48303016244) | 第八十七轮四项通过（已发布版本升级验收的记录更新）。 |
 | `6156b344`（2026-12-09） | [48299610744](https://github.com/bitterSmilezzz/knowflick/actions/runs/48299610744) | 第八十六轮**四项全绿**（attestation 无输出说明之后）。 |
 | `e3f94e51`（2026-12-09） | [48294913536](https://github.com/bitterSmilezzz/knowflick/actions/runs/48294913536) | 第八十五轮**四项全绿**（发布链路核对之后）。 |
 | `96e646b6`（2026-12-09） | [48291894089](https://github.com/bitterSmilezzz/knowflick/actions/runs/48291894089) | 第八十四轮**四项全绿**（导言区边界测试之后）。 |

@@ -14,9 +14,9 @@
 | 隔离重装 | `./tools/verify_macos_acceptance.sh --reinstall-only --dmg <安装包>` | 移走包再装回后，同一库的笔记/卡片读取一致、SHA-256 一致、`integrity_check=ok` | 经 Finder 安装、重装后由界面打开原库 |
 | 首启业务闭环 | `./tools/verify_firstrun_five_steps.sh` | 导入 → 转卡 → 牌堆 → 评分幂等 → 导出可读备份（走真实服务层） | 界面上的测验页与真人交互 |
 | 备份 → 恢复 | `python3 tools/verify_backup_restore.py` | 导出到新目录的 `.kfbackup`，恢复到**另一个库**后逐表行数一致、标题与正文逐字一致、笔记分块索引已重建 | 合并冲突策略（同 id 跳过计数的语义）、跨设备恢复 |
-| 老库升级 | `python3 tools/verify_library_upgrade.py --library <老库> --binary <产物二进制>` | 真实旧库经可写入口升级后逐表行数一致、**用户可见字段逐字一致**、`quick_check=ok`、源库字节未变 | 从「已发布版本」升级（见下一行，已补）、失败回滚 |
-| **升级后的退路** | `python3 tools/verify_upgrade_rollback.py --old-library <老库> --binary <产物二进制>` | 升级时确实写出 `store/backups/pre-upgrade-*.db`；把该快照放回原位能被再次打开，可见笔记数与升级前一致 | 不证明「装回旧版」可行（更新的库会被旧版拒绝，这是设计）；不覆盖迁移中途写坏数据 |
-| **从已发布版本升级** | `python3 tools/verify_published_upgrade.py --from-tag workbench-v0.1.0 --new-binary <产物二进制>` | 下载 Release 里已发布的 DMG（默认 `workbench-v0.1.0`）→ 用**那个版本自己的二进制**建库（表结构由它决定，不是照文档仿的）→ 按该版本表结构写入内容 → 换当前产物升级 → 逐字比对；同时证明老产物是 arm64 且可执行。**2026-12-09 实测**：缓存已有时 2.1 秒；首次要下载 10 MB 产物，**3 分 43 秒** | 只验 `--from-tag` 指定的那一版（不是所有历史版本）；不经过 GUI 点击；升级失败后的回退靠升级前字节快照。**不进每次门禁**：首次下载太久且依赖网络，只在改动库结构/迁移逻辑或发版前跑 |
+| 老库升级 | `python3 tools/verify_library_upgrade.py --library <老库> --binary <产物二进制>` | 用当前源码的可写入口迁移旧库副本，比较行数与用户可见字段、验证 `quick_check=ok` 和源库哈希，并用指定二进制的只读 CLI 核对笔记数 | 当前二进制的可写迁移与安装版首启、失败回滚 |
+| **升级后的退路** | `python3 tools/verify_upgrade_rollback.py --old-library <老库> --binary <产物二进制>` | 当前源码写出 `store/backups/pre-upgrade-*.db`；用该快照重开后，可见笔记数与迁移前一致，指定二进制的只读 CLI 能读回 | 旧版应用是否能打开迁移后的库，以及当前安装包的界面恢复流程 |
+| **从已发布版本升级** | `python3 tools/verify_published_upgrade.py --from-tag workbench-v0.1.0 --new-binary <产物二进制>` | 下载 Release 里已发布的 DMG（默认 `workbench-v0.1.0`）→ 用**那个版本自己的二进制**建库（表结构由它决定，不是照文档仿的）→ 按该版本表结构写入内容 → 用当前源码迁移 → 校对用户可见字段并用当前二进制的只读 CLI 回读。**2026-12-09 实测**：缓存已有时 2.1 秒；首次要下载 10 MB 产物，**3 分 43 秒** | 只验 `--from-tag` 指定的那一版（不是所有历史版本）；不经过 GUI 点击；升级失败后的回退靠升级前字节快照。**不进每次门禁**：首次下载太久且依赖网络，只在改动库结构/迁移逻辑或发版前跑 |
 | 写入中强杀 / 双开 | `python3 tools/verify_wal_crash.py --binary <产物二进制>` | SIGKILL 后库可只读打开且完整；两进程同写最终值属于某一方 | 真实磁盘写满、断电、跨机器双开 |
 | 产物体积与内存 | `python3 tools/verify_release_baseline.py --dmg <安装包> --app <解出的 .app>` | DMG 体积与 physical footprint 在基线内（同时报 RSS 口径并说明差异） | 冷启动到「窗口出现」（需 AX，本会话拿不到） |
 | **发布来源与完整性** | `python3 tools/verify_release_provenance.py --require <刚发布的 tag>`（`--all` 审计全部） | 已发布产物的 SHA-256 与 Release 记录的 digest 一致，且 `gh attestation verify` 通过——**两件事分开判** | 只覆盖 `workbench-v*` 的 macOS arm64 DMG；历史版本的 provenance 追溯不了（`0.1.0` 实测不可验证） |

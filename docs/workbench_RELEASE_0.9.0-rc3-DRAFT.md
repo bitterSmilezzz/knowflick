@@ -13,16 +13,10 @@
 > 把 DMG 追加一个字节后重跑变成 `FAILED`、退出码 1——**这条校验真的有区分度**，不是恒打印 OK。
 > 可用 `gh attestation verify <产物> --repo bitterSmilezzz/knowflick` 核对它确实由本仓 CI 构建。
 >
-> **回滚**：**装回上一版打不开新库**——资料库结构版本比旧版认识的高时，旧版会明确拒绝
-> （「资料库由更新版本的应用创建…请升级后再打开」），这是设计而非缺陷。
-> 真正可用的退路是**升级前快照**：升级那一刻应用会把老库按字节复制到
-> `store/backups/pre-upgrade-<时间戳>.db`（保留最近 5 份）。**别直接 `mv` 覆盖**：实测那样会同时
-> 丢掉当前库与那份快照。正确顺序是先 `mv knowflick.db knowflick.db.before-rollback` 留底，
-> 再 `cp backups/pre-upgrade-<时间戳>.db knowflick.db`——两步之后两份都还在，可以再改回来。
-> 这条已实测（`tools/verify_upgrade_rollback.py`：
-> 升级确实写出快照、放回原位能被再次打开、可见笔记数与升级前一致）。
-> 资料库在你自己的目录里，重装不会清空它；完整步骤与「出问题怎么报」见
-> [指南的回滚一节](INSTALL_UNSIGNED.md#回滚)。
+> **回滚**：旧版应用若遇到高于它支持范围的资料库结构版本，可能会拒绝打开。
+> 升级会自动保留 `store/backups/pre-upgrade-<时间戳>.db` 快照，最多 5 份。
+> 恢复前先完全退出 KnowFlick 和其他正在使用资料库的进程，将当前库文件与对应的 SQLite 日志整组留底，再复制快照。
+> 完整步骤见[安装指南的回滚一节](INSTALL_UNSIGNED.md#回滚)。
 > 已发布版本的说明在 `docs/workbench_RELEASE_<版本>.md`，**不要事后改写它们**——
 > 那是用户当初拿到的文案，改一个字都等于伪造历史（`tools/check_release_matrix.py` 只管待发布的那一份）。
 
@@ -100,20 +94,15 @@ $ bash tools/assemble_workbench_release.sh --tag workbench-v0.9.0-rc2   # → �
 （要先跑 `./tools/package_workbench_go.sh`）。写清楚这一点，免得看到「都是红」以为是同一个问题。
 顺带记一个踩过的坑：这两条最初我用 `| head -6` 看输出，`$?` 拿到的是 `head` 的退出码（恒为 0），
 差点把「失败」记成「通过」——测退出码时不能让管道截断它。
-`tools/prepare_rc3_rehearsal.sh` 可在新建的隔离目录重跑版本对齐和 9 项检查。
-最后调用组装脚本的 `--print-notes`，核对版本和实际选中的发布说明。第二个参数必须是尚不存在的路径。
+`tools/prepare_rc3_rehearsal.sh` 在新建的隔离目录演练版本对齐和草稿转正式。
+脚本通过 `--print-notes` 核对选中的说明，再按新建 Release 的规则检查导言区。第二个参数必须是尚不存在的路径。
 
 1. 改 `apps/workbench/package.json` 的 version 为 `0.9.0-rc3`；
-2. 把 `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md` 改成正式文案（去掉顶部 `Status: not released`，
-   或改名为 `workbench_RELEASE_0.9.0-rc3.md`）；
-3. 跑 `python3 tools/check_release_notes_present.py`——它会按 package.json 版本号确认能选中说明；
-4. 再打 tag。
+2. 把 `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md` 改名为 `workbench_RELEASE_0.9.0-rc3.md`，并移除开头的草稿标记；
+3. 跑 `python3 tools/check_release_note_is_final.py --tag workbench-v0.9.0-rc3 --require-sections`，确认选中的正式说明在导言区包含未签名提示、校验方法和回滚步骤；
+4. 所有者授权后再打 tag。
 
-**为什么加这条守卫**：组装脚本在「两份说明都不存在」时会退用 `--generate-notes`，
-只有一行 `::warning::`。那一刻 Release 页里就没有「未签名说明 / 校验方法 / 回滚」三段，
-而门槛第 7 条要求这些齐全。`check_release_notes_sections.py` 只查**存在的那份**，
-管不到「发布时会选中哪一份」——这个缺口由 `check_release_notes_present.py` 补上
-（反向测试：把版本号改成不存在的版本，它立刻报「没有任何发布说明」）。
+组装演练允许选用草稿。真实上传要求正式说明，缺失时中止发布。
 
 ### 发布流程里「演练得到」与「只能真发才知」的分界（2026-12-09）
 
@@ -121,29 +110,28 @@ $ bash tools/assemble_workbench_release.sh --tag workbench-v0.9.0-rc2   # → �
 
 ```
 if gh release view "$TAG" 成功 → gh release upload --clobber
-否则 → gh release create --verify-tag --title ... [--prerelease] [--notes-file | --generate-notes]
+否则 → 强制校验导言区三段 → gh release create --verify-tag --title ... [--prerelease] --notes-file <正式说明>
 发布前还会 cd 到 out 目录跑 sha256 -c SHA256SUMS.txt 自校验
 ```
 
 | 环节 | 演练能不能覆盖 |
 | --- | --- |
-| 说明文件选择（精确版本 → DRAFT → generate-notes） | **能**（`--print-notes` 已验过选中 rc2.md） |
+| 说明文件选择 | **能**。`--print-notes` 核对演练选择，本地 `gh` 替身验证实际上传入口会拒绝草稿，并把正式说明传给 `--notes-file`。 |
 | SHA256SUMS 生成与自校验 | **能**（本地 `check_release_assembly.py` + 演练里都过了） |
 | provenance 生成（`actions/attest`） | **能**（演练里该步骤 success） |
 | 核验脚本本身（权限 / `--require` 语义） | **能**（run 48164401609 已验） |
 | **`gh release create` / `upload --clobber` 真的成功** | **不能**——必须真发 |
 | **刚发布那一刻 attestation 是否已就绪** | **不能**——可能存在传播延迟 |
 
-后两条是唯一剩下的未知。参数拼接本身已核对过（`--verify-tag`、含 `-` 的版本自动标
-`--prerelease`、`--notes-file` 与 `--generate-notes` 互斥），所以真发时若失败，
-更可能是服务端问题（tag 已存在、权限、attestation 时序），而不是命令写错。
+本地替身可以核对 `--notes-file` 等调用参数。GitHub 实际创建 Release、上传后的来源证明可用性与页面内容，需在授权发布后核对。
 
-### 当前三条守卫的分工（别混）
+### 发布说明检查
 
 | 守卫 | 管什么 |
 | --- | --- |
-| `check_release_notes_present.py` | 按 package.json 版本号，**能选中**一份说明（防静默退用 generate-notes） |
-| `check_release_notes_sections.py` | 选中的那份说明**三段齐全**（未签名 / 校验 / 回滚） |
+| `check_release_notes_present.py` | 按 package.json 版本号查找说明，接受演练草稿。 |
+| `check_release_notes_sections.py` | 检查待发布草稿的导言区。 |
+| `check_release_note_is_final.py` | 上传入口拒绝缺失或带草稿标记的说明。新建 Release 前强制检查导言区三段。 |
 | `check_release_matrix.py` | 平台档位在三处一致（ADR-0044 只发 macOS arm64） |
 
 ## 发布前还要做的事

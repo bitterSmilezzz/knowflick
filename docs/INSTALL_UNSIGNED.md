@@ -115,19 +115,14 @@ Depends: libgtk-4-1, libwebkitgtk-6.0-4
 - **真正可用的退路是升级前快照**：升级那一刻应用会把老库按字节复制到
   `store/backups/pre-upgrade-<时间戳>.db`（保留最近 5 份）。
 
-  退回去的正确顺序（**不要**直接把快照 `mv` 成 `knowflick.db`）：
+  **在 macOS 恢复快照**
 
-  ```sh
-  cd ~/Library/Application\ Support/KnowFlick/store
-  # 1) 先把「升级后的当前库」改名留底——直接覆盖会让这一步之后无法反悔
-  mv knowflick.db knowflick.db.before-rollback
-  # 2) 再把快照复制回来（用 cp，不要用 mv：mv 会把快照本身也移走）
-  cp backups/pre-upgrade-<时间戳>.db knowflick.db
-  ```
+  1. 确认资料库位置，完全退出 KnowFlick（⌘Q），并关闭仍在使用这个库的 CLI 或 MCP 进程。
+  2. 在 `store` 里新建一个单独的留底文件夹。把当前的 `knowflick.db` 以及同目录中存在的 `knowflick.db-wal`、`knowflick.db-shm`、`knowflick.db-journal` 一并移入，保留原文件名。其他文件和 `backups` 保持原位。
+  3. 从 `backups` 选中需要的升级前快照，**复制**到 `store`，只把这份复制品改名为 `knowflick.db`。复制完成后再启动应用。
+  4. 若要恢复刚留底的资料库，先退出应用，将当前主库和附属文件整组移到另一个新留底文件夹，再把第 2 步保留的文件按原名整组复制回 `store`。
 
-  2026-12-09 实测两种写法：直接 `mv` 会**同时丢掉当前库与那份快照**（两个都不可逆）；
-  按上面两步走，`knowflick.db.before-rollback` 与 `backups/` 里的快照都还在，可以再改回来。
-  退路本身的可用性另有可复跑验证：`python3 tools/verify_upgrade_rollback.py`。
+  隔离数据库验证过上述留底方式。若只替换主文件，残留的 WAL 可能使 SQLite 读出升级后的内容，即使完整性检查返回 `ok`。原快照的升级与重开验证见 `tools/verify_upgrade_rollback.py`。
 - 回退应用时使用升级前的资料库副本，并单独保留升级后的库。资料库默认在
   - macOS：`~/Library/Application Support/KnowFlick`
   - Windows：`%APPDATA%\KnowFlick`（以应用内「打开资料库」显示的路径为准）
