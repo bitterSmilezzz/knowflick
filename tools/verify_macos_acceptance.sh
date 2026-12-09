@@ -116,6 +116,9 @@ cleanup() {
     rm -rf -- "${old}"
   done
   rm -rf -- "${TMP}"
+  # swiftc 的 ASCII 临时目录：原来是另一个 EXIT trap，被上面那个覆盖掉了。
+  [ -n "${SWIFT_TMP:-}" ] && rm -rf -- "${SWIFT_TMP}"
+  return 0
 }
 trap cleanup EXIT
 
@@ -247,8 +250,10 @@ KEYINJECT="${TMP}/ax_key"
 # 那种情况下报"需要 Xcode 命令行工具"会把环境问题误标成工具链缺陷——所以编译时改用 ASCII 临时目录。
 SWIFT_TMP="/tmp/kf-swift-build.$$"
 mkdir -p "${SWIFT_TMP}"
-cleanup_swift_tmp() { rm -rf -- "${SWIFT_TMP}"; }
-trap 'cleanup_swift_tmp' EXIT
+# **不要再单独设 EXIT trap**：bash 的 EXIT trap 只有最后一个生效，这一行曾经把
+# 上面的 `trap cleanup EXIT` 整个覆盖掉——于是完整路径跑完从不清理实例，
+# 留下握着单实例锁的孤儿（2026-12-09 实测 8 小时没发现；本轮实跑又复现了一次，
+# PID 33989）。swift 临时目录的清理并入 cleanup()。
 swift_compile() {
   local src="$1" out="$2"
   TMPDIR="${SWIFT_TMP}" swiftc -O "${src}" -o "${out}"

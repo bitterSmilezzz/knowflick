@@ -111,5 +111,41 @@ class ScriptContractTest(unittest.TestCase):
         self.assertIn("own_instances", segment)
 
 
+
+class ExitTrapTest(unittest.TestCase):
+    """EXIT trap 只能有一个生效的那个。
+
+    2026-12-09 实测：脚本先设 `trap cleanup EXIT`，后段又设 `trap cleanup_swift_tmp EXIT`，
+    后者把前者整个覆盖掉——完整路径跑完从不清理实例，留下握着单实例锁的孤儿。
+    本轮实跑又复现（PID 33989，PPID 已变 1）。这条用例只看脚本里**有几个** EXIT trap。
+    """
+
+    def test_only_one_exit_trap(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        traps = [line for line in text.splitlines()
+                 if line.strip().startswith("trap ") and "EXIT" in line]
+        self.assertEqual(len(traps), 1,
+                         "多个 EXIT trap 会互相覆盖，只有最后一个生效：" + repr(traps))
+
+    def test_the_single_trap_runs_cleanup(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        traps = [line for line in text.splitlines()
+                 if line.strip().startswith("trap ") and "EXIT" in line]
+        self.assertIn("cleanup", traps[0])
+
+    def test_cleanup_removes_swift_tmp(self):
+        """swift 临时目录的清理要并入 cleanup，而不是另设一个 trap。"""
+        text = SCRIPT.read_text(encoding="utf-8")
+        start = text.index("cleanup() {")
+        depth = 0
+        block = []
+        for line in text[start:].splitlines():
+            block.append(line)
+            depth += line.count("{") - line.count("}")
+            if depth == 0 and line.rstrip().endswith("}"):
+                break
+        self.assertIn("SWIFT_TMP", "\n".join(block))
+
+
 if __name__ == "__main__":
     unittest.main()
