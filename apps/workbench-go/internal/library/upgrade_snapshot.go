@@ -23,7 +23,7 @@ import (
 //
 // **为什么按字节拷贝而不是写 .kfbackup**：此刻库正是「待迁移」的老结构，用产品自己的
 // WriteSystemBackupV4 去读它，等于让可能还不认识新列的代码去做逻辑导出；拷贝字节才是
-// 唯一与「当前代码是否正确」无关的做法。副本连同 -wal / -shm 一起拷，保证能原样打开。
+// 与应用的逻辑导出无关。完成 WAL 检查点后只复制主库文件，生成可独立打开的副本。
 
 // PreUpgradeSnapshotPrefix 是升级前副本的文件名前缀（放库目录下的 backups/）。
 const PreUpgradeSnapshotPrefix = "pre-upgrade-"
@@ -67,9 +67,13 @@ func snapshotBeforeMigration(ctx context.Context, db *sql.DB, path, libDir strin
 		}
 		target = filepath.Join(dir, fmt.Sprintf("%s%s-%d.db", PreUpgradeSnapshotPrefix, stamp, index))
 	}
-	// 先 WAL checkpoint，让 .db 自身包含已提交的数据；否则只拷 .db 会丢 WAL 里的部分。
-	if _, err := db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	// SQLite 以检查点结果的首列报告忙碌，执行本身可能没有返回错误。
+	var busy, logFrames, checkpointed int
+	if err := db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
 		return "", errtext.Wrap("升级前整理预写日志失败", err)
+	}
+	if busy != 0 || logFrames > checkpointed {
+		return "", errors.New("升级前无法整理预写日志，请关闭正在使用这份资料库的进程后重试")
 	}
 	if err := copyFile(path, target); err != nil {
 		_ = os.Remove(target)

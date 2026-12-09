@@ -68,6 +68,74 @@ func TestPreUpgradeSnapshotIsWrittenBeforeMigration(t *testing.T) {
 	}
 }
 
+func TestPreUpgradeSnapshotRequiresCompletedWALCheckpoint(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "knowflick.db")
+	writer, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	writer.SetMaxOpenConns(1)
+	for _, statement := range []string{
+		"PRAGMA journal_mode=WAL",
+		"PRAGMA busy_timeout=0",
+		"CREATE TABLE fixture (body TEXT NOT NULL)",
+		"INSERT INTO fixture VALUES ('初始正文')",
+	} {
+		if _, err := writer.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("准备 WAL 夹具失败（%s）：%v", statement, err)
+		}
+	}
+
+	reader, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	readTx, err := reader.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer readTx.Rollback()
+	var body string
+	if err := readTx.QueryRowContext(ctx, "SELECT body FROM fixture").Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writer.ExecContext(ctx, "UPDATE fixture SET body = '已提交的正文'"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 这个读事务读的是更新前的结果，检查点无法截断含有新正文的 WAL。
+	if backup, err := snapshotBeforeMigration(ctx, writer, path, dir, true); err == nil || !strings.Contains(err.Error(), "请关闭正在使用这份资料库的进程") {
+		t.Fatalf("WAL 检查点未完成时应提示关闭占用进程，快照 %q，错误 %v", backup, err)
+	}
+	backups, err := filepath.Glob(filepath.Join(preUpgradeDir(dir), PreUpgradeSnapshotPrefix+"*.db"))
+	if err != nil || len(backups) != 0 {
+		t.Fatalf("检查点失败后不应留下快照：%v，%v", backups, err)
+	}
+
+	if err := readTx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := snapshotBeforeMigration(ctx, writer, path, dir, true)
+	if err != nil {
+		t.Fatalf("读事务结束后应能生成快照：%v", err)
+	}
+	snapshotDB, err := sql.Open("sqlite", backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshotDB.Close()
+	if err := snapshotDB.QueryRowContext(ctx, "SELECT body FROM fixture").Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body != "已提交的正文" {
+		t.Fatalf("独立快照未包含已提交的正文：%q", body)
+	}
+}
+
 // 迁移失败时，错误文案必须带出副本路径——只说「失败」等于让用户自己去找退路。
 func TestMigrationFailureMessageCarriesSnapshotPath(t *testing.T) {
 	ctx := context.Background()
