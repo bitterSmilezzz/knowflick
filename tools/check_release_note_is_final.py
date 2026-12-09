@@ -16,8 +16,8 @@
   python3 tools/check_release_note_is_final.py --tag workbench-v0.9.0-rc3   # 发版前检查
   python3 tools/check_release_note_is_final.py                             # 用 package.json 版本
 
-**证明什么**：发版时会选中的那份说明不是草稿（文件名与正文都不带草稿标记）。
-**不能证明什么**：不证明它的内容正确、也不证明三段齐全（那是 check_release_notes_sections）。
+新建 Release 时用 `--require-sections` 强制检查导言区三段。已有 Release 的历史说明
+可以按原文保留。三段检查复用 `check_release_notes_sections.py` 的规则。
 """
 import argparse
 import json
@@ -27,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+from check_release_notes_sections import check_text_for_test  # noqa: E402
 from windows_console import emit  # noqa: E402
 
 DRAFT_STATUS = "Status: not released"
@@ -48,7 +49,7 @@ def selected(version: str) -> Path:
     raise FileNotFoundError(f"找不到 docs/workbench_RELEASE_{version}.md 或同名 -DRAFT.md")
 
 
-def problems_for(path: Path) -> list[str]:
+def problems_for(path: Path, *, require_sections: bool = False) -> list[str]:
     issues = []
     text = path.read_text(encoding="utf-8")
     if path.name.endswith("-DRAFT.md"):
@@ -56,17 +57,9 @@ def problems_for(path: Path) -> list[str]:
     head = "\n".join(text.splitlines()[:20])
     if DRAFT_STATUS in head or "草稿" in text[:600]:
         issues.append(f"说明开头仍带草稿标记（{DRAFT_STATUS} / 「草稿」字样）")
-    # 三段检查的边界要想清：check_release_notes_sections 只查「待发布」（-DRAFT 或带 Status），
-    # 正式化之后它把这份当历史跳过——于是「正式文案缺三段」谁都不管。
-    # 但**已发布**的说明按仓库规则不许改写，对它报三段缺失是死锁（rc1/rc2 实测就缺回滚段）。
-    # 所以只在「这份还没发布过」时补查：正文标 Status: released 的视为历史，跳过。
-    if "Status: released" in text[:400]:
+    if not require_sections and "Status: released" in text[:400]:
         return issues
-    try:
-        import check_release_notes_sections as sections
-    except ImportError:  # pragma: no cover - 只在文件缺失时发生
-        return issues
-    missing = sections.check(path)
+    missing = check_text_for_test(text)
     if missing:
         issues.append(f"待发布文案顶部缺三段：{'、'.join(missing)}")
     return issues
@@ -75,6 +68,8 @@ def problems_for(path: Path) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="发版前确认选中说明不是草稿")
     parser.add_argument("--tag", help="形如 workbench-v0.9.0-rc3；省略时用 package.json 版本")
+    parser.add_argument("--require-sections", action="store_true",
+                        help="新建 Release 时强制检查导言区，即使正文声称已发布")
     args = parser.parse_args()
 
     version = args.tag[len("workbench-v"):] if args.tag else package_version()
@@ -88,11 +83,11 @@ def main() -> int:
         emit(f"::error::{error}", file=sys.stderr)
         return 1
 
-    issues = problems_for(path)
+    issues = problems_for(path, require_sections=args.require_sections)
     if issues:
         for issue in issues:
             emit(f"::error::{issue}", file=sys.stderr)
-        emit("发版前必须先把它转成正式文案（去掉顶部 Status 并改名去掉 -DRAFT）", file=sys.stderr)
+        emit("发布前请准备正式说明，并在导言区补齐未签名、校验与回滚提示。", file=sys.stderr)
         return 1
     emit(f"发布说明是正式文案：{path.name}（版本 {version}）")
     return 0

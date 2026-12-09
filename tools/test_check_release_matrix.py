@@ -168,7 +168,7 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         )
 
     def test_assemble_script_must_fall_back_to_draft(self) -> None:
-        # 脚本里必须写着 DRAFT 回落，否则 --publish 找不到精确名就 --generate-notes。
+        # 组装演练接受同版本的草稿回落。
         text = ASSEMBLE.read_text(encoding="utf-8")
         self.assertIn("DRAFT", text, "组装脚本没有 DRAFT 回落路径")
 

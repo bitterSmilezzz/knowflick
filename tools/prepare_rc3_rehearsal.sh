@@ -53,8 +53,20 @@ p.write_text(json.dumps(d, ensure_ascii=False, indent=2) + chr(10), encoding="ut
 print("   ->", json.loads(p.read_text(encoding="utf-8"))["version"])
 PY
 
-echo "② 草稿改为正式文案"
+echo "② 在演练副本中将草稿转为正式文案"
 mv "$draft" "$final"
+python3 - "$final" <<'PY'
+import pathlib
+import re
+import sys
+
+path = pathlib.Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+text = text.replace("（草稿，未发布）", "", 1)
+# 草稿顶部的状态块包含分支与版本准备信息，三段安装提示在下一块。
+text = re.sub(r"^> \*\*Status: not released\.\*\*[^\n]*(?:\n>[^\n]*)*\n\n", "", text, count=1, flags=re.M)
+path.write_text(text, encoding="utf-8")
+PY
 echo "   -> $final"
 
 echo "③ 守卫测试里写死的草稿路径"
@@ -133,4 +145,5 @@ if [ "$selected" != "${final##*/}" ]; then
   echo "::error::组装未选中正式文件 ${final##*/}，实际选择：$selected" >&2
   exit 1
 fi
+python3 tools/check_release_note_is_final.py --tag "$tag" --require-sections
 echo "版本与发布说明校验通过。实际 DMG 组装另行验证。"

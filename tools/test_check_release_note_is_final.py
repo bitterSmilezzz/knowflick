@@ -5,6 +5,7 @@
 present 与 matrix 两道守卫都 EXIT=0，组装脚本也真的返回 DRAFT。
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -72,6 +73,104 @@ class ProblemsTest(unittest.TestCase):
             p = self._note(Path(tmp), "workbench_RELEASE_0.9.0-rc2.md",
                            "# 0.9.0-rc2\n\n> **Status: released.** 已发布。\n")
             self.assertEqual(guard.problems_for(p), [])
+
+
+class PublishEntryTest(unittest.TestCase):
+    version = "0.9.0-rc3"
+    final_name = f"workbench_RELEASE_{version}.md"
+    valid_note = "> 未签名说明：ad-hoc。\n> 校验方法：SHA256SUMS。\n> 回滚：使用升级前快照。\n"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="kf-publish-test-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        tools = self.root / "tools"
+        tools.mkdir()
+        for filename in (
+            "assemble_workbench_release.sh",
+            "check_release_note_is_final.py",
+            "check_release_notes_sections.py",
+            "windows_console.py",
+        ):
+            shutil.copyfile(ROOT / "tools" / filename, tools / filename)
+        self.docs = self.root / "docs"
+        self.docs.mkdir()
+        package = self.root / "apps/workbench/package.json"
+        package.parent.mkdir(parents=True)
+        package.write_text(json.dumps({"version": self.version}), encoding="utf-8")
+        artifact = self.root / f"artifacts/workbench-dmg/KnowFlick-Workbench-{self.version}-macos-arm64.dmg"
+        artifact.parent.mkdir(parents=True)
+        artifact.write_bytes(b"fixture dmg\n")
+
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        gh = bin_dir / "gh"
+        gh.write_text(
+            '#!/bin/sh\n'
+            'printf "%s\\n" "$@" >> "$KF_PUBLISH_TEST_LOG"\n'
+            'if [ "$2" = view ]; then exit "$KF_PUBLISH_TEST_VIEW_EXIT"; fi\n',
+            encoding="utf-8",
+        )
+        gh.chmod(0o700)
+        self.calls = self.root / "gh.log"
+        self.env = {
+            **os.environ,
+            "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+            "KF_PUBLISH_TEST_LOG": str(self.calls),
+            "KF_PUBLISH_TEST_VIEW_EXIT": "1",
+        }
+        for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"):
+            self.env.pop(key, None)
+
+    def assemble(self, *flags):
+        return subprocess.run(
+            ["bash", "tools/assemble_workbench_release.sh", "--tag", f"workbench-v{self.version}", *flags],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=15,
+        )
+
+    def test_draft_can_be_assembled_but_cannot_be_published(self):
+        draft = self.docs / f"workbench_RELEASE_{self.version}-DRAFT.md"
+        draft.write_text(self.valid_note, encoding="utf-8")
+        rehearsal = self.assemble()
+        self.assertEqual(rehearsal.returncode, 0, rehearsal.stderr)
+        self.assertFalse(self.calls.exists())
+        publish = self.assemble("--publish")
+        self.assertEqual(publish.returncode, 1, publish.stdout + publish.stderr)
+        self.assertIn("草稿文件名", publish.stderr)
+        self.assertFalse(self.calls.exists())
+
+    def test_missing_note_stops_before_gh(self):
+        result = self.assemble("--publish")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("找不到 docs/workbench_RELEASE_", result.stderr)
+        self.assertFalse(self.calls.exists())
+
+    def test_creation_uses_the_final_note(self):
+        note = self.docs / self.final_name
+        note.write_text(self.valid_note, encoding="utf-8")
+        result = self.assemble("--publish")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls.read_text(encoding="utf-8")
+        self.assertIn("release\ncreate\n", calls)
+        self.assertIn(f"--notes-file\n{note.resolve()}\n", calls)
+        self.assertNotIn("--generate-notes", calls)
+
+    def test_creation_requires_sections_even_with_released_marker(self):
+        note = self.docs / self.final_name
+        note.write_text("> **Status: released.**\n", encoding="utf-8")
+        result = self.assemble("--publish")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("顶部缺三段", result.stderr)
+        self.assertEqual(self.calls.read_text(encoding="utf-8"), f"release\nview\nworkbench-v{self.version}\n")
+
+    def test_existing_release_keeps_its_historical_notes(self):
+        self.env["KF_PUBLISH_TEST_VIEW_EXIT"] = "0"
+        (self.docs / self.final_name).write_text("> **Status: released.**\n", encoding="utf-8")
+        result = self.assemble("--publish")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls.read_text(encoding="utf-8")
+        self.assertIn("release\nupload\n", calls)
+        self.assertNotIn("--notes-file", calls)
 
 
 class RepoStateTest(unittest.TestCase):

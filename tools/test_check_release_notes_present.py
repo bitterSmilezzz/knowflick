@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """`check_release_notes_present.py` 的反向测试。
 
-守的是「打 tag 那一刻一定有发布说明可上传」。没有它，组装脚本会静默退用
-`--generate-notes`，用户拿到的 Release 里就没有「未签名 / 校验 / 回滚」三段。
+检查当前版本能选中用于组装演练的说明。正式上传的限制由独立测试覆盖。
 
 判据依赖 `apps/workbench/package.json` 的版本号，所以测试不能改真实文件——
 用临时目录构造 docs 与 package.json，再调守卫的判定函数。
@@ -71,7 +70,7 @@ class NotesPresentTest(unittest.TestCase):
         self.assertTrue(name.endswith("-DRAFT.md"))
 
     def test_missing_notes_fails(self):
-        """两份都没有 → 组装会退用 --generate-notes，三段全丢。"""
+        """两份都没有时，门禁应在组装演练前发现。"""
         self._version("0.9.9-nonexistent")
         ok, _ = self._check()
         self.assertFalse(ok, "没有任何说明时必须判失败")

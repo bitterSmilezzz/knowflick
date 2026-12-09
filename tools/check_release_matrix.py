@@ -53,7 +53,7 @@ def package_version() -> str:
 
 
 def release_doc_path() -> Path:
-    """当前「活文案」的位置——必须与 assemble 脚本 --publish 读取的那份一致。
+    """当前文案的位置，按 assemble 脚本的演练顺序选择。
 
     顺序（两边同源，改一处必须改另一处）：
       1. docs/workbench_RELEASE_<版本>.md        —— 已有正式文案时用它；
@@ -104,12 +104,8 @@ def check_assemble() -> None:
                 )
     if "macos-arm64.dmg" not in live:
         problems.append("组装脚本没有列出 macos-arm64.dmg——发布档位里少了唯一该发的那一档。")
-    # 守卫与 --publish 必须看同一份文案：脚本里要有 DRAFT 回落，才算两边同源。
     if "DRAFT" not in text:
-        problems.append(
-            "组装脚本没有为 DRAFT 文案做回落——那样守卫查草稿、--publish 上传精确名，"
-            "两边各看一份，草稿里的真实限制永远进不了 Release。"
-        )
+        problems.append("组装演练没有同版本的草稿回落路径。")
 
 
 # 「已发布」用**显式状态标记**判，不用散文关键词。

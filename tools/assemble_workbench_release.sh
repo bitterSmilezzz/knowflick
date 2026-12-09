@@ -50,7 +50,7 @@ echo "✓ tag $TAG 与 package.json 的版本一致：$VERSION"
 
 # 发布说明选择**在这里**就定下来，不等 --publish：这样它能被打印、被验证，
 # 也能在组装失败前就暴露「两份都对不上」。
-# 顺序：精确版本名优先（已经有正式文案就用它），缺失才用同名草稿。
+# 组装演练可选择同名草稿，发布入口会在联网前检查选中的说明。
 release_notes="$ROOT/docs/workbench_RELEASE_$VERSION.md"
 draft_notes="$ROOT/docs/workbench_RELEASE_$VERSION-DRAFT.md"
 if [ ! -f "$release_notes" ] && [ -f "$draft_notes" ]; then
@@ -59,13 +59,17 @@ fi
 if [ -f "$release_notes" ]; then
   echo "✓ 发布说明：$(basename "$release_notes")"
 else
-  echo "::warning::找不到 docs/workbench_RELEASE_$VERSION.md 或同名 -DRAFT.md——发布时会退用 --generate-notes" >&2
+  echo "::warning::找不到 docs/workbench_RELEASE_$VERSION.md 或同名 -DRAFT.md" >&2
 fi
 if [ "$PRINT_NOTES" = 1 ]; then
   # 只打印选定路径就退出：让「守卫查的文件 == 上传的文件」这条能被运行时证明，
   # 而不是靠 grep 脚本里有没有 DRAFT 字样。
   basename "$release_notes" 2>/dev/null || true
   exit 0
+fi
+
+if [ "$PUBLISH" = 1 ]; then
+  python3 "$ROOT/tools/check_release_note_is_final.py" --tag "$TAG"
 fi
 
 sha256() {
@@ -109,13 +113,10 @@ if [ "$PUBLISH" = 1 ]; then
   if gh release view "$TAG" >/dev/null 2>&1; then
     gh release upload "$TAG" "${release_files[@]}" --clobber
   else
-    args=(--verify-tag --title "KnowFlick Workbench $VERSION")
+    # 只有确认已有 Release 时，才能按历史说明处理。
+    python3 "$ROOT/tools/check_release_note_is_final.py" --tag "$TAG" --require-sections
+    args=(--verify-tag --title "KnowFlick Workbench $VERSION" --notes-file "$release_notes")
     if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); fi
-    if [ -f "$release_notes" ]; then
-      args+=(--notes-file "$release_notes")
-    else
-      args+=(--generate-notes)
-    fi
     gh release create "$TAG" "${release_files[@]}" "${args[@]}"
   fi
   echo "✓ 已上传到 Release $TAG"

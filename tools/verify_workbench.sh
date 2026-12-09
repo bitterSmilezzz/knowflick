@@ -343,8 +343,7 @@ fi
   python3 tools/test_check_shortcut_parity.py
   # 待发布的 Release 说明顶部必须固定带三段（未签名 / 校验 / 回滚）。
   # 丢了的话用户被 Gatekeeper 拦住时既不知道原因，也不知道能不能退回去。
-  # 发布说明「能不能选中」与「三段齐不齐」是两件事：组装脚本在版本对不上时会静默
-  # 退用 --generate-notes，那一刻 Release 页里没有未签名/校验/回滚三段。
+  # 这里提前发现说明缺失，`--publish` 入口会另行强制检查正式说明。
   python3 tools/check_release_notes_present.py
   python3 tools/check_release_notes_sections.py
   # 上面两道都**有意容许草稿**（版本没 bump 时草稿是唯一可选项）。这道只管一件事：
