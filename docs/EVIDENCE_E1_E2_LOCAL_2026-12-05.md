@@ -1101,6 +1101,23 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 它拦的不是「格式问题」，而是 Windows 上会真的崩的写法。
 本地对应的完整性证据：第六轮 `KF_BROWSER_MIN_FREE_MB=64 ./tools/verify_workbench.sh`
 **19 套浏览器冒烟全绿、0 失败行**，唯一 SKIP 是需要显式授权的 `desktop_external_write_smoke`。
+#### 「19 套全绿」这句话曾经可能一套都没跑（2026-12-09 修）
+
+`tools/run_all_smokes.sh` 原先有三处会**静默少跑**，而退出码都是 0：
+
+| 处 | 原行为 | 后果 |
+| --- | --- | --- |
+| 缺 `agent-browser` | 打印一行 SKIP，`exit 0` | 门禁显示绿 |
+| 缺运行中的 Vite | 打印一行 SKIP，`exit 0` | **一套都没跑也算通过** |
+| `SUITES` 里的脚本不存在 | `continue`，不影响退出码 | 少跑几套而套数不核对 |
+
+三处都已收紧：缺环境改为 `exit 1` 并报 `::error::`（确需跳过要显式设 `KF_ALLOW_SMOKE_SKIP=1`，
+且仍打印 SKIP 留痕）；缺脚本记失败；结尾核对「清单套数 = 实际跑过套数」。
+
+还有一处**我自己刚写出来的假绿**：真机专有的两套（`desktop_external_write_smoke`、
+`project_memory_smoke`）常在条件不满足时自己 SKIP（后者只跑「浏览器模式 1 项」），
+第一版收尾把它们算进了「21 套全部通过」。现在分开计数，如实写成
+「19 套通过 + 2 套跳过」。**同一类错误（把跳过说成通过）在两个地方各犯了一次。**
 
 ### 为什么「通知横幅」这一项没法自动化（2026-12-06 复查）
 

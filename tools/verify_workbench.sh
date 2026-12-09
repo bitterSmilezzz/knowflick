@@ -378,6 +378,8 @@ fi
   # 门禁调用的脚本改了必须能触发云端门禁——2026-12-09 实测 61 个里 26 个没登记，
   # 只改它们时云端不会启动，而本机照样绿（本机不看 paths）。它自己也在 paths 里。
   python3 tools/check_gate_paths_coverage.py
+  # 全量冒烟不许「缺环境 exit 0」：那样本机 all 分片全绿可能一套都没跑。
+  python3 tools/check_smoke_skip_trap.py
   # 门禁脚本自己必须语法正确：我用拼字符串的方式改它时漏过一个闭合引号，
   # 结果整条脚本在 442 行报 unexpected EOF——而那道守卫当时是绿的（它只看调用了谁）。
   # bash -n 只解析不执行，0.01 秒。
