@@ -1044,6 +1044,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `80593558`（2026-12-10） | [48425700877](https://github.com/bitterSmilezzz/knowflick/actions/runs/48425700877) | 第一百零三轮**四项全绿**（\`/tmp\` 存量自检 + AGENTS 规则补全之后）。 |
 | `44e5ae6d`（2026-12-10） | [48427295844](https://github.com/bitterSmilezzz/knowflick/actions/runs/48427295844) | 第一百零四轮**四项全绿**（当前 HEAD 产出安装包并用新包复跑三项验收之后）。 |
 | `be7eb705`（2026-12-10） | [48429320987](https://github.com/bitterSmilezzz/knowflick/actions/runs/48429320987) | 第一百零五轮**四项全绿**（在当前代码上把数据安全五项全跑一遍之后）。 |
+| `71d08270`（2026-12-10） | [48431281479](https://github.com/bitterSmilezzz/knowflick/actions/runs/48431281479) | 第一百零六轮**四项全绿**（纠正真人验收单第 6 节描述的功能不存在之后）。 |
 | `830d906c`（2026-12-10） | [48421445471](https://github.com/bitterSmilezzz/knowflick/actions/runs/48421445471) | 第一百零二轮之后同提交的又一轮（推分支自动触发），四项全绿；该轮 Go 单测耗时约 24 分钟，不另算轮次。 |
 | `2047a828`（2026-12-10） | [48402438252](https://github.com/bitterSmilezzz/knowflick/actions/runs/48402438252) | 第一百轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `16e1d24c`（2026-12-10） | [48399052335](https://github.com/bitterSmilezzz/knowflick/actions/runs/48399052335) | 第九十九轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
