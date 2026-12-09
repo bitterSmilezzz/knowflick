@@ -1037,6 +1037,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `62e2ce33`（2026-12-10） | [48390901620](https://github.com/bitterSmilezzz/knowflick/actions/runs/48390901620) | 第九十七轮**四项全绿**（隐私承诺结构守卫 + 契约文件与随包素材的区分之后）。 |
 | `01780187`（2026-12-10） | [48396334615](https://github.com/bitterSmilezzz/knowflick/actions/runs/48396334615) | 第九十九轮**四项全绿**（补交差距表计数之后）。 |
 | `20a817c3`（2026-12-10） | [48400606998](https://github.com/bitterSmilezzz/knowflick/actions/runs/48400606998) | 第一百轮**四项全绿**（提交前自查工具之后；本次提交就是用它自查 5 个文件后做出的）。 |
+| `f26ace16`（2026-12-10） | [48403614940](https://github.com/bitterSmilezzz/knowflick/actions/runs/48403614940) | 第一百零一轮**四项全绿**（文档命令路径守卫之后）。 |
+| `2047a828`（2026-12-10） | [48402438252](https://github.com/bitterSmilezzz/knowflick/actions/runs/48402438252) | 第一百轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `16e1d24c`（2026-12-10） | [48399052335](https://github.com/bitterSmilezzz/knowflick/actions/runs/48399052335) | 第九十九轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `44175227`（2026-12-10） | [48394585895](https://github.com/bitterSmilezzz/knowflick/actions/runs/48394585895) | **失败（真实红灯）**：前端守卫报 `MACOS_RELEASE_GAP_2026-12-09.md:171 写 21 个工具，实际 22 个`。根因是**我改了工作树却没把它加进那次提交**——脚本把差距表 21 改 22，`git add` 只列了索引/守卫/测试三个文件。本地门禁读工作树（22，绿），云端读提交（21，红）。这轮其余三项 success（浏览器冒烟、Go 单测、Go 竞态均通过）。修正提交 `01780187`。 |
 | `06b7cadd`（2026-12-10） | [48393320837](https://github.com/bitterSmilezzz/knowflick/actions/runs/48393320837) | 第九十七轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
