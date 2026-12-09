@@ -27,14 +27,19 @@ ba = _load()
 class ProblemsTest(unittest.TestCase):
     """把 theme_keys / background_files 换成夹具，逐向验判据。"""
 
-    def check(self, keys, files):
-        original_keys, original_files = ba.theme_keys, ba.background_files
+    def check(self, keys, files, wired=False, shipped=0):
+        """四个判据全部换成夹具：新增的产物侧两条也必须可控，否则测试会耦合真实产物。"""
+        originals = (ba.theme_keys, ba.background_files,
+                     ba.image_url_is_wired, ba.shipped_backgrounds)
         ba.theme_keys = lambda: keys
         ba.background_files = lambda: files
+        ba.image_url_is_wired = lambda: wired
+        ba.shipped_backgrounds = lambda: shipped
         try:
             return ba.problems()
         finally:
-            ba.theme_keys, ba.background_files = original_keys, original_files
+            (ba.theme_keys, ba.background_files,
+             ba.image_url_is_wired, ba.shipped_backgrounds) = originals
 
     def test_perfect_match_has_no_problem(self):
         self.assertEqual(self.check(["ai", "math"], ["ai", "math"]), [])
@@ -55,6 +60,25 @@ class ProblemsTest(unittest.TestCase):
     def test_both_directions_reported_together(self):
         issues = self.check(["ai", "math"], ["ai", "orphan"])
         self.assertEqual(len(issues), 2, issues)
+
+    def test_wired_but_nothing_shipped_is_reported(self):
+        """这是最初的真盲区：仓库名字全对，安装包里却是 0 张（实测过的形态）。"""
+        issues = self.check(["ai"], ["ai"], wired=True, shipped=0)
+        self.assertEqual(len(issues), 1, issues)
+        self.assertIn("安装包里底图为 0", issues[0])
+        self.assertIn("publicDir", issues[0])
+
+    def test_not_wired_but_shipped_is_reported(self):
+        """反方向：没人用却被打进包，白占体积还带来授权负担。"""
+        issues = self.check(["ai"], ["ai"], wired=False, shipped=42)
+        self.assertEqual(len(issues), 1, issues)
+        self.assertIn("没有调用点", issues[0])
+        self.assertIn("授权负担", issues[0])
+
+    def test_consistent_states_are_clean(self):
+        """两种自洽状态：接了图且图在包里；没接图且包里没有。"""
+        self.assertEqual(self.check(["ai"], ["ai"], wired=True, shipped=42), [])
+        self.assertEqual(self.check(["ai"], ["ai"], wired=False, shipped=0), [])
 
 
 class RealRepoTest(unittest.TestCase):

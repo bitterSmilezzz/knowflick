@@ -85,7 +85,11 @@ React 系列的版权声明是 `Copyright (c) Meta Platforms, Inc. and affiliate
 - **字体**：没有打包第三方字体，界面使用系统字体。已核：仓库内没有 `@font-face`，也没有 `.woff/.woff2/.ttf/.otf` 文件。
 - **应用图标**：`shared/icons/` 的 `.icns` / `.ico` / `.png` 是派生产物，母版 `AppIcon.iconset/` 不在仓库内；
   仓库里**没有**图标美术的来源、作者或授权记录。
-- **界面底图**：`shared/assets/bg/*.webp`（42 张）随应用分发；仓库里**没有**这些图片的来源、作者或授权记录。
+- **界面底图**：`shared/assets/bg/*.webp`（42 张，2.4 MB）**当前不随应用分发**——2026-12-10 实测安装包内 webp 数为 `0`，
+  `apps/workbench-go/assets/dist`（真正被 `//go:embed` 的目录）里也没有 `bg/`：`go-preview/vite.config.mts` 写的是
+  `publicDir: false`。而且 `themeImageUrl()` **没有调用点**，界面卡片背景一直用 `GRADIENTS` 渐变（42 个 key 全覆盖）。
+  仓库里**没有**这些图片的来源、作者或授权记录；由于目前不分发，它暂不构成发布阻塞。
+  **若将来把底图接进界面**，它就是随包分发的第三方素材，必须在此登记来源与授权后才能发。
 
 最后两类素材**没有被本文件按 MIT 再许可**：它们是项目自用素材，能否再分发取决于项目所有者对美术来源的确认
 （自绘/自摄/AI 生成，或已获授权的第三方作品）。在确认之前，不要把 MIT 当作它们的授权依据；如果其中确有第三方作品，

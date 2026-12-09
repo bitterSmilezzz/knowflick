@@ -169,4 +169,11 @@ IMAP 所需（用户给条件即可）：`KF_IMAP_E2E=1` + `KF_IMAP_HOST/USER/FO
 ## 结论
 
 可复跑的验收入口见 [macOS 验收工具索引](MACOS_ACCEPTANCE_INDEX.md)（21 个工具）。
-发布前仍需完成第 4 节的 7 项真人验收、真实 IMAP、真实扫描件 OCR、真实 Nextcloud/S3 对端验证与外部密码学评审，并确认图标和底图的再分发授权。打 tag 发布与合并开发分支到 `main` 均需所有者授权。
+发布前仍需完成第 4 节的 7 项真人验收、真实 IMAP、真实扫描件 OCR、真实 Nextcloud/S3 对端验证与外部密码学评审，
+并确认**应用图标**的再分发授权。打 tag 发布与合并开发分支到 `main` 均需所有者授权。
+
+> **底图的授权问题已更正（2026-12-10）**：此前把「42 张底图」也列为发布阻塞，那是基于错误前提。
+> 实测安装包内 webp 数为 `0`——`go-preview/vite.config.mts` 写的是 `publicDir: false`，
+> 且 `themeImageUrl()` **没有调用点**，界面卡片背景一直用 `themeFallbackBackground()` 的渐变（42 个 key 全覆盖）。
+> 也就是说这 42 张图**不随应用分发**，暂不构成发布阻塞。若将来把底图接进界面，授权立刻变成阻塞，
+> 那时必须先登记来源。这条由 `tools/check_background_assets.py` 双向守着（产物侧两向各有反向用例）。
