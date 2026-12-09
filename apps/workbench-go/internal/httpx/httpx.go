@@ -89,7 +89,7 @@ func NewClient(target *url.URL, timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: transport}
 }
 
-// FetchClip 抓取一个网页并返回正文与最终地址；跟随最多 5 次跳转并重新校验最终地址。
+// FetchClip 抓取一个网页并返回正文与最终地址，最多跟随 5 次跳转，每一跳都校验目标地址。
 func FetchClip(ctx context.Context, raw string) (ClipPage, error) {
 	target, err := ValidateURL(raw)
 	if err != nil {
@@ -97,7 +97,8 @@ func FetchClip(ctx context.Context, raw string) (ClipPage, error) {
 	}
 	client := NewClient(target, 15*time.Second)
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 5 {
+		// via 含初始请求，第五次跳转调用回调时 len(via) 为 5。
+		if len(via) > 5 {
 			return errors.New("跳转次数过多")
 		}
 		if _, err := ValidateURL(req.URL.String()); err != nil {

@@ -95,6 +95,72 @@ func TestFetchClipRejectsNonLoopbackHTTP(t *testing.T) {
 	}
 }
 
+func TestFetchClipFollowsRedirectAndReportsFinalURL(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/from" {
+			http.Redirect(w, r, "/to", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("最终页正文"))
+	}))
+	defer srv.Close()
+
+	page, err := FetchClip(context.Background(), srv.URL+"/from")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Text != "最终页正文" {
+		t.Fatalf("正文应来自最终页，实际 %q", page.Text)
+	}
+	if page.FinalURL != srv.URL+"/to" {
+		t.Fatalf("最终地址应为 /to，实际 %q", page.FinalURL)
+	}
+}
+
+func TestFetchClipStopsAfterFiveRedirects(t *testing.T) {
+	// 有限跳转链可以验证准确的边界。无限重定向在上限被改大后仍会报错。
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var n int
+		if _, err := fmt.Sscanf(r.URL.Path, "/%d", &n); err != nil || n <= 0 {
+			_, _ = w.Write([]byte("到了"))
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/%d", n-1), http.StatusFound)
+	}))
+	defer srv.Close()
+
+	// 6 次跳转超过上限 5 → 必须失败
+	_, err := FetchClip(context.Background(), srv.URL+"/6")
+	if err == nil {
+		t.Fatal("6 次跳转超过了 5 跳上限，应当失败")
+	}
+	if !strings.Contains(err.Error(), "跳转次数过多") {
+		t.Fatalf("错误应来自本包的上限，实际 %v", err)
+	}
+
+	// 5 次跳转恰好在上限内 → 必须成功（否则就不是「最多 5 跳」而是「少于 5 跳」）
+	page, err := FetchClip(context.Background(), srv.URL+"/5")
+	if err != nil {
+		t.Fatalf("5 次跳转应当被允许，实际 %v", err)
+	}
+	if page.Text != "到了" {
+		t.Fatalf("应当读到终点正文，实际 %q", page.Text)
+	}
+}
+
+func TestFetchClipValidatesRedirectScheme(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "ftp://127.0.0.1/resource", http.StatusFound)
+	}))
+	defer srv.Close()
+
+	_, err := FetchClip(context.Background(), srv.URL)
+	if err == nil || !strings.Contains(err.Error(), "只接受 http 或 https 链接") {
+		t.Fatalf("重定向应由 URL 策略拒绝，实际 %v", err)
+	}
+}
+
 func TestRedactSecrets(t *testing.T) {
 	text := "failed with sk-abcdefghijklmnop and token AKIAIOSFODNN7EXAMPLE"
 	redacted := RedactSecrets(text)
