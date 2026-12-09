@@ -1025,6 +1025,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `d26c8d02`（2026-12-09） | [48188228941](https://github.com/bitterSmilezzz/knowflick/actions/runs/48188228941) | 第四十九轮**四项全绿**（触发路径守卫 + 补登 30 条 paths 之后）。同提交另有一轮 [48189462539] 也是四项全绿——那是我在同一分支多开的一轮，属于重复派发（见下），不额外算一轮结论。 |
 | `d8274d5a`（2026-12-09） | [48200175128](https://github.com/bitterSmilezzz/knowflick/actions/runs/48200175128) | 第五十五轮**四项全绿**（第五十四轮归档之后）。 |
 | `a98d42a9`（2026-12-09） | [48234048739](https://github.com/bitterSmilezzz/knowflick/actions/runs/48234048739) | 第六十五轮之后同提交的又一轮（我多开的重复派发），四项全绿，不另算轮次。 |
+| `de369adc`（2026-12-09） | [48242190542](https://github.com/bitterSmilezzz/knowflick/actions/runs/48242190542) | 第六十七轮之后同提交的又一轮（重复派发），四项全绿，不另算轮次。 |
+| `9a215c5d`（2026-12-09） | [48243440859](https://github.com/bitterSmilezzz/knowflick/actions/runs/48243440859) | 第六十八轮**四项全绿**（rc3 演练加固 + 本机构建证据归档之后）。 |
 | `de369adc`（2026-12-09） | [48237996341](https://github.com/bitterSmilezzz/knowflick/actions/runs/48237996341) | 第六十七轮四项通过（前端、Go 单测、Go 竞态、浏览器冒烟）。 |
 | `f28fbe88`（2026-12-09） | [48235518513](https://github.com/bitterSmilezzz/knowflick/actions/runs/48235518513) | 第六十六轮**四项全绿**（干净复跑证据 + 自造假红记录 + 过期注释修正之后）。 |
 | `01441acd`（2026-12-09） | [48229125191](https://github.com/bitterSmilezzz/knowflick/actions/runs/48229125191) | 第六十五轮**四项全绿**（静默少跑守卫扩到全目录 + Vite 缓存根因记录之后）。 |
