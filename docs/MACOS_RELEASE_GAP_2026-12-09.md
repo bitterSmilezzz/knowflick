@@ -139,6 +139,14 @@ IMAP 所需（用户给条件即可）：`KF_IMAP_E2E=1` + `KF_IMAP_HOST/USER/FO
 
 这消除了两个最大的不确定性：**`GH_TOKEN` 权限足够**、**`--require` 对既有 tag 的语义正确**。
 
+**离线可验的部分已核过（2026-12-09）**，三条都不是新写的代码，而是此前没人核对过的既定行为：
+
+| 项 | 核对结果 |
+| --- | --- |
+| 发布 job 权限 | 顶层只 `contents: read`；发布 job 单独声明 `contents` / `id-token` / `attestations` 均为 write——attestation 需要的权限都在 |
+| provenance 与上传的顺序 | 组装 → `actions/attest` 生成 provenance → 上传 → 立刻 `verify_release_provenance --require`。正是 0.1.0 那次「上传了但没人验」的反面 |
+| `subject-path: out/*` 覆盖范围 | `out/` 里只有 DMG 与 `SHA256SUMS.txt` 两个文件，与上传列表完全相同——不会出现「传上去但没被 attest」的附件 |
+
 **仍然未验的那一小段**：真发布那一刻 attestation 是否**已经就绪**。这次核的是一个发了两周的
 老 tag，attestation 早就写完了；刚发布的产物可能存在传播延迟，导致这一步在上传后立刻跑时查不到。
 这一段只能靠真发布（建议先用预发布 tag）暴露，需要所有者授权打 tag。
