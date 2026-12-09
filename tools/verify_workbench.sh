@@ -354,6 +354,10 @@ fi
   # 「no attestation found / 404」。可传播的失败有上限重试，权限/网络这类立刻判红——
   # 边界由假 gh 的四个用例钉住，两种变异（全重试 / 全不重试）实测都会报红。
   python3 -m unittest discover -s tools -p test_verify_release_provenance.py
+  # 验收脚本结束自己启动的实例时必须**等到它真的没了**：只发 TERM 就返回过一次，
+  # 留下 PPID 已变 1、握着单实例锁 8 小时的孤儿；`--reinstall-only` 当时还整段跳过清理。
+  # 用例用真进程钉住这两条（忽略 TERM 的进程只能被兜底 KILL 结束），不需要启动应用。
+  python3 -m unittest discover -s tools -p test_verify_macos_acceptance.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。

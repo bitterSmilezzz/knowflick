@@ -31,8 +31,10 @@ from windows_console import emit  # noqa: E402
 GATE = ROOT / "tools" / "verify_workbench.sh"
 WORKFLOW = ROOT / ".github" / "workflows" / "workbench.yml"
 SCRIPT = re.compile(r"tools/[A-Za-z0-9_]+[.](?:py|sh|mjs)")
-# 方向二只看守卫与守卫测试：verify_* 里多数是只能本机跑的验收，不在此列。
-GUARD_GLOB = ("check_*.py", "test_check_*.py")
+# 方向二看守卫与其测试。**test_verify_*.py 也必须在内**：2026-12-09 实测过一道漏洞——
+# 放一个从不被门禁调用的 `test_verify_*.py` 进去，守卫照样报「全部被门禁执行」，
+# 而它的结论句正是这么写的。`verify_*.py` 本体多数只能本机跑，不在此列。
+GUARD_GLOB = ("check_*.py", "test_check_*.py", "test_verify_*.py")
 
 EXEMPT = {
     "tools/verify_unsigned_install.py":
@@ -86,6 +88,9 @@ def invoked(name: str, text: str) -> bool:
     判据：名字两侧不能紧邻字母/数字/下划线，这样 test_ 前缀、.py 后缀都不会误判。
     """
     base = Path(name).name
+    # `unittest discover -p <文件名>` 只是间接写法，文件名照样是独立 token，下面的
+    # 边界正则已经认它——**不要再加一条按 `-p` 特判的分支**：那样写等于给判据开后门，
+    # 而且实测它加不加都不影响结果（2026-12-09 变异验证：删掉后用例仍全绿）。
     pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(base) + r"(?![A-Za-z0-9_])")
     return bool(pattern.search(text))
 

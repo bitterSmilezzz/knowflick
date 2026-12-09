@@ -23,6 +23,49 @@
 # 计划文档与交付说明里必须照抄这个状态，不能只说「通过」。
 set -euo pipefail
 
+# 结束一个实例并**等它真的退出**。
+#
+# 为什么必须等：只发 TERM 就返回，脚本随后删掉 TMP，进程却还在握锁——
+# 实测留下一个 PPID 已变 1、命令行仍指向已删除路径的孤儿，8 小时都占着单实例锁
+# （下一次验收因此被前置检查挡下，而 `--reinstall-only` 连前置检查都跳）。
+# 兜底 KILL 是必须的：截图/合成录音这类要权限的实例会忽略 TERM。
+end_instance() {
+  local pid="$1" waited=0
+  kill "${pid}" 2>/dev/null || return 0
+  while kill -0 "${pid}" 2>/dev/null && [ "${waited}" -lt 40 ]; do
+    sleep 0.25
+    waited=$((waited + 1))
+  done
+  kill -0 "${pid}" 2>/dev/null && kill -9 "${pid}" 2>/dev/null || true
+  waited=0
+  while kill -0 "${pid}" 2>/dev/null && [ "${waited}" -lt 20 ]; do
+    sleep 0.25
+    waited=$((waited + 1))
+  done
+  return 0
+}
+
+# 找出**本脚本**留下的实例。
+#
+# 判据两条并列，缺一漏杀（实测）：① 隔离数据根仍指向本脚本的 kf-mac-accept 前缀；
+# ② 命令行指向**仓库内的 .scratch 验收目录**——TMP 被删之后，孤立实例的环境变量
+# 可能还带着老路径，也可能已经被 `open --env` 之外的路径覆盖，只认前缀会漏。
+# 用户自己打开的实例两条都不满足，绝不会被误杀。
+is_own_instance() {
+  case "${1:-}" in
+    *KNOWFLICK_DEBUG_DATA_ROOT=*kf-mac-accept.*|*/\.scratch/macos-release/*/KnowFlick.app/*) return 0 ;;
+  esac
+  return 1
+}
+
+own_instances() {
+  for pid in $(pgrep -x KnowFlick); do
+    local command
+    command="$(ps eww -o command= -p "${pid}" 2>/dev/null || true)"
+    is_own_instance "${command}" && printf '%s\n' "${pid}"
+  done
+}
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DMG=""
 REINSTALL_ONLY=0
@@ -36,28 +79,21 @@ done
 
 [ "$(uname -s)" = "Darwin" ] || { echo "仅支持 macOS" >&2; exit 2; }
 [ "$(uname -m)" = "arm64" ] || { echo "ADR-0044 只发 macOS arm64；当前 $(uname -m)" >&2; exit 2; }
-if [ "$REINSTALL_ONLY" -eq 0 ] && pgrep -x KnowFlick >/dev/null 2>&1; then
-  # 上次验收被强杀时 cleanup 不一定跑完，会留下带隔离目录的孤儿进程。
-  # 只清理**带 KNOWFLICK_DEBUG_DATA_ROOT 且路径在本脚本 TMP 前缀**的那些；
-  # 用户自己打开的实例没有这个变量，绝不能动。
-  ORPHANS=""
-  for pid in $(pgrep -x KnowFlick); do
-    command="$(ps eww -o command= -p "${pid}" 2>/dev/null || true)"
-    case "${command}" in
-      # 只认**本仓验收脚本**留下的前缀；别的工具用自己的隔离目录一律不碰。
-      *KNOWFLICK_DEBUG_DATA_ROOT=*kf-mac-accept.*) ORPHANS="${ORPHANS} ${pid}" ;;
-    esac
+# 清理**无条件**执行，只有「拒绝别人的实例」这一条才看 --reinstall-only。
+#
+# 为什么分开：原来整段被 `[ "$REINSTALL_ONLY" -eq 0 ]` 短路，于是
+# `--reinstall-only` 跑完留下的孤儿既没人清、也不报错，一直握着单实例锁
+# （2026-12-09 实测 8 小时后才发现）。重装验证同样需要干净的进程起点。
+ORPHANS="$(own_instances | tr '\n' ' ')"
+if [ -n "${ORPHANS}" ]; then
+  echo "- 清理上次验收残留（带隔离数据目录的实例）：${ORPHANS}"
+  for pid in ${ORPHANS}; do
+    end_instance "${pid}"
   done
-  if [ -n "${ORPHANS}" ]; then
-    echo "- 清理上次验收残留（带隔离数据目录的实例）：${ORPHANS}"
-    # shellcheck disable=SC2086
-    kill ${ORPHANS} 2>/dev/null || true
-    for _ in $(seq 1 20); do pgrep -x KnowFlick >/dev/null 2>&1 || break; sleep 0.25; done
-  fi
-  if pgrep -x KnowFlick >/dev/null 2>&1; then
-    echo "已有 KnowFlick 在运行（不是本脚本的残留），先退出它：进程计数会混入验收" >&2
-    exit 2
-  fi
+fi
+if [ "$REINSTALL_ONLY" -eq 0 ] && pgrep -x KnowFlick >/dev/null 2>&1; then
+  echo "已有 KnowFlick 在运行（不是本脚本的残留），先退出它：进程计数会混入验收" >&2
+  exit 2
 fi
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/kf-mac-accept.XXXXXX")"
@@ -69,11 +105,8 @@ cleanup() {
   # `open -n --env` 启动的进程命令行是 **Applications/KnowFlick.app**，
   # 与 "${TMP}/KnowFlick.app" 不同，旧写法 pkill -f 实测漏杀，
   # 留下一个 TMP 已被删、仍持有单实例锁的孤儿进程（79 分钟后才发现）。
-  for pid in $(pgrep -x KnowFlick); do
-    command="$(ps eww -o command= -p "${pid}" 2>/dev/null || true)"
-    case "${command}" in
-      *KNOWFLICK_DEBUG_DATA_ROOT=*kf-mac-accept.*) kill "${pid}" 2>/dev/null || true ;;
-    esac
+  for pid in $(own_instances); do
+    end_instance "${pid}"
   done
   # 清理历史遗留：TMPDIR 下没人再持有时目录可以安全删除。
   for old in "${TMPDIR:-/tmp}"/kf-mac-accept.*; do

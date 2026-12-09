@@ -129,6 +129,14 @@ on:
       - 'tools/test_check_gate_paths_coverage.py'
       # 证据表轮次守卫的测试（守卫本体要 gh 与网络，只在基准机跑）。
       - 'tools/test_check_evidence_runs.py'
+      # 升级验收与来源核验：本轮改过，改它们必须重跑云端门禁（方向一会报红）。
+      - 'tools/verify_library_upgrade.py'
+      - 'tools/test_verify_library_upgrade.py'
+      - 'tools/verify_upgrade_rollback.py'
+      - 'tools/verify_published_upgrade.py'
+      - 'tools/verify_release_provenance.py'
+      - 'tools/test_verify_release_provenance.py'
+      - 'tools/test_verify_macos_acceptance.py'
       - 'tools/test_windows_console.py'
       - 'tools/windows_console.py'
       - 'tools/test_check_doc_consistency.py'
@@ -277,6 +285,14 @@ on:
       - 'tools/test_check_gate_paths_coverage.py'
       # 证据表轮次守卫的测试（守卫本体要 gh 与网络，只在基准机跑）。
       - 'tools/test_check_evidence_runs.py'
+      # 升级验收与来源核验：本轮改过，改它们必须重跑云端门禁（方向一会报红）。
+      - 'tools/verify_library_upgrade.py'
+      - 'tools/test_verify_library_upgrade.py'
+      - 'tools/verify_upgrade_rollback.py'
+      - 'tools/verify_published_upgrade.py'
+      - 'tools/verify_release_provenance.py'
+      - 'tools/test_verify_release_provenance.py'
+      - 'tools/test_verify_macos_acceptance.py'
       - 'tools/test_check_source_labels.py'
       - 'tools/check_source_pollution.py'
       - 'tools/test_check_source_pollution.py'

@@ -91,10 +91,45 @@ class InvokedMatchTest(unittest.TestCase):
     def test_absent_script_is_not_invoked(self):
         self.assertFalse(gpc.invoked("tools/check_no_such_guard.py", "python3 tools/other.py"))
 
+    def test_unittest_discover_form_is_detected(self):
+        """`-p <文件名>` 同样是调用：文件名是独立 token，边界正则就该认它。
+
+        这条用例是变异验证逼出来的：我原本另写了一条「按 -p 特判」的分支，
+        删掉该分支后用例仍全绿——说明特判是多余的，而用例本身当时没在守任何东西。
+        现在它守的是**正则这条路**：把 invoked 改成子串匹配就会失败。
+        """
+        text = "python3 -m unittest discover -s tools -p test_verify_macos_acceptance.py"
+        self.assertTrue(gpc.invoked("tools/test_verify_macos_acceptance.py", text))
+        self.assertFalse(gpc.invoked("tools/test_verify_other.py", text))
+
     def test_evidence_guard_is_exempt_with_reason(self):
         # 它要 gh 与网络，只在基准机跑——所以必须登记豁免，而不是假装它在门禁里。
         self.assertIn("tools/check_evidence_runs.py", gpc.EXEMPT)
         self.assertTrue(gpc.EXEMPT["tools/check_evidence_runs.py"].strip())
+
+class VerifyTestGlobTest(unittest.TestCase):
+    """`test_verify_*.py` 必须被方向二覆盖。
+
+    2026-12-09 实测：放一个从不被门禁调用的 `test_verify_zz_probe_guard.py` 到 tools/ 下，
+    守卫照样 EXIT=0 并报「全部被门禁执行」——它的结论句正是这句。同一份探针改名成
+    `test_check_zz_probe_guard.py` 才会报红。缺的正是这个 glob。
+    """
+
+    def test_glob_covers_test_verify_files(self):
+        import fnmatch
+        names = ["test_verify_macos_acceptance.py", "test_verify_library_upgrade.py",
+                 "test_check_gate_paths_coverage.py", "verify_macos_acceptance.sh"]
+        matched = [n for n in names if any(fnmatch.fnmatch(n, pat) for pat in gpc.GUARD_GLOB)]
+        self.assertIn("test_verify_macos_acceptance.py", matched)
+        self.assertIn("test_verify_library_upgrade.py", matched)
+        # 只能本机跑的验收脚本本体仍不在此列（它们由 LOCAL_ONLY 单列理由）。
+        self.assertNotIn("verify_macos_acceptance.sh", matched)
+
+    def test_on_disk_scan_includes_test_verify(self):
+        found = {Path(p).name for p in gpc.guards_on_disk()}
+        self.assertIn("test_verify_release_provenance.py", found)
+        self.assertIn("test_verify_macos_acceptance.py", found)
+
 
 class RealRepoTest(unittest.TestCase):
     def test_gate_scripts_are_discovered(self):
