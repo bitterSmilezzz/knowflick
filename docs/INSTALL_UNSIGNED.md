@@ -84,8 +84,21 @@ DEB 未做 GPG 签名；用 `dpkg-deb -I` 查看 control 字段，用上面的 S
   **但装回旧版打不开新库**：资料库结构版本比旧版认识的高时，旧版会明确拒绝
   （「资料库由更新版本的应用创建…请升级后再打开」），而不是按旧语义冒险跑。
 - **真正可用的退路是升级前快照**：升级那一刻应用会把老库按字节复制到
-  `store/backups/pre-upgrade-<时间戳>.db`（保留最近 5 份）。要退回去，把其中一份改名成
-  `store/knowflick.db` 覆盖即可。这条已有可复跑验证：`python3 tools/verify_upgrade_rollback.py`。
+  `store/backups/pre-upgrade-<时间戳>.db`（保留最近 5 份）。
+
+  退回去的正确顺序（**不要**直接把快照 `mv` 成 `knowflick.db`）：
+
+  ```sh
+  cd ~/Library/Application\ Support/KnowFlick/store
+  # 1) 先把「升级后的当前库」改名留底——直接覆盖会让这一步之后无法反悔
+  mv knowflick.db knowflick.db.before-rollback
+  # 2) 再把快照复制回来（用 cp，不要用 mv：mv 会把快照本身也移走）
+  cp backups/pre-upgrade-<时间戳>.db knowflick.db
+  ```
+
+  2026-12-09 实测两种写法：直接 `mv` 会**同时丢掉当前库与那份快照**（两个都不可逆）；
+  按上面两步走，`knowflick.db.before-rollback` 与 `backups/` 里的快照都还在，可以再改回来。
+  退路本身的可用性另有可复跑验证：`python3 tools/verify_upgrade_rollback.py`。
 - 回退应用时使用升级前的资料库副本，并单独保留升级后的库。资料库默认在
   - macOS：`~/Library/Application Support/KnowFlick`
   - Windows：`%APPDATA%\KnowFlick`（以应用内「打开资料库」显示的路径为准）

@@ -16,8 +16,10 @@
 > **回滚**：**装回上一版打不开新库**——资料库结构版本比旧版认识的高时，旧版会明确拒绝
 > （「资料库由更新版本的应用创建…请升级后再打开」），这是设计而非缺陷。
 > 真正可用的退路是**升级前快照**：升级那一刻应用会把老库按字节复制到
-> `store/backups/pre-upgrade-<时间戳>.db`（保留最近 5 份），把其中一份改名成
-> `store/knowflick.db` 覆盖即可回去。这条已实测（`tools/verify_upgrade_rollback.py`：
+> `store/backups/pre-upgrade-<时间戳>.db`（保留最近 5 份）。**别直接 `mv` 覆盖**：实测那样会同时
+> 丢掉当前库与那份快照。正确顺序是先 `mv knowflick.db knowflick.db.before-rollback` 留底，
+> 再 `cp backups/pre-upgrade-<时间戳>.db knowflick.db`——两步之后两份都还在，可以再改回来。
+> 这条已实测（`tools/verify_upgrade_rollback.py`：
 > 升级确实写出快照、放回原位能被再次打开、可见笔记数与升级前一致）。
 > 资料库在你自己的目录里，重装不会清空它；完整步骤与「出问题怎么报」见
 > [指南的回滚一节](INSTALL_UNSIGNED.md#回滚)。
