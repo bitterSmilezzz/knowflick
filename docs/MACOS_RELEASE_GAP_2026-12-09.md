@@ -73,11 +73,15 @@
 
 ### 5. 数据安全 —— 已验（四项齐全）
 
+其中备份恢复与强杀两条**原先只写在文档里，门禁并不执行它们**（2026-12-09 补进门禁）。
+零外部依赖：「有可复跑入口」与「每次发布前真的跑过」是两件事，只有前者不构成证据。
+
+
 | 项 | 入口 |
 | --- | --- |
 | 0.1.0 → 当前版升级不丢库 | `tools/verify_published_upgrade.py`（用老版本自己的二进制建库，逐字比对） |
-| 备份到新目录可恢复 | `tools/verify_backup_restore.py`（含 `note_chunks` 非空） |
-| 写入中强杀后库可打开 | `tools/verify_wal_crash.py`（含双开最终值属于某一方） |
+| 备份到新目录可恢复 | `tools/verify_backup_restore.py`（含 `note_chunks` 非空）。**已进门禁**（go 分片） |
+| 写入中强杀后库可打开 | `tools/verify_wal_crash.py`（含双开最终值属于某一方）。**已进门禁**（go 分片，用构建入口刚产出的 `bin/knowflick`） |
 | 升级后的退路 | `tools/verify_upgrade_rollback.py`（升级前快照放回可再打开） |
 
 **注意**：`verify_macos_acceptance.sh` 的"有真实数据就拒绝"护栏原先只看 `notes`，

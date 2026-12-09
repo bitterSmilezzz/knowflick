@@ -220,6 +220,11 @@ if [ "$SCOPE" != web ]; then
   # assets/dist（go test 的嵌入产物）。本地此前只生成绑定、不跑这个脚本，
   # 于是「脚本本身改坏了」只有 CI 能发现——2026-12-03 的口径守卫抓出来的。
   run_step "Go 构建入口（产出前端 bundle 与绑定）" bash "$ROOT/tools/build_workbench_go.sh"
+  # 数据安全两条一直只写在差距表里说「有可复跑入口」，却从没进门禁——
+  # 备份恢复 0.3 秒、强杀 0.6 秒，零外部依赖，没理由只靠谁记得手动跑。
+  # 强杀那条要用构建入口刚产出的 bin/knowflick，所以放在它后面。
+  run_step "备份到新目录可恢复" python3 "$ROOT/tools/verify_backup_restore.py"
+  run_step "写入中强杀后库可打开" python3 "$ROOT/tools/verify_wal_crash.py" --binary "$ROOT/apps/workbench-go/bin/knowflick"
   # Wails 绑定 ↔ 前端调用点：Go 方法加了参数而前端没跟上，只有这一档能发现。
   # CI 的 go-checks job 会跑 tools/build_workbench_go.sh（重新生成绑定 + tsc
   # go-preview），本地门禁此前不跑——于是出现「本地绿、CI 红」。这里补上：
