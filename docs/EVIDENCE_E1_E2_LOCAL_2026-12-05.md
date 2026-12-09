@@ -1033,6 +1033,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `92466bf1`（2026-12-10） | [48368799363](https://github.com/bitterSmilezzz/knowflick/actions/runs/48368799363) | 第九十二轮**四项全绿**（新增底图清单↔文件一一对应守卫之后）。 |
 | `0354d8b3`（2026-12-10） | [48375668583](https://github.com/bitterSmilezzz/knowflick/actions/runs/48375668583) | 第九十三轮**四项全绿**（D05 画像建议的真实模型验收 + 素材授权待答项之后）。 |
 | `c4eacb23`（2026-12-10） | [48380663620](https://github.com/bitterSmilezzz/knowflick/actions/runs/48380663620) | 第九十四轮**四项全绿**（「不内置遥测」补运行时证据 + 工具计数同步 21 之后）。 |
+| `7d1be0ab`（2026-12-10） | [48387922947](https://github.com/bitterSmilezzz/knowflick/actions/runs/48387922947) | 第九十六轮**四项全绿**（底图守卫登记 Go 归属之后）。 |
+| `f93c4e7f`（2026-12-10） | [48385424603](https://github.com/bitterSmilezzz/knowflick/actions/runs/48385424603) | **失败（真实红灯）**：Go 单测报 `check_background_assets.py 读 Go 代码，但既不在 GO_SCOPE_GUARDS 也不在 NOT_GO_SCOPE`——我给底图守卫加了产物侧判据，却没同步分片归属清单。其余三项 success。同提交另有一轮 [48386741743](https://github.com/bitterSmilezzz/knowflick/actions/runs/48386741743) 同样红，属预期复现。修正提交 `7d1be0ab`。 |
 | `56e70f6f`（2026-12-10） | [48379055070](https://github.com/bitterSmilezzz/knowflick/actions/runs/48379055070) | 第九十三轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `b6e7b1af`（2026-12-10） | [48374249276](https://github.com/bitterSmilezzz/knowflick/actions/runs/48374249276) | 第九十二轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `dd32e401`（2026-12-10） | [48366005244](https://github.com/bitterSmilezzz/knowflick/actions/runs/48366005244) | 第九十一轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
