@@ -4,9 +4,20 @@
 **按规格分层标准，这份规格是 P2-2 合并的前置条件**；文中每个 WP 都给出入口、主流程、
 全部状态、数据契约（真实表与命令）、明确不做的边界、可执行的验收清单。
 
-> **状态**：本文件是**规格**，不是实现记录。P2 目前只有 [功能点清单](../FEATURE_POINTS.md)，
-> 代码里除下面「已有基础」列出的部分外**都还没有做**。每个验收条目都标了证据等级，
-> 不要因为条号存在就当成已实现。
+> **状态（2026-12-10 核代码更正）**：本文件是**规格**，但**七个 WP 都已落地**，不能再说「都还没有做」——
+> 那句话写于 2026-11-30，此后 dcda2dd9 / a5c76df2 / 673dc733 / ef854734 等提交陆续实现。
+> 实际证据（library 层 `func Test` 计数）：属性 `note_properties_test.go` 5、视图
+> `note_views_test.go` 7 + `view_sort_test.go` 2、别名 `note_aliases_test.go` 5、标签 `tags_test.go` 5、
+> 类型 `note_types_test.go` 4、局部图谱 `local_graph_test.go` 5、核实 `verification_test.go` 4、
+> 属性随备份往返 `backup_properties_test.go` 5——合计 42 个用例。表也都在 `internal/library/schema.go`：
+> `note_properties` / `note_property_values` / `note_types` / `note_type_members` / `note_views` /
+> `note_aliases` / `tags` / `note_tags`。
+>
+> **仍未做**：真实用户量的性能表现（大库下视图求值与图谱渲染）、以及「可砍」三项
+> （P2-5 对象类型 / P2-6 局部图谱 / P2-7 验证过期）**是否保留在产品范围**——它们代码已在，
+> 但功能点层原本标为可砍，保留与否是产品决定。
+>
+> 每个验收条目仍标证据等级；「代码闭环」不等于「已验收」。
 
 ## 已有基础（写规格前核对过的现状，2026-11-30）
 

@@ -405,6 +405,10 @@ fi
   # 产品 README 仍写「待批准 ADR-0043」——同一件事两边结论相反。
   python3 tools/check_adr_status_claims.py
   python3 tools/test_check_adr_status_claims.py
+  # 规格开头的「整体状态」不能与代码事实相反。实测 P2 规格写「都还没有做」，
+  # 而七个 WP 的表与 42 个用例都在；P3-3 也写「尚未开工」而实际早已落地。
+  python3 tools/check_spec_status_claims.py
+  python3 tools/test_check_spec_status_claims.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
