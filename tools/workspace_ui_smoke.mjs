@@ -187,7 +187,17 @@ try {
   await check('JSON.parse(localStorage.getItem("knowflick.searchHistory.v1")||"[]")[0] === "记忆"', "search history survives reload");
   await browser("click", '[aria-label="搜索知识库"]');
   await check('document.querySelector(".ws-search-history")?.innerText.includes("记忆")', "saved search history reopens from the search box");
-  await browser("click", ".ws-search-history-head button");
+  // 「清空最近搜索」现在会弹 window.confirm（不可撤销）。浏览器自动化点不了原生确认框，
+  // 所以在**同一次 eval 里**装存根并点击：分开两条命令时中间的重渲染会把它换回原生的
+  // （本仓 settings_plugins_smoke 实测过：分开写计数恒为 0）。
+  // 并断言存根真的被调用过——否则分不清「产品没确认」与「测试自己吞掉了」。
+  await browser(
+    "eval",
+    "(()=>{window.__clearedConfirms=0;window.confirm=(m)=>{window.__clearedConfirms++;window.__clearMsg=m;return true};" +
+      "const b=document.querySelector('.ws-search-history-head button');if(!b)return 'NO_BUTTON';b.click();return 'clicked'})()"
+  );
+  await check("window.__clearedConfirms >= 1", "清空最近搜索前弹了确认");
+  await check("typeof window.__clearMsg === 'string' && window.__clearMsg.includes('无法恢复')", "确认文案说明清空后无法恢复");
   await check('JSON.parse(localStorage.getItem("knowflick.searchHistory.v1")||"[]").length === 0', "recent searches can be cleared");
   // 清空之后重新聚焦搜索框，最近搜索不该又冒出来。
   //
