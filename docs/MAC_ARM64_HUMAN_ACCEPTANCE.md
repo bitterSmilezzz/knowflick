@@ -71,54 +71,64 @@ bundle id 或通知权限登记，**不是横幅样式**。把
 **通过判据**：每个可点元素都能被读出**有意义的名字**（不是「按钮」「图像」或无输出）；
 侧栏分组能读出名与数量。
 
-**结论：这条在我这里取不到任何证据，只能真人做。** 排查过程如下，避免下一个人重走：
+**结论：这一项仍只能真人做，但前提已经查清了——界面内容确实对 AX 暴露。**
 
-| 尝试 | 结果 |
+2026-12-10 复测（隔离实例、`pid:` 定位、窗口就绪后取样）：
+
+| 观测 | 结果 |
 | --- | --- |
-| 直接 `AXUIElementCreateApplication` 读 `AXWindows` | 返回 1 个元素，但 role 是 `AXApplication`（不是 `AXWindow`）、`AXRoleDescription = 应用程序`、`AXPosition`/`AXSize` 返回 `kAXErrorNoValue`(-25205) |
-| 同一元素与 `app` 比对（`CFEqual`） | **`true`——这一项就是应用元素本身，不是窗口**（2026-12-10 纯 CF API 复核） |
-| 改读 `AXContents` / `AXWebArea` | 都是 0 项 |
-| 用 System Events 读 `front window` | **-1719（无效的索引）** |
-| **对照：Finder 用同一 System Events 路径** | **同样 -1719** |
-| **对照：同一纯 CF 探针读 Finder 的 `AXWindows`** | 1 项，`CFEqual == false`（真窗口），role 是 `AXScrollArea` |
-| **对照：同一纯 CF 探针读未开窗的 TextEdit** | 0 项 |
-| **对照：CG 层 `onScreenOnly` 读 KnowFlick** | 1 个真实窗口：`name=KnowFlick` `972x649` |
+| 非菜单 AX 节点 | 58–59 个，含 `AXWindow`、`AXWebArea`、`AXButton`(16)、`AXStaticText`(12)、`AXDisclosureTriangle`(5) |
+| 窗口内 5 个采样点的祖先链 | 全部落在 `AXWebArea` 内 |
+| 界面文案（`labels`） | 可读出 ≥25 条：共享工作台、记录、导出备份、全部笔记、收件箱、邮箱、订阅源、导入文件、知识库导航、版本与隐私… |
+| 对照：同一探针读 Finder | 能读到 `AXTable`/`AXScrollArea`/`AXRadioButton` 等，证明探针有分辨力 |
+| 观测完整性 | `truncated=0`、`readErrors=0` |
 
-**归因更正（2026-12-10 复核）**：上一版把这条归成「我这个会话拿不到任何应用的窗口级 AX」，
-依据是 System Events 连 Finder 也取不到窗口。**那个依据只覆盖 System Events 这一条路**——
-换成纯 CF API（`AXUIElementCopyAttributeValue` + `CFEqual`）后，Finder 的窗口能正常读到：
-role `AXScrollArea`、`CFEqual == false`；TextEdit 未开窗时是 0 项。所以**探针有分辨力**，
-这条不是会话限制，**是这个应用不向 AX 暴露自己的窗口**：它的 `AXWindows` 返回的是
-应用元素本身（`CFEqual == true`）。`AXIsProcessTrusted()` 也确认为 `true`。
+所以 **AX 这一层不是缺口**。仍未验的是朗读质量本身：VoiceOver 念得顺不顺、分组是否读得出名字与数量、
+长文与列表的漫游体验——这些只能人耳判断，节点计数替代不了。
 
-顺带纠正一个由此产生的判据缺陷：既然 `AXWindows` 恒返回应用自身，
-「`AXWindows` 数量 ≥ 1」就**永远成立**，不能当「窗口真的存在」的证据。
+**怎么做这件事的取证（可复跑，不需要真人）**：
 
-实测对照（同一时刻、同一进程，2026-12-10）：
+```sh
+python3 tools/check_ax_content_exposure.py --app <解出的 .app>
+```
+
+`--app` 必填：工具只观察它自己启动的隔离实例（独立数据根、按 PID 定位），
+不会读到你正在用的那个库。输出会给出非菜单节点数、命中点与文案条数；
+对照失效、窗口没出现、观测被截断时它记 SKIP（exit 2），**不会**记成通过。
+
+**⚠️ 这一项仍请你认真做**，只是关注点变了：不是「能不能读到」，而是「读到的东西能不能用」。
+读不出名字、或者只能念出「按钮」时，把「用 VO 走到侧栏第一项时它念了什么」原话告诉我。
+
+> **两次归因都错了，记录在此避免重走**：
+> ① 最先写「AX 服务正常、是该应用不暴露窗口」——依据是 `AXWindows` 返回的元素 `CFEqual(app, win) == true`。
+> 那个现象**复现不出来**：窗口就绪后 `AXWindows` 返回的是真 `AXWindow`（`CFEqual == false`）；
+> 窗口未出现时则是 0 项。旧样本读到的「应用自身」来自「窗口还没出现」那一刻。
+> ② 随后写「是本会话拿不到窗口级 AX」——依据是 System Events 连 Finder 也报 -1719。
+> 那条依据只覆盖 System Events 这一条路。
+> ③ 最后写成「这个应用不向 AX 暴露内容、根因在 Wails v3.1.0 壳」——**这条不成立**。真正的原因是取证工具自身：
+> 旧探针没有元素身份去重，沿「应用→菜单栏→菜单项→菜单」的环下钻，先在菜单子树里烧尽 5000 节点预算然后截断，
+> 却**仍然退出 0**；判定脚本又固定等 6 秒就取样，而实测窗口出现要约 12 秒，于是采到的是「只有菜单栏」那一刻。
+> 两次失败叠在一起，产出了「界面没有内容节点」这个看起来很像结论的假象。
+> 现在探针按 `CFHash`+`CFEqual` 去重、截断/读失败一律 exit 3、`--app` 必填并在取样时重新确认窗口存在。
+
+**顺带纠正一个判据缺陷**：既然窗口未出现时 `AXWindows` 会是 0 或返回应用自身，
+「`AXWindows` 数量 ≥ 1」就不能当「窗口真的存在」的证据。窗口存在性统一走 CG `onScreenOnly`：
 
 | 状态 | 旧判据 `AXWindows` | 新判据 CG `onScreenOnly` |
 | --- | --- | --- |
-| 窗口可见 | `count=1` | `cgcount=1` |
+| 窗口就绪 | `count=1`（真 `AXWindow`） | `cgcount=1` |
+| 窗口没出现（进程仍在） | `count=0` | `cgcount=0` |
 | 按「Hide KnowFlick」隐藏后（进程仍在） | `count=1` ← **判错** | `cgcount=0` ← 判对 |
-| 未开窗的 TextEdit | `count=0` | `cgcount=0` |
 
-中间那一行就是判据失效的证据：窗口已经不在屏幕上，旧判据仍报 1。
+中间那一行是「AX 读数不能证明窗口存在」的直接证据；最后一行是历史样本里 `AXWindows` 仍报 1 的来源。
 `tools/verify_macos_acceptance.sh` 已改用 CG 层，反向用例写在脚本头部注释里。
 
-> 我先前两版文档分别写过「AX 服务正常、是该应用的问题」和「是本会话拿不到窗口级 AX」——
-> **两版都不对**，上一版错在只用 System Events 就下了会话级结论。已按上面的对照重写。
+（代码侧：前端有 17 项无障碍自动化检查，见 `docs/UI_TASTE_USABILITY_2026-10-20.md`；
+但那验的是 DOM 属性，不等于 VoiceOver 真的念得顺。）
 
-> ⚠️ **这条同时是一个待确认的产品问题**：如果安装版应用真的不向 AX 暴露窗口内容，
-> VoiceOver 很可能读不到界面（它读的就是这棵树）。所以这一项请你**认真做**，
-> 不是走形式——读不出名字时，把「用 VO 走到侧栏第一项时它念了什么」原话告诉我。
+**对历史记录的影响**：`docs/product/MAC_POLISH_PLAN.md` 记着 2026-12-02 用 AX 读到过窗口坐标
+（`150,120 / 900,600`）——与本次复测一致：窗口就绪后窗口级 AX 是能读到的。历史那条不改。
 
-（代码侧该做的已经做了：前端有 17 项无障碍自动化检查，见
-`docs/UI_TASTE_USABILITY_2026-10-20.md`；但那验的是 DOM 属性，不等于 VoiceOver 真的念得顺。）
-
-**对历史记录的影响**：`docs/product/MAC_POLISH_PLAN.md` 里记着 2026-12-02 用 AX 读到过窗口坐标
-（`150,120 / 900,600`）——那说明当时窗口级 AX 是可读的（可能走的是别的读法）。
-今天用 `AXWindows` 拿不到窗口（拿到的是应用自身），`CG` 层仍能看到真实窗口。
-历史那条记录不改（当时确实测到过），但**当前状态以这里为准**。
 
 ## 5. 中文标点挤压（眼判）
 

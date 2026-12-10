@@ -380,9 +380,10 @@ fi
   # 留下 PPID 已变 1、握着单实例锁 8 小时的孤儿；`--reinstall-only` 当时还整段跳过清理。
   # 用例用真进程钉住这两条（忽略 TERM 的进程只能被兜底 KILL 结束），不需要启动应用。
   python3 -m unittest discover -s tools -p test_verify_macos_acceptance.py
-  # 「VoiceOver 读不到界面」是 rc3 的已知限制第 5 条。判据本身离线可验（菜单节点不计入内容、
-  # 有内容节点时必须报警）；真机那一步（真起 .app 读 AX）在工具里，需要 mac + 已构建产物，
-  # 由验收索引手动跑。
+  # 可访问性：2026-12-10 复测确认界面内容**确实**对 AX 暴露（此前「读不到」的结论已收回）。
+  # 这里只跑**离线**判据自检（打桩探针输出，钉住五种结局：对照失效/无窗口/截断记 SKIP、
+  # 真未暴露报红、已暴露通过）。真机那条要 macOS + 已构建 .app + 辅助功能权限，
+  # 写在验收索引里手动跑：python3 tools/check_ax_content_exposure.py --app <解出的 .app>
   python3 tools/test_check_ax_content_exposure.py
   # 底图清单与文件必须一一对应：themeImageUrl 直接拼 /bg/<key>.webp，缺文件不会报错，
   # 只在运行时得到一个 404 和空背景；反过来多一张没人用的 webp 只是白占安装包体积。

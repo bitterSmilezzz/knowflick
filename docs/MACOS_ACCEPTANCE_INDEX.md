@@ -7,7 +7,7 @@
 
 | 工具 | 命令 | 证明什么 | 不能证明什么 |
 | --- | --- | --- | --- |
-| 安装/首启/单实例/品牌/许可 | `./tools/verify_macos_acceptance.sh --dmg <安装包>` | DMG 能装、签名有效、隔离首启建库（`quick_check=ok`、`user_version=1`）、单实例含窗口、app 名与许可随包 | ⌥Space 真键盘、Finder 拖放、VoiceOver、标点排印（本会话拿不到窗口级 AX，记 SKIP） |
+| 安装/首启/单实例/品牌/许可 | `./tools/verify_macos_acceptance.sh --dmg <安装包>` | DMG 能装、签名有效、隔离首启建库（`quick_check=ok`、`user_version=1`）、单实例含窗口、app 名与许可随包 | ⌥Space 真键盘、Finder 拖放、VoiceOver 朗读质量、标点排印（这四项需真人；窗口存在性已改走 CG，AX 暴露另有可复跑判据） |
 | 同上：**退出码怎么读** | 同上 | `0`=全通过、`1`=有失败、**`2`=通过但含跳过**（不是失败，也不是全通过） | 只看 `EXIT≠0` 会记成失败；只看 `PASS` 会把两个 SKIP 当成验过了 |
 | **无签名安装指南（可自动化那条）** | `python3 tools/verify_unsigned_install.py --dmg <安装包>` | 打上浏览器下载的隔离属性后 `spctl` 判 rejected；`xattr -dr com.apple.quarantine` 之后应用**能启动并建库** | 右键「打开」与「系统设置 → 仍要打开」两条 GUI 路径（需真人点系统弹窗）；`spctl` 清掉隔离属性后仍 rejected 属正常，不代表装不上 |
 | 单实例（独立入口） | `./tools/verify_single_instance_macos.sh` | 组装最小 `.app`，断言第二实例快速退出且只剩一个进程（与被测对象一致） | 窗口是否被前置（macOS 14+ 弃用了强制激活，自动化里 frontmost 不保证切换） |
@@ -25,7 +25,7 @@
 | 无遥测（结构） | `python3 tools/check_no_telemetry.py` | 生产代码里没有硬编码的名单外上报端点 | 本仓请求目标都是变量，它**看不到**——跑绿时会明说「本次没有可比对的字面量」 |
 | **无遥测（运行时）** | `python3 tools/verify_no_network_on_start.py --app <解出的 .app>` | 用隔离数据根启动安装包，每秒采样进程实际建立的连接；**实测 20 次采样、零条非回环连接**。先做对照：对已知在监听的进程跑同一命令，测不到就判「观测方法失效」而不是「应用很干净」 | 用户配置模型 / IMAP / WebDAV 之后的连接（那时联网是预期行为）、依赖库内部短连接、流量层面。与上一条是**两种不同证据** |
 | **隐私承诺（结构与自动更新）** | `python3 tools/check_no_auto_update.py` | 打包配置与生产代码里没有更新 feed 键、自动更新依赖（Sparkle / autoUpdater）或广告 SDK；实测扫 835 个文件零命中 | 运行时动态引入、依赖库内部行为、流量层面 |
-| **可访问性：界面是否对 AX 暴露** | `python3 tools/check_ax_content_exposure.py` | 先读对照应用（Finder）证明探针有分辨力（实测 135 个内容节点），再读 KnowFlick：**内容节点为 0**，与 rc3 已知限制第 5 条（VoiceOver 读不到界面）一致。探针命令也单独可用：`tools/ax_probe_macos.swift <bundleId> axtree` | 不证明键盘可达性（那走 WebView 内部焦点，不受影响）；不覆盖 VoiceOver 真的念得顺不顺（需真人走一遍）；对照失效时本工具记 SKIP 而不是通过 |
+| **可访问性：界面是否对 AX 暴露** | `python3 tools/check_ax_content_exposure.py --app <解出的 .app>` | 先读对照应用（Finder）证明探针有分辨力且观测完整，再读被测应用：**2026-12-10 复测确认界面内容已暴露**（非菜单节点 58–59 个，含 `AXWindow`/`AXWebArea`/`AXButton`/`AXStaticText`；5 个采样点的祖先链都落在 `AXWebArea` 内；界面文案可读出 ≥25 条）。`--app` 必填、只观察自己启动的隔离实例；探针也可单独跑：`tools/ax_probe_macos.swift pid:<PID> axtree`（另有 `selftest`/`hit`/`attrs`/`labels`） | 不证明 VoiceOver 念得顺、也不证明键盘可达性（那两项需真人走查）；对照失效 / 窗口没出现 / 观测被截断一律记 SKIP 而不是通过；节点计数是定性证据，不同版本的绝对值会变 |
 
 ## 二、需要外部条件（有前提才跑）
 
