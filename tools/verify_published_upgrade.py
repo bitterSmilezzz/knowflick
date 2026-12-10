@@ -22,6 +22,7 @@
     --new-binary apps/workbench-go/bin/knowflick
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -96,10 +97,35 @@ def build_old_library(binary: Path, data_root: Path, timeout: int) -> Path:
     process = subprocess.Popen([str(binary)], env=env,
                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     db = data_root / "store" / "knowflick.db"
-    # 等库出现：老版本首启会自己建库，但 GUI 起得比建库慢也说不定，两边都等。
-    for _ in range(timeout * 4):
-        if db.exists() and db.stat().st_size > 0:
-            break
+
+    def table_count() -> int:
+        """当前库里的用户表数量；库还不存在或读不了时返回 -1。"""
+        if not db.exists():
+            return -1
+        try:
+            with contextlib.closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
+                return conn.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                ).fetchone()[0]
+        except sqlite3.DatabaseError:
+            return -1
+
+    # **等建库稳定，不是等文件出现**（2026-12-11 修）。
+    # 老版本首启是分批建表的：文件刚出现时可能只建了核心表，后面的迁移还没跑。
+    # 原来「一看到文件就 terminate」，于是同一个 tag 三次跑出 29 / 30 / 45 张表——
+    # 拿一个被半路截断的库去做升级对比，「升级前后一致」也就没有意义了。
+    # 判据改成：表数连续两次采样相同、且大于 0，才认为建库停下来了。
+    last = -1
+    stable = 0
+    for _ in range(timeout * 8):
+        current = table_count()
+        if current > 0 and current == last:
+            stable += 1
+            if stable >= 2:
+                break
+        else:
+            stable = 0
+        last = current
         if process.poll() is not None:
             break
         subprocess.run(["sleep", "0.25"], check=False)
@@ -215,14 +241,88 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+WORKBENCH_TAG_PREFIX = "workbench-v"
+
+
+def published_tags(timeout: int = 120) -> list[str]:
+    """列出所有已发布的 workbench tag（含 dmg 附件），按语义版本从旧到新。
+
+    为什么用 gh release list 而不是 git tag：要验的是**已发布产物**，只有 release 里
+    带 dmg 附件的 tag 才有意义；本机 git tag 可能包含从未发出去的。
+    """
+    result = subprocess.run(
+        ["gh", "release", "list", "--limit", "100", "--json", "tagName,isDraft"],
+        capture_output=True, text=True, timeout=timeout,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"读取发布列表失败（本机需 gh 已登录）：{result.stderr.strip()[:200]}")
+    try:
+        rows = json.loads(result.stdout)
+    except ValueError as error:
+        raise RuntimeError(f"发布列表不是 JSON：{error}") from error
+    tags = [row["tagName"] for row in rows
+            if isinstance(row, dict) and row.get("tagName", "").startswith(WORKBENCH_TAG_PREFIX)
+            and not row.get("isDraft")]
+    if not tags:
+        raise RuntimeError("没有找到任何已发布的 workbench tag")
+    # workbench-v0.1.0 < workbench-v0.9.0-rc1 < workbench-v0.9.0-rc2：按数字段排序，
+    # 让输出顺序与「用户升级跨度」一致（越老的排前面）。
+    def key(tag: str) -> tuple:
+        parts = tag[len(WORKBENCH_TAG_PREFIX):].replace("-rc", ".999.").split(".")
+        return tuple(int(part) if part.isdigit() else 0 for part in parts)
+
+    return sorted(tags, key=key)
+
+
+def run_all_tags(new_binary: str, cache: str) -> int:
+    """逐个已发布 tag 跑一遍升级回归。任一失败即整体失败——不做「多数通过就算过」。
+
+    为什么不并行：每个 tag 都要解包一个 app、建一个库，并行会把磁盘与 CPU 打满，
+    反而拉长总时长；而且失败时的日志会交错，看不清是哪一版坏的。
+    """
+    try:
+        tags = published_tags()
+    except RuntimeError as error:
+        emit(f"::error::{error}", file=sys.stderr)
+        return 1
+    emit(f"对 {len(tags)} 个已发布版本各跑一遍升级回归：" + "、".join(tags))
+    failed: list[str] = []
+    for tag in tags:
+        emit(f"—— {tag} ——")
+        # **必须透传子进程输出**（2026-12-11 修）：第一次实跑时这里没转发，
+        # 结果 --all-tags 只打出一句「某版本未通过」，失败原因全被吞掉，等于没法排查。
+        # 逐版输出用 —— tag —— 分隔，读者能直接看到是哪一版、坏在哪一步。
+        # **不捕获输出**＝直接继承父进程的 stdout/stderr，读者能实时看到每一版跑到哪、
+        # 坏在哪一步。第一版这里没设任何输出参数却以为已经透传，结果 --all-tags 只打出
+        # 一句「某版本未通过」，失败原因全被吞掉，等于没法排查（2026-12-11 实测）。
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), "--from-tag", tag,
+             "--new-binary", new_binary, "--cache", cache],
+            timeout=1800,
+        )
+        if result.returncode != 0:
+            failed.append(tag)
+    if failed:
+        emit(f"::error::以下已发布版本升级回归未通过：" + "、".join(failed), file=sys.stderr)
+        return 1
+    emit(f"全部 {len(tags)} 个已发布版本的升级回归均通过")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="从已发布版本升级到当前版本的回归")
     parser.add_argument("--from-tag", default="workbench-v0.1.0", help="已发布的老版本 tag")
+    parser.add_argument("--all-tags", action="store_true",
+                        help="遍历**所有**已发布的 workbench tag 各跑一遍（任一失败即整体失败）。"
+                             "发布前用它一次覆盖全部历史版本，而不是只验一个。")
     parser.add_argument("--new-binary", required=True, help="当前发布产物的二进制")
     parser.add_argument("--cache", default=str(ROOT / ".scratch" / "published-upgrade"),
                         help="DMG 与解包缓存目录（可重复使用）")
     parser.add_argument("--keep", action="store_true", help="保留临时库与解包产物")
     args = parser.parse_args()
+
+    if args.all_tags:
+        return run_all_tags(args.new_binary, args.cache)
 
     new_binary = Path(os.path.expanduser(args.new_binary)).resolve()
     if not os.access(new_binary, os.X_OK):
