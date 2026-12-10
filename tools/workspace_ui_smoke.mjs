@@ -187,17 +187,23 @@ try {
   await check('JSON.parse(localStorage.getItem("knowflick.searchHistory.v1")||"[]")[0] === "记忆"', "search history survives reload");
   await browser("click", '[aria-label="搜索知识库"]');
   await check('document.querySelector(".ws-search-history")?.innerText.includes("记忆")', "saved search history reopens from the search box");
-  // 「清空最近搜索」现在会弹 window.confirm（不可撤销）。浏览器自动化点不了原生确认框，
-  // 所以在**同一次 eval 里**装存根并点击：分开两条命令时中间的重渲染会把它换回原生的
-  // （本仓 settings_plugins_smoke 实测过：分开写计数恒为 0）。
-  // 并断言存根真的被调用过——否则分不清「产品没确认」与「测试自己吞掉了」。
+  // 「清空最近搜索」现在会弹 window.confirm（不可撤销）。
+  //
+  // 三条路都试过，只有第三条能同时在本机与 CI 通过：
+  // ① 直接 `browser("click", …)`：**click 会一直等对话框被解决**，命令被 SIGTERM
+  //    （CLI 报 Command failed: ... click ...），CI 上就是这么红的；
+  // ② 先 click 再 `dialog accept`：同样卡在 ①，永远等不到 accept；
+  // ③ 在**同一次 eval** 里装存根并点击：命令立刻返回，随后断言存根确实被调用过。
+  //    存根不是在替产品「吞掉」确认——断言会核对调用次数与文案，产品没弹就会红。
+  //
+  // 云端那轮（run 48455672890 / 9548019d）红的原因正是当时这里还是 ①。
   await browser(
     "eval",
-    "(()=>{window.__clearedConfirms=0;window.confirm=(m)=>{window.__clearedConfirms++;window.__clearMsg=m;return true};" +
+    "(()=>{window.__clearConfirms=0;window.__clearMsg='';window.confirm=(m)=>{window.__clearConfirms++;window.__clearMsg=m;return true};" +
       "const b=document.querySelector('.ws-search-history-head button');if(!b)return 'NO_BUTTON';b.click();return 'clicked'})()"
   );
-  await check("window.__clearedConfirms >= 1", "清空最近搜索前弹了确认");
-  await check("typeof window.__clearMsg === 'string' && window.__clearMsg.includes('无法恢复')", "确认文案说明清空后无法恢复");
+  await check("window.__clearConfirms >= 1", "清空最近搜索前弹了确认（不可逆动作不静默执行）");
+  await check("window.__clearMsg.includes('无法恢复')", "确认文案说明清空后无法恢复");
   await check('JSON.parse(localStorage.getItem("knowflick.searchHistory.v1")||"[]").length === 0', "recent searches can be cleared");
   // 清空之后重新聚焦搜索框，最近搜索不该又冒出来。
   //
