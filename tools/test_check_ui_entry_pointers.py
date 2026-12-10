@@ -27,6 +27,45 @@ def run_guard() -> int:
     return 1 if issues else 0
 
 
+def test_menu_parsing_is_not_empty() -> list[str]:
+    """解析结果必须真的读到东西——空字典会让下面每条指路都成误报。"""
+    issues = []
+    items = checker.menu_items()
+    if not items:
+        issues.append("menu_items() 解析为空：菜单源读不到，守卫无法判定")
+    total = sum(len(v) for v in items.values())
+    if total < 8:
+        issues.append(f"menu_items() 只解析到 {total} 项，明显偏少（源码结构可能变了）")
+    for name in ("文件", "视图", "帮助"):
+        if name not in items:
+            issues.append(f"解析结果里缺「{name}」菜单")
+    if "记录" not in items.get("文件", set()):
+        issues.append("「文件」菜单里没解析到「记录」——解析规则可能失效")
+    return issues
+
+
+def test_menu_source_removal_is_reported() -> list[str]:
+    """把菜单源临时移走：必须报红（解析不出菜单 != 菜单里什么都没有）。"""
+    issues = []
+    table = checker.GO_DIR / "shortcut_table.go"
+    service = checker.GO_DIR / "menu_service.go"
+    backups = []
+    try:
+        for path in (table, service):
+            if path.exists():
+                dst = path.with_suffix(".go.bak")
+                path.rename(dst)
+                backups.append((path, dst))
+        found, _ = checker.problems()
+        if not found:
+            issues.append("菜单源被移走后仍报通过——解析失败被当成「菜单里没有这一项」放过了")
+    finally:
+        for path, dst in backups:
+            if dst.exists():
+                dst.rename(path)
+    return issues
+
+
 def main() -> int:
     failures = []
     if TARGET.exists():
@@ -36,6 +75,8 @@ def main() -> int:
     try:
         if run_guard() != 0:
             failures.append("基线不干净：修好之前的写法应当无问题")
+        failures.extend(test_menu_parsing_is_not_empty())
+        failures.extend(test_menu_source_removal_is_reported())
         for name, body in MUTATIONS.items():
             TARGET.write_text(body, encoding="utf-8")
             if run_guard() == 0:

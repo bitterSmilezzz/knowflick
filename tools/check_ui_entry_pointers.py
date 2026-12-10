@@ -37,19 +37,50 @@ POINTER = re.compile(r"(?:从|在)(?P<where>[^，。；：、]{0,12}?(?:菜单|�
 # 扫描范围：界面文案（.ts/.tsx）与宿主文案（.go）。
 SCAN_GLOBS = ("apps/workbench/src/**/*.ts", "apps/workbench/src/**/*.tsx", "apps/workbench-go/**/*.go")
 
-# 「某菜单」→ 该菜单里真实存在的项（由 menu_service.go + shortcut_table.go 决定）。
-# 这里不自动解析 Go 结构：自动解析失败时会静默放过，而本守卫的意义正是别放过。
-# 改动菜单时必须同时改这里——check_shortcut_parity.py 会盯着表与菜单一致，
-# 本守卫盯着「文案指的菜单项在那张表里」。
-MENU_ITEMS = {
-    "文件": {"记录", "导入文件…", "导出备份…"},
-    "编辑": {"Undo", "Redo", "Cut", "Copy", "Paste", "Delete", "Select All", "查找…"},
-    "视图": {"搜索…", "收件箱", "全部知识", "知识测验", "显示/隐藏侧栏"},
-    "窗口": {"Minimize", "Zoom", "Bring All to Front"},
-    "帮助": {"隐私与数据说明", "第三方组件与许可", "关于 KnowFlick"},
-    "KnowFlick": {"About KnowFlick", "设置…", "Hide KnowFlick", "Quit KnowFlick"},
-    "应用": {"About KnowFlick", "设置…", "Hide KnowFlick", "Quit KnowFlick"},
+# 「某菜单」→ 该菜单里真实存在的项：**从 Go 源码解析，不手写清单**。
+#
+# 2026-12-10 采纳复核意见改了这里。原先是一份手写字典，问题是它会在菜单改名/换措辞后
+# 与源码脱节——而本守卫的语义正是「文案指的菜单项真的存在」，清单一旦过期它就静默误判
+# （要么放过不存在的项，要么把存在的判成不存在）。
+# 现在解析 shortcut_table.go 的 Label + Menu 分组，以及 menu_service.go 的
+# AddSubmenu("…") / XxxMenu.Add("…")。
+# 解析不出任何菜单时由调用方报红，不能当成「菜单里什么都没有」——
+# 那会让各处指路全部变成误报，反而掩盖真正的问题。
+MENU_GROUP_TO_NAME = {
+    "menuApp": "KnowFlick",
+    "menuFile": "文件",
+    "menuEdit": "编辑",
+    "menuView": "视图",
 }
+
+
+def menu_items() -> dict[str, set[str]]:
+    """从 Go 源码解析每个子菜单下的真实项。"""
+    items: dict[str, set[str]] = {}
+    table = GO_DIR / "shortcut_table.go"
+    if table.is_file():
+        label_re = re.compile(r'Label:\s*"([^"]+)"')
+        group_re = re.compile(r"Menu:\s*(menu[A-Za-z]+)")
+        for line in table.read_text(encoding="utf-8").splitlines():
+            label = label_re.search(line)
+            group = group_re.search(line)
+            if label and group:
+                name = MENU_GROUP_TO_NAME.get(group.group(1))
+                if name:
+                    items.setdefault(name, set()).add(label.group(1))
+    service = GO_DIR / "menu_service.go"
+    if service.is_file():
+        text = service.read_text(encoding="utf-8")
+        declared: dict[str, str] = {}
+        submenu_re = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*[A-Za-z_][A-Za-z0-9_]*\.AddSubmenu\("(.*?)"\)')
+        for m in submenu_re.finditer(text):
+            declared[m.group(1)] = m.group(2)
+        add_re = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*Add\("(.*?)"\)')
+        for m in add_re.finditer(text):
+            var = m.group(1)
+            if var in declared:
+                items.setdefault(declared[var], set()).add(m.group(2))
+    return items
 
 # 「托盘」是否已实现：扫 Go 源码里 Wails 的托盘 API。
 TRAY_API = re.compile(r"SystemTray|NewSystemTray|SetSystemTray|systray")
@@ -102,6 +133,22 @@ def problems() -> tuple[list[str], int]:
     hits, skipped = scan_files()
     issues: list[str] = []
     has_tray = tray_implemented()
+    known_menus = menu_items()
+    # 解析不出菜单时立刻报红：空清单会让下面每条「从 X 菜单…」都判成不存在，
+    # 满屏误报比漏报更容易被无视——所以这里显式区分「解析失败」与「菜单里真没有」。
+    if not known_menus:
+        issues.append(
+            "从 apps/workbench-go 解析不出任何菜单项（shortcut_table.go / menu_service.go 都被搬走或改名了？）"
+            "——本守卫无法判定菜单指路，按失败处理"
+        )
+        return issues, skipped
+    # 「应用菜单」这类说法指的就是 macOS 那个 KnowFlick 应用菜单：容器名不在解析结果里，
+    # 但语义上是它。这里登记别名，否则「请从应用菜单打开胶囊」这种错话会被静默放过
+    # （2026-12-10 反向自检实测：不做别名时，该变异没有被抓到）。
+    aliases = {"应用": "KnowFlick", "App": "KnowFlick", "应用菜单": "KnowFlick"}
+    for alias, real in aliases.items():
+        if real in known_menus:
+            known_menus.setdefault(alias, known_menus[real])
     for rel, line_no, desc in hits:
         where, what = desc.split(" → ", 1)
         # 1) 托盘：没实现就必须是「没有托盘」的否定句，不能是「从托盘打开」。
@@ -109,7 +156,7 @@ def problems() -> tuple[list[str], int]:
             issues.append(f"{rel}:{line_no} 指向系统托盘（「{desc}」），但 Go 壳没有任何托盘实现")
             continue
         # 2) 菜单：容器名可辨识时，其后的动作必须在该菜单的真实项里。
-        for menu_name, items in MENU_ITEMS.items():
+        for menu_name, items in known_menus.items():
             if menu_name in where:
                 if not any(item in what or what in item for item in items):
                     issues.append(
