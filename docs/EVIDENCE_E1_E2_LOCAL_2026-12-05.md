@@ -1047,6 +1047,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `71d08270`（2026-12-10） | [48431281479](https://github.com/bitterSmilezzz/knowflick/actions/runs/48431281479) | 第一百零六轮**四项全绿**（纠正真人验收单第 6 节描述的功能不存在之后）。 |
 | `5f68678d`（2026-12-10） | [48434661311](https://github.com/bitterSmilezzz/knowflick/actions/runs/48434661311) | 第一百零七轮**四项全绿**（文档界面文案守卫 + 评分四档改正之后）。 |
 | `13616a41`（2026-12-10） | [48436476768](https://github.com/bitterSmilezzz/knowflick/actions/runs/48436476768) | 第一百零八轮**四项全绿**（真人单第 1 节去重 + 第 3 节「恢复确认」改正之后）。 |
+| `96d1a1c5`（2026-12-10） | [48536198644](https://github.com/bitterSmilezzz/knowflick/actions/runs/48536198644) | 第一百二十五轮四项全绿：用带真实 WAL 的隔离库复跑回滚与撤回步骤，故障注入证明整组移走必要；并把只拷主库必然失败收回为可能。 |
 | `38fb3857`（2026-12-10） | [48530718672](https://github.com/bitterSmilezzz/knowflick/actions/runs/48530718672) | 第一百二十四轮**四项全绿**：把「只换主库会被 WAL 覆盖」这条回滚前提固化成可复跑探针（含真对照组：WAL 覆盖期读 new、无 WAL 读 old），并改正安装指南里「可能」为实测的「必然」。 |
 | `7fb7d9c8`（2026-12-10） | [48526530509](https://github.com/bitterSmilezzz/knowflick/actions/runs/48526530509) | 第一百二十三轮**四项全绿**：证据守卫补上 conclusion 校验（此前只比对祖先关系，答不了「那一轮是否通过」）；新增结论判据自检覆盖 failure/cancelled 与四类如实失败记录不误报。 |
 | `059b9e15`（2026-12-10） | [48520611100](https://github.com/bitterSmilezzz/knowflick/actions/runs/48520611100) | 第一百二十二轮**四项全绿**：体积/内存基线的阈值收紧（120 → 48 MB，实测 36.8–38）并把误名的 --max-rss-mb 改为 --max-footprint-mb（旧名兼容）；新增阈值自检。 |
