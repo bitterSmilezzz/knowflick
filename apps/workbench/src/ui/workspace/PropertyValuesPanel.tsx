@@ -15,6 +15,7 @@ import { inShell } from "../../shell/platform";
 import {
   editableProperties,
   inputToValue,
+  missingTargetsHint,
   valueToInput,
   type PropertyKind,
 } from "../../domain/propertyValues";
@@ -31,6 +32,8 @@ export function PropertyValuesPanel({ noteId }: Props) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  /** 关系字段 → 指向已不存在目标的 id 列表（Go 侧读取时标注）。 */
+  const [missingTargets, setMissingTargets] = useState<Record<string, string[]>>({});
   const desktop = inShell();
 
   const load = useCallback(async () => {
@@ -39,13 +42,19 @@ export function PropertyValuesPanel({ noteId }: Props) {
       const [all, rows] = await Promise.all([listNoteProperties(), listNotePropertyValues(noteId)]);
       setDefs(all);
       const next: Record<string, string> = {};
+      const missing: Record<string, string[]> = {};
       for (const row of rows) {
         const def = all.find((item) => item.id === row.propertyId);
         // valueJson 从 Go 侧来是 RawMessage：可能是字符串化的 JSON，也可能是原值。
         const raw = typeof row.valueJson === "string" ? safeParse(row.valueJson) : row.valueJson;
         if (def) next[def.id] = valueToInput(def.kind as PropertyKind, raw);
+        // 缺失目标只影响提示文案，不改输入框里的值——值必须保持原样可编辑。
+        if (row.missingRelationIds && row.missingRelationIds.length > 0) {
+          missing[row.propertyId] = row.missingRelationIds;
+        }
       }
       setDraft(next);
+      setMissingTargets(missing);
     } catch (err) {
       setError(`读取属性失败：${userError(err)}`);
     }
@@ -101,6 +110,15 @@ export function PropertyValuesPanel({ noteId }: Props) {
               <button type="button" className="ws-md-note-link" disabled={busy === def.id} onClick={() => void saveOne(def)}>
                 保存
               </button>
+              {(() => {
+                const hint = missingTargetsHint(missingTargets[def.id]);
+                if (!hint) return null;
+                return (
+                  <p className="ws-hint" data-missing-targets={missingTargets[def.id].join(",")} role="status" style={{ margin: "2px 0 0" }}>
+                    {hint}
+                  </p>
+                );
+              })()}
             </li>
           ))}
         </ul>

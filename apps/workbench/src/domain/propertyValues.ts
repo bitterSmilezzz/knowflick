@@ -21,6 +21,23 @@ export interface PropertyValueRow {
   noteId: string;
   propertyId: string;
   valueJson: unknown;
+  /** Go 侧读取时标注：关系字段里指向已不存在目标的 id。缺省表示全部存在。 */
+  missingRelationIds?: string[];
+}
+
+/**
+ * 缺失目标 → 界面提示文案；没有缺失时返回空串（界面据此不渲染）。
+ *
+ * 为什么放在这里而不是组件里：组件在浏览器体验下不渲染、且在静态渲染里
+ * `useEffect` 不跑，规则埋在组件里等于没有回归。这里是纯函数，可单测。
+ *
+ * 措辞要同时说明两件事：**哪些目标没了**，以及**值没有被改写**
+ * （后者是规格的承诺：改写会让「目标恢复」永远复原不了）。
+ */
+export function missingTargetsHint(ids: readonly string[] | undefined): string {
+  const list = (ids ?? []).map((id) => id.trim()).filter(Boolean);
+  if (list.length === 0) return "";
+  return `关联目标已不存在：${list.join("、")}（值没有被改写，目标恢复后会消失）`;
 }
 
 /** 公式字段是只读的：不在检查器里给输入框，避免用户以为能改。 */

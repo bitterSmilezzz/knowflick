@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { editableProperties, filledPropertyCount, inputToValue, valueToInput, type PropertyDef } from "./propertyValues";
+import {
+  editableProperties,
+  filledPropertyCount,
+  inputToValue,
+  missingTargetsHint,
+  valueToInput,
+  type PropertyDef,
+} from "./propertyValues";
 
 const defs: PropertyDef[] = [
   { id: "p-title", name: "书名", kind: "text", optionsJson: [] },
@@ -67,5 +74,23 @@ describe("属性取值规则", () => {
 
   it("公式字段不接受输入：明确报只读，不是静默忽略", () => {
     expect(inputToValue("formula", "任何内容").error).toContain("只读");
+  });
+
+  it("关系目标缺失时给出提示，并写明值没被改写", () => {
+    const hint = missingTargetsHint(["note-gone"]);
+    expect(hint).toContain("note-gone");
+    // 「值没有被改写」是规格承诺：改写会让目标恢复永远复原不了，必须写在界面上。
+    expect(hint).toContain("没有被改写");
+  });
+
+  it("多个缺失目标逐个列出，不漏不并成一个", () => {
+    expect(missingTargetsHint(["a-gone", "b-gone"])).toContain("a-gone、b-gone");
+  });
+
+  it("没有缺失时不渲染任何提示（不能把正常关系标成已删除）", () => {
+    expect(missingTargetsHint([])).toBe("");
+    expect(missingTargetsHint(undefined)).toBe("");
+    // 全空白同样不该提示：宁可不说，也不要冤枉用户。
+    expect(missingTargetsHint(["  "])).toBe("");
   });
 });

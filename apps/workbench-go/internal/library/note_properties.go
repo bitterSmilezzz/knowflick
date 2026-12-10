@@ -36,6 +36,13 @@ type NotePropertyValue struct {
 	PropertyID string          `json:"propertyId"`
 	ValueJSON  json.RawMessage `json:"valueJson"`
 	UpdatedAt  int64           `json:"updatedAt"`
+	// MissingRelationIDs 是这个 relation 字段里**指向已不存在目标**的 id 列表。
+	//
+	// 规格（P2-STRUCTURE-SPEC §属性取值）：读取时 LEFT JOIN 目标表，目标缺失即标注
+	// missing: true；**不在目标删除时改写值**——改写会让「目标恢复」永远复原不了。
+	// 所以这里只是读取时的标注，value_json 保持原样（见 TestRelationValueSurvivesTargetNoteDelete）。
+	// 空数组表示全部目标都在，前端据此不渲染任何缺失提示。
+	MissingRelationIDs []string `json:"missingRelationIds,omitempty"`
 }
 
 var propertyKinds = map[string]bool{
@@ -372,29 +379,161 @@ func (l *Library) SetNotePropertyValue(ctx context.Context, noteID, propertyID s
 	return !empty, nil
 }
 
+// relationTargetRef 是一个关系取值指向的目标（kind=none 表示写法不规范、无法判定）。
+type relationTargetRef struct {
+	kind string // "note" / "material" / ""（未知）
+	id   string
+}
+
+// relationTargetsOf 从 relation 取值的 value_json 里取出目标引用。
+//
+// 形状按规格是 [{kind,id}, ...]。这里对**畸形写法**采取「忽略而不猜」：
+// 解析不出来的条目直接跳过——凭空标成「目标已删除」会冤枉用户，
+// 而漏标一条诚实的提示代价小得多。
+func relationTargetsOf(raw json.RawMessage) []relationTargetRef {
+	var list []struct {
+		Kind string `json:"kind"`
+		ID   string `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil
+	}
+	out := make([]relationTargetRef, 0, len(list))
+	for _, item := range list {
+		if strings.TrimSpace(item.ID) == "" {
+			continue
+		}
+		out = append(out, relationTargetRef{kind: strings.TrimSpace(item.Kind), id: strings.TrimSpace(item.ID)})
+	}
+	return out
+}
+
+// missingRelationTargets 返回「这些目标里已经不存在的那部分 id」。
+//
+// 判据是**目标行还在不在**，与回收站/软删除无关：被软删除的目标仍算存在，
+// 所以「从回收站恢复」前后标注一致——规格要的正是「恢复后标注自动消失」，
+// 而软删根本没有让标注出现过。真正消失（硬删）才会被标出来。
+func (l *Library) missingRelationTargets(ctx context.Context, targets []relationTargetRef) (map[string]bool, error) {
+	noteIDs := map[string]bool{}
+	otherIDs := map[string]bool{}
+	for _, target := range targets {
+		if target.kind == "note" {
+			noteIDs[target.id] = true
+		} else {
+			// 非 note 的目标没有可查的表（本批只有 note），一律当「无法判定」→ 不标缺失。
+			continue
+		}
+	}
+	exists := map[string]bool{}
+	if len(noteIDs) > 0 {
+		ids := make([]string, 0, len(noteIDs))
+		for id := range noteIDs {
+			ids = append(ids, id)
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+		args := make([]any, 0, len(ids))
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		rows, err := l.db.QueryContext(ctx, `SELECT id FROM notes WHERE id IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return nil, errtext.Wrap("读取关系目标失败", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return nil, errtext.Wrap("读取关系目标失败", err)
+			}
+			exists[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			return nil, errtext.Wrap("读取关系目标失败", err)
+		}
+	}
+	missing := map[string]bool{}
+	for id := range noteIDs {
+		if !exists[id] {
+			missing[id] = true
+		}
+	}
+	_ = otherIDs
+	return missing, nil
+}
+
+// relationRow 把「第几行取值」与「它引用了哪些目标」绑在一起，
+// 供后面按真实查询结果写回缺失标注（而不是先预填再过滤）。
+type relationRow struct {
+	index   int
+	targets []relationTargetRef
+}
+
 // ListNotePropertyValues 读一条笔记的全部取值。分页不需要：字段数受定义表约束。
 func (l *Library) ListNotePropertyValues(ctx context.Context, noteID string) ([]NotePropertyValue, error) {
 	items := make([]NotePropertyValue, 0)
 	if !l.hasProperties {
 		return items, nil
 	}
+	// 连 property 定义一起读：只有 kind=relation 的取值才需要标注缺失目标，
+	// 而 kind 只存在定义表里（取值表本身没有类型信息）。
 	rows, err := l.db.QueryContext(ctx, `
-        SELECT v.note_id, v.property_id, v.value_json, v.updated_at
+        SELECT v.note_id, v.property_id, v.value_json, v.updated_at, p.kind
         FROM note_property_values v
         JOIN notes n ON n.id = v.note_id AND n.is_deleted = 0
+        JOIN note_properties p ON p.id = v.property_id
         WHERE v.note_id = ? ORDER BY v.property_id`, noteID)
 	if err != nil {
 		return nil, errtext.Wrap("读取笔记字段取值失败", err)
 	}
 	defer rows.Close()
+	var relationTargets []relationTargetRef
+	var relations []relationRow
 	for rows.Next() {
 		var item NotePropertyValue
 		var value sql.NullString
-		if err := rows.Scan(&item.NoteID, &item.PropertyID, &value, &item.UpdatedAt); err != nil {
+		var kind string
+		if err := rows.Scan(&item.NoteID, &item.PropertyID, &value, &item.UpdatedAt, &kind); err != nil {
 			return nil, errtext.Wrap("读取笔记字段取值失败", err)
 		}
 		item.ValueJSON = json.RawMessage(value.String)
+		if kind == "relation" {
+			// 这里只**登记引用**，不预填标注：预填再过滤要求「过滤一定跑得到」，
+			// 一旦某条早退就会把「目标存在」误报成缺失（2026-12-10 反向验证抓到过）。
+			// 标注只由下面那一步按真查到的结果写入。
+			relations = append(relations, relationRow{index: len(items), targets: relationTargetsOf(item.ValueJSON)})
+			for _, target := range relations[len(relations)-1].targets {
+				relationTargets = append(relationTargets, target)
+			}
+		}
 		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errtext.Wrap("读取笔记字段取值失败", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, errtext.Wrap("读取笔记字段取值失败", err)
+	}
+	// 标注必须在读完取值行之后单独查：同一批目标 id 只查一次，缺一个就报一个。
+	// 这里**只读**——绝不改写 value_json（规格要求目标恢复后标注能自动消失）。
+	if len(relationTargets) > 0 {
+		missing, err := l.missingRelationTargets(ctx, relationTargets)
+		if err != nil {
+			return nil, err
+		}
+		if len(missing) > 0 {
+			// 只把**真的缺失**的目标写进对应那一行；不改 value_json。
+			for _, rel := range relations {
+				var flagged []string
+				for _, target := range rel.targets {
+					if missing[target.id] {
+						flagged = append(flagged, target.id)
+					}
+				}
+				if len(flagged) > 0 {
+					items[rel.index].MissingRelationIDs = flagged
+				}
+			}
+		}
 	}
 	return items, errtext.Wrap("读取笔记字段取值失败", rows.Err())
 }

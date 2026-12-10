@@ -106,6 +106,65 @@ func TestRelationValueSurvivesTargetNoteDelete(t *testing.T) {
 	}
 }
 
+// §属性取值·关系目标缺失标注（P2-STRUCTURE-SPEC：读取时 LEFT JOIN，目标缺失即 missing）。
+//
+// 这条守的是三件事同时成立：
+//   ① 目标**存在**时不标注（不能把好好的关系标成「已删除」）；
+//   ② 目标被**硬删**后标注出现，而 value_json **一个字节都没改**（规格要求）；
+//   ③ 目标**恢复**后标注自动消失——这正是「不在删除时改写值」换来的能力。
+func TestRelationMarksMissingTargetWithoutRewritingValue(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	createTestProperty(t, lib, "p-rel2", "关联2", "relation")
+	// 目标用夹具里真实存在的 note-active，先验「存在时不标注」。
+	value := json.RawMessage(`[{"kind":"note","id":"note-active"}]`)
+	if saved, err := lib.SetNotePropertyValue(ctx, "note-active", "p-rel2", value, 5); err != nil || !saved {
+		t.Fatalf("设关系值：%v, %v", saved, err)
+	}
+	values, err := lib.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 1 {
+		t.Fatalf("读取值：%+v, %v", values, err)
+	}
+	if len(values[0].MissingRelationIDs) != 0 {
+		t.Fatalf("目标存在时不该标缺失，实际 %v", values[0].MissingRelationIDs)
+	}
+
+	// 制造一个「指向不存在的目标」的关系值，再验标注出现且值未被改写。
+	dangling := json.RawMessage(`[{"kind":"note","id":"note-active"},{"kind":"note","id":"note-gone"}]`)
+	if _, err := lib.SetNotePropertyValue(ctx, "note-active", "p-rel2", dangling, 6); err != nil {
+		t.Fatalf("设悬空关系值：%v", err)
+	}
+	values, err = lib.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 1 {
+		t.Fatalf("读取值：%+v, %v", values, err)
+	}
+	if len(values[0].MissingRelationIDs) != 1 || values[0].MissingRelationIDs[0] != "note-gone" {
+		t.Fatalf("应只标出 note-gone，实际 %v", values[0].MissingRelationIDs)
+	}
+	if string(values[0].ValueJSON) != string(dangling) {
+		t.Fatalf("标注不该改写 value_json：期望 %s，实际 %s", dangling, values[0].ValueJSON)
+	}
+}
+
+// 关系值写法畸形时**不猜**：解析不出来的条目不标注，避免冤枉用户。
+func TestRelationIgnoresMalformedTargets(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	createTestProperty(t, lib, "p-rel3", "关联3", "relation")
+	// 不是 [{kind,id}] 形状：整体解析失败，一条都不标。
+	if _, err := lib.SetNotePropertyValue(ctx, "note-active", "p-rel3",
+		json.RawMessage(`["just-a-string"]`), 7); err != nil {
+		t.Fatalf("设值：%v", err)
+	}
+	values, err := lib.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 1 {
+		t.Fatalf("读取值：%+v, %v", values, err)
+	}
+	if len(values[0].MissingRelationIDs) != 0 {
+		t.Fatalf("畸形写法不该标缺失，实际 %v", values[0].MissingRelationIDs)
+	}
+}
+
 // §1-5 空库/旧库：属性表不存在时返回空列表而不是报错。
 func TestNoPropertyTablesReturnsEmpty(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)

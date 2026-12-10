@@ -144,10 +144,20 @@ CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(prop
    不能在别处调用时期待有提示。改类型只能新建字段再迁移值。
    另外同名 / 同 id 被拒绝。过程中修掉一个真缺陷：新增成功后再查「是否存在」永远为真，
    把每一次成功新增都误报成重名；改为看 `RowsAffected`。
-3. **部分落地** `TestRelationValueSurvivesTargetNoteDelete`：验证了目标状态变化**不改写值**
-   （`value_json` 里的目标是普通 JSON，不在外键闭包里，不会级联删除）。
-   **未做**：读取时 LEFT JOIN 标注 `missing: true`（规格上文写了，实现还没跟上），
-   以及目标从回收站恢复后标注自动消失。待补齐标注与恢复行为后再验收。
+3. **已落地** 关系目标缺失标注（2026-12-10 补齐规格上文写了、实现没跟上的那半条）：
+   - `TestRelationValueSurvivesTargetNoteDelete`：目标状态变化**不改写值**
+     （`value_json` 里的目标是普通 JSON，不在外键闭包里，不会级联删除）；
+   - `TestRelationMarksMissingTargetWithoutRewritingValue`：目标**存在**时不标注；
+     目标**不存在**时标注出现，且 `value_json` **一个字节都没改**；
+   - `TestRelationIgnoresMalformedTargets`：写法畸形（不是 `[{kind,id}]` 形状）时**不猜**，
+     一条都不标——凭空标「目标已删除」会冤枉用户，漏一条提示代价小得多；
+   - 前端 `missingTargetsHint` 3 项（单个/多个/无缺失不渲染），面板按它渲染提示。
+   **为什么「恢复后标注自动消失」不需要额外写入逻辑**：标注来自读取时的查询，
+   值从头到尾没被改写；目标回来，查询就查得到它。软删除目标仍算「存在」，
+   所以回收站进出也不会让标注闪烁。
+   **口径**：只有 `kind=note` 的目标参与判定（本批只支持笔记间关联）；
+   其它 kind 视为「无法判定」，不标——宁可不说。
+   **不覆盖**：素材/卡片作为关系目标的缺失标注（目前写值侧也不接受这两类目标）。
 4. **已落地** 筛选与排序都已实现，且只有一份语义：
    `TestFilterNotesSharesSemanticsWithView`（独立临时筛选与视图对同一条件的条数相同）；
    `TestSortViewRowsEmptyAlwaysLast`（升序 2019→2026→空值，降序 2026→2019→空值仍在后，

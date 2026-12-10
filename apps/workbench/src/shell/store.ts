@@ -1389,6 +1389,11 @@ export interface NotePropertyValue {
   propertyId: string;
   valueJson: unknown;
   updatedAt: number;
+  /**
+   * 关系字段里**指向已不存在目标**的 id 列表（Go 侧读取时标注，见 P2-STRUCTURE-SPEC）。
+   * 空或缺省表示全部目标都在。值本身不会被改写——目标恢复后标注会自动消失。
+   */
+  missingRelationIds?: string[];
 }
 export function listNoteProperties(): Promise<NoteProperty[]> { return invoke("property_list", {}); }
 export function createNoteProperty(input: { id: string; name: string; kind: PropertyKind; optionsJson?: string; formulaJson?: string }): Promise<void> {
