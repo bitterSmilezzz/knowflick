@@ -1066,6 +1066,12 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `6e1cf140`（2026-12-11） | [48643277609](https://github.com/bitterSmilezzz/knowflick/actions/runs/48643277609) | rc3 说明补记关系值行为变更：从 rc2 升级的用户会在保存时遇到**新报错**（形状不对当场拒绝），说明里必须有解释否则等于静默改行为。写明三处改动（保存校验 / 读取兼容旧形状 / 恢复规范化），并**明确不承诺**「升级会自动修好 rc2 里已丢掉的关联」——那些关系在 rc2 保存时就已成空值；把这次修复写成「已修复丢数据」会是假的。三个发布文档守卫 exit 0。 |
 | `a46ff302`（2026-12-11） | [48648214001](https://github.com/bitterSmilezzz/knowflick/actions/runs/48648214001) | 证据登记提交四项全绿（证据表 163 行全部核过）。 |
 | `c8d2bb42`（2026-12-11） | [48650592515](https://github.com/bitterSmilezzz/knowflick/actions/runs/48650592515) | 修正基线工具里两处旧归因（「本会话拿不到窗口级 AX，连 Finder 都 -1719」）：该句只覆盖 System Events 一条路径，纯 CF API 下 Finder 与窗口就绪后的被测应用都读得到；第二处还是**面向使用者的运行时输出**，会让人以为这台机器测不了冷启动。改为如实说法：不测是本工具没做，不是做不到。**同时实证 HEAD 可出包**：a46ff302 打包成功，DMG 14,004,740 字节、hdiutil verify 通过、隔离实例启动建库正常（schema 含 note_properties/note_property_values）、基线 DMG 13.4 MB 与物理占用 37 MB 均在阈值内。 |
+| HEAD `84884f51` 产物验收（2026-12-11） | 本机打包 `.scratch/head-package-3`（14,004,740 字节，`hdiutil verify` VALID） | **本轮新证据**：此前这些验收只对 rc2 旧包跑过。
+- `verify_macos_acceptance.sh --dmg` → 退出 2（含跳过，**不是失败**）：首启建库 `quick_check=ok`/`user_version=1` 通过、单实例含屏幕窗口通过；跳过「胶囊窗口可创建性（菜单无入口）」与「⌥Space 唤起（会话不接收注入快捷键）」；
+- `--reinstall-only` → 退出 0：重装前后笔记、卡片与数据库哈希一致、`integrity_check=ok`；
+- `verify_no_network_on_start.py` → 退出 0：先做对照证明观测有分辨力，再 12 次采样零非回环连接；
+- `verify_release_baseline.py` → 退出 0：DMG 13.4 MB、物理占用 37 MB 均在阈值内。
+仍属真人或外部条件：通知横幅、Finder 拖放、VoiceOver 朗读、标点挤压、业务闭环五步。 |
 | `70b2957a`（2026-12-10） | [48542962181](https://github.com/bitterSmilezzz/knowflick/actions/runs/48542962181) | 第一百二十六轮四项全绿：WebDAV 前缀验收的断言原是自证（改前缀仍 PASS），改为比对写死常量并加每次真验一次的自检；三个同步后端脚本首次实跑均通过。 |
 | `96d1a1c5`（2026-12-10） | [48536198644](https://github.com/bitterSmilezzz/knowflick/actions/runs/48536198644) | 第一百二十五轮四项全绿：用带真实 WAL 的隔离库复跑回滚与撤回步骤，故障注入证明整组移走必要；并把只拷主库必然失败收回为可能。 |
 | `38fb3857`（2026-12-10） | [48530718672](https://github.com/bitterSmilezzz/knowflick/actions/runs/48530718672) | 第一百二十四轮**四项全绿**：把「只换主库会被 WAL 覆盖」这条回滚前提固化成可复跑探针（含真对照组：WAL 覆盖期读 new、无 WAL 读 old），并改正安装指南里「可能」为实测的「必然」。 |
