@@ -66,7 +66,7 @@ def parse_rows(text: str) -> list[tuple[str, str, int, str]]:
     return found
 
 
-def audit(entries, heads, resolve, is_ancestor, claims=None):
+def audit(entries, heads, resolve, is_ancestor, claims=None, lookup=None):
     """返回分类后的失败清单；四个依赖全部注入，便于脱离网络测试。
 
     claims: {行号: 行文}，用于核对「声称绿而实际红」——缺省空字典，
@@ -84,6 +84,11 @@ def audit(entries, heads, resolve, is_ancestor, claims=None):
         if text_run_id != run_id:
             mismatched.append((sha, text_run_id, run_id, number))
         info = heads.get(run_id)
+        if info is None and lookup is not None:
+            # `run list --limit 200` 只覆盖最近 200 轮；分支上轮次一多，早先的行会被挤出窗口。
+            # 那时 heads 里没有，但 run 本身存在（实测 47561951557 与 47563707589 都能被
+            # `gh run view` 读到 conclusion=success）。查询窗口的局限不该被报成证据造假。
+            info = lookup(run_id)
         if info is None:
             missing_run.append((sha, run_id, number))
             continue
@@ -178,6 +183,33 @@ def remote_heads(branch: str) -> dict[str, dict]:
     }
 
 
+def lookup_run(run_id: str) -> dict | None:
+    """按 run id 精确查一轮；查不到就返回 None。
+
+    **为什么要它（2026-12-10 实测）**：`run list --limit 200` 只覆盖最近 200 轮。
+    分支上轮次一多，更早的行就被挤出窗口，守卫于是把「窗口外的真实 run」报成
+    「该分支下查不到这个 run」——实测 47561951557 与 47563707589 都被这么误报过，
+    而 `gh run view` 对两者都能读到 conclusion=success。
+    分页窗口是查询工具的局限，不该变成「证据造假」的指控。
+
+    返回体与 remote_heads 的 value 同形（含 headSha 与 conclusion），
+    这样 audit 里两处来源可以互换。
+    """
+    result = subprocess.run(
+        ["gh", "run", "view", run_id, "--json", "headSha,conclusion"],
+        capture_output=True, text=True, timeout=120,
+    )
+    if result.returncode != 0:
+        return None
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict) or not data.get("headSha"):
+        return None
+    return {"headSha": data["headSha"], "conclusion": data.get("conclusion") or ""}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="核对证据表声称的提交是否真在那一轮历史里")
     parser.add_argument("--branch", default="workbench/p3-multidevice")
@@ -202,12 +234,12 @@ def main() -> int:
         number: line
         for number, line in enumerate(EVIDENCE.read_text(encoding="utf-8").splitlines(), 1)
     }
-    failures = audit(entries, heads, resolve, is_ancestor, claims)
+    failures = audit(entries, heads, resolve, is_ancestor, claims, lookup=lookup_run)
     if any(failures):
         report(failures)
         return 1
 
-    exact = sum(1 for sha, run_id, *_ in entries if heads[run_id]["headSha"].startswith(sha))
+    exact = sum(1 for sha, run_id, *_ in entries if heads.get(run_id, {}).get("headSha", "").startswith(sha))
     emit(f"证据表 {len(entries)} 行全部核过：{exact} 行是那一轮的顶端本身，"
          f"{len(entries) - exact} 行是顶端之前的祖先提交——没有「声称验过、其实没验过」的提交。")
     return 0
