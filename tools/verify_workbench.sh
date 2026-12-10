@@ -413,6 +413,10 @@ fi
   # （domain 266 / shared-data 164 / shared-ui 17 / desktop 20）。没有 XML 时跳过，不猜。
   python3 tools/check_shared_test_count.py
   python3 tools/test_check_shared_test_count.py
+  # 验收索引里点名的每个工具都必须结构上可运行（语法 / 可执行位）。
+  # check_acceptance_index 只核文件是否存在，不核工具本身坏没坏。
+  python3 tools/check_acceptance_tools_runnable.py
+  python3 tools/test_check_acceptance_tools_runnable.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
