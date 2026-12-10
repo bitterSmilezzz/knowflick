@@ -162,6 +162,9 @@ if [ "$SCOPE" != web ]; then
   run_step "门禁分片归属" python3 "$ROOT/tools/check_gate_scopes.py"
   # 那道守卫连续两次静默失效，两次都靠手工反向验证才发现——现在有可复跑的测试。
   run_step "分片归属守卫的反向测试" python3 "$ROOT/tools/test_check_gate_scopes.py"
+  # 分块判据遇到内层 if/fi 就截断会把 go 块后半段全排除（2026-12-10 实测），
+  # 这条自检按嵌套深度核顶层 fi，并验证删掉 go 块末尾守卫能被发现。
+  run_step "分片分块深度的自检" python3 "$ROOT/tools/test_check_gate_scopes_depth.py"
   # 这三道测试一直没接进门禁——它们已登记在 workflow 的 paths 里，却从没被执行过。
   # 是 check_gate_paths_coverage 的「守卫与测试都要在门禁里」这条判据抓出来的。
   run_step "注释引用守卫的反向测试（Go 侧守卫）" python3 "$ROOT/tools/test_check_go_error_messages.py"
@@ -220,6 +223,11 @@ if [ "$SCOPE" != web ]; then
   # assets/dist（go test 的嵌入产物）。本地此前只生成绑定、不跑这个脚本，
   # 于是「脚本本身改坏了」只有 CI 能发现——2026-12-03 的口径守卫抓出来的。
   run_step "Go 构建入口（产出前端 bundle 与绑定）" bash "$ROOT/tools/build_workbench_go.sh"
+  # 懒加载组件必须真的进了刚产出的 bundle：源码里 7 个 lazy(import(...)) 目标
+  # （9 个组件），若某个没落地，安装版点进去就是白屏——浏览器冒烟跑 dev server，
+  # 抓不到这类问题。放在构建入口之后：判据依赖 dist。
+  run_step "懒加载组件都在产物里" python3 "$ROOT/tools/check_lazy_chunks_present.py"
+  run_step "懒加载判据自检" python3 "$ROOT/tools/test_check_lazy_chunks_present.py"
   # 数据安全两条一直只写在差距表里说「有可复跑入口」，却从没进门禁——
   # 备份恢复 0.3 秒、强杀 0.6 秒，零外部依赖，没理由只靠谁记得手动跑。
   # 强杀那条要用构建入口刚产出的 bin/knowflick，所以放在它后面。

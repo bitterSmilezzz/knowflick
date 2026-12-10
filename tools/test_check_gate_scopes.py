@@ -34,11 +34,21 @@ def _segment(text: str) -> tuple[str, str]:
     web_start = text.find('if [ "$SCOPE" != go ]')
     if go_start < 0 or web_start < 0 or go_start < web_start:
         raise AssertionError("分片标记缺失或顺序不对")
-    go_end = -1
+    # **按嵌套深度找顶层 fi**（2026-12-10 与 check_gate_scopes 同步修）：
+    # go 分片里有 `if [ "\${KF_SKIP_BENCH}" = "1" ]; then … fi` 这类内层块，
+    # 见第一个 fi 即停会把 210–248 行（含构建入口、备份/强杀、懒加载）全排除。
+    # 这个测试与守卫用同一套判据，所以两处必须一起改，否则测试会替 bug 背书。
+    go_end = 0
+    depth = 0
     for line in text[go_start:].splitlines(keepends=True):
-        go_end = (go_end + len(line)) if go_end >= 0 else len(line)
-        if line.strip() == "fi":
-            break
+        go_end += len(line)
+        stripped = line.strip()
+        if stripped.startswith("if ") or stripped.startswith("if["):
+            depth += 1
+        elif stripped == "fi":
+            depth -= 1
+            if depth <= 0:
+                break
     return text[go_start:go_start + go_end], text[web_start:go_start]
 
 

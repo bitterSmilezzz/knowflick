@@ -58,6 +58,9 @@ GO_SCOPE_GUARDS = (
     # 它扫 apps/workbench-go 里 Go 文件头部的注释，核对注释引用的 tools/*.py 是否存在。
     # 原先只在 web 分片跑——「只改 Go 注释」时不会被执行，与上面几道同类。
     "check_comment_tool_refs.py",
+    # 它读 dist 里刚构建出的 bundle（在 go 分片的构建入口之后跑），
+    # 判据依赖 go 分片产出的 assets/dist——放 go 分片是唯一的正确位置。
+    "check_lazy_chunks_present.py",
 )
 # 有意**不**放进来的（判断依据写在上面那段注释里，避免以后有人凭直觉补）：
 #   check_clip_parity       —— Kotlin ↔ TypeScript 规则表，改它由 shared/clip 触发，不由 Go 分片触发
@@ -89,11 +92,22 @@ def main() -> int:
     # 之后还有 web 分片的其它段落（例如 check_go_error_messages 在 371 行也跑一次）。
     # 上一版取 text[go_start:] 到文件尾，于是"移除 go 分片里那一行"仍能通过——
     # 因为 371 行那处把名字又补了回来。这个反向验证救了这条守卫。
-    go_end = -1
+    # **按嵌套深度找顶层 fi**，不能遇到第一个 fi 就停（2026-12-10 实测踩到）：
+    # go 分片里有 /\`if [ "\${KF_SKIP_BENCH}" = "1" ]; then … fi\` 这类内层块，
+    # 第一版见 fi 即 break，于是 go 块只覆盖到第 209 行（内层 fi），
+    # 后面 210–248 行（含数据竞争、回环对拍、构建入口、备份/强杀、懒加载）全被排除在外。
+    # 症状是「明明写在 go 分片里，守卫却说没出现」——判据坏了，不是守卫没放对。
+    go_end = 0
+    depth = 0
     for line in text[go_start:].splitlines(keepends=True):
-        go_end = (go_end + len(line)) if go_end >= 0 else len(line)
-        if line.strip() == "fi":
-            break
+        go_end += len(line)
+        stripped = line.strip()
+        if stripped.startswith("if ") or stripped.startswith("if["):
+            depth += 1
+        elif stripped == "fi":
+            depth -= 1
+            if depth <= 0:
+                break
     if go_end <= 0:
         emit("::error::找不到 go 分片结尾的 fi", file=sys.stderr)
         return 1
