@@ -813,7 +813,13 @@ export function WorkspaceSettings({
                     type="button"
                     className="ws-bordered"
                     data-action="restore-kfbackup"
-                    onClick={onRestoreKfBackup}
+                    // 恢复是不可逆动作：这里先确认，再交给宿主选文件。
+                    // 选完文件后 restoreFromBackup 还有一次按文件名的确认——
+                    // 两道都保留：这一道问「要不要开始」，那一道问「是不是这个文件」。
+                    onClick={() => {
+                      if (!window.confirm("从备份包恢复？合并恢复会保留同标识的本地内容并报告冲突，但备份里带了设置会替换当前设置。此操作不可撤销。")) return;
+                      onRestoreKfBackup?.();
+                    }}
                   >
                     从备份包恢复…
                   </button>

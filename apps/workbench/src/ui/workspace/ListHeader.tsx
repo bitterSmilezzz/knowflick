@@ -87,7 +87,15 @@ export function ListHeader({
                   <div className="ws-search-history" role="group" aria-label="最近搜索">
                     <div className="ws-search-history-head">
                       <span>最近搜索</span>
-                      <button type="button" onClick={onClearSearchHistory}>清空</button>
+                      <button
+                        type="button"
+                        // 清空最近搜索不可撤销（实现直接 persist([])），先确认一次。
+                        // 这里只是搜索历史、不是用户内容，所以用轻确认，不引入额外状态。
+                        onClick={() => {
+                          if (!window.confirm("清空最近搜索记录？清空后无法恢复。")) return;
+                          onClearSearchHistory();
+                        }}
+                      >清空</button>
                     </div>
                     <ul>
                       {searchHistory.map((term) => (

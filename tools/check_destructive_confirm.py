@@ -57,21 +57,15 @@ PURGE = re.compile(
 )
 
 # 已知「点了就做、但暂时不加确认」的入口：必须有书面理由，否则视为漏检。
-KNOWN_UNCONFIRMED = {
-    "onClearSearchHistory":
-        "「最近搜索」的清空按钮：onClick={onClearSearchHistory}，实现是 useSearchHistory.clear() "
-        "直接 persist([])。无确认、无撤销。2026-12-10 实测新发现，此前 DESTRUCTIVE 只认 "
-        "clearList/clearAll 那种通用名，漏了这种具体的 clear*History",
-    "onRestoreKfBackup":
-        "设置页「从备份包恢复…」按钮：onClick={onRestoreKfBackup}，无二次确认。"
-        "与 restoreFromBackup 同属恢复类；要不要加确认是产品决策，先登记",
-    "restoreMergeSnapshot":
-        "设置页「回退到此快照」按钮：onClick={() => void restoreMergeSnapshot(p)}，"
-        "无二次确认（2026-12-10 本轮实测新发现，此前不在任何守卫视野里）",
-    "restoreFromBackup":
-        "恢复备份：按 id 合并且报告冲突，但会替换设置、写库且无二次确认。"
-        "2026-12-10 记入发布差距表的已知风险；要不要加确认对话框是产品决策，守卫先登记不报红",
-}
+# **2026-12-10 已清空**：四个登记过的入口现在都有二次确认，所以这张表回到空。
+# 过程中纠正了一个错登记——`restoreMergeSnapshot` 一直就有 `window.confirm`
+# （`WorkspaceSettings.tsx` 里处理器首行），上一轮把它写成「无二次确认」是判据只看
+# onClick 外层接线、没进处理器体内造成的误记。其余三处是本轮补上的：
+#   · `restoreFromBackup`（拖放 .kfbackup / 文件选择）——在处理器入口确认，带文件名；
+#   · `onRestoreKfBackup`（设置页「从备份包恢复…」）——按钮确认后再选文件；
+#   · `onClearSearchHistory`（「最近搜索」清空）——轻确认，写明不可恢复。
+# 空表是有意的：以后**新增**的无确认恢复/清空入口会直接被点名报红，不再需要人工登记。
+KNOWN_UNCONFIRMED: dict[str, str] = {}
 
 # 二次确认的入口。**必须出现在这个处理器自己身上**。
 CONFIRMATION = re.compile(
@@ -100,6 +94,25 @@ def called_functions(text: str, body: str) -> list[str]:
     known = set(LOCAL_CALL.findall(text))
     used = [name for name in LOCAL_CALL.findall(body) if name in known]
     return used
+
+
+def confirmed_in_targets(names, functions: dict[str, list[str]]) -> bool:
+    """被调函数体里是否已经有二次确认（`window.confirm` / requestDelete 之类）。"""
+    for name in names:
+        body = functions.get(name)
+        if not body:
+            continue
+        if CONFIRMATION.search("\n".join(body)):
+            return True
+    return False
+
+
+def bare_body(body: str) -> str:
+    """剥掉 onClick={...} 取出来的那一层花括号，得到处理器自己的代码。"""
+    stripped = body.strip()
+    if stripped.startswith("{") and stripped.endswith("}"):
+        stripped = stripped[1:-1].strip()
+    return stripped
 
 
 def function_bodies(text: str) -> dict[str, list[str]]:
@@ -152,6 +165,13 @@ def main() -> int:
             ]
             targets = [body] + ["\n".join(functions[name]) for name in called if name in functions]
 
+            # **先看处理器自己的内联体**：`onClick={() => { if (!window.confirm(...)) return; ... }}`
+            # 这种写法里确认就在处理器上，不必再往下追。实测踩过：`onRestoreKfBackup`
+            # 与 `onClearSearchHistory` 补上内联确认后，若判据只追「被调函数」就会一直报红。
+            inline = bare_body(body)
+            if CONFIRMATION.search(inline):
+                continue
+
             # 恢复类入口：与删除同级检查，但按 KNOWN_UNCONFIRMED 登记。
             # 这样「又新增一个无确认的恢复入口」会被点名，而已登记的那个不报红。
             # 恢复入口有两种接线形态，都要认：
@@ -175,6 +195,8 @@ def main() -> int:
                 name for name in candidates
                 if PURGE.search(name) and name not in KNOWN_UNCONFIRMED
             ]
+            if purge_hits and confirmed_in_targets(purge_hits, functions):
+                purge_hits = []
             if purge_hits:
                 problems.append(
                     f"{path.name}:{lineno} 调用清空入口 {purge_hits[0]} 却没有二次确认——"
@@ -186,6 +208,11 @@ def main() -> int:
                 name for name in candidates
                 if RESTORE.search(name) and name not in KNOWN_UNCONFIRMED
             ]
+            # 确认也可能写在**被调函数体内**（`restoreMergeSnapshot` 的 window.confirm
+            # 就在函数首行，而 onClick 只写了 `() => void restoreMergeSnapshot(p)`）。
+            # 只有「处理器与被调函数都没有确认」才算漏检。
+            if restore_hits and confirmed_in_targets(restore_hits, functions):
+                restore_hits = []
             if restore_hits:
                 problems.append(
                     f"{path.name}:{lineno} 调用恢复入口 {restore_hits[0]} 却没有二次确认——"

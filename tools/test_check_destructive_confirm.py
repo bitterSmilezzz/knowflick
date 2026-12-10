@@ -139,6 +139,54 @@ class DestructiveConfirmGuardTest(unittest.TestCase):
         )
         self.assertEqual(problems, [], "有二次确认就不该被报")
 
+    def test_restore_without_confirm_anywhere_is_reported(self):
+        # 本轮放宽判据（确认也可以写在被调函数体里）之后，必须证明它**仍然**抓得住漏检。
+        # 形状取自设置页「回退到此快照」：onClick 只传一个参数，处理器在别处。
+        problems = self._guard_with(
+            "Sample.tsx",
+            """
+            export function Sample({ snapshots }: { snapshots: string[] }) {
+              const restoreMergeSnapshot = async (path: string) => {
+                await syncRestoreMergeSnapshot(path, dir);
+              };
+              return <ul>{snapshots.map((p) => (
+                <li key={p}><button onClick={() => void restoreMergeSnapshot(p)}>回退到此快照</button></li>
+              ))}</ul>;
+            }
+            """,
+        )
+        self.assertTrue(problems, "恢复入口在处理器与被调函数里都没有确认，应被报出")
+
+    def test_restore_confirmed_inside_callee_is_allowed(self):
+        # 与上一条同形，只在被调函数首行补一句 window.confirm —— 必须从"报红"变成"通过"。
+        # 这正是仓库里 restoreMergeSnapshot 的真实形状。
+        problems = self._guard_with(
+            "Sample.tsx",
+            """
+            export function Sample({ snapshots }: { snapshots: string[] }) {
+              const restoreMergeSnapshot = async (path: string) => {
+                if (!window.confirm(`用快照「${path}」覆盖本库？`)) return;
+                await syncRestoreMergeSnapshot(path, dir);
+              };
+              return <ul>{snapshots.map((p) => (
+                <li key={p}><button onClick={() => void restoreMergeSnapshot(p)}>回退到此快照</button></li>
+              ))}</ul>;
+            }
+            """,
+        )
+        self.assertEqual(problems, [], "确认写在被调函数体内，应算已确认")
+
+    def test_clear_history_without_confirm_is_reported(self):
+        problems = self._guard_with(
+            "Sample.tsx",
+            """
+            export function Sample({ onClearSearchHistory }: { onClearSearchHistory: () => void }) {
+              return <button onClick={onClearSearchHistory}>清空</button>;
+            }
+            """,
+        )
+        self.assertTrue(problems, "清空记录且无确认，应被报出")
+
     def test_window_confirm_counts_as_confirmation(self):
         problems = self._guard_with(
             "Sample.tsx",

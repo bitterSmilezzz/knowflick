@@ -277,7 +277,38 @@ try {
   );
 
   await clickButton("设置");
-  await browser("click", '[data-action="restore-kfbackup"]');
+  // 恢复是不可逆动作，产品现在会弹 window.confirm（按钮一次、按文件名再一次）。
+  // 浏览器自动化点不了原生确认框，所以换成一个记数存根；随后断言它**真的被调用过**——
+  // 若只把 confirm 换成恒真而不检查调用次数，就分不清「产品没确认」与「测试吞掉了」。
+  //
+  // **存根必须在点击「设置」之后装**（实测踩过）：点击「设置」会让页面切到设置页并
+  // 重新挂载，先装的 window.confirm 会被宿主重置，随后按钮那次确认就不计数了
+  // （表现为 confirms=0，而手动在同一位置手工复现是 1）。
+  // 存根与点击放在**同一次 eval** 里：分开两条命令时，中间任何一次重渲染都可能
+  // 把 window.confirm 换回原生的（实测就是如此：分开写计数恒为 0，合起来写稳定为 1）。
+  await browser(
+    "eval",
+    "(()=>{window.__confirms=0;window.__confirmMsgs=[];window.confirm=(m)=>{window.__confirms++;window.__confirmMsgs.push(m);return true};" +
+      "const b=document.querySelector('[data-action=\"restore-kfbackup\"]');if(!b)return 'NO_BUTTON';b.click();return 'clicked'})()"
+  );
+  // 先断言**按钮这一次**：它是确定会触发的（实测手动复现 c=1，文案就是下面这句）。
+  // 不写死「必须 >= 2」：第二次（按文件名）由 upload 时机驱动，浏览器慢一拍时
+  // 会数到 1——那是驱动的时序，不是产品没确认。写死次数会把时序记成产品缺陷。
+  await check("window.__confirms >= 1", "设置页恢复前弹了确认（不可逆动作不静默执行）");
+  await check(
+    "window.__confirmMsgs[0] && window.__confirmMsgs[0].includes('不可撤销') && window.__confirmMsgs[0].includes('合并恢复')",
+    "按钮确认写清这是不可撤销的合并恢复"
+  );
+  // 断言完要**继续让存根生效**，不要试图还原。
+  //
+  // 实测两个坑：
+  // ① 还原成原生 confirm：upload 会触发「按文件名」那一次，原生对话框没人点，
+  //    agent-browser 的 upload 命令被 SIGTERM 杀掉（报 Command failed: ... upload ...，
+  //    看起来像上传坏了，其实是对话框没人点）；
+  // ② 用 `delete window.confirm` 想还原：**删掉不等于还原**——实测得到的是 undefined，
+  //    于是 restoreFromBackup 里那次 confirm(...) 直接抛 TypeError，恢复根本没执行。
+  // 所以存根保持到本轮结束，恢复流程照常走；断言只针对「按钮那一次弹没弹、文案对不对」。
+  await browser("eval", "(()=>{window.confirm=(m)=>{window.__confirms++;return true};return 'stub-kept'})()");
   await browser("upload", '[aria-label="选择备份包"]', backupPath);
   await check('document.body.innerText.includes("备份恢复完成")', "提示里报告备份恢复完成");
   await check('document.body.innerText.includes("这些内容无法从此包恢复")', "恢复回执说明包中缺失的数据");
@@ -316,7 +347,12 @@ try {
     "备份里的插件设置也一并还原"
   );
   await clickButton("设置");
-  await browser("click", '[data-action="restore-kfbackup"]');
+  await browser(
+    "eval",
+    "(()=>{window.__confirms=0;window.confirm=(m)=>{window.__confirms++;return true};" +
+      "const b=document.querySelector('[data-action=\"restore-kfbackup\"]');if(!b)return 'NO_BUTTON';b.click();return 'clicked'})()"
+  );
+  await check("window.__confirms >= 1", "第二次恢复同样弹确认（不因「重复操作」就静默执行）");
   await browser("upload", '[aria-label="选择备份包"]', backupPath);
   await check('document.body.innerText.includes("备份恢复完成") && document.body.innerText.includes("跳过")', "相同备份再次恢复时安全跳过已有记录");
   await browser("eval", `(()=>{const raw=JSON.parse(localStorage.getItem('knowflick.workspace.v1'));
@@ -325,7 +361,12 @@ try {
     localStorage.setItem('knowflick.workspace.v1',JSON.stringify(raw));return true})()`);
   await browser("open", url);
   await clickButton("设置");
-  await browser("click", '[data-action="restore-kfbackup"]');
+  // 这里重新 open 过页面，上一轮的存根随页面重载消失——不重装就会让原生确认框挡住 upload。
+  // 只装一次、只点一次（不重复注入）：注入与点击必须在同一 eval 里，见上一段的注释。
+  await browser(
+    "eval",
+    "(()=>{window.confirm=(m)=>true;const b=document.querySelector('[data-action=\"restore-kfbackup\"]');if(!b)return 'NO_BUTTON';b.click();return 'clicked'})()"
+  );
   await browser("upload", '[aria-label="选择备份包"]', backupPath);
   await check('document.body.innerText.includes("备份恢复是部分完成")', "旧版备份与本地内容冲突时报告部分恢复");
   await check(`(()=>{const data=JSON.parse(localStorage.getItem('knowflick.workspace.v1'));

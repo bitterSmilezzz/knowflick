@@ -318,7 +318,14 @@ try {
   await b("eval", "(()=>{const sel=document.querySelector('[aria-label=\"排序方式\"]');sel.value='recent';sel.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
 
   // 9. 拖放备份包走恢复（不是导入）：坏包要说清且本地内容不受影响
+  //
+  // 恢复现在会先弹 window.confirm（不可逆动作）。浏览器自动化里原生确认框无法点，
+  // 所以在这里换成一个**会记数的存根**——并且断言它真的被调用过：
+  // 只把 confirm 换成恒真而不检查调用，就分不清「产品根本没确认」与「测试自己吞掉了」。
+  await b("eval", "(()=>{window.__confirms=0;window.confirm=(m)=>{window.__confirms++;window.__confirmMsg=m;return true};return true})()");
   await b("eval", "(()=>{const dt=new DataTransfer();dt.items.add(new File(['这不是一个合法备份包'],'恢复探针.kfbackup',{type:'application/zip'}));const drop=new DragEvent('drop',{bubbles:true,cancelable:true});Object.defineProperty(drop,'dataTransfer',{value:dt});document.querySelector('.ws').dispatchEvent(drop);return true})()");
+  await check("window.__confirms === 1", "恢复前确实弹了一次确认（不可逆动作不静默执行）");
+  await check("typeof window.__confirmMsg === 'string' && window.__confirmMsg.includes('不可撤销')", "确认文案说清这是不可撤销的合并恢复");
   await check(
     // T05（KF-007）：坏包在**写入之前**就被校验拦下，回执如实说明「尚未写入任何内容」——
     // 不再笼统写「本地内容未受影响」（那一说法在写入中途失败时是假的）。

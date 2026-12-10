@@ -1474,6 +1474,16 @@ export function Workspace() {
   const restoreFromBackup = async (picked: FileList | File[] | null) => {
     const chosen = picked?.[0];
     if (!chosen) return;
+    // 恢复是不可逆动作（替换设置、写库），必须先确认。
+    // 覆盖两条入口：把 .kfbackup 拖进窗口（无任何提示就直接开始恢复）、文件选择器。
+    // 文案说清两件容易误解的事：① 不是清库重写，是按 id 合并且报告冲突；
+    // ② 设置会被备份里的 settings.json 替换。
+    if (!window.confirm(
+      `从「${chosen.name}」恢复？这是合并恢复：同标识的记录保留本地内容并报告冲突，` +
+      "但备份里带了设置会替换当前设置。此操作不可撤销。"
+    )) {
+      return;
+    }
     let writesStarted = false;
     try {
       await act(async () => {
