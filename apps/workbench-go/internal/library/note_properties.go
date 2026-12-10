@@ -416,19 +416,36 @@ type relationTargetRef struct {
 // 解析不出来的条目直接跳过——凭空标成「目标已删除」会冤枉用户，
 // 而漏标一条诚实的提示代价小得多。
 func relationTargetsOf(raw json.RawMessage) []relationTargetRef {
+	// 先试新形状 [{kind,id}]。解析不出来再试**旧形状**——不能只认新形状：
+	// 属性功能已随 rc2 发布（dcda2dd9 早于 rc2 基点），当时前端把关系值存成 ["note-1"]，
+	// 于是已经有人库里留了这种数据。只认新形状的话，这些关系读出来是**空的**：
+	// 界面上「有内容」，读取侧 targets=0，连「目标已不存在」都标不出来（2026-12-11 核实）。
 	var list []struct {
 		Kind string `json:"kind"`
 		ID   string `json:"id"`
 	}
-	if err := json.Unmarshal(raw, &list); err != nil {
+	if err := json.Unmarshal(raw, &list); err == nil {
+		out := make([]relationTargetRef, 0, len(list))
+		for _, item := range list {
+			if strings.TrimSpace(item.ID) == "" {
+				continue
+			}
+			out = append(out, relationTargetRef{kind: strings.TrimSpace(item.Kind), id: strings.TrimSpace(item.ID)})
+		}
+		return out
+	}
+	// 旧形状：纯字符串数组，按 kind=note 解释（当时也只支持笔记间关联）。
+	var legacy []string
+	if err := json.Unmarshal(raw, &legacy); err != nil {
 		return nil
 	}
-	out := make([]relationTargetRef, 0, len(list))
-	for _, item := range list {
-		if strings.TrimSpace(item.ID) == "" {
+	out := make([]relationTargetRef, 0, len(legacy))
+	for _, id := range legacy {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" {
 			continue
 		}
-		out = append(out, relationTargetRef{kind: strings.TrimSpace(item.Kind), id: strings.TrimSpace(item.ID)})
+		out = append(out, relationTargetRef{kind: "note", id: trimmed})
 	}
 	return out
 }

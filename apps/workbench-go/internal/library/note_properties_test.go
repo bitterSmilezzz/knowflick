@@ -174,6 +174,35 @@ func TestRelationRejectsWrongShape(t *testing.T) {
 	}
 }
 
+// 读取侧必须认得**旧形状**的关系值（纯字符串数组）。
+//
+// 为什么这条重要：属性功能已随 rc2 发布（dcda2dd9 早于 rc2 基点），当时前端把关系值存成
+// ["note-1"]。已有用户的库里就留着这种数据。只认新形状 [{kind,id}] 的话，这些关系读出来是空的：
+// 界面上「有内容」，读取侧却 targets=0，连「目标已不存在」都标不出来（2026-12-11 核实）。
+//
+// 这里直接往库里塞旧形状（绕开现在的写入校验，模拟历史数据），再走读取路径。
+func TestRelationReadsLegacyStringShape(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	createTestProperty(t, lib, "p-legacy", "旧关联", "relation")
+	if _, err := lib.db.ExecContext(ctx,
+		`INSERT INTO note_property_values (note_id, property_id, value_json, updated_at) VALUES (?, ?, ?, ?)`,
+		"note-active", "p-legacy", `["note-active","note-gone"]`, 11); err != nil {
+		t.Fatalf("写入旧形状数据：%v", err)
+	}
+	values, err := lib.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 1 {
+		t.Fatalf("读取：%+v, %v", values, err)
+	}
+	// note-active 存在 → 不标缺失；note-gone 不存在 → 标缺失。两个都读得出来才算认得旧形状。
+	if len(values[0].MissingRelationIDs) != 1 || values[0].MissingRelationIDs[0] != "note-gone" {
+		t.Fatalf("旧形状应只标出 note-gone，实际 %v", values[0].MissingRelationIDs)
+	}
+	if string(values[0].ValueJSON) != `["note-active","note-gone"]` {
+		t.Fatalf("标注不该改写旧形状的 value_json：%s", values[0].ValueJSON)
+	}
+}
+
 // 关系值目标数量超过单条 IN 的参数上限时必须分批查，而不是整条报错。
 //
 // 实测（2026-12-11）：modernc.org/sqlite v1.62.0 在参数到 32767 时报
