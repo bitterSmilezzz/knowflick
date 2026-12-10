@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { compactWindowWidth, defaultPaneWidths, fitPaneWidths, loadPaneVisibility, loadPaneWidths, narrowWindowWidth, paneLimits, savePaneVisibility, type PaneVisibility, type PaneWidths } from "./paneLayout";
+import { compactWindowWidth, defaultPaneWidths, fitPaneWidths, paneResizeCeiling, loadPaneVisibility, loadPaneWidths, narrowWindowWidth, paneLimits, savePaneVisibility, type PaneVisibility, type PaneWidths } from "./paneLayout";
 
 export function usePaneLayout(hasExplicitSelection: boolean) {
   const [requested, setRequested] = useState<PaneWidths>(() => loadPaneWidths(localStorage));
@@ -58,9 +58,14 @@ export function usePaneLayout(hasExplicitSelection: boolean) {
     const pointer = event.pointerId;
     const startX = event.clientX;
     const startWidth = widths[pane];
-    const ceiling = pane === "nav"
-      ? Math.min(paneLimits.navMax, viewport - paneLimits.readerMin - (listShown ? widths.list : 0))
-      : Math.min(paneLimits.listMax, viewport - paneLimits.readerMin - (navVisible ? widths.nav : 0));
+    // 上限与 fitPaneWidths 同一口径（规则在 paneLayout.paneResizeCeiling，有单测）：
+    // 原先这里自己算一遍，没把另一个窗格的下限算进预算，拖动与松手后的宽度会不一致。
+    const ceiling = paneResizeCeiling(
+      pane,
+      viewport,
+      pane === "nav" ? widths.list : widths.nav,
+      pane === "nav" ? listShown : navVisible,
+    );
     const floor = pane === "nav" ? paneLimits.navMin : paneLimits.listMin;
     let latest = startWidth;
     target.setPointerCapture(pointer);
