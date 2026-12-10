@@ -400,6 +400,11 @@ fi
   # Go 端报错文案说「请从应用菜单打开胶囊」（同样没有）。用户照做只会找不到入口。
   python3 tools/check_ui_entry_pointers.py
   python3 tools/test_check_ui_entry_pointers.py
+  # 文档对 ADR 状态的转述必须与 ADR 自己的状态行一致。实测过真矛盾：
+  # ADR-0043 写着「已接受并实现」，而 P3 规格仍写「尚未被接受、本节仍处阻塞」、
+  # 产品 README 仍写「待批准 ADR-0043」——同一件事两边结论相反。
+  python3 tools/check_adr_status_claims.py
+  python3 tools/test_check_adr_status_claims.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
