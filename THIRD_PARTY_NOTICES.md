@@ -83,9 +83,14 @@ React 系列的版权声明是 `Copyright (c) Meta Platforms, Inc. and affiliate
 ## 图标、底图与字体
 
 - **字体**：没有打包第三方字体，界面使用系统字体。已核：仓库内没有 `@font-face`，也没有 `.woff/.woff2/.ttf/.otf` 文件。
-- **应用图标**：`shared/icons/` 的 `.icns` / `.ico` / `.png` 是派生产物，母版 `AppIcon.iconset/` 不在仓库内；
-  仓库里**没有**图标美术的来源、作者或授权记录。
-- **界面底图**：`shared/assets/bg/*.webp`（42 张，2.4 MB）**当前不随应用分发**——2026-12-10 实测安装包内 webp 数为 `0`，
+- **应用图标**：`shared/icons/` 的 `.icns` / `.ico` / `.png` 是派生产物，**随应用分发**
+  （实测 HEAD 产物内含 `AppIcon.icns`）。母版 `AppIcon.iconset/` **不在仓库内**：
+  `.gitignore:24` 明确忽略它（`git check-ignore` 可验），因此新克隆的机器上没有母版。
+  仓库里**没有**图标美术的来源、作者或授权记录——**这是本版唯一的素材类发布阻塞**：
+  派生图标已经在分发包里，而它的再分发权利没有书面依据。
+- **界面底图**：`shared/assets/bg/*.webp`（42 张，2.4 MB）**当前不随应用分发**——
+  2026-12-11 对 HEAD `84884f51` 产物复测：包内 webp 数为 `0`，**且整包没有任何 png/jpg/webp**
+  （`find ... -name '*.webp' | wc -l` = 0；图片类扩展名逐个查也是 0）。2026-12-10 的旧读数同为 `0`，
   `apps/workbench-go/assets/dist`（真正被 `//go:embed` 的目录）里也没有 `bg/`：`go-preview/vite.config.mts` 写的是
   `publicDir: false`。而且 `themeImageUrl()` **没有调用点**，界面卡片背景一直用 `GRADIENTS` 渐变（42 个 key 全覆盖）。
   仓库里**没有**这些图片的来源、作者或授权记录；由于目前不分发，它暂不构成发布阻塞。
