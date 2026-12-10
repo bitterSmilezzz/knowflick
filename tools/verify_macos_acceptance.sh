@@ -6,8 +6,15 @@
 #
 # 覆盖：
 #   1. 安装包能装、签名有效、首启建库（quick_check=ok，user_version 已盖章）
-#   2. 单实例：第二个实例退出码 0，只剩一个进程，且窗口**真的存在**（不是「没崩」）
+#   2. 单实例：第二个实例退出码 0，只剩一个进程，且屏幕上**真的有一个窗口**（不是「没崩」）
 #   3. 跨应用 ⌥Space 唤起：先让别的 App 成为前台，再发真按键，胶囊窗口必须出现
+#
+# **窗口判据走 CG 层（onScreenOnly），不走 AX 的 AXWindows**（2026-12-10 实测）：
+# 本应用的 AXWindows 返回 1 项，但那一项 CFEqual(app, win)==true，就是应用元素本身
+# （role=AXApplication，AXPosition/AXSize 都是 kAXErrorNoValue）。也就是说
+# 「AXWindows >= 1」这台机器上永远成立，早先把它当「窗口存在」的判据没有分辨力。
+# 对照：Finder 的 AXWindows 是 CFEqual==false 的真窗口，TextEdit 未开窗时是 0 项；
+# CG onScreenOnly 下 KnowFlick=1、TextEdit=0，有分辨力。
 #
 # 不覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判、首启五步闭环。
 #
@@ -266,31 +273,69 @@ if ! swift_compile "${ROOT}/tools/ax_key_macos.swift" "${KEYINJECT}" 2>>"${TMP}/
   echo "SKIP：按键注入器编译失败，⌥Space 唤起这项无法自动判定" >&2; exit 2
 fi
 BUNDLE="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${TMP}/KnowFlick.app/Contents/Info.plist")"
-WCOUNT="$("${AX}" "${BUNDLE}" windows 2>/dev/null | sed -n "s/count=//p")"
-[ "${WCOUNT:-0}" -ge 1 ] || { echo "FAIL：进程在但一个窗口都没有（启动失败会被误判成通过）" >&2; exit 1; }
-echo "  ok 单实例：第二实例退出码 0，进程数 1，窗口数 ${WCOUNT}"
+# 窗口存在性走 **CG 层**，不走 AX 的 AXWindows。
+# 2026-12-10 实测：本应用的 AXWindows 返回 1 项，但那一项满足 CFEqual(app, win)==true
+# ——它就是应用元素本身（role=AXApplication、AXPosition/AXSize 都是 kAXErrorNoValue）。
+# 所以「AXWindows 数量 >= 1」在这台机器上永远成立，等于没有判据。
+# 对照：同一探针读 Finder 是 CFEqual==false 的真窗口；TextEdit 未开窗时 0 项。
+# CG 的 onScreenOnly 有分辨力：KnowFlick=1、TextEdit=0。
+WCOUNT="$("${AX}" "${BUNDLE}" cgwindows 2>/dev/null | sed -n "s/cgcount=//p")"
+[ "${WCOUNT:-0}" -ge 1 ] || { echo "FAIL：进程在但屏幕上没有任何窗口（启动失败会被误判成通过）" >&2; exit 1; }
+AXCOUNT="$("${AX}" "${BUNDLE}" windows 2>/dev/null | sed -n "s/count=//p")"
+echo "  ok 单实例：第二实例退出码 0，进程数 1，屏幕上窗口数 ${WCOUNT}（AX 窗口项 ${AXCOUNT:-?}，含应用自身，仅作记录）"
 
 echo "- 胶囊窗口可创建性（菜单栏路径，不依赖合成按键）"
 # 这一项与 ⌥Space 独立：它验的是「胶囊窗口能不能被创建」，按键只是触发方式之一。
 # 走菜单项 AXPress：不需要窗口在前台，也不受「鼠标/键盘事件只发给前台应用」那条坑影响。
+#
+# **2026-12-10 实测更正**：这里原来按的是「快速捕捉」，而整个菜单栏根本没有这个项——
+# 把真实菜单 dump 出来是 Apple / KnowFlick / 文件 / 编辑 / 视图 / 窗口 / 帮助，
+# 文件菜单里只有「记录 / 导入文件… / 导出备份…」。同时 ax_press 把单个 AXMenuBar 元素
+# （typeID 77）强转成 [AXUIElement]，永远失败，于是两个完全不同的原因
+# （工具缺陷、菜单项不存在）都被写成「读不到菜单栏（AX 授权未覆盖）→ SKIP」。
+# 现在 ax_press 用退出码区分：3 = 菜单里没有这一项（产品缺口，不能记 SKIP）。
+#
+# 另一条前提也没成立：菜单里的「记录」走的是**界面内捕捉面板**（前端 setCapture），
+# 不是原生胶囊窗口——实测按完之后 CG 屏幕上仍只有主窗口。
+# 胶囊的真实入口只有两条：⌥Space 全局快捷键、设置页「打开闪念胶囊」。
+CAPSULE_ENTRY=""
+CAPSULE_PRESS_FAIL=""
 if ! swift_compile "${ROOT}/tools/ax_press_macos.swift" "${TMP}/ax_press" 2>>"${TMP}/swiftc.log"; then
-  echo "  SKIP：菜单项点击器编译失败，胶囊窗口可创建性无法判定" >&2
-  SKIPPED="$SKIPPED 胶囊窗口可创建性"
-elif ! "${TMP}/ax_press" "${BUNDLE}" "快速捕捉" >"${TMP}/press.log" 2>&1; then
-  # 菜单栏读不到是 AX 授权粒度问题（窗口可读、菜单栏不可读），不是产品缺陷。
-  echo "  SKIP：读不到菜单栏（AX 授权未覆盖菜单栏），胶囊窗口可创建性未判定" >&2
-  SKIPPED="$SKIPPED 胶囊窗口可创建性"
+  CAPSULE_PRESS_FAIL="编译失败"
 else
+  for entry in "快速捕捉" "闪念胶囊" "打开闪念胶囊"; do
+    # set -e 下必须先吞掉失败再取码：直接执行命令再读 $? 时，非零会让脚本立刻退出
+    # （实测第一次就把整脚本打断在 exit 3）。用「|| rc=$?」才拿得到真实退出码。
+    rc=0
+    "${TMP}/ax_press" "${BUNDLE}" "${entry}" >"${TMP}/press.log" 2>&1 || rc=$?
+    if [ "${rc}" -eq 0 ]; then CAPSULE_ENTRY="${entry}"; break; fi
+    if [ "${rc}" -eq 2 ] || [ "${rc}" -eq 4 ]; then CAPSULE_PRESS_FAIL="AXPress 不可用（rc=${rc}）"; break; fi
+    # rc=3：菜单里没有这一项，试下一个入口。
+  done
+fi
+if [ -n "${CAPSULE_PRESS_FAIL}" ]; then
+  echo "  SKIP：胶囊窗口可创建性无法自动判定（${CAPSULE_PRESS_FAIL}，见 ${TMP}/press.log）" >&2
+  SKIPPED="$SKIPPED 胶囊窗口可创建性"
+elif [ -n "${CAPSULE_ENTRY}" ]; then
   CAPSULE_WIN=0
   for _ in $(seq 1 20); do
-    if "${TMP}/ax_probe" "${BUNDLE}" windows 2>/dev/null | grep -q "快速捕捉"; then CAPSULE_WIN=1; break; fi
+    # 判据同主窗口：CG onScreenOnly 里出现不止一个窗口（胶囊是新窗口）。
+    nown="$("${TMP}/ax_probe" "${BUNDLE}" cgwindows 2>/dev/null | sed -n "s/cgcount=//p")"
+    if [ "${nown:-0}" -ge 2 ]; then CAPSULE_WIN=1; break; fi
     sleep 0.25
   done
   if [ "${CAPSULE_WIN}" -ne 1 ]; then
-    echo "FAIL：菜单项已按下，但 AX 树里没有「快速捕捉」窗口" >&2
+    echo "FAIL：菜单项「${CAPSULE_ENTRY}」已按下，但屏幕上仍只有一个窗口（胶囊没被创建）" >&2
+    "${TMP}/ax_probe" "${BUNDLE}" cgwindows >&2 || true
     exit 1
   fi
-  echo "  ok 菜单项触发后 AX 树里出现「快速捕捉」窗口"
+  echo "  ok 菜单项「${CAPSULE_ENTRY}」触发后屏幕上出现第二个窗口（胶囊）"
+else
+  # 菜单栏里**任何**胶囊入口都不存在。这是产品现状，不是环境限制：
+  # 不计入通过，也不记成 SKIP 那种「环境不满足」，而是明确写缺口，并让这一项留在未验。
+  echo "  NOTE：菜单栏里没有胶囊入口（实测文件菜单只有 记录/导入文件…/导出备份…）。"
+  echo "        胶囊只有两条路：⌥Space、设置页「打开闪念胶囊」。这一项因此无可自动判定的触发方式。"
+  SKIPPED="$SKIPPED 胶囊窗口可创建性（菜单无入口）"
 fi
 
 echo "- 跨应用 ⌥Space 唤起"
@@ -322,23 +367,26 @@ fi
 CAPSULE=0
 TITLES=""
 for _ in $(seq 1 40); do
-  TITLES="$("${AX}" "${BUNDLE}" windows 2>/dev/null || true)"
-  if printf "%s" "${TITLES}" | grep -q "快速捕捉"; then CAPSULE=1; break; fi
+  # 与主窗口同一判据：CG onScreenOnly。AX 的 AXWindows 在本应用里返回的是应用自身，
+  # 靠它 grep 窗口标题永远看不到「快速捕捉」——那不是胶囊没被创建，是判据无效。
+  TITLES="$("${AX}" "${BUNDLE}" cgwindows 2>/dev/null || true)"
+  nown="$(printf "%s" "${TITLES}" | sed -n "s/cgcount=//p")"
+  if [ "${nown:-0}" -ge 2 ]; then CAPSULE=1; break; fi
   sleep 0.25
 done
 if [ "${CAPSULE}" -ne 1 ]; then
-  echo "FAIL：从 ${FRONT} 前台发 ⌥Space 后，AX 树里没有「快速捕捉」窗口" >&2
+  echo "FAIL：从 ${FRONT} 前台发 ⌥Space 后，屏幕上仍只有一个窗口（胶囊没出现）" >&2
   printf "%s\n" "${TITLES}" >&2
   exit 1
 fi
-echo "  ok 前台为 ${FRONT} 时按下 ⌥Space，AX 树里出现「快速捕捉」窗口"
+echo "  ok 前台为 ${FRONT} 时按下 ⌥Space，屏幕上出现第二个窗口（胶囊）"
 fi
 
 # 汇总：不因为一项 SKIP 就丢掉前面已经拿到的结论。
 if [ -n "${SKIPPED:-}" ]; then
-  echo "PASS（含跳过项）：安装/首启建库、单实例（含窗口存在）两项自动取证通过；跳过：${SKIPPED}"
+  echo "PASS（含跳过项）：安装/首启建库、单实例（含屏幕上窗口存在）两项自动取证通过；跳过：${SKIPPED}"
 else
-  echo "PASS：安装/首启建库、单实例（含窗口存在）、跨应用 ⌥Space 唤起 三项自动取证通过"
+  echo "PASS：安装/首启建库、单实例（含屏幕上窗口存在）、跨应用 ⌥Space 唤起 三项自动取证通过"
 fi
 echo "未覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判、首启五步业务闭环"
 # 有跳过项就退 2：0 必须是「全部可自动项都真的通过」。

@@ -518,10 +518,15 @@ export function WorkspaceSettings({
             <section className="ws-settings-card" data-group="capture">
               <div className="ws-settings-card-head"><Icon name="edit" size={15} /><h2>快速记录</h2></div>
               <div className="ws-settings-body">
-                <p className="ws-hint">{inShell() ? "关闭主窗口后仍可从系统托盘呼出胶囊；选择退出会结束应用。" : "全局快捷键与托盘仅在桌面客户端可用。"}</p>
+                {/* 这段文案曾写「关闭主窗口后仍可从系统托盘呼出胶囊」——两半都不成立：
+                    ① Go 壳没有任何系统托盘实现（`grep -in tray apps/workbench-go --include='*.go'` 零命中）；
+                    ② 主窗口选项是 ApplicationShouldTerminateAfterLastWindowClosed: true，
+                      关闭主窗口就是退出应用，不是「仍可从别处呼出」。
+                    改成实测成立的写法：胶囊只能靠 ⌥Space 或本页按钮打开。 */}
+                <p className="ws-hint">{inShell() ? "胶囊靠 Option+Space 或下面的按钮打开；关闭主窗口会结束应用（单窗口模型，没有常驻托盘）。" : "全局快捷键仅在桌面客户端可用。"}</p>
                 <DesktopOnlyHint text="" />
                 {shortcutStatus ? <p className="ws-hint" role={shortcutStatus.registered ? "status" : "alert"}>
-                  {shortcutStatus.registered ? `${/Mac/.test(navigator.platform) ? "Option+Space" : shortcutStatus.shortcut} 已注册` : `全局快捷键未注册：${shortcutStatus.error ?? "快捷键可能被其他应用占用"}。请从文件菜单或系统托盘打开胶囊。`}
+                  {shortcutStatus.registered ? `${/Mac/.test(navigator.platform) ? "Option+Space" : shortcutStatus.shortcut} 已注册` : `全局快捷键未注册：${shortcutStatus.error ?? "快捷键可能被其他应用占用"}。可用下面的「打开闪念胶囊」按钮打开。`}
                 </p> : null}
                 {inShell() ? <button type="button" className="ws-bordered" onClick={() => {
                   void invoke("toggle_capsule").catch(err => { setSaveStatus("error"); setSaveMessage(userError(err)); });

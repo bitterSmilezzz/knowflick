@@ -50,7 +50,7 @@
 | 安装（DMG → .app → 签名有效） | 已验 |
 | 隔离首启建库（`quick_check=ok`、`user_version=1`） | 已验 |
 | 导入 → 转卡 → 牌堆 → 评分幂等 → 导出可读备份（服务层） | 已验（`verify_firstrun_five_steps.sh`） |
-| 单实例含窗口（AX 树窗口数 ≥ 1） | 已验 |
+| 单实例含窗口 | **已验，判据已换（2026-12-10）**：原先用「AX 树 AXWindows 数量 ≥ 1」，实测该判据**恒为真**——本应用的 AXWindows 返回 1 项，而那一项满足 CFEqual(app, win) == true（就是应用元素本身，role AXApplication，AXPosition/AXSize 都是 kAXErrorNoValue）。现改用 **CG 层 onScreenOnly**：窗口可见时 cgcount=1；按「Hide KnowFlick」隐藏后（进程仍在）cgcount=0；未开窗的 TextEdit 恒为 0。对照证明探针有分辨力（Finder 的 AXWindows 是 CFEqual == false 的真窗口） |
 | 验收脚本收尾（不留孤儿实例） | **已验（并实测判据）**。真正根因是 bash 的 EXIT trap **只有最后一个生效**：脚本后段又设了一个 swift 临时目录的 trap，把 `cleanup` 整个覆盖掉。① 另一半是 `end_instance` 只发 TERM 不等待（已补超时 KILL）。两处都修后复跑完整验收：**无进程残留、无临时目录**；修复前同一条命令会留下 PID 33989。用例 11 项，把第二个 trap 加回去即报红 |
 | 卸载/重装后库哈希与笔记卡片一致 | 已验（`--reinstall-only`） |
 | **安装版里的测验页** | **未验（需真人）**，但边界要说准（2026-12-10 核代码更正）：`Workspace` 的「知识测验」路由到 `QuizPage`→懒加载 `StudyViews.QuizView`，交互是**「揭示答案 → 重来/较难/良好/容易 四档评分」**，**没有选择题、没有交卷、没有对错与解析**（`QuizView` 里「选项/对错/解析」出现次数均为 0）。`real_app_pages.mjs` 与 `usability_journey_smoke.mjs` 只证入口可达；`review_ui_smoke.mjs` 在**浏览器模式**下覆盖了完整评分链（断言 `reviewCount >= 1`、完成提示「本轮温故复习完成」、按钮「再来一轮温故」）。**差的只是「安装版这一层」**：桌面壳懒加载是否正常、写入是否落到真实库、重启后评分是否还在。 |
@@ -70,6 +70,22 @@
 | 中文标点挤压 | 眼判——要人看排版 |
 
 这五项加上前面的测验页与重装界面，就是 **E3 真人 7 项**的全部。
+
+### 4c. 本次查出的三处「让用户去点不存在入口」（2026-12-10）
+
+都不是排版问题：用户照着做只会找不到入口，进而认为应用坏了。
+
+| 位置 | 原文 | 实际 |
+| --- | --- | --- |
+| 设置页「快速记录」提示 | 「关闭主窗口后仍可从**系统托盘**呼出胶囊」 | Go 壳没有任何托盘实现（`grep -in tray apps/workbench-go --include='*.go'` 零命中）；且主窗口选项是 `ApplicationShouldTerminateAfterLastWindowClosed: true`，关窗即退出应用 |
+| 同一条提示 | 「请从**文件菜单或系统托盘**打开胶囊」 | 真实菜单是 Apple / KnowFlick / 文件 / 编辑 / 视图 / 窗口 / 帮助；文件下只有 记录 / 导入文件… / 导出备份…，没有胶囊项 |
+| `GetShortcutStatus` 报错文案 | 「请从**应用菜单**打开胶囊」 | 同上，菜单里没有这一项 |
+
+胶囊的真实入口只有两条：⌥Space 全局快捷键、设置页「打开闪念胶囊」按钮。这三处文案已改成指向真实入口，并由 `tools/check_ui_entry_pointers.py` 守着（三个注入变异全部报红：不存在的菜单项、未实现的托盘、不存在的应用菜单项）。
+
+**验收脚本因此也改了**：它原来按的是菜单项「快速捕捉」——那个项不存在；而 `ax_press_macos.swift` 把单个 `AXMenuBar` 元素（typeID 77）强转成数组，永远失败，于是「工具缺陷」与「菜单项不存在」都被记成「AX 授权未覆盖 → SKIP」。现在该工具用退出码区分四种原因，脚本按存在性判定，菜单无入口时明确写成缺口而不是 SKIP。
+
+**未做的产品决定**：要不要真的加托盘、要不要在菜单里补一个胶囊项——这是产品范围问题，本轮只改掉不可验证的说法，不新增功能。
 
 
 ### 5. 数据安全 —— 已验（四项齐全）
@@ -206,8 +222,8 @@ RSS 119 MB 均在基线内；**启动期网络观测** 12 次采样零条非回�
 
 - 基线数字：DMG 13.4 MB、physical footprint 37 MB 已知；**`ps -o rss` 73 MB 复现不出来**
   （同一产物实测 118 MB），已记入待发布草稿并说明两个口径不要混用。
-- WebView 可访问性：AX 树只暴露 `AXApplication`，读不到 `AXWindow`/`AXWebArea`——
-  结论是「列为已知限制」，需真人 VoiceOver 走查确认。
+- WebView 可访问性：AX 树只暴露 `AXApplication`（`AXWindows` 返回的就是应用元素本身，`CFEqual == true`），读不到 `AXWindow`/`AXWebArea`——结论是「列为已知限制」，需真人 VoiceOver 走查确认。
+  **2026-12-10 归因复核**：这条先前被写成「本会话拿不到任何应用的窗口级 AX」（依据是 System Events 对 Finder 也报 -1719）。换成纯 CF API 后 Finder 能正常读到窗口（role `AXScrollArea`、`CFEqual == false`），未开窗的 TextEdit 是 0 项——所以**探针有分辨力，不是会话限制，是这个应用不向 AX 暴露窗口**。验收单第 4 节已按对照表重写。
 - 冷启动到「窗口出现」：需窗口级 AX，本会话拿不到，以原记录 775 ms 为准。
 
 ## 结论

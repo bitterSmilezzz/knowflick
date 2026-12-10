@@ -69,17 +69,30 @@ bundle id 或通知权限登记，**不是横幅样式**。把
 
 | 尝试 | 结果 |
 | --- | --- |
-| 直接 `AXUIElementCreateApplication` 读 `AXWindows` | 返回 1 个元素，但 role 是 `AXApplication`（不是 `AXWindow`）、`AXRoleDescription = 应用程序`，`AXPosition`/`AXSize` 返回 `kAXErrorNoValue`(-25205) |
+| 直接 `AXUIElementCreateApplication` 读 `AXWindows` | 返回 1 个元素，但 role 是 `AXApplication`（不是 `AXWindow`）、`AXRoleDescription = 应用程序`、`AXPosition`/`AXSize` 返回 `kAXErrorNoValue`(-25205) |
+| 同一元素与 `app` 比对（`CFEqual`） | **`true`——这一项就是应用元素本身，不是窗口**（2026-12-10 纯 CF API 复核） |
 | 改读 `AXContents` / `AXWebArea` | 都是 0 项 |
 | 用 System Events 读 `front window` | **-1719（无效的索引）** |
 | **对照：Finder 用同一 System Events 路径** | **同样 -1719** |
+| **对照：同一纯 CF 探针读 Finder 的 `AXWindows`** | 1 项，`CFEqual == false`（真窗口），role 是 `AXScrollArea` |
+| **对照：同一纯 CF 探针读未开窗的 TextEdit** | 0 项 |
+| **对照：CG 层 `onScreenOnly` 读 KnowFlick** | 1 个真实窗口：`name=KnowFlick` `972x649` |
 
-最后一条是决定性的：**连 Finder 都取不到窗口**，所以这不是「KnowFlick 没暴露 AX」，
-而是**我这个会话根本拿不到任何应用的窗口级 AX**。
-（`AXIsProcessTrusted()` 虽然返回 `true`，但那只说明进程被授权，不代表能读到别的进程的窗口。）
+**归因更正（2026-12-10 复核）**：上一版把这条归成「我这个会话拿不到任何应用的窗口级 AX」，
+依据是 System Events 连 Finder 也取不到窗口。**那个依据只覆盖 System Events 这一条路**——
+换成纯 CF API（`AXUIElementCopyAttributeValue` + `CFEqual`）后，Finder 的窗口能正常读到：
+role `AXScrollArea`、`CFEqual == false`；TextEdit 未开窗时是 0 项。所以**探针有分辨力**，
+这条不是会话限制，**是这个应用不向 AX 暴露自己的窗口**：它的 `AXWindows` 返回的是
+应用元素本身（`CFEqual == true`）。`AXIsProcessTrusted()` 也确认为 `true`。
 
-> 我先前一版文档写「AX 服务正常、是该应用的问题」——**那是错的**，已更正。
-> 唯一能判定的仍然是真人用 VO 走一遍。
+顺带纠正一个由此产生的判据缺陷：既然 `AXWindows` 恒返回应用自身，
+「`AXWindows` 数量 ≥ 1」就**永远成立**，不能当「窗口真的存在」的证据。
+`tools/verify_macos_acceptance.sh` 已改用 **CG 层 `onScreenOnly`** 判窗口，
+并实测了分辨力：窗口可见时 `cgcount=1`；用 AX 按「Hide KnowFlick」隐藏后
+（进程仍在）`cgcount=0`；未开窗的 TextEdit 恒为 0。反向用例写在脚本头部注释里。
+
+> 我先前两版文档分别写过「AX 服务正常、是该应用的问题」和「是本会话拿不到窗口级 AX」——
+> **两版都不对**，上一版错在只用 System Events 就下了会话级结论。已按上面的对照重写。
 
 > ⚠️ **这条同时是一个待确认的产品问题**：如果安装版应用真的不向 AX 暴露窗口内容，
 > VoiceOver 很可能读不到界面（它读的就是这棵树）。所以这一项请你**认真做**，
@@ -89,7 +102,8 @@ bundle id 或通知权限登记，**不是横幅样式**。把
 `docs/UI_TASTE_USABILITY_2026-10-20.md`；但那验的是 DOM 属性，不等于 VoiceOver 真的念得顺。）
 
 **对历史记录的影响**：`docs/product/MAC_POLISH_PLAN.md` 里记着 2026-12-02 用 AX 读到过窗口坐标
-（`150,120 / 900,600`）。今天同样的读法拿不到值，说明这台机器的 AX 可见性在这几天变了。
+（`150,120 / 900,600`）——那说明当时窗口级 AX 是可读的（可能走的是别的读法）。
+今天用 `AXWindows` 拿不到窗口（拿到的是应用自身），`CG` 层仍能看到真实窗口。
 历史那条记录不改（当时确实测到过），但**当前状态以这里为准**。
 
 ## 5. 中文标点挤压（眼判）

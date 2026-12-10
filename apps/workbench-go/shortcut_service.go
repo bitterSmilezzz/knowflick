@@ -26,7 +26,10 @@ func (s *PreviewService) GetShortcutStatus(ctx context.Context) (ShortcutStatus,
 	if s.app.GlobalShortcut.IsRegistered(capsuleAccelerator) {
 		return ShortcutStatus{Shortcut: capsuleAccelerator, Registered: true}, nil
 	}
-	return ShortcutStatus{Shortcut: capsuleAccelerator, Registered: false, Error: strPtr("快捷键可能被其他应用占用。请从应用菜单打开胶囊。")}, nil
+	// 文案不能指向不存在的入口：Go 端没有托盘实现，菜单栏里也没有胶囊项
+	// （真实菜单：Apple/KnowFlick/文件/编辑/视图/窗口/帮助，文件下只有 记录/导入文件…/导出备份…）。
+	// 唯一可靠的去处是设置页那个「打开闪念胶囊」按钮（前端调用 ToggleCapsule）。
+	return ShortcutStatus{Shortcut: capsuleAccelerator, Registered: false, Error: strPtr("快捷键可能被其他应用占用。可在设置 → 快速记录里点「打开闪念胶囊」。")}, nil
 }
 
 // HideCapsule 隐藏快捷捕捉窗口（hide_capsule）。

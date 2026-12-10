@@ -50,6 +50,10 @@ NOT_GO_SCOPE = {
     "check_no_auto_update.py":
         "隐私承诺的结构侧（更新 feed 键 / 自动更新依赖 / 广告 SDK）——由隐私页与去依赖的改动触发；"
         "它扫 Go 侧只为找有没有把 Sparkle 之类接进来，不编译也不跑 Go 测试，放 web 分片就够",
+    "check_ui_entry_pointers.py":
+        "界面/宿主里「从某菜单或托盘打开某功能」的指路是否指向真实入口——由界面与文案改动触发；"
+        "它扫 Go 只为读宿主侧的用户文案（托盘是否存在、菜单项是否存在），不编译也不跑 Go 测试，"
+        "放 web 分片就够；菜单项清单由它自己维护，菜单改动时 check_shortcut_parity 会同时在 go 分片报出差异",
     "check_background_assets.py":
         "前端主题资源 ↔ 嵌入目录是否一致——由 shared/assets 与改前端的改动触发；"
         "它只读 apps/workbench-go/assets/dist 这个**构建产物目录**（不编译 Go、不读 Go 源码），"

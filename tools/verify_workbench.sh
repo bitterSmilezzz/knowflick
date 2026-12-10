@@ -395,6 +395,11 @@ fi
   # 「较难/一般/简单」而实际是「重来/较难/良好/容易」四档。照错判据验收会记成产品坏了。
   python3 tools/check_doc_ui_phrases.py
   python3 -m unittest discover -s tools -p test_check_doc_ui_phrases.py
+  # 界面里「从某菜单 / 托盘打开某功能」的指路必须指向真实入口。实测三处都指向不存在的东西：
+  # 设置页说「从系统托盘呼出胶囊」（Go 壳零托盘实现）、「请从文件菜单打开胶囊」（菜单里没有），
+  # Go 端报错文案说「请从应用菜单打开胶囊」（同样没有）。用户照做只会找不到入口。
+  python3 tools/check_ui_entry_pointers.py
+  python3 tools/test_check_ui_entry_pointers.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
