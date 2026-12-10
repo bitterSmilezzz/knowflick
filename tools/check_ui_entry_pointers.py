@@ -80,6 +80,38 @@ def menu_items() -> dict[str, set[str]]:
             var = m.group(1)
             if var in declared:
                 items.setdefault(declared[var], set()).add(m.group(2))
+
+        # 系统角色项（AddRole）也要收：它们是菜单里真实存在、用户能点的东西。
+        # 漏掉会让「从编辑菜单点 Undo」这类说法被判成不存在（误报），
+        # 也会让 windowMenu 这类只用角色的子菜单在解析结果里整个消失（实测就是如此）。
+        role_labels = {
+            "About": "About",
+            "ServicesMenu": "Services",
+            "Hide": "Hide",
+            "HideOthers": "Hide Others",
+            "UnHide": "Show All",
+            "Quit": "Quit",
+            "Undo": "Undo",
+            "Redo": "Redo",
+            "Cut": "Cut",
+            "Copy": "Copy",
+            "Paste": "Paste",
+            "Delete": "Delete",
+            "SelectAll": "Select All",
+            "Minimise": "Minimize",
+            "Zoom": "Zoom",
+            "Front": "Bring All to Front",
+        }
+        role_re = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*AddRole\(application\.([A-Za-z]+)\)')
+        for m in role_re.finditer(text):
+            var, role = m.group(1), m.group(2)
+            if var in declared and role in role_labels:
+                items.setdefault(declared[var], set()).add(role_labels[role])
+
+        # 链式写法 `windowMenu := menu.AddSubmenu("窗口")` 也要认（原先只认带空格的 `= `）。
+        chained = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*[A-Za-z_][A-Za-z0-9_]*\.AddSubmenu\("(.*?)"\)')
+        for m in chained.finditer(text):
+            declared.setdefault(m.group(1), m.group(2))
     return items
 
 # 「托盘」是否已实现：扫 Go 源码里 Wails 的托盘 API。
