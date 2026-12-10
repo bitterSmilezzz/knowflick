@@ -117,7 +117,7 @@ import 一行都不用改——`:domain` 19 文件、`Theme.kt`（24 个引用�
 与 `android.yml` 已同步）：
 
 ```sh
-cd apps/android && ./gradlew :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test   # 201 项，只需 JDK 17
+cd apps/android && ./gradlew :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test   # 467 项，只需 JDK 17
 ```
 
 ## 分支模型

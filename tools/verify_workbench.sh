@@ -409,6 +409,10 @@ fi
   # 而七个 WP 的表与 42 个用例都在；P3-3 也写「尚未开工」而实际早已落地。
   python3 tools/check_spec_status_claims.py
   python3 tools/test_check_spec_status_claims.py
+  # 共享 Kotlin 模块的「N 项」声明必须与实测一致。实测两处都写 201 项，实跑 467 项
+  # （domain 266 / shared-data 164 / shared-ui 17 / desktop 20）。没有 XML 时跳过，不猜。
+  python3 tools/check_shared_test_count.py
+  python3 tools/test_check_shared_test_count.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
