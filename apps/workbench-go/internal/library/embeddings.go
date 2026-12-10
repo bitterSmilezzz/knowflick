@@ -43,28 +43,41 @@ func (l *Library) RebuildHashEmbeddings(ctx context.Context, limit int64) (int, 
 
 // embeddingTexts 按前端 cardToEmbeddingText 的拼法取每张卡的索引文本。
 func (l *Library) embeddingTexts(ctx context.Context, ids []string) (map[string]string, error) {
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids))
-	for index, id := range ids {
-		placeholders[index] = "?"
-		args = append(args, id)
-	}
-	rows, err := l.db.QueryContext(ctx, "SELECT id, category, headline, summary, details, tags_json FROM cards"+
-		" WHERE id IN ("+strings.Join(placeholders, ",")+")", args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	texts := make(map[string]string, len(ids))
-	for rows.Next() {
-		var id, category, headline, summary, details, tagsJSON string
-		if err := rows.Scan(&id, &category, &headline, &summary, &details, &tagsJSON); err != nil {
+	// 分批查：ids 来自 ListUnembedded(limit)，而 limit 由前端传入、没有硬性上限。
+	// 实测（2026-12-12）modernc.org/sqlite 在参数到 32767 时报 `too many SQL variables`——
+	// 单批塞进去会让「补向量」整条失败，卡片却一张都没补上。批次大小与关系目标共用同一个常量，
+	// 免得两处各写一个数字、日后只改一处。
+	for start := 0; start < len(ids); start += sqlInClauseBatch {
+		end := start + sqlInClauseBatch
+		if end > len(ids) {
+			end = len(ids)
+		}
+		chunk := ids[start:end]
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for index, id := range chunk {
+			placeholders[index] = "?"
+			args = append(args, id)
+		}
+		rows, err := l.db.QueryContext(ctx, "SELECT id, category, headline, summary, details, tags_json FROM cards"+
+			" WHERE id IN ("+strings.Join(placeholders, ",")+")", args...)
+		if err != nil {
 			return nil, err
 		}
-		texts[id] = embeddingText(category, headline, summary, details, tagsJSON)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+		for rows.Next() {
+			var id, category, headline, summary, details, tagsJSON string
+			if err := rows.Scan(&id, &category, &headline, &summary, &details, &tagsJSON); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			texts[id] = embeddingText(category, headline, summary, details, tagsJSON)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
 	}
 	return texts, nil
 }

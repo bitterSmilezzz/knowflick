@@ -413,14 +413,6 @@ func relationTargetsOf(raw json.RawMessage) []relationTargetRef {
 // 判据是**目标行还在不在**，与回收站/软删除无关：被软删除的目标仍算存在，
 // 所以「从回收站恢复」前后标注一致——规格要的正是「恢复后标注自动消失」，
 // 而软删根本没有让标注出现过。真正消失（硬删）才会被标出来。
-// relationTargetBatch 是单条 IN (...) 查询最多带多少个参数。
-//
-// 为什么有这个常量（2026-12-11 实测）：modernc.org/sqlite v1.62.0 在参数到 **32767** 时
-// 直接报 `too many SQL variables`；而一个关系字段里的目标数量没有上限（用户可以关联任意多个笔记）。
-// 不分批的话，超大关系值会让「读取属性」整条路径直接失败——用户看到的是读取不出属性，
-// 而不是「某个关联没了」。取 500 是保守值：远低于上限，也不会让单批 SQL 过长。
-const relationTargetBatch = 500
-
 func (l *Library) missingRelationTargets(ctx context.Context, targets []relationTargetRef) (map[string]bool, error) {
 	noteIDs := map[string]bool{}
 	for _, target := range targets {
@@ -438,8 +430,8 @@ func (l *Library) missingRelationTargets(ctx context.Context, targets []relation
 	}
 	exists := map[string]bool{}
 	// 分批查：单条 IN 的参数个数有硬上限，关系值的目标数量没有——不分批就会在超大值上整条报错。
-	for start := 0; start < len(ids); start += relationTargetBatch {
-		end := start + relationTargetBatch
+	for start := 0; start < len(ids); start += sqlInClauseBatch {
+		end := start + sqlInClauseBatch
 		if end > len(ids) {
 			end = len(ids)
 		}
