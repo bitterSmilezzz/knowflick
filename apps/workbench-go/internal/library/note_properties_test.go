@@ -2,6 +2,8 @@ package library
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -109,9 +111,10 @@ func TestRelationValueSurvivesTargetNoteDelete(t *testing.T) {
 // §属性取值·关系目标缺失标注（P2-STRUCTURE-SPEC：读取时 LEFT JOIN，目标缺失即 missing）。
 //
 // 这条守的是三件事同时成立：
-//   ① 目标**存在**时不标注（不能把好好的关系标成「已删除」）；
-//   ② 目标被**硬删**后标注出现，而 value_json **一个字节都没改**（规格要求）；
-//   ③ 目标**恢复**后标注自动消失——这正是「不在删除时改写值」换来的能力。
+//
+//	① 目标**存在**时不标注（不能把好好的关系标成「已删除」）；
+//	② 目标被**硬删**后标注出现，而 value_json **一个字节都没改**（规格要求）；
+//	③ 目标**恢复**后标注自动消失——这正是「不在删除时改写值」换来的能力。
 func TestRelationMarksMissingTargetWithoutRewritingValue(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)
 	ctx := t.Context()
@@ -162,6 +165,48 @@ func TestRelationIgnoresMalformedTargets(t *testing.T) {
 	}
 	if len(values[0].MissingRelationIDs) != 0 {
 		t.Fatalf("畸形写法不该标缺失，实际 %v", values[0].MissingRelationIDs)
+	}
+}
+
+// 关系值目标数量超过单条 IN 的参数上限时必须分批查，而不是整条报错。
+//
+// 实测（2026-12-11）：modernc.org/sqlite v1.62.0 在参数到 32767 时报
+// `too many SQL variables`；而关系目标数量没有上限。这里用超过 relationTargetBatch
+// 的规模（1500 > 500，分三批）钉住「分批确实生效」——不分批时这条会红。
+func TestRelationManyTargetsSpansBatches(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	createTestProperty(t, lib, "p-many", "多目标", "relation")
+	// 规模必须真的大于 SQLite 的参数上限（实测 32767），否则「不分批」也照样通过。
+	// 但**规模大还不够**：如果所有目标都不存在，那么「只查了第一批、剩下的没查」
+	// 也会得出「全部都缺」的相同结论，用例就没有分辨力（第二版正是栽在这里）。
+	// 所以把**一个真实存在的目标放在最后一批**：漏查后面的批次会把它误报成缺失，测试立刻红。
+	const count = 40000
+	items := make([]string, 0, count)
+	for i := 0; i < count-1; i++ {
+		// 别用 %04d：4 位在 10000 之后会重复，去重后只剩 10000 个参数，刚好躲开上限。
+		items = append(items, fmt.Sprintf(`{"kind":"note","id":"missing-%06d"}`, i))
+	}
+	items = append(items, `{"kind":"note","id":"note-active"}`)
+	value := json.RawMessage("[" + strings.Join(items, ",") + "]")
+	if _, err := lib.SetNotePropertyValue(ctx, "note-active", "p-many", value, 9); err != nil {
+		t.Fatalf("设大量关系值：%v", err)
+	}
+	values, err := lib.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 1 {
+		t.Fatalf("读取失败（不分批时这里会是 too many SQL variables）：%+v, %v", values, err)
+	}
+	// 存在的那个不该被标成缺失——它排在最后一批，漏查就会误报。
+	for _, id := range values[0].MissingRelationIDs {
+		if id == "note-active" {
+			t.Fatalf("存在的目标被标成缺失：只查了前面的批次（分批没跑完）")
+		}
+	}
+	if got := len(values[0].MissingRelationIDs); got != count-1 {
+		t.Fatalf("应标 %d 个缺失，实际 %d", count-1, got)
+	}
+	if string(values[0].ValueJSON) != string(value) {
+		t.Fatalf("标注不该改写 value_json")
 	}
 }
 
