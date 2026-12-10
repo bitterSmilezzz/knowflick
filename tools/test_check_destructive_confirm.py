@@ -32,6 +32,16 @@ class RestoreScopeTest(unittest.TestCase):
         for name in ("restoreFromBackup", "restoreKfBackup", "onRestore"):
             self.assertTrue(checker.RESTORE.search(name), name)
 
+    def test_purge_patterns_are_recognised(self):
+        """清空记录类也必须被看见。
+
+        2026-12-10 实测：`onClearSearchHistory` 的实现在 `useSearchHistory.clear` 里
+        直接 `persist([])`，无确认无撤销；而原 DESTRUCTIVE 只认 `clearList`/`clearAll`，
+        这种具体的 `clear*History` 完全在视野外。
+        """
+        for name in ("onClearSearchHistory", "clearSearchHistory", "onClearRecentHistory"):
+            self.assertTrue(checker.PURGE.search(name), name)
+
     def test_known_unconfirmed_has_reason(self):
         for name, reason in checker.KNOWN_UNCONFIRMED.items():
             self.assertTrue(reason.strip(), f"{name} 的登记理由不能为空")

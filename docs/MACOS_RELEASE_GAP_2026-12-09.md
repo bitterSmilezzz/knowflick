@@ -107,6 +107,11 @@
 三个入口（`restoreFromBackup` 拖放/文件选择、`onRestoreKfBackup` 设置页按钮、
 `restoreMergeSnapshot` 回退快照）都已登记进 `KNOWN_UNCONFIRMED` 并写明理由；
 **新增的无确认恢复入口会被守卫点名**，不再是盲区。要不要给这三个加确认是产品决策，这里只记录。
+
+同类还查出**第四处**：「最近搜索」的**清空**按钮（`onClearSearchHistory`）——
+实现 `useSearchHistory.clear` 直接 `persist([])`，无确认、无撤销。原守卫的识别名单
+只有 `clearList`/`clearAll` 那种通用名，漏了这种具体的 `clear*History`。已一并纳入
+`PURGE` 识别并登记。**四个无确认的不可逆入口**（3 个恢复 + 1 个清空）现都在守卫视野内。
 | 写入中强杀 / 双开 | 强杀后 `quick_check=ok` 且能读回；双开同时写最终值属于某方、库未损坏 | 0 |
 | **从已发布 0.1.0 升级** | `user_version` 0 → 1、45 → 75 张表、5 张用户表**逐字一致**、源库 SHA-256 未变、当前二进制只读 CLI 读到 2 篇 | 0 |
 | 升级后的退路 | 升级前快照放回后能打开，可见笔记 2 条与升级前一致，二进制只读 CLI 也读到 2 条 | 0 |

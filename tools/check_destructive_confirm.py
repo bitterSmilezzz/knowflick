@@ -48,8 +48,20 @@ RESTORE = re.compile(
     r"\b(onRestore\w*|restoreFromBackup|restoreKfBackup|restoreMergeSnapshot)\b"
 )
 
+# 「点一下就没了、也没有撤销」的另一类：清空某个记录列表。
+# 2026-12-10 实测：`onClearSearchHistory` 在 `ListHeader` 里是 `onClick={onClearSearchHistory}`，
+# 而它的实现 `useSearchHistory.clear` 直接 `persist([])` 把历史存成空——无确认、无撤销。
+# 原有 DESTRUCTIVE 只认 `clearList`/`clearAll`，漏了这种具体的 `clear*History`。
+PURGE = re.compile(
+    r"\b(onClear(Search|Recent|All)?History|clearSearchHistory|clearRecent\w*)\b"
+)
+
 # 已知「点了就做、但暂时不加确认」的入口：必须有书面理由，否则视为漏检。
 KNOWN_UNCONFIRMED = {
+    "onClearSearchHistory":
+        "「最近搜索」的清空按钮：onClick={onClearSearchHistory}，实现是 useSearchHistory.clear() "
+        "直接 persist([])。无确认、无撤销。2026-12-10 实测新发现，此前 DESTRUCTIVE 只认 "
+        "clearList/clearAll 那种通用名，漏了这种具体的 clear*History",
     "onRestoreKfBackup":
         "设置页「从备份包恢复…」按钮：onClick={onRestoreKfBackup}，无二次确认。"
         "与 restoreFromBackup 同属恢复类；要不要加确认是产品决策，先登记",
@@ -157,6 +169,19 @@ def main() -> int:
                 candidates.append(bare)
             else:
                 candidates.extend(re.findall(r"[A-Za-z_$][\w.$]*", bare))
+            # 清空记录类（如「清空最近搜索」）：与恢复同样按 KNOWN_UNCONFIRMED 登记，
+            # 新出现的无确认清空入口会被点名。
+            purge_hits = [
+                name for name in candidates
+                if PURGE.search(name) and name not in KNOWN_UNCONFIRMED
+            ]
+            if purge_hits:
+                problems.append(
+                    f"{path.name}:{lineno} 调用清空入口 {purge_hits[0]} 却没有二次确认——"
+                    f"清空记录不可撤销；要保留的话登记进 KNOWN_UNCONFIRMED 并写理由"
+                )
+                continue
+
             restore_hits = [
                 name for name in candidates
                 if RESTORE.search(name) and name not in KNOWN_UNCONFIRMED
