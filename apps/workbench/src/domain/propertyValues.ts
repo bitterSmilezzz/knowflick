@@ -59,11 +59,27 @@ export function valueToInput(kind: PropertyKind, raw: unknown): string {
       return typeof raw === "string" ? raw : "";
     case "number":
       return typeof raw === "number" && Number.isFinite(raw) ? String(raw) : "";
-    case "multiselect":
-    case "relation": {
+    case "multiselect": {
       if (!Array.isArray(raw)) return "";
       // 多选取 id，用逗号分隔：输入框里手打即可，不需要复杂的多选控件。
       return raw.map((item) => (typeof item === "string" ? item : "")).filter(Boolean).join(", ");
+    }
+    case "relation": {
+      if (!Array.isArray(raw)) return "";
+      // 往返必须保住 kind，否则「读出来 → 存回去」会把 {kind,id} 拍扁成裸 id，
+      // 而服务端按 {kind,id} 解析 —— 目标就静默没了。note 是默认值，写出来省掉前缀。
+      return raw
+        .map((item) => {
+          if (typeof item === "string") return item; // 兼容历史数据里的裸 id
+          if (!item || typeof item !== "object") return "";
+          const kind = (item as { kind?: unknown }).kind;
+          const id = (item as { id?: unknown }).id;
+          if (typeof id !== "string" || id === "") return "";
+          if (typeof kind !== "string" || kind === "" || kind === "note") return id;
+          return `${kind}:${id}`;
+        })
+        .filter(Boolean)
+        .join(", ");
     }
     default:
       return "";
@@ -107,10 +123,29 @@ export function inputToValue(kind: PropertyKind, text: string): ParsedValue {
       }
       return { value: trimmed, empty: false, error: "" };
     }
-    case "multiselect":
-    case "relation": {
+    case "multiselect": {
       const items = trimmed.split(/[,，]/).map((item) => item.trim()).filter(Boolean);
       return { value: items, empty: items.length === 0, error: "" };
+    }
+    case "relation": {
+      // **关系值不是字符串数组**：服务端存的是 [{kind,id}]，读取侧按这个形状解析。
+      // 早先这里返回 ["note-1"]，服务端当时只校验「是个数组」就接受了，结果目标全部消失、
+      // 不报错、界面照常显示（2026-12-11 实测：targets=0）——无声的数据丢失。
+      // 现在服务端会拒绝这种形状，所以这里必须产出正确形状，否则用户根本存不上。
+      //
+      // 输入框里只写 id（kind 默认 note，本批只支持笔记间关联）；
+      // 写成 "note:xxx" 时按冒号前的部分当 kind，给将来留个口子。
+      const items = trimmed.split(/[,，]/).map((item) => item.trim()).filter(Boolean);
+      const parsed = items.map((item) => {
+        const [head, ...rest] = item.split(":");
+        if (rest.length === 0) return { kind: "note", id: head.trim() };
+        return { kind: head.trim(), id: rest.join(":").trim() };
+      });
+      const valid = parsed.filter((item) => item.kind !== "" && item.id !== "");
+      if (valid.length !== parsed.length) {
+        return { value: null, empty: false, error: "关联目标要写成 id，或 kind:id" };
+      }
+      return { value: valid, empty: valid.length === 0, error: "" };
     }
     case "formula":
       return { value: null, empty: false, error: "公式字段是只读的" };

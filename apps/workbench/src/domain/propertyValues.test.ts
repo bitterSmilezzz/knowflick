@@ -62,7 +62,12 @@ describe("属性取值规则", () => {
   it("多选与关系按逗号切分，中英文逗号都认", () => {
     expect(inputToValue("multiselect", "a, b").value).toEqual(["a", "b"]);
     expect(inputToValue("multiselect", "a，b").value).toEqual(["a", "b"]);
-    expect(inputToValue("relation", "note-1").value).toEqual(["note-1"]);
+    // **关系值不是字符串数组**：服务端按 {kind,id} 解析，裸 id 数组会让目标静默消失。
+    expect(inputToValue("relation", "note-1").value).toEqual([{ kind: "note", id: "note-1" }]);
+    expect(inputToValue("relation", "a, b").value).toEqual([
+      { kind: "note", id: "a" },
+      { kind: "note", id: "b" },
+    ]);
   });
 
   it("已填字段数只算定义里存在的字段（已删字段的残留取值不算）", () => {
@@ -92,5 +97,26 @@ describe("属性取值规则", () => {
     expect(missingTargetsHint(undefined)).toBe("");
     // 全空白同样不该提示：宁可不说，也不要冤枉用户。
     expect(missingTargetsHint(["  "])).toBe("");
+  });
+
+  it("关系值读出来再存回去，形状不变（否则目标会静默消失）", () => {
+    const stored = [{ kind: "note", id: "n1" }, { kind: "note", id: "n2" }];
+    const text = valueToInput("relation", stored);
+    expect(text).toBe("n1, n2");
+    // 往返一圈必须还原成同一形状——早先这里会变成 ["n1","n2"]，服务端按 {kind,id} 解析，
+    // 于是 targets=0：不报错、界面照常显示，目标全没了。
+    expect(inputToValue("relation", text).value).toEqual(stored);
+  });
+
+  it("关系值兼容历史裸 id，并按 note 解释", () => {
+    expect(inputToValue("relation", valueToInput("relation", ["legacy-id"])).value)
+      .toEqual([{ kind: "note", id: "legacy-id" }]);
+  });
+
+  it("非 note 的 kind 往返不丢（写成 kind:id）", () => {
+    const stored = [{ kind: "material", id: "m1" }];
+    const text = valueToInput("relation", stored);
+    expect(text).toBe("material:m1");
+    expect(inputToValue("relation", text).value).toEqual(stored);
   });
 });

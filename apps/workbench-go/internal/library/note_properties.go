@@ -155,10 +155,27 @@ func normalizePropertyValue(kind string, raw json.RawMessage) (json.RawMessage, 
 		}
 		encoded, _ := json.Marshal(*value)
 		return encoded, false, nil
-	case "multiselect", "relation":
+	case "multiselect":
 		var list []json.RawMessage
 		if err := json.Unmarshal(raw, &list); err != nil {
-			return nil, false, errors.New("多选与关系字段只接受数组")
+			return nil, false, errors.New("多选字段只接受数组")
+		}
+		encoded, _ := json.Marshal(list)
+		return encoded, len(list) == 0, nil
+	case "relation":
+		// 关系值必须是 [{kind,id}, ...]。**不能只要求"是个数组"**：
+		// 那样 ["note-1"] 也会被接受并存进去，而读取侧按 {kind,id} 解析，
+		// 结果是「值看起来有内容、目标却一个都不存在」——无声的数据丢失。
+		// 2026-12-11 实测复现：存 ["note-active"] 后 targets=0（不报错、界面照常显示）。
+		// 这里逐条校验形状，形状不对就整条拒绝，让调用方拿到中文原因而不是静默丢目标。
+		var list []relationRef
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return nil, false, errors.New("关系字段只接受 [{kind,id}] 数组")
+		}
+		for _, item := range list {
+			if strings.TrimSpace(item.Kind) == "" || strings.TrimSpace(item.ID) == "" {
+				return nil, false, errors.New("关系字段的每一项都要同时有 kind 与 id")
+			}
 		}
 		encoded, _ := json.Marshal(list)
 		return encoded, len(list) == 0, nil
@@ -377,6 +394,14 @@ func (l *Library) SetNotePropertyValue(ctx context.Context, noteID, propertyID s
 		return false, errtext.Wrap("保存字段取值失败", err)
 	}
 	return !empty, nil
+}
+
+// relationRef 是关系取值里的一项（存储形状 [{kind,id}]）。
+// 与 relationTargetRef 同名不同用：这个用于**写入校验**，要求 kind 与 id 都非空；
+// relationTargetRef 用于读取解析，畸形条目直接跳过而不是报错。
+type relationRef struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
 }
 
 // relationTargetRef 是一个关系取值指向的目标（kind=none 表示写法不规范、无法判定）。

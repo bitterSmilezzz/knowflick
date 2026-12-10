@@ -150,21 +150,27 @@ func TestRelationMarksMissingTargetWithoutRewritingValue(t *testing.T) {
 }
 
 // 关系值写法畸形时**不猜**：解析不出来的条目不标注，避免冤枉用户。
-func TestRelationIgnoresMalformedTargets(t *testing.T) {
+func TestRelationRejectsWrongShape(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)
 	ctx := t.Context()
 	createTestProperty(t, lib, "p-rel3", "关联3", "relation")
-	// 不是 [{kind,id}] 形状：整体解析失败，一条都不标。
-	if _, err := lib.SetNotePropertyValue(ctx, "note-active", "p-rel3",
-		json.RawMessage(`["just-a-string"]`), 7); err != nil {
-		t.Fatalf("设值：%v", err)
+	// 只要求「是个数组」是不够的：["note-1"] 存进去以后读取侧按 {kind,id} 解析，
+	// 目标是**全部消失**且不报错（2026-12-11 实测复现，targets=0）。所以写入就要拒绝。
+	bad := [][]byte{
+		[]byte(`["note-active"]`),
+		[]byte(`[{"kind":"note"}]`),
+		[]byte(`[{"id":"note-active"}]`),
+		[]byte(`not-json`),
 	}
-	values, err := lib.ListNotePropertyValues(ctx, "note-active")
-	if err != nil || len(values) != 1 {
-		t.Fatalf("读取值：%+v, %v", values, err)
+	for _, payload := range bad {
+		if _, err := lib.SetNotePropertyValue(ctx, "note-active", "p-rel3", json.RawMessage(payload), 7); err == nil {
+			t.Fatalf("形状错误的关系值被接受了：%s", payload)
+		}
 	}
-	if len(values[0].MissingRelationIDs) != 0 {
-		t.Fatalf("畸形写法不该标缺失，实际 %v", values[0].MissingRelationIDs)
+	// 正确形状仍然能存。
+	good := json.RawMessage(`[{"kind":"note","id":"note-active"}]`)
+	if _, err := lib.SetNotePropertyValue(ctx, "note-active", "p-rel3", good, 8); err != nil {
+		t.Fatalf("正确形状被拒绝：%v", err)
 	}
 }
 
