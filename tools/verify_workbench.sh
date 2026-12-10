@@ -237,6 +237,9 @@ if [ "$SCOPE" != web ]; then
   # 这条断言此前只写在文档里，没有任何东西在它失效时报警。零依赖（纯 SQLite），秒级。
   run_step "回滚前提：只换主库会被 WAL 覆盖" python3 "$ROOT/tools/verify_wal_rollback_premise.py"
   run_step "回滚前提的分辨力对照" python3 "$ROOT/tools/test_verify_wal_rollback_premise.py"
+  # 复跑安装指南的回滚和撤回步骤。夹具的升级后正文存在已提交的 WAL 中。
+  run_step "隔离库回滚并恢复留底" python3 "$ROOT/tools/verify_rollback_steps.py"
+  run_step "回滚步骤的故障注入" python3 "$ROOT/tools/test_verify_rollback_steps.py"
   # Wails 绑定 ↔ 前端调用点：Go 方法加了参数而前端没跟上，只有这一档能发现。
   # CI 的 go-checks job 会跑 tools/build_workbench_go.sh（重新生成绑定 + tsc
   # go-preview），本地门禁此前不跑——于是出现「本地绿、CI 红」。这里补上：

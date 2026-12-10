@@ -4,8 +4,7 @@
 为什么需要（2026-12-10）：安装指南的回滚一节要求用户把 `-wal`/`-shm`/`-journal`
 **整组**移走。这不是洁癖——实测：主库换成旧字节、WAL 仍在时，SQLite 查询返回的是
 **新**内容，而且 `PRAGMA integrity_check` 依然返回 `ok`。
-也就是说「只拷主库」不是「可能失败」，是**必然失败且完整性检查看不出来**。
-这条结论本来只写在文档里，没有任何东西在它失效时报警——所以固化成工具。
+这个隔离夹具展示了残留 WAL 可能影响回滚，即使完整性检查通过。
 
 判据：
   1. WAL 模式下写入旧值、再写入新值（不 checkpoint）；
@@ -60,7 +59,7 @@ def main() -> int:
 
         if value != "new":
             problems.append(
-                f"只换主库后读到 {value!r}（期望 'new'）——文档里「必然读回新内容」的说法已失效，要改文档"
+                f"本夹具只替换主库后读到 {value!r}（期望 'new'）"
             )
         if check != "ok":
             problems.append(f"integrity_check 返回 {check!r}（期望 ok）——「检查看不出来」这条要改")

@@ -122,10 +122,10 @@ Depends: libgtk-4-1, libwebkitgtk-6.0-4
   3. 从 `backups` 选中需要的升级前快照，**复制**到 `store`，只把这份复制品改名为 `knowflick.db`。复制完成后再启动应用。
   4. 若要恢复刚留底的资料库，先退出应用，将当前主库和附属文件整组移到另一个新留底文件夹，再把第 2 步保留的文件按原名整组复制回 `store`。
 
-  隔离数据库验证过上述留底方式。**若只替换主文件，残留的 WAL 会让 SQLite 读回升级后的内容**——
-  2026-12-10 用 SQLite 直接实测：主库换成旧字节、WAL 仍在时，查询返回的是**新**内容（`B` 而不是 `A`），
-  且 `PRAGMA integrity_check` 仍返回 `ok`。也就是说「只拷主库」不是「可能失败」，而是**必然失败且检查看不出来**——
-  所以第 2 步一定要把 `-wal`/`-shm`/`-journal` 整组移走。原快照的升级与重开验证见 `tools/verify_upgrade_rollback.py`。
+  如果只替换主库，残留的 WAL 可能让 SQLite 读回升级后的内容，完整性检查也可能仍返回 `ok`。
+  因此第 2 步要把现存的 `-wal`、`-shm`、`-journal` 和主库整组留底。
+  `tools/verify_rollback_steps.py` 用带有效 WAL 的隔离库复跑了恢复快照和撤回回滚的步骤，并分别核对正文与库完整性。
+  升级前快照的生成与重开验证见 `tools/verify_upgrade_rollback.py`。
 - 回退应用时使用升级前的资料库副本，并单独保留升级后的库。资料库默认在
   - macOS：`~/Library/Application Support/KnowFlick`
   - Windows：`%APPDATA%\KnowFlick`（以应用内「打开资料库」显示的路径为准）
