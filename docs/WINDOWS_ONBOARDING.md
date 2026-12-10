@@ -45,7 +45,7 @@
 | 任务 | 需要装 | 验证命令（Git Bash / WSL 下执行） |
 | --- | --- | --- |
 | **第一套桌面（Windows / macOS / Linux）** | **Node 22+ 与 Go 1.27+（Wails CLI v3.1.0）**——不需要 JDK，也不需要 Android SDK | `./tools/verify_workbench.sh`；构建本机可执行文件：`./tools/build_workbench_go.sh`（本机安装包：`./tools/package_workbench_go.sh`，Windows 上出 NSIS `.exe`） |
-| Android 构建与测试 | JDK 17（Temurin 或 MS OpenJDK）、Android SDK（Platform 35 + Build Tools 35.0.0） | `./tools/build_android.sh`（需先配 `signing.properties`，见下） |
+| Android 构建与测试 | JDK 17（Temurin 或 MS OpenJDK）、Android SDK（**Platform 36** + Build Tools **35.0.0**）——`app` 的 `compileSdk = 36`（targetSdk 有意保持 35），照着 Platform 35 装会构建失败；`baselineprofile` 模块仍是 35。实跑验证 2026-12-10 | `./tools/build_android.sh`（需先配 `signing.properties`，见下） |
 | Android 单测/Lint（不签名） | 同上，不需要 keystore | `cd apps/android && ./gradlew :app:testDebugUnitTest :app:lintDebug` |
 | 共享 Kotlin 模块（`:domain` / `:shared-data` / `:shared-ui` / 冻结的 `:desktop`） | 只要 JDK 17 | `cd apps/android && ./gradlew :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test` |
 | 契约校验 | Python 3 | `python3 tools/check_taxonomy.py`、`python3 tools/check_clip_parity.py` |
