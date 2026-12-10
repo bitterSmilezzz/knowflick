@@ -233,6 +233,10 @@ if [ "$SCOPE" != web ]; then
   # 强杀那条要用构建入口刚产出的 bin/knowflick，所以放在它后面。
   run_step "备份到新目录可恢复" python3 "$ROOT/tools/verify_backup_restore.py"
   run_step "写入中强杀后库可打开" python3 "$ROOT/tools/verify_wal_crash.py" --binary "$ROOT/apps/workbench-go/bin/knowflick"
+  # 安装指南的回滚一节要求把 -wal/-shm 整组移走，理由是「只换主库会读回升级后的内容」。
+  # 这条断言此前只写在文档里，没有任何东西在它失效时报警。零依赖（纯 SQLite），秒级。
+  run_step "回滚前提：只换主库会被 WAL 覆盖" python3 "$ROOT/tools/verify_wal_rollback_premise.py"
+  run_step "回滚前提的分辨力对照" python3 "$ROOT/tools/test_verify_wal_rollback_premise.py"
   # Wails 绑定 ↔ 前端调用点：Go 方法加了参数而前端没跟上，只有这一档能发现。
   # CI 的 go-checks job 会跑 tools/build_workbench_go.sh（重新生成绑定 + tsc
   # go-preview），本地门禁此前不跑——于是出现「本地绿、CI 红」。这里补上：
