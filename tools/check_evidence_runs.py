@@ -40,6 +40,17 @@ ROW = re.compile(
     r"\|\s+`([0-9a-f]{8})`.*?\[(\d+)\]\(https://github\.com/\S+/actions/runs/(\d+)\)"
 )
 
+# 声称「这一轮是绿的」的判据：只看**结论段开头**，不在全文找关键词。
+#
+# 2026-12-10 实测踩到：第一版用 `全绿|通过|success` 全文匹配，把八行**诚实的失败记录**
+# 全部误报——那些行写着「**失败（真实红灯）**：……不是通过也不是失败」「**被取消**……」，
+# 里面的「通过」出现在否定语境里。判据必须看结论段是**以什么开头**：
+#   · 以「**失败**」「**被取消**」「失败」「被取消」开头 → 如实记录，不查；
+#   · 以「四项全绿」「全绿」「通过」开头 → 声称绿，才去核 conclusion。
+CLAIM_GREEN = re.compile(r"^\s*\*?\*(?:四项)?全绿|^\s*通过", re.I)
+# 明确记录为失败/取消的写法（优先级高于 CLAIM_GREEN，避免「失败：…不是通过」被误判）。
+CLAIM_BAD = re.compile(r"^\s*\*?\*?(?:失败|被取消|取消)")
+
 
 def parse_rows(text: str) -> list[tuple[str, str, int, str]]:
     """抽出 (提交短号, 链接文字里的 run id, 行号, URL 里的 run id)。
@@ -55,34 +66,61 @@ def parse_rows(text: str) -> list[tuple[str, str, int, str]]:
     return found
 
 
-def audit(entries, heads, resolve, is_ancestor):
+def audit(entries, heads, resolve, is_ancestor, claims=None):
     """返回分类后的失败清单；四个依赖全部注入，便于脱离网络测试。
+
+    claims: {行号: 行文}，用于核对「声称绿而实际红」——缺省空字典，
+    旧调用方式仍然可用（不因新增一类检查破坏既有测试）。
 
     entries: [(sha, run_id, lineno)]
     heads:   {run_id: headSha}
     resolve: sha -> 完整 sha 或 None
     is_ancestor: (sha, head) -> bool
     """
-    mismatched, missing_run, missing_sha, not_covered = [], [], [], []
+    claims = claims or {}
+    mismatched, missing_run, missing_sha, not_covered, wrongly_green = [], [], [], [], []
     for sha, text_run_id, number, run_id in entries:
         # run_id 取 URL 里的那个：它才是真实 run；链接文字只用于核对读者看到的号。
         if text_run_id != run_id:
             mismatched.append((sha, text_run_id, run_id, number))
-        head = heads.get(run_id)
-        if head is None:
+        info = heads.get(run_id)
+        if info is None:
             missing_run.append((sha, run_id, number))
             continue
+        # **两种格式都接受**（2026-12-10）：旧用例注入的是 {run_id: headSha} 字符串，
+        # 新增了 conclusion 之后 remote_heads 返回 {run_id: {...}} 字典。
+        # 判据只依赖 headSha 时不该强迫所有既有用例改格式——那会让改动波及无关测试。
+        if isinstance(info, str):
+            head, conclusion = info, ""
+        else:
+            head, conclusion = info["headSha"], info.get("conclusion") or ""
         full = resolve(sha)
         if full is None:
             missing_sha.append((sha, run_id, number))
             continue
         if not is_ancestor(full, head):
             not_covered.append((sha, run_id, number, head[:8]))
-    return mismatched, missing_run, missing_sha, not_covered
+        # **声称绿而实际红**（2026-12-10 新增）：行文说「全绿」/「通过」，
+        # 而那一轮的 conclusion 不是 success。诚实写成「失败」的行不在此列
+        # （那是如实记录，证据表里本来就有，见 9fdd9c41 那行）。
+        # 先看是不是显式记录了失败/取消：那种行文里常有「不是通过」这类否定词，
+        # 一律不再按 CLAIM_GREEN 判（否者会把诚实记录当假绿）。
+        # 表格行形如 `| sha | [n](url) | 结论 |`——以 `|` 结尾，所以 `split("|")[-1]`
+        # 取到的是**空串**（2026-12-10 自检第一版就栽在这里：声称全绿的行抓不到）。
+        # 结论是第 4 段（索引 3），去掉两侧空白与可能的反引号。
+        parts = claims.get(number, "").split("|") if claims else []
+        verdict = parts[3].strip() if len(parts) > 3 else ""
+        is_bad = bool(CLAIM_BAD.search(verdict))
+        claimed_green = (not is_bad) and bool(CLAIM_GREEN.search(verdict))
+        # conclusion 为空表示调用方没提供（旧格式）；那种情况不判「声称绿而实际红」，
+        # 免得凭空臆断——只有明确读到非 success 才报。
+        if claimed_green and conclusion and conclusion != "success":
+            wrongly_green.append((sha, run_id, number, conclusion))
+    return mismatched, missing_run, missing_sha, not_covered, wrongly_green
 
 
 def report(failures) -> None:
-    mismatched, missing_run, missing_sha, not_covered = failures
+    mismatched, missing_run, missing_sha, not_covered, wrongly_green = failures
     for sha, run_id, url_run_id, number in mismatched:
         emit(f"::error::第 {number} 行链接文字写 run {run_id}，URL 指向 {url_run_id}"
              f"——读者点进去看的是另一个 run，两处必须一致", file=sys.stderr)
@@ -99,6 +137,11 @@ def report(failures) -> None:
         emit(f"::error::第 {number} 行声称 run {run_id} 验过 `{sha}`，"
              f"但那一轮的顶端是 `{head}`——该提交不在它的历史里（这一轮没验过它）",
              file=sys.stderr)
+    for sha, run_id, number, conclusion in wrongly_green:
+        emit(f"::error::第 {number} 行写着「全绿/通过」，但 run {run_id} 的实际结论是 "
+             f"{conclusion}——那一轮没通过，不能记成绿。"
+             f"若确实失败了，把行文改成「**失败**」并写清根因（诚实记录也是合格证据）",
+             file=sys.stderr)
 
 
 def git(args: list[str]) -> subprocess.CompletedProcess:
@@ -114,15 +157,25 @@ def is_ancestor(sha: str, head: str) -> bool:
     return git(["merge-base", "--is-ancestor", sha, head]).returncode == 0
 
 
-def remote_heads(branch: str) -> dict[str, str]:
+def remote_heads(branch: str) -> dict[str, dict]:
+    """"返回 {run_id: {"headSha": ..., "conclusion": ...}}。
+
+    **2026-12-10 补 conclusion**：此前只取 databaseId,headSha，于是判据只能回答
+    「这一轮的代码历史包含该提交」，**回答不了「那一轮到底绿没绿」**。
+    症状：某行写着「四项全绿」，而那个 run 实际是 failure——旧守卫看不出来。
+    证据表里已经有诚实写成「**失败**」的行（那是好的），缺的是抓「写绿却其实是红」。
+    """
     result = subprocess.run(
         ["gh", "run", "list", "--branch", branch, "--limit", "200",
-         "--json", "databaseId,headSha"],
+         "--json", "databaseId,headSha,conclusion"],
         capture_output=True, text=True, timeout=180,
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip()[:300])
-    return {str(run["databaseId"]): run["headSha"] for run in json.loads(result.stdout)}
+    return {
+        str(run["databaseId"]): {"headSha": run["headSha"], "conclusion": run.get("conclusion") or ""}
+        for run in json.loads(result.stdout)
+    }
 
 
 def main() -> int:
@@ -144,12 +197,17 @@ def main() -> int:
         emit(f"::error::读不到运行列表（本机需 gh 已登录）：{error}", file=sys.stderr)
         return 1
 
-    failures = audit(entries, heads, resolve, is_ancestor)
+    # 行文用于核对「声称绿而实际红」：把整张表按行号索引。
+    claims = {
+        number: line
+        for number, line in enumerate(EVIDENCE.read_text(encoding="utf-8").splitlines(), 1)
+    }
+    failures = audit(entries, heads, resolve, is_ancestor, claims)
     if any(failures):
         report(failures)
         return 1
 
-    exact = sum(1 for sha, run_id, *_ in entries if heads[run_id].startswith(sha))
+    exact = sum(1 for sha, run_id, *_ in entries if heads[run_id]["headSha"].startswith(sha))
     emit(f"证据表 {len(entries)} 行全部核过：{exact} 行是那一轮的顶端本身，"
          f"{len(entries) - exact} 行是顶端之前的祖先提交——没有「声称验过、其实没验过」的提交。")
     return 0

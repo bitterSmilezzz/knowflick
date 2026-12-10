@@ -457,6 +457,10 @@ fi
   # 我两次把「写这行时手上的最新提交」当成「那一轮验过的提交」（eaaa36e8 / be3322f2）。
   # 守卫本体要 gh 与网络，只在基准机跑；判据逻辑在这里守——用例里钉住了实测出现的那两处错配。
   python3 -m unittest discover -s tools -p test_check_evidence_runs.py
+  # 证据行「声称全绿」而 run 实际 failure/cancelled —— 旧判据只比对祖先关系，
+  # 回答不了「那一轮到底绿没绿」。这条自检注入成功后也要保证如实失败记录不被误报
+  # （第一版用全文匹配，把八行诚实的失败记录全误报了）。
+  python3 tools/test_check_evidence_runs_verdict.py
   # 门禁调用的脚本改了必须能触发云端门禁——2026-12-09 实测 61 个里 26 个没登记，
   # 只改它们时云端不会启动，而本机照样绿（本机不看 paths）。它自己也在 paths 里。
   python3 tools/check_gate_paths_coverage.py

@@ -54,12 +54,12 @@ class AuditTest(unittest.TestCase):
     def test_head_itself_counts_as_covered(self):
         failures = audit([("abc12345", "1", 10, "1")], {"1": "abc12345deadbeef"},
                          lambda s: s, lambda s, h: h.startswith(s))
-        self.assertEqual(failures, ([], [], [], []))
+        self.assertEqual(failures, ([], [], [], [], []))  # 5 元组：2026-12-10 新增「声称绿而实际红」
 
     def test_ancestor_commit_counts_as_covered(self):
         failures = audit([("abc12345", "1", 10, "1")], {"1": "ffff9999aaaa"},
                          lambda s: s, lambda s, h: True)
-        self.assertEqual(failures, ([], [], [], []))
+        self.assertEqual(failures, ([], [], [], [], []))  # 5 元组：2026-12-10 新增「声称绿而实际红」
 
     def test_commit_not_in_history_is_reported(self):
         # 这就是 eaaa36e8 / be3322f2 那条：run 绿，但历史里没有这个提交
