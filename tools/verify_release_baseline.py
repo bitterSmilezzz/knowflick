@@ -40,7 +40,17 @@ def main() -> int:
     parser.add_argument("--dmg", required=True, help="安装包路径")
     parser.add_argument("--app", required=True, help="已解出的 .app 路径")
     parser.add_argument("--max-dmg-mb", type=float, default=20.0)
-    parser.add_argument("--max-rss-mb", type=float, default=120.0, help="physical footprint 上限（MB）")
+    # 参数名改准（2026-12-10）：它判定的是 **physical footprint**，不是 ps 的 RSS。
+    # 老名字 --max-rss-mb 仍接受（向后兼容：文档与 CI 里可能还写着），但别名会明说去向。
+    parser.add_argument(
+        # 上限从 120 MB 收到 48 MB（2026-12-10）：历史实测稳定在 36.8–38 MB
+        # （rc2 发布记录 37 MB、复测 37/38 MB），120 MB 等于允许涨到 3 倍——
+        # 那样这条基线几乎抓不到回归。48 MB 留出约 26% 余量，够容纳机器差异与波动，
+        # 又能在真正翻倍时报警。要放宽用 --max-footprint-mb 显式指定，别改默认值蒙混。
+        "--max-footprint-mb", "--max-rss-mb", dest="max_footprint_mb", type=float, default=48.0,
+        help="physical footprint 上限（MB，默认 48；历史实测 36.8–38）。"
+             "旧名 --max-rss-mb 是历史命名，判的同样是 footprint",
+    )
     parser.add_argument("--settle-seconds", type=float, default=10.0)
     args = parser.parse_args()
 
@@ -91,8 +101,11 @@ def main() -> int:
             rss_mb = int(ps_raw) / 1024 if ps_raw.isdigit() else 0.0
             if footprint_mb == 0.0:
                 problems.append("读不到 physical footprint（vmmap 失败），不能改用 RSS 冒充")
-            elif footprint_mb > args.max_rss_mb:
-                problems.append(f"物理占用 {footprint_mb:.0f} MB 超过上限 {args.max_rss_mb} MB")
+            elif footprint_mb > args.max_footprint_mb:
+                problems.append(
+                    f"物理占用 {footprint_mb:.0f} MB 超过上限 {args.max_footprint_mb} MB"
+                    "（判据是 vmmap 的 physical footprint，不是 ps 的 RSS）"
+                )
     finally:
         if process.poll() is None:
             process.terminate()

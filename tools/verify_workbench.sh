@@ -425,6 +425,10 @@ fi
   # check_acceptance_index 只核文件是否存在，不核工具本身坏没坏。
   python3 tools/check_acceptance_tools_runnable.py
   python3 tools/test_check_acceptance_tools_runnable.py
+  # 体积/内存基线的**阈值判据**也要守着：它判定的是 physical footprint，而默认上限
+  # 曾是 120 MB——实测只有 37 MB，等于允许涨 3 倍、抓不到回归。这条自检核上限、
+  # 两个参数名（旧名 --max-rss-mb 向后兼容）与超限文案是否写明判据。纯静态，不需要产物。
+  python3 tools/test_check_release_baseline_threshold.py
   # WP9 验收「应用内关于/隐私入口可打开对应说明」：入口在宿主里，冒烟看不到它。
   python3 tools/check_about_entry.py
   # 验收工具索引不能指向不存在的工具：改名后索引不跟着改，接手的人会照着跑不了的命令折腾。
