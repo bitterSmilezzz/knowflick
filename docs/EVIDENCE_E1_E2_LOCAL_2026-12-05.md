@@ -1047,6 +1047,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `71d08270`（2026-12-10） | [48431281479](https://github.com/bitterSmilezzz/knowflick/actions/runs/48431281479) | 第一百零六轮**四项全绿**（纠正真人验收单第 6 节描述的功能不存在之后）。 |
 | `5f68678d`（2026-12-10） | [48434661311](https://github.com/bitterSmilezzz/knowflick/actions/runs/48434661311) | 第一百零七轮**四项全绿**（文档界面文案守卫 + 评分四档改正之后）。 |
 | `13616a41`（2026-12-10） | [48436476768](https://github.com/bitterSmilezzz/knowflick/actions/runs/48436476768) | 第一百零八轮**四项全绿**（真人单第 1 节去重 + 第 3 节「恢复确认」改正之后）。 |
+| `8418736f`（2026-12-10） | [48467344399](https://github.com/bitterSmilezzz/knowflick/actions/runs/48467344399) | 新增 check_adr_status_claims（文档对 ADR 状态的转述必须与 ADR 自身一致）并更正 P3-3 过期口径后四项全绿。 |
+| `e81ecaa5`（2026-12-10） | [48468470795](https://github.com/bitterSmilezzz/knowflick/actions/runs/48468470795) | 第一百一十三轮**四项全绿**：P3-3 同步加密的状态改准（规格原写「尚未开工」，实际早已落地并本机端到端验过）。 |
 | `a4f6844c`（2026-12-10） | [48461441229](https://github.com/bitterSmilezzz/knowflick/actions/runs/48461441229) | 入口指路守卫改从 Go 源码解析菜单（不再手写清单）后四项全绿；同提交又被推分支自动触发 [48462677529](https://github.com/bitterSmilezzz/knowflick/actions/runs/48462677529)，同样四项全绿。 |
 | `51b200e5`（2026-12-10） | [48463591506](https://github.com/bitterSmilezzz/knowflick/actions/runs/48463591506) | 第一百一十二轮**四项全绿**：菜单解析补全 AddRole 系统项与链式子菜单（解析结果 5 菜单 13 项 → 6 菜单 29 项，与实际菜单一致）。 |
 | `9548019d`（2026-12-10） | [48455672890](https://github.com/bitterSmilezzz/knowflick/actions/runs/48455672890) | 四个不可逆入口加二次确认之后的第一轮：**浏览器冒烟真实红灯**——workspace_ui_smoke 的「清空」点击被原生 confirm 挡住（`A JavaScript confirm dialog is blocking the page: 清空最近搜索记录？清空后无法恢复。`），当轮 tools/workspace_ui_smoke.mjs 还是旧版没注入存根。其余三项 success。这不是环境问题，是我漏改一处。 |
