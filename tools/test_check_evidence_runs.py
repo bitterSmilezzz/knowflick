@@ -84,6 +84,37 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(failures[2], [])
         self.assertEqual(failures[3], [])
 
+    def test_unknown_run_is_rescued_by_lookup(self):
+        # 2026-12-10 实测：run list --limit 200 只覆盖最近 200 轮，更早的行会被挤出窗口。
+        # 那种情况 heads 里没有，但 run 本身存在——lookup 救回来，不该报「查不到」。
+        entries = [("abc12345", "999", 1, "999")]
+        heads = {}
+        looked_up = []
+
+        def lookup(run_id):
+            looked_up.append(run_id)
+            return {"headSha": "abc12345deadbeef", "conclusion": "success"}
+
+        failures = audit(entries, heads, lambda sha: sha + "deadbeef", lambda s, h: h.startswith(s),
+                         lookup=lookup)
+        self.assertEqual(looked_up, ["999"], "窗口外应当按 id 精确查一次")
+        self.assertEqual(failures[1], [], "lookup 查到的 run 不该再被报成「查不到」")
+
+    def test_lookup_miss_still_reports_unknown_run(self):
+        # 反过来：精确查也查不到时，必须照旧报「查不到」——不能让回退吞掉真问题。
+        entries = [("abc12345", "999", 1, "999")]
+        failures = audit(entries, {}, lambda sha: sha + "deadbeef",
+                         lambda s, h: h.startswith(s), lookup=lambda run_id: None)
+        self.assertEqual(failures[1], [("abc12345", "999", 1)],
+                         "精确查也查不到时，仍必须报成「查不到」")
+
+    def test_lookup_not_used_when_head_already_known(self):
+        # 缺省 lookup=None 时行为与以前完全一致（既有调用方不受影响）。
+        entries = [("abc12345", "999", 1, "999")]
+        failures = audit(entries, {}, lambda sha: sha + "deadbeef",
+                         lambda s, h: h.startswith(s), lookup=None)
+        self.assertEqual(failures[1], [("abc12345", "999", 1)])
+
     def test_missing_commit_is_reported_separately(self):
         failures = audit([("abc12345", "1", 10, "1")], {"1": "ffff9999"},
                          lambda s: None, lambda s, h: True)
