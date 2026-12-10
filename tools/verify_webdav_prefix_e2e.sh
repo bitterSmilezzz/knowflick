@@ -49,12 +49,17 @@ URL="http://127.0.0.1:${PORT}${PREFIX_ENC}/"
 
 echo "- 先确认服务端真的会返回带前缀的 href"
 curl -sS -m 5 -X PROPFIND -H "Depth: 0" "${URL}" -o "${TMP}/probe.xml" -w "" || true
-if ! grep -q "remote.php/dav/files/alice" "${TMP}/probe.xml" 2>/dev/null; then
-  echo "FAIL 服务端响应里没有预期的前缀，前缀这条验不了" >&2
+# **期望值必须是写死的常量，不能复用喂给 --baseurl 的变量**（2026-12-10 实测）：
+# 原先这句 grep 查的是 ${PREFIX_RAW} 里的同一段文本，于是「改掉前缀」时
+# 服务端参数与断言一起变，断言成了同义反复——把 alice 改成 MUTATED 仍然 PASS。
+# 现在比对一个字面量；将来换用户名只改这两行，且改错立刻红。
+EXPECT_PREFIX="remote.php/dav/files/alice/KnowFlick%20Sync"
+if ! grep -qF "${EXPECT_PREFIX}" "${TMP}/probe.xml" 2>/dev/null; then
+  echo "FAIL 服务端响应里没有预期前缀 ${EXPECT_PREFIX}，前缀这条验不了" >&2
   head -c 300 "${TMP}/probe.xml" >&2
   exit 1
 fi
-echo "  服务端返回的 href 确实带 /remote.php/dav/files/alice/KnowFlick%20Sync"
+echo "  服务端返回的 href 确实带 /${EXPECT_PREFIX}"
 
 cd "${ROOT}/apps/workbench-go"
 KF_WEBDAV_PREFIX_URL="${URL}" go test -count=1 -timeout 120s -v -run "^TestWebDAVNextcloudStylePrefix$" ./internal/syncback/

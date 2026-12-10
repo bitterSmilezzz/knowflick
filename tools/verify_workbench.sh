@@ -237,6 +237,13 @@ if [ "$SCOPE" != web ]; then
   # 这条断言此前只写在文档里，没有任何东西在它失效时报警。零依赖（纯 SQLite），秒级。
   run_step "回滚前提：只换主库会被 WAL 覆盖" python3 "$ROOT/tools/verify_wal_rollback_premise.py"
   run_step "回滚前提的分辨力对照" python3 "$ROOT/tools/test_verify_wal_rollback_premise.py"
+  # WebDAV 前缀验收的断言必须与被测输入独立。实测它曾用同一个变量既喂 --baseurl
+  # 又做 grep：改前缀时两处一起变、脚本仍 PASS（同义反复）。这条自检每次真验一次。
+  if command -v rclone >/dev/null 2>&1; then
+    run_step "WebDAV 前缀断言独立性" python3 "$ROOT/tools/test_verify_webdav_prefix_independence.py"
+  else
+    echo "跳过 WebDAV 前缀断言自检：没有 rclone"
+  fi
   # 复跑安装指南的回滚和撤回步骤。夹具的升级后正文存在已提交的 WAL 中。
   run_step "隔离库回滚并恢复留底" python3 "$ROOT/tools/verify_rollback_steps.py"
   run_step "回滚步骤的故障注入" python3 "$ROOT/tools/test_verify_rollback_steps.py"
