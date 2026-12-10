@@ -87,9 +87,17 @@ role `AXScrollArea`、`CFEqual == false`；TextEdit 未开窗时是 0 项。所�
 
 顺带纠正一个由此产生的判据缺陷：既然 `AXWindows` 恒返回应用自身，
 「`AXWindows` 数量 ≥ 1」就**永远成立**，不能当「窗口真的存在」的证据。
-`tools/verify_macos_acceptance.sh` 已改用 **CG 层 `onScreenOnly`** 判窗口，
-并实测了分辨力：窗口可见时 `cgcount=1`；用 AX 按「Hide KnowFlick」隐藏后
-（进程仍在）`cgcount=0`；未开窗的 TextEdit 恒为 0。反向用例写在脚本头部注释里。
+
+实测对照（同一时刻、同一进程，2026-12-10）：
+
+| 状态 | 旧判据 `AXWindows` | 新判据 CG `onScreenOnly` |
+| --- | --- | --- |
+| 窗口可见 | `count=1` | `cgcount=1` |
+| 按「Hide KnowFlick」隐藏后（进程仍在） | `count=1` ← **判错** | `cgcount=0` ← 判对 |
+| 未开窗的 TextEdit | `count=0` | `cgcount=0` |
+
+中间那一行就是判据失效的证据：窗口已经不在屏幕上，旧判据仍报 1。
+`tools/verify_macos_acceptance.sh` 已改用 CG 层，反向用例写在脚本头部注释里。
 
 > 我先前两版文档分别写过「AX 服务正常、是该应用的问题」和「是本会话拿不到窗口级 AX」——
 > **两版都不对**，上一版错在只用 System Events 就下了会话级结论。已按上面的对照重写。

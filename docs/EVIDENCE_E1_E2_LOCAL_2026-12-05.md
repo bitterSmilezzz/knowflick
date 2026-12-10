@@ -1047,6 +1047,8 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `71d08270`（2026-12-10） | [48431281479](https://github.com/bitterSmilezzz/knowflick/actions/runs/48431281479) | 第一百零六轮**四项全绿**（纠正真人验收单第 6 节描述的功能不存在之后）。 |
 | `5f68678d`（2026-12-10） | [48434661311](https://github.com/bitterSmilezzz/knowflick/actions/runs/48434661311) | 第一百零七轮**四项全绿**（文档界面文案守卫 + 评分四档改正之后）。 |
 | `13616a41`（2026-12-10） | [48436476768](https://github.com/bitterSmilezzz/knowflick/actions/runs/48436476768) | 第一百零八轮**四项全绿**（真人单第 1 节去重 + 第 3 节「恢复确认」改正之后）。 |
+| `a2e98db9`（2026-12-10） | [48448400440](https://github.com/bitterSmilezzz/knowflick/actions/runs/48448400440) | 第一百一十轮**四项全绿**。这一轮验的是 AX 取证三处失效判据的修复：窗口判据改 CG onScreenOnly、ax_press 用退出码区分原因、验收脚本不再按不存在的菜单项、三处入口指路改准、新增 check_ui_entry_pointers（含三个注入变异）；云端守卫把新守卫也跑了。同轮前序 48442386764 / 48447344460 见下一行。 |
+| `82d4ec96`（2026-12-10） | [48442386764](https://github.com/bitterSmilezzz/knowflick/actions/runs/48442386764) | 「清空最近搜索」登记之后同提交的两轮：48442386764 与推分支触发的 48447344460，均四项全绿，不另算轮次。 |
 | `d674be2e`（2026-12-10） | [48439545466](https://github.com/bitterSmilezzz/knowflick/actions/runs/48439545466) | 第一百零九轮**四项全绿**（恢复纳入不可撤销守卫、发现第三个无确认入口之后）。 |
 | `8b8acf3b`（2026-12-10） | [48438511615](https://github.com/bitterSmilezzz/knowflick/actions/runs/48438511615) | 第一百零八轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
 | `1134e538`（2026-12-10） | [48433427989](https://github.com/bitterSmilezzz/knowflick/actions/runs/48433427989) | 第一百零六轮之后同提交的又一轮（推分支自动触发），四项全绿，不另算轮次。 |
