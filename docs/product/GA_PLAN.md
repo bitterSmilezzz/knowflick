@@ -36,7 +36,14 @@
 
 - R1 的「新手能独立续写并找回」做 3–5 人任务式走查；
 - 冷启动、常驻内存、安装包体积有基线数字；
-- WebView 内容的可访问性（当前 AX 树只暴露菜单栏）有结论：修，或明确列为已知限制。
+- WebView 内容的可访问性（当前 AX 树只暴露菜单栏）**已给结论：明确列为已知限制，本版不修**。
+  2026-12-10 实测：同一 AX 探针下，KnowFlick 的 5001 个节点前五类全是菜单相关
+  （`AXMenuItem` 4284 / `AXMenu` 368 / `AXMenuBarItem` 268 / `AXApplication` 41 / `AXMenuBar` 40），
+  **没有窗口内容节点**；对照 Finder 能读到 `AXRadioButton=96`、`AXScrollArea=14`、`AXGroup=13`，
+  说明探针有分辨力、缺口在应用侧。根因在壳这一层：Wails v3.1.0 全库没有
+  `setAccessibility`/`isAccessibilityElement`/`NSAccessibility` 调用，`MacOptions` 只有两个字段，
+  **没有可打开的可访问性开关**。键盘可达性不受影响（走 WebView 内部焦点），受限的是屏幕阅读器朗读。
+  该结论同时写进 [rc3 草稿的已知限制第 5 条](../workbench_RELEASE_0.9.0-rc3-DRAFT.md)。
 
 ### 1.0 商用正式版（0.9 全部 + 证书）
 

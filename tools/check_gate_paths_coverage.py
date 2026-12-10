@@ -39,6 +39,9 @@ GUARD_GLOB = ("check_*.py", "test_check_*.py", "test_verify_*.py")
 EXEMPT = {
     "tools/verify_unsigned_install.py":
         "门禁里由 KF_UNSIGNED_INSTALL=1 显式请求（默认 skip，要一次真实 GUI 启动）",
+    "tools/check_ax_content_exposure.py":
+        "要 macOS + 已构建的 .app + 辅助功能权限（真起进程读 AX 树），云端触发了也跑不了；"
+        "判据逻辑由 test_check_ax_content_exposure.py 的离线用例守住，真机那条写进验收索引手动跑",
     "tools/check_evidence_runs.py":
         "要 gh 已登录与网络（读各 run 的 headSha），只在基准机跑；"
         "判据逻辑由 test_check_evidence_runs.py 的 16 条用例守住",

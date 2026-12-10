@@ -25,6 +25,7 @@
 | 无遥测（结构） | `python3 tools/check_no_telemetry.py` | 生产代码里没有硬编码的名单外上报端点 | 本仓请求目标都是变量，它**看不到**——跑绿时会明说「本次没有可比对的字面量」 |
 | **无遥测（运行时）** | `python3 tools/verify_no_network_on_start.py --app <解出的 .app>` | 用隔离数据根启动安装包，每秒采样进程实际建立的连接；**实测 20 次采样、零条非回环连接**。先做对照：对已知在监听的进程跑同一命令，测不到就判「观测方法失效」而不是「应用很干净」 | 用户配置模型 / IMAP / WebDAV 之后的连接（那时联网是预期行为）、依赖库内部短连接、流量层面。与上一条是**两种不同证据** |
 | **隐私承诺（结构与自动更新）** | `python3 tools/check_no_auto_update.py` | 打包配置与生产代码里没有更新 feed 键、自动更新依赖（Sparkle / autoUpdater）或广告 SDK；实测扫 835 个文件零命中 | 运行时动态引入、依赖库内部行为、流量层面 |
+| **可访问性：界面是否对 AX 暴露** | `python3 tools/check_ax_content_exposure.py` | 先读对照应用（Finder）证明探针有分辨力（实测 135 个内容节点），再读 KnowFlick：**内容节点为 0**，与 rc3 已知限制第 5 条（VoiceOver 读不到界面）一致。探针命令也单独可用：`tools/ax_probe_macos.swift <bundleId> axtree` | 不证明键盘可达性（那走 WebView 内部焦点，不受影响）；不覆盖 VoiceOver 真的念得顺不顺（需真人走一遍）；对照失效时本工具记 SKIP 而不是通过 |
 
 ## 二、需要外部条件（有前提才跑）
 

@@ -48,12 +48,21 @@
    但**没有真实 Nextcloud / S3 端点**，未在真机跑过「设口令 → 加密远端 → 另一台设备解密读取」全程，
    也**没有外部密码学评审**。在验完之前不要把它当保密通道。
 4. **库锁与单篇加密未提供**（排到 1.0）：本机资料库没有整体加密，也没有单篇锁定。
-5. **真实模型端点：已验商用上游（2026-12-08）**：经本机 Magpie 的 Open Design / DeepSeek V4.1 Flash 跑通出卡、问答、
+5. **VoiceOver 读不到界面内容（已知限制，本版不修）**：应用窗口不向 macOS 辅助功能（AX）暴露内容，
+   VoiceOver 因此只能读到菜单栏。2026-12-10 用同一探针对照实测：KnowFlick 遍历到的 5001 个节点里，
+   `AXMenuItem`/`AXMenu`/`AXMenuBarItem`/`AXMenuBar`/`AXApplication` 占满前五类，
+   **没有任何窗口内容节点**；同一探针读 Finder 则能拿到 `AXRadioButton=96`、`AXScrollArea=14`、`AXGroup=13`，
+   说明探针本身有分辨力、缺口在应用侧。
+   根因在 WebView 壳这一层：Wails v3.1.0 全库没有 `setAccessibility`/`isAccessibilityElement`/`NSAccessibility` 相关调用，
+   `MacOptions` 也只有两个字段，**没有可打开的可访问性开关**。
+   所以这不是「忘了开」而是「壳没提供」。**键盘可达性不受影响**（Tab/Enter 等走的是 WebView 内部焦点），
+   受限的是屏幕阅读器对界面文案的朗读。这一条按 GA_PLAN 建议门槛记为「明确列为已知限制」。
+6. **真实模型端点：已验商用上游（2026-12-08）**：经本机 Magpie 的 Open Design / DeepSeek V4.1 Flash 跑通出卡、问答、
    原文引用三条判据，路由日志 `provider=opendesign status=200`。**仍缺**：官方直连（钱包余额与配额未验）、内容质量的人工对比。
-6. **素材来源待确认**：**应用图标**美术在仓库里没有来源与授权记录，详见 [第三方组件与许可](../THIRD_PARTY_NOTICES.md)。
+7. **素材来源待确认**：**应用图标**美术在仓库里没有来源与授权记录，详见 [第三方组件与许可](../THIRD_PARTY_NOTICES.md)。
    42 张底图**不随本包分发**（实测安装包内 webp 数为 0：打包配置 `publicDir: false`，且 `themeImageUrl()` 无调用点，
    界面用渐变），因此它暂不构成发布阻塞；若将来接进界面，授权立刻变成阻塞。
-7. **真实 IMAP 未验**：没有可用邮箱账号，只验了界面、校验与错误文案。
+8. **真实 IMAP 未验**：没有可用邮箱账号，只验了界面、校验与错误文案。
 
 ## 性能与包体基线（2026-12-09 复测）
 

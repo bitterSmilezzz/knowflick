@@ -30,6 +30,11 @@ func copyAttr(_ el: AXUIElement, _ attr: String) -> CFTypeRef? {
     return value
 }
 
+// 取子元素列表。`kAXChildrenAttribute` 在部分角色上不存在，取不到就是空数组。
+func children(_ el: AXUIElement) -> [AXUIElement] {
+    (copyAttr(el, kAXChildrenAttribute as String) as? [AXUIElement]) ?? []
+}
+
 func stringAttr(_ el: AXUIElement, _ attr: String) -> String? {
     if let v = copyAttr(el, attr) as? String { return v }
     return nil
@@ -92,6 +97,33 @@ case "cgwindows":
     }
     print("cgcount=\(count)")
     for line in lines { print(line) }
+    exit(0)
+
+case "axtree":
+    // 统计 AX 树里的角色分布，用来判断「界面内容是否对辅助功能可见」。
+    //
+    // 为什么需要（2026-12-10）：VoiceOver 读不到界面是本版已知限制，但此前只有一句结论、
+    // 没有可复跑的证据。这里给出可对照的判据：同一命令读 KnowFlick 与 Finder，
+    // KnowFlick 的节点前几类全是菜单相关（AXMenuItem/AXMenu/AXMenuBarItem/AXMenuBar），
+    // 而 Finder 能读到 AXRadioButton / AXScrollArea / AXGroup 这类**内容**节点。
+    // 有内容节点 = 探针有分辨力；没有 = 应用真的没暴露。
+    guard let (app, _) = appElement(bundle) else { FileHandle.standardError.write(Data("进程不在运行\n".utf8)); exit(1) }
+    var counts: [String: Int] = [:]
+    var visited = 0
+    var maxDepth = 0
+    func walk(_ el: AXUIElement, _ depth: Int) {
+        // 深度与访问量都设上限：菜单树很深，无上限会跑很久（实测 Finder 也要 4000+ 节点）。
+        if visited > 5000 || depth > 40 { return }
+        visited += 1
+        maxDepth = max(maxDepth, depth)
+        counts[stringAttr(el, kAXRoleAttribute as String) ?? "?", default: 0] += 1
+        for child in children(el) { walk(child, depth + 1) }
+    }
+    walk(app, 0)
+    print("visited=\(visited) maxDepth=\(maxDepth)")
+    for (role, count) in counts.sorted(by: { $0.value > $1.value }) {
+        print("  \(role)=\(count)")
+    }
     exit(0)
 
 default:
