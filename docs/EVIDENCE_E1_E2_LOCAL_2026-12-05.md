@@ -1067,6 +1067,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `a46ff302`（2026-12-11） | [48648214001](https://github.com/bitterSmilezzz/knowflick/actions/runs/48648214001) | 证据登记提交四项全绿（证据表 163 行全部核过）。 |
 | `c8d2bb42`（2026-12-11） | [48650592515](https://github.com/bitterSmilezzz/knowflick/actions/runs/48650592515) | 修正基线工具里两处旧归因（「本会话拿不到窗口级 AX，连 Finder 都 -1719」）：该句只覆盖 System Events 一条路径，纯 CF API 下 Finder 与窗口就绪后的被测应用都读得到；第二处还是**面向使用者的运行时输出**，会让人以为这台机器测不了冷启动。改为如实说法：不测是本工具没做，不是做不到。**同时实证 HEAD 可出包**：a46ff302 打包成功，DMG 14,004,740 字节、hdiutil verify 通过、隔离实例启动建库正常（schema 含 note_properties/note_property_values）、基线 DMG 13.4 MB 与物理占用 37 MB 均在阈值内。 |
 | HEAD `84884f51` 产物验收（2026-12-11） | 本机打包 `.scratch/head-package-3`（14,004,740 字节，`hdiutil verify` VALID） | **本轮新证据**：此前这些验收只对 rc2 旧包跑过。
+| `15db5ab4`（2026-12-11） | [48658881391](https://github.com/bitterSmilezzz/knowflick/actions/runs/48658881391) | 四项全绿。同轮另跑三条持久化/业务链路（均 exit 0）：`verify_firstrun_five_steps.sh` 五步实证（素材落库→转卡→牌堆继承正文→评分 good 写入且重放幂等→备份 5974 字节含库文件），**属服务层证据、不是安装版界面证据**；`verify_backup_restore.py` 恢复后逐表行数一致（notes=2 / note_revisions=2 / materials=1 / cards=1 / artifacts=1 / note_chunks=2）、标题正文逐字一致；`verify_wal_crash.py` 强杀后库可打开（quick_check=ok）、双开同时写不互相破坏。 |
 - `verify_macos_acceptance.sh --dmg` → 退出 2（含跳过，**不是失败**）：首启建库 `quick_check=ok`/`user_version=1` 通过、单实例含屏幕窗口通过；跳过「胶囊窗口可创建性（菜单无入口）」与「⌥Space 唤起（会话不接收注入快捷键）」；
 - `--reinstall-only` → 退出 0：重装前后笔记、卡片与数据库哈希一致、`integrity_check=ok`；
 - `verify_no_network_on_start.py` → 退出 0：先做对照证明观测有分辨力，再 12 次采样零非回环连接；
