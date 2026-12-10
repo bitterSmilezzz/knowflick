@@ -1047,6 +1047,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `71d08270`（2026-12-10） | [48431281479](https://github.com/bitterSmilezzz/knowflick/actions/runs/48431281479) | 第一百零六轮**四项全绿**（纠正真人验收单第 6 节描述的功能不存在之后）。 |
 | `5f68678d`（2026-12-10） | [48434661311](https://github.com/bitterSmilezzz/knowflick/actions/runs/48434661311) | 第一百零七轮**四项全绿**（文档界面文案守卫 + 评分四档改正之后）。 |
 | `13616a41`（2026-12-10） | [48436476768](https://github.com/bitterSmilezzz/knowflick/actions/runs/48436476768) | 第一百零八轮**四项全绿**（真人单第 1 节去重 + 第 3 节「恢复确认」改正之后）。 |
+| `870782c6`（2026-12-10） | [48517116453](https://github.com/bitterSmilezzz/knowflick/actions/runs/48517116453) | 第一百二十一轮**四项全绿**：新增懒加载产物守卫（9 个组件全部落地，两个变异自检）；并修掉 check_gate_scopes 的嵌套 fi 截断——它此前把 go 分片 210–248 行的守卫全排除在外。 |
 | `ce788ffb`（2026-12-10） | [48504975949](https://github.com/bitterSmilezzz/knowflick/actions/runs/48504975949) | 第一百二十轮**四项全绿**：守卫改动累积后复核构建链——实跑打包得 14,001,025 字节 / arm64 / hdiutil verify 通过，并用该新包复跑基线、启动期网络观测、完整验收（EXIT=2）、隔离重装（EXIT=0），全程零残留。 |
 | `c065b11b`（2026-12-10） | [48499194829](https://github.com/bitterSmilezzz/knowflick/actions/runs/48499194829) | 第一百一十九轮**四项全绿**：本机实跑 :app:testDebugUnitTest（25 文件 98 用例 0 失败）与共享四模块 467 项，合计 565 项；更正 WINDOWS_ONBOARDING 的 SDK 版本（Platform 35 → 36，照着旧文档装会构建失败）。 |
 | `7aa4be00`（2026-12-10） | [48490723587](https://github.com/bitterSmilezzz/knowflick/actions/runs/48490723587) | 第一百一十八轮**四项全绿**：实测出五个守卫在扫描根失效时仍报通过（扫 0 个文件却 exit 0），各加扫描下限后全部转为 exit 1；空扫描自检名单 4 → 9 个。同轮实测门禁耗时（最慢 check_evidence_runs 6.77s），确认无过度开销。 |
