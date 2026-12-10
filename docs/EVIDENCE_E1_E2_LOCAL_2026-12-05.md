@@ -1047,6 +1047,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `71d08270`（2026-12-10） | [48431281479](https://github.com/bitterSmilezzz/knowflick/actions/runs/48431281479) | 第一百零六轮**四项全绿**（纠正真人验收单第 6 节描述的功能不存在之后）。 |
 | `5f68678d`（2026-12-10） | [48434661311](https://github.com/bitterSmilezzz/knowflick/actions/runs/48434661311) | 第一百零七轮**四项全绿**（文档界面文案守卫 + 评分四档改正之后）。 |
 | `13616a41`（2026-12-10） | [48436476768](https://github.com/bitterSmilezzz/knowflick/actions/runs/48436476768) | 第一百零八轮**四项全绿**（真人单第 1 节去重 + 第 3 节「恢复确认」改正之后）。 |
+| `7aa4be00`（2026-12-10） | [48490723587](https://github.com/bitterSmilezzz/knowflick/actions/runs/48490723587) | 第一百一十八轮**四项全绿**：实测出五个守卫在扫描根失效时仍报通过（扫 0 个文件却 exit 0），各加扫描下限后全部转为 exit 1；空扫描自检名单 4 → 9 个。同轮实测门禁耗时（最慢 check_evidence_runs 6.77s），确认无过度开销。 |
 | `d295baf9`（2026-12-10） | [48484775549](https://github.com/bitterSmilezzz/knowflick/actions/runs/48484775549) | 第一百一十七轮**四项全绿**：新增 check_acceptance_tools_runnable（验收索引里的工具必须结构上可运行，不只文件存在），三个变异自检（语法错 / 丢可执行位 / 索引指向不存在工具）全过；同轮亲手实跑四个无外部条件的验收工具取证。 |
 | `81980fa7`（2026-12-10） | [48479806568](https://github.com/bitterSmilezzz/knowflick/actions/runs/48479806568) | 第一百一十六轮**四项全绿**：补上网页快照的抓取端到端用例（httptest 回环 → 真实 httpx.FetchClip → SaveSnapshot → 原页改版 → 按时间点读回当时那份），本机 -race 连跑 3 次稳定。 |
 | `a06b56e0`（2026-12-10） | [48476004079](https://github.com/bitterSmilezzz/knowflick/actions/runs/48476004079) | 第一百一十五轮**四项全绿**：共享 Kotlin 模块用例数两处「201 项」改为实测 467 项，新增 check_shared_test_count。同一轮首次实跑四模块 jvmTest 取证（domain 266 / shared-data 164 / shared-ui 17 / desktop 20，0 失败）。 |
