@@ -301,7 +301,10 @@ def main() -> int:
         emit(f"逐字比对通过（{len(checked_after)} 张表）：{', '.join(checked_after)}")
         emit(f"结论：{args.from_tag} 建出的库经当前源码迁移 {old_version} → {new_version}，"
              f"{report.get('tables_before')} → {report.get('tables_after')} 张表，"
-             f"用户可见内容逐字一致，当前产物的只读 CLI 读到 {report.get('notes_read')} 篇笔记")
+             f"用户可见内容逐字一致；当前产物的只读 CLI 三条读路径都通："
+             f"notes={report.get('notes_read')}、cards={report.get('cards_read')}、"
+             f"stats(totalCards={report.get('stats_total_cards')}, "
+             f"totalMaterials={report.get('stats_total_materials')})")
     finally:
         if args.keep:
             emit(f"临时目录保留：{workdir}")

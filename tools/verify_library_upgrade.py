@@ -194,6 +194,21 @@ def run_go_probe(source: str, db: Path, env: dict[str, str], timeout: int) -> su
                               capture_output=True, text=True, timeout=timeout)
 
 
+def read_only(binary: Path, db: Path, command: str, env: dict[str, str], timeout: int) -> dict:
+    """跑一条只读 CLI 命令并解析 JSON。失败一律抛 RuntimeError（带中文原因）。"""
+    try:
+        result = subprocess.run([str(binary), command, "-library", str(db)], env=env,
+                                capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError(f"只读命令 {command} 执行失败：{error}") from error
+    if result.returncode != 0:
+        raise RuntimeError(f"只读命令 {command} 失败（退出码 {result.returncode}）：{result.stderr.strip()[:300]}")
+    try:
+        return json.loads(result.stdout)
+    except ValueError as error:
+        raise RuntimeError(f"只读命令 {command} 的输出不是 JSON：{error}") from error
+
+
 def check_binary_notes(binary: Path, db: Path, expected: int, env: dict[str, str], timeout: int) -> None:
     try:
         result = subprocess.run([str(binary), "notes", "-library", str(db)], env=env,
@@ -205,6 +220,44 @@ def check_binary_notes(binary: Path, db: Path, expected: int, env: dict[str, str
         raise RuntimeError(f"无法读取二进制的笔记输出：{error}") from error
     if not isinstance(notes, list) or len(notes) != expected:
         raise RuntimeError(f"二进制读回的笔记与源码探针不一致（期望 {expected} 篇）")
+
+
+def check_binary_reads(binary: Path, after: Path, before: Path, env: dict[str, str], timeout: int) -> dict:
+    """升级后的副本必须能被**三条**只读读路径读出，且与升级前的读数一致。
+
+    为什么不止 notes（2026-12-11）：原来只核对笔记条数，cards 与 stats 两条读路径
+    在升级后是否还能跑通完全没验过——它们各自走不同的查询（卡片列表 / 聚合统计），
+    升到 75 张表以后如果哪条查询引用了被改名的列，notes 仍然读得出来，cards 会先炸。
+    这里对**升级前的同一个库副本**也读一遍做对照：读数一致才说明「没丢也没变」，
+    而不是拿升级后的数字凭空比。
+    """
+    checks: dict[str, object] = {}
+    notes = read_only(binary, after, "notes", env, timeout).get("notes") or []
+    checks["notes"] = len(notes)
+    cards = read_only(binary, after, "cards", env, timeout).get("cards") or []
+    checks["cards"] = len(cards)
+    stats = read_only(binary, after, "stats", env, timeout)
+    checks["totalCards"] = stats.get("totalCards")
+    checks["totalMaterials"] = stats.get("totalMaterials")
+
+    # **必须断言，不能只记录**（2026-12-11 教训）：第一版把 cards 只写进 checks 输出，
+    # 变异（把 cards 改成恒空）照样 exit 0，结论里只是多了个 "cards=0"。
+    # 「记录下来」不等于「守住」——下面这几条才是判据。
+    before_cards = read_only(binary, before, "cards", env, timeout).get("cards") or []
+    if len(before_cards) != len(cards):
+        raise RuntimeError(
+            f"升级前后卡片条数不一致（{len(before_cards)} → {len(cards)}）——cards 读路径可能被迁移弄坏了")
+
+    # 对照：同一只读命令在**升级前**的副本上跑一遍。用当前二进制读老库结构是有意的——
+    # 它只读、不迁移，能说明这两条查询本身可用；读数与升级后对齐才说明迁移没改内容。
+    before_stats = read_only(binary, before, "stats", env, timeout)
+    if before_stats.get("totalCards") != checks["totalCards"]:
+        raise RuntimeError(
+            f"升级前后卡片总数不一致（{before_stats.get('totalCards')} → {checks['totalCards']}）")
+    if before_stats.get("totalMaterials") != checks["totalMaterials"]:
+        raise RuntimeError(
+            f"升级前后素材总数不一致（{before_stats.get('totalMaterials')} → {checks['totalMaterials']}）")
+    return checks
 
 
 def main() -> int:
@@ -286,6 +339,8 @@ def main() -> int:
     notes_read = len(parsed.get("notes") or [])
     try:
         check_binary_notes(binary, after, notes_read, env, timeout=30)
+        # 三条读路径都过一遍（notes / cards / stats），并与升级前读数对照。
+        reads = check_binary_reads(binary, after, before, env, timeout=30)
     except RuntimeError as error:
         emit(f"::error::{error}", file=sys.stderr)
         return 1
@@ -293,7 +348,9 @@ def main() -> int:
     if expected_meta:
         emit("meta 新增结构标记（预期行为，非用户数据：" + "、".join(expected_meta) + "）")
     emit(f"升级后：user_version={new_version}，表 {len(tables(after))} 张，用户数据表逐表行数一致，"
-         f"quick_check=ok，无外键违例，二进制只读 CLI 读到 {notes_read} 篇笔记")
+         f"quick_check=ok，无外键违例；只读 CLI 三条读路径一致："
+         f"notes={reads['notes']}、cards={reads['cards']}、"
+         f"stats(totalCards={reads['totalCards']}, totalMaterials={reads['totalMaterials']})")
     if checked_tables:
         emit("逐字比对通过：" + "、".join(checked_tables) + " 的用户可见字段升级前后完全一致")
     if old_version != new_version and new_version < 1:
@@ -310,6 +367,9 @@ def main() -> int:
         "tables_after": len(tables(after)),
         "content_checked": checked_tables,
         "notes_read": notes_read,
+        "cards_read": reads.get("cards"),
+        "stats_total_cards": reads.get("totalCards"),
+        "stats_total_materials": reads.get("totalMaterials"),
         "expected_meta": expected_meta,
     }
     if args.json_out:
