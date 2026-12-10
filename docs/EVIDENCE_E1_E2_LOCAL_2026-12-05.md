@@ -1047,6 +1047,7 @@ Nextcloud 的地址形如 `/remote.php/dav/files/<user>/KnowFlick%20Sync/`，
 | `71d08270`（2026-12-10） | [48431281479](https://github.com/bitterSmilezzz/knowflick/actions/runs/48431281479) | 第一百零六轮**四项全绿**（纠正真人验收单第 6 节描述的功能不存在之后）。 |
 | `5f68678d`（2026-12-10） | [48434661311](https://github.com/bitterSmilezzz/knowflick/actions/runs/48434661311) | 第一百零七轮**四项全绿**（文档界面文案守卫 + 评分四档改正之后）。 |
 | `13616a41`（2026-12-10） | [48436476768](https://github.com/bitterSmilezzz/knowflick/actions/runs/48436476768) | 第一百零八轮**四项全绿**（真人单第 1 节去重 + 第 3 节「恢复确认」改正之后）。 |
+| `7fb7d9c8`（2026-12-10） | [48526530509](https://github.com/bitterSmilezzz/knowflick/actions/runs/48526530509) | 第一百二十三轮**四项全绿**：证据守卫补上 conclusion 校验（此前只比对祖先关系，答不了「那一轮是否通过」）；新增结论判据自检覆盖 failure/cancelled 与四类如实失败记录不误报。 |
 | `059b9e15`（2026-12-10） | [48520611100](https://github.com/bitterSmilezzz/knowflick/actions/runs/48520611100) | 第一百二十二轮**四项全绿**：体积/内存基线的阈值收紧（120 → 48 MB，实测 36.8–38）并把误名的 --max-rss-mb 改为 --max-footprint-mb（旧名兼容）；新增阈值自检。 |
 | `870782c6`（2026-12-10） | [48517116453](https://github.com/bitterSmilezzz/knowflick/actions/runs/48517116453) | 第一百二十一轮**四项全绿**：新增懒加载产物守卫（9 个组件全部落地，两个变异自检）；并修掉 check_gate_scopes 的嵌套 fi 截断——它此前把 go 分片 210–248 行的守卫全排除在外。 |
 | `ce788ffb`（2026-12-10） | [48504975949](https://github.com/bitterSmilezzz/knowflick/actions/runs/48504975949) | 第一百二十轮**四项全绿**：守卫改动累积后复核构建链——实跑打包得 14,001,025 字节 / arm64 / hdiutil verify 通过，并用该新包复跑基线、启动期网络观测、完整验收（EXIT=2）、隔离重装（EXIT=0），全程零残留。 |
