@@ -71,6 +71,9 @@ def main() -> int:
         for problem in problems:
             emit(f"::error::{problem}", file=sys.stderr)
         return 1
+    if scanned == 0:
+        emit("::error::扫描到 0 个 Go 文件——扫描根失效时这条会静默通过，按失败处理", file=sys.stderr)
+        return 1
     emit(f"备份结构守卫通过：扫描 {scanned} 个文件，没有目录遍历写法"
          "（备份按清单采集，凭据结构上不会被包含）")
     return 0

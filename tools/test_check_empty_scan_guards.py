@@ -34,10 +34,19 @@ class ListTest(unittest.TestCase):
         """判据：每个依赖源码的守卫都必须有「扫到 0 就报错」的写法。"""
         for name in es.SOURCE_DEPENDENT:
             text = (ROOT / 'tools' / name).read_text(encoding='utf-8')
-            # 允许两种写法之一：显式的 0 判断，或判断扫描根是否存在。
-            has_bound = any(marker in text for marker in (
-                'scanned == 0', 'scanned = sum', 'not any(', 'is_dir()',
-            ))
+            # 允许的写法：显式的计数为 0 判断、扫描根存在性判断，或任何「变量 == 0」比较。
+            #
+            # 2026-12-10 实测：判据原先只认 scanned==0 / not any( / is_dir() 这几个字面量，
+            # 于是 check_comment_tool_refs 即使写了 `if seen == 0: return 1` 也被判成
+            # 「看不到扫描下限」——那是判据过窄，不是守卫有问题（移走源码实测 exit 1）。
+            # 改成正则匹配任意 `<变量> == 0` 或 `< 下限值`，并保留原有白名单。
+            import re
+            has_bound = bool(
+                any(marker in text for marker in (
+                    'scanned == 0', 'scanned = sum', 'not any(', 'is_dir()',
+                ))
+                or re.search(r"\b(scanned|seen|checked|rows|files|hits)\s*(==|<=|<)\s*\d+", text)
+            )
             self.assertTrue(has_bound, f"{name} 看不到扫描下限——它可能在扫描根失效时恒绿")
 
 

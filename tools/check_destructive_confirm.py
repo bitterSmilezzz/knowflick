@@ -241,6 +241,9 @@ def main() -> int:
             emit(f"  - {p}")
         return 1
 
+    if checked == 0:
+        emit("::error::检查了 0 个点击处理器——界面目录失效时这条会静默通过，按失败处理", file=sys.stderr)
+        return 1
     emit(f"不可撤销的删除都有二次确认：检查了 {checked} 个点击处理器")
     return 0
 

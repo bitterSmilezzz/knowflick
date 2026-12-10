@@ -89,6 +89,9 @@ def main() -> int:
             emit(f"::error::{issue}", file=sys.stderr)
         return 1
     scanned = len(list(source_files()))
+    if scanned < 200:
+        emit(f"::error::只扫到 {scanned} 个文件（下限 200）——扫描根失效时会静默通过，按失败处理", file=sys.stderr)
+        return 1
     emit(f"隐私承诺（结构）通过：扫了 {scanned} 个文件，没有更新 feed 键、自动更新依赖或广告 SDK")
     emit("不覆盖：运行时动态引入、依赖库内部行为、流量层面")
     return 0

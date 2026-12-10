@@ -52,6 +52,9 @@ def main() -> int:
             emit(f"::error::{problem}——PRIVACY.md 写明剪藏不带 Cookie，"
                  "配置 Cookie 容器会让它静默带上", file=sys.stderr)
         return 1
+    if scanned == 0:
+        emit("::error::扫描到 0 个生产 Go 文件——扫描根失效时这条会静默通过，按失败处理", file=sys.stderr)
+        return 1
     emit(f"剪藏不带 Cookie 成立：扫描 {scanned} 个生产 Go 文件，没有 CookieJar 或 Jar 字段")
     return 0
 

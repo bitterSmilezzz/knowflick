@@ -46,6 +46,9 @@ def main() -> int:
         for file, ref in problems:
             emit(f"::error::{file} 的注释引用了不存在的工具：{ref}", file=sys.stderr)
         return 1
+    if seen == 0:
+        emit("::error::扫描到 0 处注释引用——扫描根失效或注释写法变了，按失败处理", file=sys.stderr)
+        return 1
     emit(f"注释里的工具引用都存在：扫描 {seen} 处引用")
     return 0
 

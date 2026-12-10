@@ -33,6 +33,14 @@ SOURCE_DEPENDENT = (
     "check_user_facing_content.py",
     "check_dynamic_imports_declared.py",
     "check_go_error_messages.py",
+    # 2026-12-10 第二轮实测补上：把这五个也移走源码后跑，它们**原本都报通过**
+    # （「扫描 0 个文件」「检查了 0 个点击处理器」却 exit 0）。已各加扫描下限，
+    # 现在移走源码全部 exit 1 —— 名单留在这里防止以后有人把下限删掉。
+    "check_backup_no_walk.py",
+    "check_comment_tool_refs.py",
+    "check_destructive_confirm.py",
+    "check_no_cookie_jar.py",
+    "check_no_auto_update.py",
 )
 
 
