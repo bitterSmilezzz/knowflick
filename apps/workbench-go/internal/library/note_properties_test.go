@@ -3,6 +3,7 @@ package library
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -200,6 +201,51 @@ func TestRelationReadsLegacyStringShape(t *testing.T) {
 	}
 	if string(values[0].ValueJSON) != `["note-active","note-gone"]` {
 		t.Fatalf("标注不该改写旧形状的 value_json：%s", values[0].ValueJSON)
+	}
+}
+
+// 升级/重开这条路径也要认得旧形状：库内容等价不等于**能读对**。
+//
+// 为什么单独立一条（2026-12-11）：现有的升级回归（tools/verify_library_upgrade.py）
+// 比的是「升级前后表内容逐行相等」，它对本条缺陷是**通过**的——旧形状的值一个字都没变。
+// 但「值没变」不代表「读得出来」。这里补的正是那一层：关库再重开之后，读取路径必须
+// 仍然解析得出目标，而不是把它当成空关系。
+func TestLegacyRelationShapeSurvivesReopen(t *testing.T) {
+	lib, dir := newDocumentLibrary(t)
+	ctx := t.Context()
+	createTestProperty(t, lib, "p-reopen", "重开", "relation")
+	// 直接写旧形状（绕开现在的写入校验，模拟已发布构建留下的数据）。
+	if _, err := lib.db.ExecContext(ctx,
+		`INSERT INTO note_property_values (note_id, property_id, value_json, updated_at) VALUES (?, ?, ?, ?)`,
+		"note-active", "p-reopen", `["note-active"]`, 12); err != nil {
+		t.Fatalf("写入旧形状：%v", err)
+	}
+	if err := lib.Close(); err != nil {
+		t.Fatalf("关闭：%v", err)
+	}
+	reopened, err := OpenForWrite(ctx, filepath.Join(dir, "knowflick.db"))
+	if err != nil {
+		t.Fatalf("重开：%v", err)
+	}
+	defer func() { _ = reopened.Close() }()
+	// 先前 lib 的 Cleanup 会再 Close 一次，忽略即可（Close 幂等）。
+	values, err := reopened.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 1 {
+		t.Fatalf("重开后读取：%+v, %v", values, err)
+	}
+	// **关键**：光断言「没有缺失」不够——解析失败时同样「没有缺失」（目标是 0 个）。
+	// 第一版就是这么写的，变异（去掉旧形状分支）照样通过，说明它什么都没守住。
+	// 必须直接看「解析出了几个目标」：读得对才有目标，读不出就是 0。
+	// 这里用库内的读取路径算一遍：note-active 存在，所以正确实现下会有 1 个目标被解析出来。
+	refs := relationTargetsOf(values[0].ValueJSON)
+	if len(refs) != 1 || refs[0].id != "note-active" || refs[0].kind != "note" {
+		t.Fatalf("旧形状应解析出 1 个目标（note/note-active），实际 %+v", refs)
+	}
+	if len(values[0].MissingRelationIDs) != 0 {
+		t.Fatalf("存在的目标被标成缺失：%v", values[0].MissingRelationIDs)
+	}
+	if string(values[0].ValueJSON) != `["note-active"]` {
+		t.Fatalf("重开不该改写旧形状：%s", values[0].ValueJSON)
 	}
 }
 
