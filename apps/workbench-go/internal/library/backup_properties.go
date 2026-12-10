@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"knowflick.local/workbench-go/internal/errtext"
 )
@@ -138,16 +139,60 @@ func parseBackupProperties(data json.RawMessage) (*PropertyBackup, error) {
 		kinds[prop.ID] = prop.Kind
 	}
 	seen := make(map[[2]string]bool, len(items.Values))
-	for _, value := range items.Values {
+	for index := range items.Values {
+		value := &items.Values[index]
 		kind, known := kinds[value.PropertyID]
 		key := [2]string{value.NoteID, value.PropertyID}
-		_, empty, err := normalizePropertyValue(kind, json.RawMessage(value.ValueJSON))
+		// **恢复要兼容历史形状**（2026-12-11）：早先前端把 relation 存成裸 id 数组
+		// （["note-1"]），当时的写值校验只要求「是数组」就收了。现在 write 侧会拒绝这种形状，
+		// 但如果这里也照write侧的标准直接判 err，**旧备份会整包恢复不了**——
+		// 用户看到的是「备份里的字段取值无效」，等于把历史数据判成坏包。
+		// 所以恢复路径先把旧形状规范化成 [{"kind":"note","id":...}]，再走同一套校验。
+		normalized, legacyFix := upgradeLegacyRelationShape(kind, value.ValueJSON)
+		_, empty, err := normalizePropertyValue(kind, json.RawMessage(normalized))
+		if legacyFix && err == nil {
+			// 必须写回 items（原来改的是 range 变量的副本，恢复出来的仍是旧形状——
+			// 2026-12-11 实测：备份能恢复、但值还是 ["note-active"]，读取侧照样解析不出目标）。
+			value.ValueJSON = normalized
+		}
 		if !known || value.NoteID == "" || seen[key] || err != nil || empty {
 			return nil, errors.New("备份里的字段取值无效或重复，无法恢复")
 		}
 		seen[key] = true
 	}
 	return &items, nil
+}
+
+// upgradeLegacyRelationShape 把历史留下的「裸 id 数组」关系值改成 {kind,id} 形状。
+//
+// 只对 kind=relation 生效，且只在**每一项都是字符串**时改写——这既保留旧数据，
+// 又不会把别的畸形写法（对象缺字段、混合类型）一并当正常数据放行：
+// 那些仍然会被 normalizePropertyValue 拒绝（那才是真正的坏包）。
+func upgradeLegacyRelationShape(kind string, raw string) (string, bool) {
+	if kind != "relation" {
+		return raw, false
+	}
+	var stringsOnly []string
+	if err := json.Unmarshal([]byte(raw), &stringsOnly); err != nil || len(stringsOnly) == 0 {
+		return raw, false
+	}
+	type ref struct {
+		Kind string `json:"kind"`
+		ID   string `json:"id"`
+	}
+	items := make([]ref, 0, len(stringsOnly))
+	for _, id := range stringsOnly {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" {
+			return raw, false
+		}
+		items = append(items, ref{Kind: "note", ID: trimmed})
+	}
+	encoded, err := json.Marshal(items)
+	if err != nil {
+		return raw, false
+	}
+	return string(encoded), true
 }
 
 func (l *Library) RestorePropertyBackup(ctx context.Context, data json.RawMessage) (PropertyRestoreCounts, error) {

@@ -158,6 +158,15 @@ CREATE INDEX IF NOT EXISTS idx_property_values_prop ON note_property_values(prop
    **口径**：只有 `kind=note` 的目标参与判定（本批只支持笔记间关联）；
    其它 kind 视为「无法判定」，不标——宁可不说。
    **不覆盖**：素材/卡片作为关系目标的缺失标注（目前写值侧也不接受这两类目标）。
+   **2026-12-11 又补一条（形状校验与往返）**：规格写的是 `relation→{kind,id} 数组`，
+   但写值侧当时**只校验「是数组」**，前端又把 {kind,id} 读成裸 id、存回纯字符串数组——
+   结果是存一次就静默丢全部目标（实测：存 `["note-active"]` 后 targets=0，不报错、界面照常显示）。
+   现在：
+   - 服务端 `normalizePropertyValue` 把 multiselect 与 relation 分开，relation 逐条校验
+     kind 与 id 都非空，形状不对整条拒绝并给中文原因；
+   - 前端往返保住 kind（note 输出裸 id，其它 kind 输出 `kind:id`；历史裸 id 按 note 解释）；
+   - `TestRelationRejectsWrongShape` 钉住四种错误形状都被拒绝；
+     `propertyValues.test.ts` 钉住「读出来再存回去形状不变」与非 note kind 不丢。
 4. **已落地** 筛选与排序都已实现，且只有一份语义：
    `TestFilterNotesSharesSemanticsWithView`（独立临时筛选与视图对同一条件的条数相同）；
    `TestSortViewRowsEmptyAlwaysLast`（升序 2019→2026→空值，降序 2026→2019→空值仍在后，

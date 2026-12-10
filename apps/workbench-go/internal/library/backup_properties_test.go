@@ -57,6 +57,55 @@ func TestPropertyBackupRoundTrip(t *testing.T) {
 	}
 }
 
+// 旧备份里的关系值是**裸 id 数组**（早先前端就这么存），恢复必须兼容，不能整包拒绝。
+//
+// 背景（2026-12-11）：write 侧现在拒绝 ["note-1"] 这种形状（它会让目标静默消失），
+// 但如果**恢复路径**也用同一把尺子直接判错，旧备份会恢复不了——用户看到
+// 「备份里的字段取值无效」，等于把历史数据判成坏包。
+func TestPropertyBackupAcceptsLegacyRelationShape(t *testing.T) {
+	target, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	// 直接构造一份「旧版本产出的」备份内容：relation 值是 ["note-active"]。
+	data := json.RawMessage(`{
+        "properties": [{"id":"p-rel","name":"关联","kind":"relation","optionsJson":"[]","formulaJson":""}],
+        "values": [{"noteId":"note-active","propertyId":"p-rel","valueJson":"[\"note-active\"]","updatedAt":5}]
+    }`)
+	counts, err := target.RestorePropertyBackup(ctx, data)
+	if err != nil {
+		t.Fatalf("旧形状备份应当能恢复，实际报错：%v", err)
+	}
+	if counts.Inserted == 0 {
+		t.Fatalf("旧形状备份没有恢复任何东西：%+v", counts)
+	}
+	// 恢复后必须是**新形状**，否则读取侧解析不出目标（等于数据仍然坏着）。
+	values, err := target.ListNotePropertyValues(ctx, "note-active")
+	if err != nil || len(values) != 1 {
+		t.Fatalf("恢复后取值：%+v, %v", values, err)
+	}
+	if len(values[0].MissingRelationIDs) != 0 {
+		t.Fatalf("note-active 是存在的目标，不该标缺失：%v", values[0].MissingRelationIDs)
+	}
+	var refs []struct {
+		Kind string `json:"kind"`
+		ID   string `json:"id"`
+	}
+	if err := json.Unmarshal(values[0].ValueJSON, &refs); err != nil || len(refs) != 1 || refs[0].ID != "note-active" || refs[0].Kind != "note" {
+		t.Fatalf("恢复后应规范成 [{kind:note,id:note-active}]，实际 %s", values[0].ValueJSON)
+	}
+}
+
+// 真正的坏包仍然要拒绝：混进来的对象缺字段不能被「兼容旧形状」顺手放行。
+func TestPropertyBackupStillRejectsBrokenRelationValues(t *testing.T) {
+	target, _ := newDocumentLibrary(t)
+	data := json.RawMessage(`{
+        "properties": [{"id":"p-rel","name":"关联","kind":"relation","optionsJson":"[]","formulaJson":""}],
+        "values": [{"noteId":"note-active","propertyId":"p-rel","valueJson":"[{\"kind\":\"note\"}]","updatedAt":5}]
+    }`)
+	if _, err := target.RestorePropertyBackup(t.Context(), data); err == nil {
+		t.Fatalf("缺 id 的关系值应当被拒绝，不能当成旧形状放行")
+	}
+}
+
 // 冲突时保留目标库已有的值：包里没有权威时间戳，静默覆盖等于删掉用户当前的工作。
 func TestPropertyBackupKeepsExistingValueOnConflict(t *testing.T) {
 	source, _ := newDocumentLibrary(t)
