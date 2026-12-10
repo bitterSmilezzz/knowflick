@@ -117,13 +117,16 @@ def run_case(name: str, *, control: str, app: str, cgcount: str, app_code: int, 
         "FAKE_CGCOUNT": cgcount, "FAKE_HIT": hit,
     })
 
-    saved = (checker.compile_probe, checker.WINDOW_TIMEOUT)
+    saved = (checker.compile_probe, checker.WINDOW_TIMEOUT, checker.platform_supported)
     checker.compile_probe = lambda: fake
     checker.WINDOW_TIMEOUT = 2.5
+    # 打桩平台判断：这里验的是判定逻辑，不依赖本机是不是 macOS。
+    # 不打桩的话，CI（ubuntu）上每条用例都会在平台短路处拿到 2。
+    checker.platform_supported = lambda: True
     try:
         code = checker.main(["--app", str(appdir)])
     finally:
-        checker.compile_probe, checker.WINDOW_TIMEOUT = saved
+        checker.compile_probe, checker.WINDOW_TIMEOUT, checker.platform_supported = saved
     return [f"[{name}] exit={code}"] if code != expect else []
 
 
@@ -150,7 +153,18 @@ def main() -> int:
     failures += run_case("已暴露", control=FINDER, app=EXPOSED, cgcount="1",
                          app_code=0, hit=HIT_OK, expect=0)
 
-    # 6. 解析层：格式不认识时不能返回空 dict（那会被读成「没有内容」）。
+    # 6. 非 macOS 记 SKIP：判据只在 macOS 成立，别的平台不能假装判过。
+    #    这条同时钉住「自检打桩的那个开关」本身——桩复位后仍然要短路。
+    saved_plat = checker.platform_supported
+    checker.platform_supported = lambda: False
+    try:
+        code = checker.main(["--app", "/nonexistent"])
+    finally:
+        checker.platform_supported = saved_plat
+    if code != 2:
+        failures.append(f"非 macOS 平台没有记 SKIP：exit={code}（期望 2）")
+
+    # 7. 解析层：格式不认识时不能返回空 dict（那会被读成「没有内容」）。
     if checker.parse_axtree("随便什么输出") is not None:
         failures.append("不认识的输出被解析成了结果——会把探针故障读成「没有内容节点」")
     # 期望 37 = 该样例里所有非菜单角色之和（16+12+5+1+1+1+1），

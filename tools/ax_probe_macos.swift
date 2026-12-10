@@ -172,6 +172,19 @@ func onScreenWindows(pid: pid_t) -> [ScreenWindow]? {
 
 let exitIncomplete: Int32 = 3
 
+// labels/attrs 会读出界面文案。对着**用户正在用的真实资料库**跑会把笔记标题打到 stdout，
+// 那是泄漏。所以这两个命令只在 KNOWFLICK_DEBUG_DATA_ROOT 存在（即隔离数据根）时才允许运行。
+// 探针本身不创建数据根，只看环境变量——调用方必须真的用它启动了被测实例才有意义。
+func requiresIsolatedDataRoot(_ command: String) -> Bool {
+    let env = ProcessInfo.processInfo.environment
+    guard let root = env["KNOWFLICK_DEBUG_DATA_ROOT"], !root.isEmpty else {
+        FileHandle.standardError.write(Data((command + " 会读出界面文案，只允许在隔离数据根下运行："
+            + "先设 KNOWFLICK_DEBUG_DATA_ROOT 并用它启动被测实例，避免把真实笔记标题打到终端\n").utf8))
+        exit(2)
+    }
+    return true
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else {
     FileHandle.standardError.write(Data("用法：tools/ax_probe_macos.swift <bundleId|pid:NNN> <命令>\n".utf8))
@@ -369,6 +382,7 @@ case "hit":
     exit(0)
 
 case "labels":
+    _ = requiresIsolatedDataRoot("labels")
     // 界面文案是否作为 AX 文本暴露（VoiceOver 能不能拿到「名字」这一层）。
     // 只读角色与文本属性，最多 40 条；配合隔离数据根，不会读到用户笔记正文。
     // 这不是「VoiceOver 念得顺不顺」的判据——那只认真人走查。
@@ -419,12 +433,12 @@ case "labels":
     exit(0)
 
 case "attrs":
+    _ = requiresIsolatedDataRoot("attrs")
     // 列出前若干非菜单元素的**属性名清单**（不读正文），用来区分两件事：
     //   「元素根本没提供名字属性」 vs 「名字藏在别的属性里、上一版读错了」。
     guard let (app, _) = appElement(target) else {
         FileHandle.standardError.write(Data("进程不在运行\n".utf8)); exit(1)
     }
-    let menuRoles: Set<String> = ["AXMenuBar", "AXMenuBarItem", "AXMenu", "AXMenuItem"]
     let limit = args.count > 2 ? (Int(args[2]) ?? 12) : 12
     let set = ElementSet()
     _ = set.insert(app)

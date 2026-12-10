@@ -51,6 +51,18 @@ WINDOW_TIMEOUT = 40.0
 CONTENT_TIMEOUT = 30.0
 
 
+def platform_supported() -> bool:
+    """判据只在 macOS 上有意义（要 AX 与已构建的 .app）。
+
+    **抽成函数是为了让离线自检能在 ubuntu 上跑**：CI 的 web 门禁跑在 Linux，
+    而自检要验的是「判定逻辑」而不是「平台是否 macOS」。直接读 sys.platform 时，
+    自检里期望 1 或 0 的用例在 Linux 上会全部拿到 2（平台短路），门禁因此报红
+    （2026-12-10 实测：run 48561198843 就是这样红的）。自检把它打桩成 True；
+    另外留一条用例把桩复位，验证非 macOS 确实记 SKIP。
+    """
+    return sys.platform == "darwin"
+
+
 def compile_probe() -> Path | None:
     out = Path(tempfile.mkdtemp(prefix="kf-ax-")) / "ax_probe"
     # swiftc 在本机不能用非 ASCII 的 TMPDIR（Swift 6.4.2 会以 133 崩溃）。
@@ -152,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--control", default="com.apple.finder", help="对照应用的 bundle id")
     args = parser.parse_args(argv)
 
-    if sys.platform != "darwin":
+    if not platform_supported():
         emit("跳过：这条判据只适用于 macOS（需要 AX 与已构建的 .app）")
         return 2
     if not PROBE_SRC.is_file():
