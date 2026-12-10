@@ -224,7 +224,13 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
 3. **已落地** 界面：素材详情在「抓取正文」成功后显示快照（时间、大小、正文，并写明只保留文字）；设置 → 存储 新增「网页快照占用」，按来源列出并**逐条**删除，删除前读确认、删除后报实释放字节。
 4. **待建** 冒烟 `snapshot_smoke.mjs`：剪藏真实页面 → 断网 → 查看快照内容仍在。**本机未做**——它需要桌面壳真跑一次真实抓取，浏览器体验没有 `fetch_clip` 也没有快照存储。
    步骤见 §6A ②（含断网后再打开的一步）。
-   **已用库层用例补上它的核心不变量**：`TestSnapshotKeepsOriginalWhenMaterialBodyChanges`——
+   **2026-12-10 补上了它的抓取那一段**：`TestClipThenSnapshotSurvivesPageEdit`（`internal/library`）——
+   用 `httptest` 起本机回环服务（`httpx.ValidateURL` 只允许 https 或回环 HTTP，所以合规且不触外网），
+   走**真实** `httpx.FetchClip` 抓正文 → `SaveSnapshot` 落盘 → 原页**改版**（正文换掉）→ 再抓一次存第二份 →
+   按**第一次的时间点**读回必须仍是当时那份（1200 万），默认读取必须是最新（800 万）。
+   退化验证：把按时间点读取改成取最新，立刻红并打印「实际是 800 万」。
+   **这一条补的是「抓取→落盘的字节确实来自网络响应，且改版后不漂移」**；仍不覆盖桌面壳的抓取入口与详情页显示，所以 `snapshot_smoke.mjs` 仍记待建。
+   **另有库层用例守着同一条不变量**：`TestSnapshotKeepsOriginalWhenMaterialBodyChanges`——
    素材正文被改版内容覆盖后，`ReadSnapshot` 仍返回**当时**那份；再抓一次后，不传时间取最新、
    按时间点仍取到旧的，两次抓取都留着。这条钉的是用户故事本身（「看到的必须是当时那份」），
    但它不替代端到端冒烟：抓取链路（`fetch_clip` → `saveSnapshot`）与详情页显示仍是真机待验。
