@@ -20,6 +20,49 @@ from unittest.mock import patch
 import check_destructive_confirm as checker
 
 
+class RestoreScopeTest(unittest.TestCase):
+    """恢复类入口也必须被看见——此前 DESTRUCTIVE 名单里没有 restore，完全在视野外。
+
+    2026-12-10 实测：`restoreFromBackup` 有 3 个界面入口（拖放、设置页、文件选择器），
+    全都没有二次确认。这条守的是「新出现的无确认恢复入口会被点名」，
+    而不是「已登记的那个要报红」。
+    """
+
+    def test_restore_patterns_are_recognised(self):
+        for name in ("restoreFromBackup", "restoreKfBackup", "onRestore"):
+            self.assertTrue(checker.RESTORE.search(name), name)
+
+    def test_known_unconfirmed_has_reason(self):
+        for name, reason in checker.KNOWN_UNCONFIRMED.items():
+            self.assertTrue(reason.strip(), f"{name} 的登记理由不能为空")
+
+    def test_braced_identifier_form_is_detected(self):
+        """`onClick={onRestoreKfBackup}` 的处理器体是 **带花括号的** `{onRestoreKfBackup}`。
+
+        第一版只按裸标识符匹配，设置页那个恢复按钮因此完全不在视野里
+        （实测 found=0，清空登记也不报红）——这条用例钉住剥花括号这一步。
+        """
+        for body in ("{onRestoreKfBackup}", "onRestoreKfBackup",
+                     "{() => void restoreFromBackup(p)}"):
+            stripped = body.strip()
+            if stripped.startswith("{") and stripped.endswith("}"):
+                stripped = stripped[1:-1].strip()
+            has_restore = bool(checker.RESTORE.search(stripped))
+            self.assertTrue(has_restore, body)
+
+    def test_known_unconfirmed_entries_actually_exist(self):
+        """登记的入口若已改名或删除，这条登记就是过期噪声，必须报错。"""
+        root = checker.ROOT
+        text = ""
+        for pattern in ("apps/workbench/src/**/*.ts", "apps/workbench/src/**/*.tsx"):
+            for path in root.glob(pattern):
+                if path.name.endswith((".test.ts", ".test.tsx")):
+                    continue
+                text += path.read_text(encoding="utf-8", errors="ignore")
+        for name in checker.KNOWN_UNCONFIRMED:
+            self.assertIn(name, text, f"{name} 在源码里找不到——登记已过期")
+
+
 class DestructiveConfirmGuardTest(unittest.TestCase):
     def test_repository_has_no_unguarded_destructive_action(self):
         problems = self._problems_for(checker.UI)

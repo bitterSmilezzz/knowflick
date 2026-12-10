@@ -94,6 +94,19 @@
 | --- | --- | --- |
 | 首启五步（导入→转卡→牌堆→评分幂等→导出可备份，走真实服务层） | `TestFirstRunFiveSteps` PASS（0.03 秒） | 0 |
 | 备份 → 恢复到另一个库 | 逐表行数一致（notes=2、note_revisions=2、materials=1、cards=1、artifacts=1、note_chunks=2），标题与正文逐字一致 | 0 |
+
+**已知风险（2026-12-10 核代码，未改产品行为）**：**恢复没有二次确认**。两条入口——
+设置页「从备份包恢复…」与把 `.kfbackup` **拖进窗口**——都是点/放下就执行
+（`Workspace.tsx` 的 `restoreFromBackup` 里 `confirm` 出现 0 次，设置页按钮附近也没有）。
+它不是清库重写：UI 文案与 `FEATURE_COMPLETION_TRACKER` 都记为**按 id 合并且报告冲突**。
+但恢复会替换设置、写库，属不可逆动作，而现有守卫 `check_destructive_confirm.py` **只覆盖删除**
+（删除知识卡/产物/订阅等），不覆盖恢复。
+
+本轮把恢复纳入守卫识别范围后，**又发现第三个无确认入口**：设置页的**「回退到此快照」**
+（`onClick={() => void restoreMergeSnapshot(p)}`）——它此前不在任何守卫里。
+三个入口（`restoreFromBackup` 拖放/文件选择、`onRestoreKfBackup` 设置页按钮、
+`restoreMergeSnapshot` 回退快照）都已登记进 `KNOWN_UNCONFIRMED` 并写明理由；
+**新增的无确认恢复入口会被守卫点名**，不再是盲区。要不要给这三个加确认是产品决策，这里只记录。
 | 写入中强杀 / 双开 | 强杀后 `quick_check=ok` 且能读回；双开同时写最终值属于某方、库未损坏 | 0 |
 | **从已发布 0.1.0 升级** | `user_version` 0 → 1、45 → 75 张表、5 张用户表**逐字一致**、源库 SHA-256 未变、当前二进制只读 CLI 读到 2 篇 | 0 |
 | 升级后的退路 | 升级前快照放回后能打开，可见笔记 2 条与升级前一致，二进制只读 CLI 也读到 2 条 | 0 |

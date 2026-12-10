@@ -38,6 +38,29 @@ DESTRUCTIVE = re.compile(
     r"clearInk|clearAll|clearList|resetAll)\b"
 )
 
+# 与删除同级、但此前**不在视野里**的一类：恢复备份。
+# 2026-12-10 实测：`restoreFromBackup` 有 3 个界面入口（拖放、设置页按钮、文件选择器），
+# 全都**没有二次确认**；它按 id 合并且会替换设置、写库，属不可逆动作。
+# 这里先把它纳入「不可逆动作」的识别范围，**但不改产品行为**——加不加确认是产品决策。
+# 因此该名单与 CONFIRMATION 分开维护：扩识别范围不会立刻让守卫红，
+# 由 KNOWN_UNCONFIRMED 显式登记，等产品决定后再收紧。
+RESTORE = re.compile(
+    r"\b(onRestore\w*|restoreFromBackup|restoreKfBackup|restoreMergeSnapshot)\b"
+)
+
+# 已知「点了就做、但暂时不加确认」的入口：必须有书面理由，否则视为漏检。
+KNOWN_UNCONFIRMED = {
+    "onRestoreKfBackup":
+        "设置页「从备份包恢复…」按钮：onClick={onRestoreKfBackup}，无二次确认。"
+        "与 restoreFromBackup 同属恢复类；要不要加确认是产品决策，先登记",
+    "restoreMergeSnapshot":
+        "设置页「回退到此快照」按钮：onClick={() => void restoreMergeSnapshot(p)}，"
+        "无二次确认（2026-12-10 本轮实测新发现，此前不在任何守卫视野里）",
+    "restoreFromBackup":
+        "恢复备份：按 id 合并且报告冲突，但会替换设置、写库且无二次确认。"
+        "2026-12-10 记入发布差距表的已知风险；要不要加确认对话框是产品决策，守卫先登记不报红",
+}
+
 # 二次确认的入口。**必须出现在这个处理器自己身上**。
 CONFIRMATION = re.compile(
     r"(useDeleteConfirm\s*\(|deleteConfirmLabels\s*\(|window\.confirm\s*\(|"
@@ -116,6 +139,35 @@ def main() -> int:
                 if name not in ("setState", "useState", "useEffect", "useRef", "useMemo", "useCallback")
             ]
             targets = [body] + ["\n".join(functions[name]) for name in called if name in functions]
+
+            # 恢复类入口：与删除同级检查，但按 KNOWN_UNCONFIRMED 登记。
+            # 这样「又新增一个无确认的恢复入口」会被点名，而已登记的那个不报红。
+            # 恢复入口有两种接线形态，都要认：
+            #   ① onClick={() => { void restoreFromBackup(x); }}  —— 处理器体内直接调用；
+            #   ② onClick={onRestoreKfBackup}                     —— 处理器体只是标识符名。
+            # 实测踩过：只按 ① 找时，设置页那个恢复按钮完全不在视野里（found=0）。
+            candidates = list(called)
+            # 处理器体可能是 `{onRestoreKfBackup}`（**带花括号**，实测就是这个形态）、
+            # `onRestoreKfBackup`、或 `{() => void restoreFromBackup(p)}`。
+            # 先剥掉一层花括号，再按「裸标识符」或「体内调用」两种取。
+            bare = body.strip()
+            if bare.startswith("{") and bare.endswith("}"):
+                bare = bare[1:-1].strip()
+            if re.fullmatch(r"[A-Za-z_$][\w.$]*", bare):
+                candidates.append(bare)
+            else:
+                candidates.extend(re.findall(r"[A-Za-z_$][\w.$]*", bare))
+            restore_hits = [
+                name for name in candidates
+                if RESTORE.search(name) and name not in KNOWN_UNCONFIRMED
+            ]
+            if restore_hits:
+                problems.append(
+                    f"{path.name}:{lineno} 调用恢复入口 {restore_hits[0]} 却没有二次确认——"
+                    f"恢复会写库且不可逆；要保留的话登记进 KNOWN_UNCONFIRMED 并写理由"
+                )
+                continue
+
             if not any(DESTRUCTIVE.search(target) for target in targets):
                 continue
 
