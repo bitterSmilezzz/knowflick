@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -205,6 +206,15 @@ func chatAuthHeaders(endpoint, apiKey string) map[string]string {
 // RedactSecrets 抹掉错误文本里可能出现的凭据（与前端 redactSecrets 同一套口径）：
 // 界面上的密钥一旦被截图或分享就泄露了。
 func RedactSecrets(text string) string {
+	// **先处理 "Bearer <key>" 这种成对格式**（2026-12-11 修）：
+	// 原来按空格切词，Bearer 与 key 变成两个独立词——Bearer 只有 6 字符、过了前缀还要
+	// > prefix+8 才算，key 又不带前缀且 < 32 字符，结果两个都不判，
+	// "Authorization: Bearer abcdefghijklmnop" 原样漏出去。
+	// 而前端 redactSecrets 用的是正则 \bBearer\s+[A-Za-z0-9._-]{8,}，能抹掉；
+	// 本函数注释写着「与前端同一套口径」，实际并不一致——这里是修掉那处不一致。
+	bearer := regexp.MustCompile(`\b(Bearer\s+)([A-Za-z0-9._-]{8,})`)
+	text = bearer.ReplaceAllString(text, "${1}[已隐藏]")
+
 	words := strings.Fields(text)
 	for i, word := range words {
 		if looksSecret(word) {

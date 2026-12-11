@@ -1,0 +1,69 @@
+package httpx
+
+import (
+	"strings"
+	"testing"
+)
+
+// RedactSecrets 是「错误文本里的凭据不会漏给用户」的最后一道。
+// 它此前**没有任何测试**（2026-12-11 核实：httpx 包里搜不到 looksSecret 的用例），
+// 而它一旦失效，密钥会直接出现在错误提示或日志里——那道防线就是摆设。
+func TestRedactSecretsHidesKnownPrefixes(t *testing.T) {
+	cases := map[string]string{
+		"sk-style":  "调用失败：Authorization sk-abcdefghijklmnop 无效",
+		"ghp-token": "远端返回 401，token ghp_abcdefghijklmnopqrst 已过期",
+		"bearer":    "请求头 Bearer abcdefghijklmnop 被拒绝",
+		"xoxb":      "Slack xoxb-123456789012-abcdef 无效",
+		"AKIA":      "AWS AKIAIOSFODNN7EXAMPLE 鉴权失败",
+	}
+	for name, text := range cases {
+		t.Run(name, func(t *testing.T) {
+			out := RedactSecrets(text)
+			if !strings.Contains(out, "[已隐藏]") {
+				t.Fatalf("凭据没有被抹掉，输出仍是：%s", out)
+			}
+			// 原样保留的那一段一旦还在，就等于没抹。
+			for _, word := range strings.Fields(text) {
+				if looksSecret(word) && strings.Contains(out, word) {
+					t.Fatalf("疑似凭据 %q 仍出现在输出里：%s", word, out)
+				}
+			}
+		})
+	}
+}
+
+// 反过来：**不能把普通文本当成密钥抹掉**，否则错误信息会失去诊断价值。
+func TestRedactSecretsKeepsOrdinaryText(t *testing.T) {
+	for _, text := range []string{
+		"连接超时：dial tcp 127.0.0.1:8080",
+		"响应不是 JSON：<html>404 Not Found</html>",
+		"字段 apiKey 未配置",
+		"HTTP 401 Unauthorized",
+	} {
+		if out := RedactSecrets(text); out != text {
+			t.Fatalf("普通文本被误抹：%q -> %q", text, out)
+		}
+	}
+}
+
+// 边界：短串不该被当成密钥（长度阈值是防误伤的关键）。
+func TestLooksSecretRequiresLength(t *testing.T) {
+	if looksSecret("sk-short") {
+		t.Fatalf("过短的串不该判成密钥——那会把普通单词抹掉")
+	}
+	if looksSecret("Bearer") {
+		t.Fatalf("裸前缀不该判成密钥")
+	}
+	// 高熵但太短：不判。
+	if looksSecret("abc12345") {
+		t.Fatalf("短的高熵串不该判成密钥")
+	}
+	// 长且确实像密钥：要判。
+	if !looksSecret("sk-abcdefghijklmnopqrstuvwx") {
+		t.Fatalf("长密钥串应当被判成密钥")
+	}
+	long := strings.Repeat("Aa1", 12) // 36 字符，含数字与大小写
+	if !looksSecret(long) {
+		t.Fatalf("长高熵串应当被判成密钥：%s", long)
+	}
+}
