@@ -9,8 +9,9 @@
   1. 探针沿「应用→菜单栏→菜单项→菜单→应用」这个环下钻、没有元素身份去重，
      5000 节点上限一到就截断，但旧探针无论截没截断都 exit 0。
      于是「在菜单子树里烧尽预算」被读成了「整棵树里没有内容节点」。
-  2. 本工具固定 sleep 6 秒就取样，而实测窗口约 12 秒才出现
-     （直接 exec 二进制的实例甚至一直没有窗口）。采到的是「只有菜单栏」那一刻。
+  2. 本工具固定 sleep 6 秒就取样，而窗口与内容就绪不是同一时刻：
+     CG 层窗口 189–195 ms 就出现（2026-12-11 进程内实测），但内容要晚得多，
+     锁屏会话下甚至永远不就绪。6 秒采到的是「只有菜单栏」那一刻。
 
 复测结论相反：窗口就绪后，界面内容**确实**暴露给 AX——
 隔离实例上 axtree 得到非菜单节点 58 个（含 AXWindow/AXWebArea/AXButton/AXStaticText），
@@ -45,7 +46,8 @@ MENU_ROLES = ("AXMenuBar", "AXMenuBarItem", "AXMenu", "AXMenuItem")
 # WebView 的外壳也可能只有一个空 AXGroup，那说明不了界面内容暴露。
 STRUCTURAL_ROLES = ("AXWebArea", "AXWindow", "AXScrollArea", "AXSplitter",
                     "AXButton", "AXStaticText", "AXDisclosureTriangle", "AXTable", "AXTextField")
-# 等窗口出现的最长时间。实测本机约 12 秒；给 40 秒余量，超时记 SKIP 而不是失败。
+# 等窗口出现的最长时间。窗口本身 189–195 ms 就出现（2026-12-11 进程内实测），
+# 这里给 40 秒是给「窗口 + 内容」两段留余量；超时记 SKIP 而不是失败。
 WINDOW_TIMEOUT = 40.0
 # 窗口出现后再等内容区就绪的最长时间（实测同一产物 8 与 58 个节点两种样本）。
 CONTENT_TIMEOUT = 30.0
