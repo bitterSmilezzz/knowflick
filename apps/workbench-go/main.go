@@ -133,12 +133,9 @@ func main() {
 	mailService.StartBackgroundSync()
 
 	service.app = app
-	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "KnowFlick", Width: 1080, Height: 720, MinWidth: 380, MinHeight: 440, URL: "/",
-		// macOS 拖文件进窗口：原生层要显式开启，否则 WebView 收不到路径。
-		// 共享前端有 data-file-drop-target 标记与导入流程，打开后拖 .md/.kfbackup 即可用。
-		EnableFileDrop: true,
-	})
+	// 窗口选项在 buildMainWindowOptions 里（纯函数、有测试）：其中 EnableFileDrop
+	// 漏掉会让拖拽**静默失效**——不报错、不写日志、用户拖了没反应。
+	window = app.Window.NewWithOptions(buildMainWindowOptions())
 	service.window = window
 	notificationService.OnNotificationResponse(func(result notifications.NotificationResult) {
 		if result.Error != nil {
