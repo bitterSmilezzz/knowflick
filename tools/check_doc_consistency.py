@@ -86,7 +86,14 @@ def count_frontend_tests() -> int | None:
 
 
 def count_go_tests() -> int | None:
-    """数 Go 的 func Test 数量（声明数，不等于实际通过数）。"""
+    """数 Go 的 func Test 数量（声明数，不等于实际通过数）。
+
+    **为什么不把 Benchmark/Example 算进来**（2026-12-11 核查过）：本仓有 3 个
+    `Benchmark*`（bench_test.go 的 UpsertNote / FilterNotes / SearchNotes），
+    它们只用 `b *testing.B` 测耗时、**没有任何断言**——把它们算成「用例」
+    会让声称的数字虚高 3 条。所以口径就是 `^func Test`：它对应「会断言的用例」。
+    Example 同理不计数（本仓目前没有）。若将来引入真正的 TableDriven 变体，
+    它们的函数名仍是 `TestXxx`，会被现有正则正常覆盖。"""
     total = 0
     for path in (ROOT / "apps/workbench-go").rglob("*_test.go"):
         try:
