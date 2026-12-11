@@ -51,7 +51,9 @@ def main() -> int:
         for f in failures:
             print(f"::error::{f}", file=sys.stderr)
     else:
-        print(f"基线上限 {default} MB（实测约 37）、两个参数名都在、超限文案写明判据")
+        # 不写死「实测约 N MB」：基线数字会随测量条件漂移（2026-12-11 已从 37 变 39–40），
+        # 把这句钉死在自检输出里，下次测量一变它就成了新的过期数字。
+        print(f"基线上限 {default} MB、两个参数名都在、超限文案写明判据")
     return 1 if failures else 0
 
 
