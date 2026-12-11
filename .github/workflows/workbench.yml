@@ -559,6 +559,29 @@ jobs:
           KF_GO_V15_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-v15.kfbackup" \
             npx vitest run --maxWorkers=4 src/domain/goSystemBackup.test.ts
 
+      # 另外两条前端用例也靠 Go 生成的夹具（KF_GO_HASH_FIXTURE / KF_GO_SYSTEM_BACKUP_FIXTURE）。
+      # 2026-12-11 核对：这两个变量在 CI 里**一次都没设置过**，所以它们一直是
+      # `it.skipIf(!fixture)` 静默跳过——在云端零覆盖，本地没有夹具也一样。
+      # 这里补上「先导出、再跑用例」，和上面 v15 那条同一套路。
+      - name: 反向互通（哈希向量与系统备份包也必须被前端读回）
+        working-directory: .
+        run: |
+          mkdir -p .scratch/ci
+          cd apps/workbench-go
+          KF_GO_HASH_FIXTURE="$PWD/../../.scratch/ci/hash-vector.txt" \
+            go test -count=1 -run TestExportHashVector ./internal/embed/
+          KF_GO_SYSTEM_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-system-backup.kfbackup" \
+            go test -count=1 -run TestWriteSystemBackupV4 ./internal/archive/
+          cd ../..
+          cd apps/workbench
+          KF_GO_HASH_FIXTURE="$PWD/../../.scratch/ci/hash-vector.txt" \
+            npx vitest run --maxWorkers=4 src/domain/hashParity.test.ts
+          KF_GO_SYSTEM_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-system-backup.kfbackup" \
+            npx vitest run --maxWorkers=4 src/domain/goSystemBackup.test.ts
+          # 反证：变量没设时这两条确实是跳过——把它写进日志，免得下次又被当成「跑了」。
+          npx vitest run --maxWorkers=4 src/domain/hashParity.test.ts 2>&1 | grep -q "skipped" && \
+            echo "确认：没有夹具时 hashParity 会跳过（下面的 job 因此不能只看绿）"
+
   go-race:
     name: Go 数据竞争（-race）
     runs-on: ubuntu-latest
