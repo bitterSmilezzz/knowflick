@@ -46,6 +46,17 @@ class LockedSemanticsTest(unittest.TestCase):
         self.assertIn("不是慢", text)
         self.assertIn("未测到", text)
 
+    def test_locked_reason_has_control_evidence(self):
+        """锁屏理由要带**对照**，不能只说「本应用没渲染」。
+
+        实测（2026-12-11 晚，同一登录窗口会话）：TextEdit 起得来但 cgcount=0、
+        Finder cgcount=0，而本应用 cgcount=1——那个会话里谁都拿不到内容。
+        没有这条对照，「内容不渲染」就会被误读成产品缺陷。
+        """
+        text = (ROOT / "tools" / "measure_startup_macos.py").read_text(encoding="utf-8")
+        self.assertIn("TextEdit 起得来但", text)
+        self.assertIn("不是本应用的问题", text)
+
     def test_no_collapse_of_none_to_zero(self):
         """fmt 必须把 None 印成「未测到」，不能 int(None) 或当成 0。"""
         text = (ROOT / "tools" / "measure_startup_macos.py").read_text(encoding="utf-8")

@@ -18,9 +18,13 @@
 要毫秒级读数就用进程内轮询；要「与仓库既有探针口径一致」就用本工具。
 两种口径都不能单独叫「冷启动」，必须同时写清用的是哪一支。
 
-**锁屏会让 t_webarea / t_content 永远不出现**（实测，不是猜测）：
+**锁屏会让 t_webarea / t_content 永远不出现**（实测 + 对照，不是猜测）：
 锁屏时会话不渲染被遮挡的 WebView，AX 到 20 秒仍只有菜单栏
-（visited=139、nonMenuNodes=1），activate 也拽不回前台。
+（visited=139、nonMenuNodes=1），activate 也拽不回前台（`frontmost` 一直是
+`com.apple.loginwindow`）。同一会话下的**对照**更能说明问题：
+TextEdit 起得来但 `cgcount=0`（连可显示窗口都没有），Finder `cgcount=0`；
+本应用 `cgcount=1` 只是因为它自己建了窗口骨架。
+也就是说那个会话里**谁都拿不到内容**，不是本应用的问题。
 那种状态下这两项**测不到**，必须记「未测到」而不是「慢」或「回归」。
 所以本工具默认先认锁屏：锁着就只测 t_window 并说明原因。
 
