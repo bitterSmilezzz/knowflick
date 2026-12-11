@@ -1,9 +1,44 @@
 package httpx
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+// **必须测真正会进界面的那条路径**，不能只测工具函数（2026-12-11）。
+//
+// 这一条的灵感来自前端 store.redact.test.ts 的同类用例：它连 completeChat 抛出的
+// Error 消息都断言了一遍。只测 RedactSecrets 本身，等于假设「所有调用点都记得调它」——
+// 而那正是最容易漏的地方。这里用 httptest 起一个回显凭据的 401 端点，
+// 走真实的 CompleteChat，断言错误消息里没有凭据。
+func TestCompleteChatDoesNotLeakKeyInErrorMessage(t *testing.T) {
+	const leaked = "abcdefghijklmnopqrstuvwxyz012345"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		// 模拟部分服务商在 401 里回显凭据（自建网关常常不截断）。
+		_, _ = w.Write([]byte(`{"error":{"message":"Incorrect API key provided: Bearer ` + leaked + `"}}`))
+	}))
+	defer server.Close()
+
+	// ValidateURL 只允许 https 或回环 HTTP，httptest 给的正是 127.0.0.1，合规。
+	_, err := ChatComplete(t.Context(), server.URL, "sk-test", `{"model":"m","messages":[]}`)
+	if err == nil {
+		t.Fatalf("401 应当返回错误")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "401") {
+		t.Fatalf("错误里应带状态码，实际：%s", msg)
+	}
+	if strings.Contains(msg, leaked) {
+		t.Fatalf("错误消息里回显了凭据：%s", msg)
+	}
+	if !strings.Contains(msg, "[已隐藏]") {
+		t.Fatalf("应当看到脱敏标记，实际：%s", msg)
+	}
+}
 
 // RedactSecrets 是「错误文本里的凭据不会漏给用户」的最后一道。
 // 它此前**没有任何测试**（2026-12-11 核实：httpx 包里搜不到 looksSecret 的用例），
