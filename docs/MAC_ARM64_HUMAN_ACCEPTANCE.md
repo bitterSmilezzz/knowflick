@@ -288,6 +288,12 @@ VoiceOver 的朗读质量（念得顺不顺、分组是否念得出名字、长�
 | 写入中强杀 / 双开 | `tools/verify_wal_crash.py`（通过） |
 | 无签名安装指南（`xattr` 之后能启动并建库） | `tools/verify_unsigned_install.py`（通过） |
 | 已发布产物的完整性与来源可验证 | `tools/verify_release_provenance.py`（rc1/rc2 可验证；0.1.0 不可验证已查明） |
+| **安装版**：知识测验「揭示答案 → 四档评分 → 重启后记录还在」 | `tools/ax_click_macos.swift` + 隔离库实测（2026-12-11）：四档 1/1/3/8 天、SQLite `review_count=1`、1 条 `good/fsrs`、重启后仍在 |
+| **重装后从界面读回原库** | `tools/verify_reinstall_ui_macos.py`（退出 0）：徽标 1 条笔记、列表项读出标题与正文、选中后暴露「笔记标题」输入框、库哈希一致 |
+| 拖拽去向规则（.kfbackup 是否走恢复） | `dropTarget.ts` 6 条用例 + 2 个变异报红 |
+| 键盘方向键导航与 Shift 范围多选 | `keyboardSelection.ts` 13 条用例（含随机对拍证等价） |
+| 标点挤压：该属性是否改变排印 | `node tools/check_text_spacing_trim.mjs`（1072→1072 px，差 0.00） |
+| 启动耗时三个检查点 | `tools/measure_startup_macos.py`：窗口 348–488 ms、内容区 519–644 ms（解锁会话） |
 
 ## 把结果告诉我
 
