@@ -41,10 +41,12 @@ describe("Shift 范围多选", () => {
       .toEqual(new Set(["c"]));
   });
 
-  it("没有锚点时从列表开头算起（与旧实现一致，已知可疑但未改）", () => {
+  it("没有锚点时从列表开头算起（与旧实现一致；实际很少触发）", () => {
     // 旧代码 `Math.max(0, findIndex(...))`：找不到 → -1 → 夹成 0，
-    // 于是一次 Shift+方向键会选中 0..index 整段。改它需要产品决定，
-    // 所以这里钉住**现有行为**，让改动必须显式且可评审。
+    // 于是一次 Shift+方向键会选中 0..index 整段。
+    // 但 Workspace 的 selected 会回退到 filtered[0]，锚点几乎总有值，
+    // 真正会走到的只剩「已有选择的第一个 id 被筛掉/删除」。
+    // 所以这里钉住**现有行为**即可，不为它改语义（改动会变更批量操作的作用集合）。
     expect(shiftSelection({ ids, index: 3, previous: new Set(), selectedId: null }))
       .toEqual(new Set(["a", "b", "c", "d"]));
   });

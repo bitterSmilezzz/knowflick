@@ -38,10 +38,13 @@ export function shiftSelection(input: {
   if (ids.length === 0) return new Set();
   const anchorId = (previous.size ? [...previous][0] : undefined) ?? selectedId;
   // **没有锚点时行为与旧实现完全一致：从 0 算起**。
-  // 旧代码是 `Math.max(0, ids.findIndex(...))`，而 findIndex 找不到返回 -1，
-  // 于是被夹成 0——结果是「一次 Shift+方向键就选中从开头到光标的整段」。
-  // 这看起来像缺陷，但改它属于产品决策（用户的批量操作会因此作用到不同集合），
-  // 不是重构该顺手改的东西。这里精确复刻，并把它作为已知行为记在 docs 里。
+  // 旧代码是 `Math.max(0, ids.findIndex(...))`，找不到返回 -1，被夹成 0——
+  // 于是一次 Shift+方向键会选中「从开头到光标」整段。
+  //
+  // **实际很少触发**：Workspace 里 `selected` 是 `filtered.find(...) ?? filtered[0]`，
+  // 无显式选中时回退到第一项，锚点几乎总有值；真正会走到的只剩
+  // 「已有选择的第一个 id 已被筛掉/删除」。所以不是要紧缺陷，也不必为它改行为——
+  // 改它会改变批量操作作用的集合（真的写库），属于产品决策。这里精确复刻并钉住边界。
   const anchor = Math.max(0, ids.indexOf(anchorId ?? ""));
   const { from, to } = rangeEnds(anchor, index);
   return new Set(ids.slice(from, to + 1));
