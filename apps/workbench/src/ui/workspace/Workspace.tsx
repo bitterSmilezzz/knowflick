@@ -96,6 +96,7 @@ import type { NotesState } from "../../domain/note";
 import type { Goal } from "../../shell/store";
 import type { DroppedFile } from "../../shell/store";
 import { dropTargetOf, isBackupFile } from "./dropTarget";
+import { moveCursor, shiftSelection } from "./keyboardSelection";
 import { executeRestore, restoreFailuresToMarkdown, summarizeRestore } from "./backupRestore";
 import { e2eeDecryptBackup, isEncryptedBackup } from "../../shell/store";
 import { activeGoals, ensureNoteFromMaterial, readLastImportReport, readNotes, saveLastImportReport } from "./repository";
@@ -839,19 +840,20 @@ export function Workspace() {
         // 基准位置取自 ref：渲染快照只能给出**起点**，连按时要能累加
         // ——见 cursorIndexRef 的说明。
         const current = cursorIndexRef.current;
-        const index = Math.max(0, Math.min(filtered.length - 1, current + (down ? 1 : -1)));
+        const index = moveCursor(current, down, filtered.length);
         cursorIndexRef.current = index;
         setVisibleCount(n => Math.max(n, index + 1));
         // Shift+方向键 = 范围多选。没有这条，键盘用户完全无法进入批量模式
         // ——多选只能靠 ⌘/Ctrl 鼠标点击。
         if (e.shiftKey) {
-          setBatchIds(previous => {
-            const anchorId = [...(previous.size ? previous : [])][0] ?? selected?.id;
-            const anchor = Math.max(0, filtered.findIndex(it => it.id === anchorId));
-            const from = Math.min(anchor, index);
-            const to = Math.max(anchor, index);
-            return new Set(filtered.slice(from, to + 1).map(it => it.id));
-          });
+          // 区间规则走 keyboardSelection（纯函数、有单测）：它算出的集合会直接喂给
+          // 批量操作（runOnSelectedCards 真的写库），端点错一个就改错一整段数据。
+          setBatchIds(previous => shiftSelection({
+            ids: filtered.map(it => it.id),
+            index,
+            previous,
+            selectedId: selected?.id,
+          }));
         } else {
           setBatchIds(new Set());
         }
