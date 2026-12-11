@@ -385,6 +385,11 @@ fi
   # 看上去像「启动慢」）；读不到必须记「未测到」，不能折成 0 毫秒的假通过；
   # 平台判断要可打桩（CI 跑 ubuntu，直接读 sys.platform 会让用例在 Linux 上全拿 2）。
   python3 -m unittest discover -s tools -p test_measure_startup_macos.py
+  # 界面点击取证（ax_click_macos.swift）的契约自检：只读源码 + 在 macOS 上真编译，
+  # 不启动应用。守四条实测教训（入口要 app+AXWindows 双走、要读 AXValue、
+  # 找不到要重试、遍历不能按菜单角色剪枝）——每一条都曾让工具静默失灵，
+  # 而失灵会把「工具没走到」写成「产品没有这个入口」。
+  python3 -m unittest discover -s tools -p test_ax_click_macos.py
   # 可访问性：2026-12-10 复测确认界面内容**确实**对 AX 暴露（此前「读不到」的结论已收回）。
   # 这里只跑**离线**判据自检（打桩探针输出，钉住五种结局：对照失效/无窗口/截断记 SKIP、
   # 真未暴露报红、已暴露通过）。真机那条要 macOS + 已构建 .app + 辅助功能权限，
