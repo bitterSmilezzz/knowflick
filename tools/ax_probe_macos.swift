@@ -383,6 +383,13 @@ case "hit":
 
 case "labels":
     _ = requiresIsolatedDataRoot("labels")
+    // 条数上限：默认 40（防止把整屏文案倒进终端），可用 --limit N 提高。
+    // 调用方需要「确认某个具体文案在不在」时必须提高——实测笔记页展开后
+    // 元素远超 40，默认上限会把要靠后的按钮截掉，看上去像「没有这个元素」。
+    var labelLimit = 40
+    if let i = args.firstIndex(of: "--limit"), i + 1 < args.count, let n = Int(args[i + 1]), n > 0 {
+        labelLimit = n
+    }
     // 界面文案是否作为 AX 文本暴露（VoiceOver 能不能拿到「名字」这一层）。
     // 只读角色与文本属性，最多 40 条；配合隔离数据根，不会读到用户笔记正文。
     // 这不是「VoiceOver 念得顺不顺」的判据——那只认真人走查。
@@ -397,7 +404,7 @@ case "labels":
     var truncated = false
     var readErrors = 0
     func collect(_ el: AXUIElement, _ depth: Int) {
-        if lines.count >= 40 { truncated = true; return }
+        if lines.count >= labelLimit { truncated = true; return }
         if depth > 40 || set.count >= 8000 { truncated = true; return }
         let role = roleOf(el)
         if !menuRoles.contains(role) {

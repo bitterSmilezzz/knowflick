@@ -4,9 +4,12 @@
 守四件事，每条都对应本轮实测：
   1. 平台判断必须能打桩——子进程用例里本进程 monkeypatch 不影响被测进程
      （上一轮就是这样假绿过一次：本地模拟 Linux 全绿、CI 上 2 != 1）。
-  2. 判据是侧栏徽标（数据库来源），**不是笔记标题**——编辑器内容不暴露给 AX。
+  2. 判据分两层：侧栏徽标（数据库来源）证「界面读到了库」，
+     列表项 AXStaticText + 选中后的 AXTextField 证「界面读得出内容」。
+     曾经只在空态取样就断言「编辑器内容不暴露给 AX」，那是错的（见文件里的教训）。
   3. 缺 --app、路径没有可执行文件、已有实例在跑，都必须是明确退出码而不是静默通过。
-  4. 输出要写明「判的是界面读到库，不是读出正文」，防止被引用成无障碍证据。
+  4. labels 必须带 --limit 且把 truncated/readErrors 当失败——默认 40 条会把元素截掉，
+     造成「没有这个元素」的错觉。
 """
 import subprocess
 import sys
@@ -39,11 +42,18 @@ class CriterionTest(unittest.TestCase):
         self.assertIn("AXButton title=全部笔记", text)
         self.assertIn("notesState.notes", text, "注释里要说明徽标的来源")
 
-    def test_documents_the_ax_gap(self):
-        """必须写明编辑器内容不暴露给 AX——否则会被当成无障碍证据引用。"""
+    def test_documents_the_two_layers(self):
+        """必须写明两层判据，并保留那次误判的教训。"""
         text = TOOL.read_text(encoding="utf-8")
-        self.assertIn("不暴露给 AX", text)
-        self.assertIn("不是「界面读得出正文」", text)
+        self.assertIn("界面读到了库", text)
+        self.assertIn("界面读得出内容", text)
+        self.assertIn("空态取样不能作为", text)
+
+    def test_labels_uses_explicit_limit_and_rejects_truncation(self):
+        """默认 40 条会把笔记页元素截掉；截断必须当失败而不是通过。"""
+        text = TOOL.read_text(encoding="utf-8")
+        self.assertIn('"--limit", "200"', text)
+        self.assertIn('"truncated=0" not in head', text)
 
     def test_badge_parser_reads_the_count(self):
         self.assertEqual(m.notes_badge("  AXButton title=全部笔记 7\n"), 7)

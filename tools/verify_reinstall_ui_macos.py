@@ -5,13 +5,19 @@
 比对 JSON 与库哈希（证明**包能重装、库还在**），这里多走一步**界面**——重装后启动、
 点导航、确认界面真的读到了那条记录。
 
-**判据为什么不是笔记标题**：实测笔记编辑器里的正文与标题**不暴露给 AX**
-（`AXGroup title=笔记编辑器` 之后没有可读文本节点）。拿标题当判据会得到假阴性，
-所以用侧栏徽标 `全部笔记 N` —— 它来自 `readNotes(dir)`，是真从库里读出来的数
-（Workspace.tsx 用 `notesState.notes.filter(...).length`）。
+**判据用两层，第二层才是「界面真的读得出内容」**：
+  1. 侧栏徽标 `全部笔记 N` —— 来自 `readNotes(dir)`（Workspace.tsx 用
+     `notesState.notes.filter(...).length`），证明**界面读到了库**；
+  2. 展开笔记列表 + 点中那条笔记后，AX 里出现 `AXStaticText title=<标题> <正文>`
+     与 `AXTextField title=笔记标题` —— 证明**界面读得出正文**。
 
-**这个缺口本身要如实记录**：笔记页在 AX 里只呈现 AXGroup 结构、没有 AXStaticText/AXTextField，
-对 VoiceOver 意味着「读不出正文」。本轮只观测到这一点，是否影响朗读体验要真人确认。
+**第二层曾经被我判错过一次**（2026-12-11）：当时只在笔记页的空态取样，
+看到 `AXGroup title=笔记编辑器` 之后没有文本节点，就写下「编辑器内容不暴露给 AX」。
+实际是**没选中任何笔记**。笔记列表默认展开（按钮文案是「收起笔记列表」），
+列表项是 `AXStaticText`，标题与正文都在里面；点中后编辑器再多出 `AXTextField title=笔记标题`，
+`nonMenuNodes` 从 78 涨到 186、`AXTextField` 从 0 到 10。
+教训：**空态取样不能作为「内容不可读」的证据**；另外探针 labels 默认只列 40 条，
+元素多的屏会被截断，也会造成「没有这个元素」的错觉（本轮同样踩到，已加 --limit）。
 
 用法：python3 tools/verify_reinstall_ui_macos.py --app <解出的 .app>
 退出码：0 通过；1 失败；2 环境不满足（非 macOS / 缺探针 / 已有实例在跑）。
@@ -87,15 +93,20 @@ def launch(app: Path, data_root: Path, probe: Path, clicker: Path):
                               capture_output=True, text=True, timeout=10)
 
     def labels() -> str:
-        r = ax(probe, "labels")
+        # --limit 提高上限：笔记页展开后元素远超探针默认的 40 条，
+        # 默认上限会把要靠后的按钮截掉，看上去像「没有这个元素」（本轮实测踩过）。
+        # 观测不完整（truncated / readErrors）时返回空串——**不能把截断当成功**，
+        # 否则等待逻辑会在残缺快照上判通过。
+        r = ax(probe, "labels", "--limit", "200")
         if r.returncode not in (0, 3):
             raise RuntimeError(f"探针 labels 失败：{r.returncode}")
-        if "readErrors=0" not in r.stdout.splitlines()[0]:
+        head = r.stdout.splitlines()[0] if r.stdout else ""
+        if "readErrors=0" not in head or "truncated=0" not in head:
             return ""
         return r.stdout
 
-    def click(text: str) -> None:
-        r = ax(clicker, text, "--role", "AXButton")
+    def click(text: str, role: str = "AXButton") -> None:
+        r = ax(clicker, text, "--role", role)
         if r.returncode:
             raise RuntimeError(f"点击「{text}」失败：{r.returncode} {r.stderr}")
 
@@ -179,6 +190,17 @@ def main(argv: list[str] | None = None) -> int:
                     return 1
                 click("全部笔记")
                 wait_for(labels, "笔记页没打开")
+                # 第二层：确认**内容**真的读得出来。
+                # 笔记列表默认就是展开的（按钮文案是「收起笔记列表」），列表项是 AXStaticText，
+                # 标题与正文都在其中；点中后编辑器会多出「AXTextField title=笔记标题」。
+                #
+                # 这里踩过的两个坑都记下：
+                #  ① 只看到 AXGroup title=笔记编辑器 就取样 = 空态，不能当「读不出内容」的证据；
+                #  ② 探针 labels 默认只列 40 条，元素多的屏会把要靠后的项截掉，看起来像「没有」。
+                wait_for(lambda: NOTE_TITLE in labels(), "笔记列表里读不到笔记标题")
+                click(NOTE_TITLE, role="AXStaticText")
+                wait_for(lambda: "AXTextField title=笔记标题" in labels(),
+                         "选中后编辑器没有暴露标题输入框")
 
             after = sha256(db)
             if after != before:
@@ -188,10 +210,12 @@ def main(argv: list[str] | None = None) -> int:
                 if connection.execute("PRAGMA quick_check").fetchone() != ("ok",):
                     emit("::error::quick_check 不是 ok", file=sys.stderr)
                     return 1
-            emit(f"重装后界面读回原库：徽标显示 1 条笔记、笔记页可打开；"
+            emit(f"重装后界面读回原库：徽标显示 1 条笔记、展开列表能读到标题、"
+                 f"选中后编辑器暴露「笔记标题」输入框；"
                  f"库哈希一致（{before[:12]}…）、quick_check=ok")
-            emit("  注意：笔记编辑器内容本身不暴露给 AX（只有 AXGroup 结构），"
-                 "所以这里判的是「界面读到了库」，不是「界面读得出正文」。")
+            emit("  覆盖到「界面读到了库」与「界面读得出内容」两层；"
+                 "仍不覆盖用 Finder 把 .app 拖进废纸篓再装一次的物理流程，"
+                 "也不证明 VoiceOver 朗读质量。")
             return 0
         finally:
             shutil.rmtree(work, ignore_errors=True)
