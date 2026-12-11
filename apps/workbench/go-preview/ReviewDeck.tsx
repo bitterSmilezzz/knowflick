@@ -96,7 +96,7 @@ export function ReviewDeck({ generation, writable, onSaving }: {
             <option value="review">按计划复习</option>
             <option value="quiz">测验</option>
           </select></label>
-          <QuizView key={mode} cards={cards} algorithm="fsrs" dueOnly={mode === "review"} onChange={mode === "review" ? saveReview : undefined} recordHistory
+          <QuizView key={mode} cards={cards} algorithm="fsrs" dueOnly={mode === "review"} onChange={mode === "review" ? saveReview : undefined} recordHistory={mode === "review"}
             projectContext={(card) => {
               const linked = card.materialId ? projects?.[card.materialId] ?? [] : [];
               const projectIds = linked.filter(isReviewProjectID);
