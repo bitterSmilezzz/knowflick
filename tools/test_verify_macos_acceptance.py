@@ -12,6 +12,7 @@ TMP 被删之后进程还握着单实例锁，PPID 变成 1，8 小时没人发�
   3. 结束函数必须等到进程真的没了（先 TERM、超时 KILL、再确认）。
 """
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -191,14 +192,24 @@ class LockedScreenTest(unittest.TestCase):
         self.assertIn("exit 2", branch.split("fi")[0],
                       "锁屏要记 SKIP（exit 2），不能 exit 0 当成通过")
 
+    @unittest.skipUnless(sys.platform == "darwin",
+                         "session_locked 读的是 macOS 的 CGSession；Linux 门禁上只能静态核对")
     def test_locked_function_output_is_zero_or_one(self):
-        """真跑那段 heredoc：本机现在锁着，应当输出 1（不是 0、也不是报错）。"""
+        """真跑那段 heredoc：本机（darwin）输出 0 或 1，不报错。
+
+        平台条件是**被测入口真的会读的全局**，所以这里必须能被打桩/跳过：
+        ubuntu 门禁上 find_library("CoreGraphics") 返回 None，
+        ctypes.CDLL(None) 不报错但随后调用 .CGSessionCopyCurrentDictionary 会抛
+        AttributeError —— 用例会红，而那是平台差异不是缺陷（仓库踩过一次同类坑）。
+        """
         script = self._function_text() + "\nsession_locked\n"
         result = subprocess.run(["/bin/bash", "-c", script],
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(result.stdout.strip(), ("0", "1"))
 
+    @unittest.skipUnless(sys.platform == "darwin",
+                         "同 test_locked_function_output_is_zero_or_one：只在 macOS 真跑")
     def test_unknown_state_is_not_treated_as_locked(self):
         """读不到字典时返回非零，调用方记 unknown——不能让整台机器永远 SKIP。"""
         script = self._function_text() + "\nsession_locked\n"
