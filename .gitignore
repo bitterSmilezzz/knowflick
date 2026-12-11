@@ -38,3 +38,10 @@ coverage/
 *.db
 *.db-wal
 *.db-shm
+
+# 发布组装脚本的默认输入/输出目录（tools/assemble_workbench_release.sh 的 ARTIFACTS_DIR / OUT_DIR）。
+# **为什么不靠自觉**：这两个目录名很普通，一次 `git add -A` 就会把几十 MB 的 DMG 带进库；
+# 而 AGENTS.md 已写明「产物不入 Git，Release 附件依赖本地上传或 CI」。
+# 2026-12-11 实测：跑一次组装后 `git status` 里就出现 ?? artifacts/ 与 ?? out/，此前没有任何忽略规则。
+artifacts/
+out/
