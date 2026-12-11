@@ -125,6 +125,8 @@ on:
       - 'tools/verify_backup_restore.py'
       - 'tools/verify_wal_crash.py'
       - 'tools/check_smoke_skip_trap.py'
+      - 'tools/check_frontend_skip_fixtures.py'
+      - 'tools/test_check_frontend_skip_fixtures.py'
       - 'tools/check_gate_paths_coverage.py'
       - 'tools/test_check_gate_paths_coverage.py'
       # 证据表轮次守卫的测试（守卫本体要 gh 与网络，只在基准机跑）。
@@ -327,6 +329,8 @@ on:
       - 'tools/verify_backup_restore.py'
       - 'tools/verify_wal_crash.py'
       - 'tools/check_smoke_skip_trap.py'
+      - 'tools/check_frontend_skip_fixtures.py'
+      - 'tools/test_check_frontend_skip_fixtures.py'
       - 'tools/check_gate_paths_coverage.py'
       - 'tools/test_check_gate_paths_coverage.py'
       # 证据表轮次守卫的测试（守卫本体要 gh 与网络，只在基准机跑）。

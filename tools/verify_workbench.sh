@@ -486,6 +486,11 @@ fi
   # 全量冒烟不许「缺环境 exit 0」：那样本机 all 分片全绿可能一套都没跑。
   python3 tools/check_smoke_skip_trap.py
   python3 -m unittest discover -s tools -p test_check_smoke_skip_trap.py
+  # 同一族：前端靠夹具才跑的用例，夹具变量必须在 CI 里有人设置。
+  # 2026-12-11 实测两次假绿——hashParity / goSystemBackup 的 it.skipIf 变量在 CI 从未设置，
+  # 于是从未执行；而 test_verify_library_upgrade 那 9 条在无缓存时全跳过、unittest 仍打印 OK。
+  python3 tools/check_frontend_skip_fixtures.py
+  python3 -m unittest discover -s tools -p test_check_frontend_skip_fixtures.py
   # 门禁脚本自己必须语法正确：我用拼字符串的方式改它时漏过一个闭合引号，
   # 结果整条脚本在 442 行报 unexpected EOF——而那道守卫当时是绿的（它只看调用了谁）。
   # bash -n 只解析不执行，0.01 秒。
