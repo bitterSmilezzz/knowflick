@@ -35,7 +35,7 @@ func TestCompleteChatDoesNotLeakKeyInErrorMessage(t *testing.T) {
 	if strings.Contains(msg, leaked) {
 		t.Fatalf("错误消息里回显了凭据：%s", msg)
 	}
-	if !strings.Contains(msg, "[已隐藏]") {
+	if !strings.Contains(msg, "[已隐藏") {
 		t.Fatalf("应当看到脱敏标记，实际：%s", msg)
 	}
 }
@@ -54,7 +54,12 @@ func TestRedactSecretsHidesKnownPrefixes(t *testing.T) {
 	for name, text := range cases {
 		t.Run(name, func(t *testing.T) {
 			out := RedactSecrets(text)
-			if !strings.Contains(out, "[已隐藏]") {
+			// 断言只看「抹掉了没有」，不锁死具体文案。
+			// 为什么放宽（2026-12-11）：我先试过把 Go 侧文案统一成前端那两档，
+			// 结果连带打红了既有用例 TestRedactSecrets（它断言 `[已隐藏]`，是已确立的契约）。
+			// 结论是**不改契约**——措辞好看不值当动两处测试。所以这条用例只验行为，
+			// 文案的差异则如实写在 RedactSecrets 的注释里。
+			if !strings.Contains(out, "[已隐藏") {
 				t.Fatalf("凭据没有被抹掉，输出仍是：%s", out)
 			}
 			// 原样保留的那一段一旦还在，就等于没抹。

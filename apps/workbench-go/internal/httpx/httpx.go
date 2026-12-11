@@ -203,15 +203,24 @@ func chatAuthHeaders(endpoint, apiKey string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + apiKey}
 }
 
-// RedactSecrets 抹掉错误文本里可能出现的凭据（与前端 redactSecrets 同一套口径）：
-// 界面上的密钥一旦被截图或分享就泄露了。
+// RedactSecrets 抹掉错误文本里可能出现的凭据。界面上的密钥一旦被截图或分享就泄露了。
+//
+// **与前端 redactSecrets 的关系（2026-12-11 核实）——只声称能证明的部分**：
+//
+//	· **覆盖范围一致**：前缀式密钥、Bearer 后的整串、>=32 的高熵串，两边都抹；
+//	· **实现方式不同**：这边按词判 + 预扫 Bearer，前端用正则；
+//	· **替换文案不同**：这边统一是 `[已隐藏]`，前端分两档
+//	  `[已隐藏的密钥]` / `[已隐藏的长串]`。
+//
+// 文案为什么没跟着统一：既有用例 `TestRedactSecrets` 断言的就是 `[已隐藏]`，
+// 那是已确立的契约；改它要连带改两个测试，而收益只是措辞好看——
+// 安全行为已经正确，不值得为此动契约。**但注释不能再写「同一套口径」**：
+// 那句话意味着行为与文案都一致，而文案确实不一致。
+//
+// 为什么必须先扫 Bearer：原来只按空格切词时，Bearer 与 key 是两个独立词——
+// Bearer 只有 6 字符、不满足 prefix+8；key 不带前缀且往往 < 32，两个都不判，
+// "Authorization: Bearer <key>" 会原样漏出去。
 func RedactSecrets(text string) string {
-	// **先处理 "Bearer <key>" 这种成对格式**（2026-12-11 修）：
-	// 原来按空格切词，Bearer 与 key 变成两个独立词——Bearer 只有 6 字符、过了前缀还要
-	// > prefix+8 才算，key 又不带前缀且 < 32 字符，结果两个都不判，
-	// "Authorization: Bearer abcdefghijklmnop" 原样漏出去。
-	// 而前端 redactSecrets 用的是正则 \bBearer\s+[A-Za-z0-9._-]{8,}，能抹掉；
-	// 本函数注释写着「与前端同一套口径」，实际并不一致——这里是修掉那处不一致。
 	bearer := regexp.MustCompile(`\b(Bearer\s+)([A-Za-z0-9._-]{8,})`)
 	text = bearer.ReplaceAllString(text, "${1}[已隐藏]")
 
