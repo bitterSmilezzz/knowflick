@@ -572,12 +572,19 @@ jobs:
             go test -count=1 -run TestExportHashVector ./internal/embed/
           KF_GO_SYSTEM_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-system-backup.kfbackup" \
             go test -count=1 -run TestWriteSystemBackupV4 ./internal/archive/
+          # v4 包还要从**真实库**导出一次：上面那个是内存快照，这一条才带回收站、成员关系与附件字节。
+          KF_GO_SQLITE_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-sqlite.kfbackup" \
+            go test -count=1 -run TestWriteSystemBackupV4FromSeededLibrary ./internal/library/
           cd ../..
           cd apps/workbench
           KF_GO_HASH_FIXTURE="$PWD/../../.scratch/ci/hash-vector.txt" \
             npx vitest run --maxWorkers=4 src/domain/hashParity.test.ts
           KF_GO_SYSTEM_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-system-backup.kfbackup" \
             npx vitest run --maxWorkers=4 src/domain/goSystemBackup.test.ts
+          # 这一条跑的是**按 id 断言**的用例：它不绑顺序与时间戳，因此喂当前夹具能过。
+          # 同文件里那条按下标断言的用例绑定特定夹具，喂当前包必红，所以它仍会跳过（已注明）。
+          KF_GO_SQLITE_BACKUP_FIXTURE="$PWD/../../.scratch/ci/go-sqlite.kfbackup" \
+            npx vitest run --maxWorkers=4 -t "按 id 断言" src/domain/goSystemBackup.test.ts
           # 反证：变量没设时这两条确实是跳过——把它写进日志，免得下次又被当成「跑了」。
           npx vitest run --maxWorkers=4 src/domain/hashParity.test.ts 2>&1 | grep -q "skipped" && \
             echo "确认：没有夹具时 hashParity 会跳过（下面的 job 因此不能只看绿）"
