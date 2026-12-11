@@ -394,6 +394,9 @@ fi
   # 守「判据是侧栏徽标（数据库来源）而不是笔记标题」——编辑器内容不暴露给 AX，
   # 拿标题当判据会假阴性；同时钉住平台条件能注射进子进程。
   python3 -m unittest discover -s tools -p test_verify_reinstall_ui_macos.py
+  # 标点挤压那条结论（"text-spacing-trim 在本机零效果"）以前只有一次性记录、没有脚本，
+  # 现在有可复跑的宽度测量工具 + 契约自检。工具本身要浏览器，门禁里只跑离线自检。
+  python3 -m unittest discover -s tools -p test_check_text_spacing_trim.py
   # 可访问性：2026-12-10 复测确认界面内容**确实**对 AX 暴露（此前「读不到」的结论已收回）。
   # 这里只跑**离线**判据自检（打桩探针输出，钉住五种结局：对照失效/无窗口/截断记 SKIP、
   # 真未暴露报红、已暴露通过）。真机那条要 macOS + 已构建 .app + 辅助功能权限，
