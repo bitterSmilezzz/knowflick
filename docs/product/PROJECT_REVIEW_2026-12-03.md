@@ -609,7 +609,7 @@ Workbench 手动运行 [47561951557](https://github.com/bitterSmilezzz/knowflick
 | A5 | 门禁去重 + 本地/CI 口径守卫 | 0 | 完成 | 0.2 天 | ✅ 套件数一致；**「删 CI 命令会报红」直到 2026-12-04 才有测试证明**：新增 `tools/test_check_gate_parity.py`，把 workflow 里一条 `run:` 换成未登记的探针脚本 → 守卫 EXIT=1 并点名，恢复后 EXIT=0。已接入门禁第 255 行与 CI 两处 paths |
 | B1 | 推送分支并验证云端门禁 | 1 | 完成 | 1 天 | ✅ 修复提交 `5aa1c17c` 的 Workbench 四项全绿（run 47532594438）；首轮失败原因与修法见 §3 批 1。发布 workflow 未触发，尚无云端证据 |
 | C1 | 上 eslint（只开可判定规则） | 2 | 完成 | 0.5 天 | ✅ error=0（16 条存量已修）、29 条 warning 留作拆分时收敛；hook 规则先红后绿验证 |
-| C2 | 拆 `Workspace.tsx` | 2 | **完成（结构目标达成）**；进行中（三十一步，3,327→2,642，-685）——「进行中」是守卫读步数的固定格式，此处已走完 | 3–5 天 | ✅ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏 + 中栏/右栏骨架容器。**行数不作为验收依据**。终态清点（2026-12-04 逐块核对，范围是中栏+右栏的 JSX props，不含壳层 input/dialog）：中栏只剩 `section` 外壳 + 四个组件挂载 + `BatchBar` 显示条件 + `ws-resizer`；右栏只剩 `page ===` 分派。残留多语句箭头 **15 处，逐类已登记**：中栏 4（`BatchBar` 的 `onExportSelected`/`onExitBatch` 属第 27 步「整段传入」、`EntryList` 的 `onClearFilters`、`ws-resizer` 分隔条 `onKeyDown`）；阅读区挂载 5（`EntryInspector` 的 `onEnsureNote` 与三个 `act(async …)` 动作、**`ReaderEmpty` 的 `onClearFilters`**）；右栏 6（`SettingsPage` 自身的 `onSave`/`onExportBackup` + 4 处刻意保留的 `onOpenMaterial`/`onOpenCard`）。**没有一处是未搬的页面内容**——它们要么是已登记的「整段传入 / 刻意保留语义差异」，要么是本步之前就存在的挂载处理器 |
+| C2 | 拆 `Workspace.tsx` | 2 | **完成（结构目标达成）**；进行中（三十一步，3,327→2,644，-685）——「进行中」是守卫读步数的固定格式，此处已走完 | 3–5 天 | ✅ 验收改为**结构目标**：侧栏与阅读区各页内容全部搬成独立组件，Workspace 只剩数据加载 + 页面分派（路由表）+ 顶栏 + 中栏/右栏骨架容器。**行数不作为验收依据**。终态清点（2026-12-04 逐块核对，范围是中栏+右栏的 JSX props，不含壳层 input/dialog）：中栏只剩 `section` 外壳 + 四个组件挂载 + `BatchBar` 显示条件 + `ws-resizer`；右栏只剩 `page ===` 分派。残留多语句箭头 **15 处，逐类已登记**：中栏 4（`BatchBar` 的 `onExportSelected`/`onExitBatch` 属第 27 步「整段传入」、`EntryList` 的 `onClearFilters`、`ws-resizer` 分隔条 `onKeyDown`）；阅读区挂载 5（`EntryInspector` 的 `onEnsureNote` 与三个 `act(async …)` 动作、**`ReaderEmpty` 的 `onClearFilters`**）；右栏 6（`SettingsPage` 自身的 `onSave`/`onExportBackup` + 4 处刻意保留的 `onOpenMaterial`/`onOpenCard`）。**没有一处是未搬的页面内容**——它们要么是已登记的「整段传入 / 刻意保留语义差异」，要么是本步之前就存在的挂载处理器 |
 | C3 | 统一数据访问入口 | 2 | **完成**（守卫三条规则 + 两批迁移；白名单 44→42，余量见下） | 1–2 天 | ✅ `tools/check_data_entry.py` 现在查三项：① 界面不许直接调用 5 条已包装命令；② `inShell()` 不许再从 `shell/store` 取；③ 直接 import `store` 的生产文件用**逐文件白名单**，新增即报红、迁完不删也报红。**六条探针各自报红并指名**（绕开领域层 / inShell 从 `../shell/store` 取 / inShell 从 `./store` 取且在多行 import 块里 / openExternalUrl 从 `store` 取 / 白名单新增违规 / 白名单过期未删），退出码取自脚本本身不经管道。**两条 inShell 探针是补出来的**：第一版守卫只认 `../shell/store` 且只扫 `ui/`，而 `domain/embeddingEngine.ts`（多行 import 块）与 `shell/crashReporter.ts`（`./store`）两处回流全靠 tsc 撞出来。
 **口径更正**：此前写的「65 个界面文件」**把 21 个 `*.test.*` 算进去了**。生产文件是 **44 → 43**（本批后 tsx 35 + ts 8），其中纯类型导入 7、纯平台/IO 6、真实数据访问 31。**不要把这批讲成大幅下降**——迁走 `inShell` 的 30 个文件里多数仍因其它符号 import store，本批实际收益是「平台判定脱离命令门面」+「白名单只降不增」这条守卫。
 **两种相对路径写法都要查**（`../../` 与 `../`，后者是 ui 顶层两个文件）。
@@ -634,7 +634,7 @@ Workbench 手动运行 [47561951557](https://github.com/bitterSmilezzz/knowflick
 > `"null"` → `.some` 报 `TypeError: ... of null`，**报错完全指向不了真因**。已加两条断言（监听器存在、序列为数组），
 > 让失败直接说「页面可能发生了整页重载」。本轮门禁里偶发过一次，单跑 3 次全绿。
 
-**已完成三十一步，3,327 → 2,642 行（-685）**——「三十步 → 2,726」是第三十一步之前的口径，保留在下方步骤表里。除**第 22 步与第 31 步登记的有意修正**（JSON 根为 `null`、`materials` 含 `null` 条目：原本抛原生 `TypeError`，现改为中文错误）外，每步零行为变化并跑完整门禁：
+**已完成三十一步，3,327 → 2,644 行（-685）**——「三十步 → 2,726」是第三十一步之前的口径，保留在下方步骤表里。除**第 22 步与第 31 步登记的有意修正**（JSON 根为 `null`、`materials` 含 `null` 条目：原本抛原生 `TypeError`，现改为中文错误）外，每步零行为变化并跑完整门禁：
 
 | 步 | 抽出 | 结果 |
 | --- | --- | --- |

@@ -95,6 +95,7 @@ import { NotesView } from "./NotesView";
 import type { NotesState } from "../../domain/note";
 import type { Goal } from "../../shell/store";
 import type { DroppedFile } from "../../shell/store";
+import { dropTargetOf, isBackupFile } from "./dropTarget";
 import { executeRestore, restoreFailuresToMarkdown, summarizeRestore } from "./backupRestore";
 import { e2eeDecryptBackup, isEncryptedBackup } from "../../shell/store";
 import { activeGoals, ensureNoteFromMaterial, readLastImportReport, readNotes, saveLastImportReport } from "./repository";
@@ -647,9 +648,10 @@ export function Workspace() {
           : new TextEncoder().encode(item.text);
         return new File([bytes], item.name, { type: item.mime });
       });
-      const backups = files.filter((file) => /\.kfbackup$/i.test(file.name));
-      if (backups.length) {
-        void restoreFromBackup(backups);
+      // 去向判定走 dropTarget（纯规则、有单测）：判错会把 .kfbackup 当成普通文本导入，
+      // 污染用户数据。这里只做「怎么执行」，不再各自维护一份扩展名判断。
+      if (dropTargetOf(files.map((file) => file.name)) === "restore") {
+        void restoreFromBackup(files.filter((file) => isBackupFile(file.name)));
         return;
       }
       void importFiles(files);
