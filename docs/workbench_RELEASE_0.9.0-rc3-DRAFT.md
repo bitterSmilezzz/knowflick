@@ -4,6 +4,13 @@
 > 云端验收结果按提交记录在 [验收证据](EVIDENCE_E1_E2_LOCAL_2026-12-05.md#云端交叉验证2026-12-06)。
 > `apps/workbench/package.json` 目前为 `0.9.0-rc2`，准备 rc3 时再同步版本号与安装包名。
 > 发布时才建 tag 并把标题改成正式版本号。
+>
+> **切版本号要一起改的位置**（`python3 tools/check_version_sync.py` 会逐条核对）：
+> `apps/workbench/package.json` 的 `version`；`apps/workbench/package-lock.json` 的根 `version`
+> 与 `packages[""].version`。
+> **只改 package.json 不会立刻报错**：`npm ci` 会因 lock 与 manifest 不一致而失败，
+> 或产物元数据与源码版本错位；旧守卫要到**打 tag** 才发现（`assemble_workbench_release.sh`
+> 实测退出 1：tag 是 rc3、package.json 还是 rc2）。新守卫让漏改在改的当场就停下。
 
 > **未签名说明**：本版是 ad-hoc 签名的公开测试版，未经 Apple 公证；首次打开需手动放行，步骤见
 > [安装和校验指南](INSTALL_UNSIGNED.md)。

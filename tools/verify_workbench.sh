@@ -400,6 +400,10 @@ fi
   # Wails 入口在安装崩溃上报和挂载界面前必须设置桌面标记。
   python3 tools/check_shell_marker.py
   python3 -m unittest discover -s tools -p test_check_shell_marker.py
+  # 版本号要跨文件同步：package.json 是打包脚本唯一来源，package-lock.json 有两处副本。
+  # 切 rc3 时只改一处，`npm ci` 会失败或产物元数据错位，而旧守卫要到打 tag 才报。
+  python3 tools/check_version_sync.py
+  python3 -m unittest discover -s tools -p test_check_version_sync.py
   # 可访问性：2026-12-10 复测确认界面内容**确实**对 AX 暴露（此前「读不到」的结论已收回）。
   # 这里只跑**离线**判据自检（打桩探针输出，钉住五种结局：对照失效/无窗口/截断记 SKIP、
   # 真未暴露报红、已暴露通过）。真机那条要 macOS + 已构建 .app + 辅助功能权限，
