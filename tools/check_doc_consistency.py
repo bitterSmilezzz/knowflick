@@ -59,6 +59,15 @@ CURRENT_STATE_DOCS = [
 CURRENT_MARKERS = ("门禁", "当前", "现在", "全量回归", "验证")
 
 
+def count_tests_in_text(text: str) -> int:
+    """数一段测试源码里的用例声明数。
+
+    抽出成独立函数是为了让自检能直接调用它——把正则抄进测试文件是无效的自检
+    （2026-12-11 实测：变异改坏实现里的正则，抄副本的用例照样通过）。
+    """
+    return len(re.findall(r"\b(?:it|test)(?:\.skipIf\([^)]*\)|\s*)\(", text))
+
+
 def count_frontend_tests() -> int | None:
     """从前端测试文件里数出测试用例数（it/test 声明）。"""
     total = 0
@@ -67,7 +76,12 @@ def count_frontend_tests() -> int | None:
             text = path.read_text(encoding="utf-8")
         except OSError:
             continue
-        total += len(re.findall(r"\b(?:it|test)\s*\(", text))
+        # **必须把 it.skipIf(...) 也算进去**（2026-12-11 实测漏数 5 条）：
+        # 旧正则 \b(?:it|test)\s*\( 要求 it 后面紧跟 "("，而 it.skipIf(!x)("...") 里
+        # it 后面是 "."，于是这 5 条从未被计数——恰好就是 goSystemBackup(4) 与
+        # hashParity(1) 里那几条「靠夹具才跑」的用例。统计少算会让文档声称的用例数
+        # 永远比真实少，而没人会因为「数字偏小」报错。
+        total += count_tests_in_text(text)
     return total or None
 
 

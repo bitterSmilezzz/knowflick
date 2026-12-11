@@ -59,6 +59,23 @@ class CISmokeSuiteDiscoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.suites_from('SUITES=(\\n  "quoted_smoke"\\n)\\n')
 
+    def test_skipif_counts_as_a_test(self):
+        """it.skipIf(!x)("...") 必须计入用例数。
+
+        2026-12-11 实测漏数 5 条：旧正则 \b(?:it|test)\s*\( 要求 it 后紧跟 "("，
+        而 it.skipIf(...)("...") 里 it 后面是 "."，于是 goSystemBackup(4) 与 hashParity(1)
+        那几条从未被计数——恰好都是「靠夹具才跑」的用例。统计偏小不会报错，只有这条钉住它。
+        """
+        # **必须调用真正的统计函数**，不能把正则抄一份进测试——
+        # 第一版就是抄的：变异（把实现里的正则退回旧版）照样通过，
+        # 因为测的是测试里那份副本，不是被测代码。
+        # **必须调用真正的统计函数**，不能把正则抄一份进测试——
+        # 第一版就是抄的：变异（把实现里的正则退回旧版）照样通过，
+        # 因为测的是测试里那份副本，不是被测代码。
+        sample = 'it.skipIf(!f)("靠夹具", () => {});\nit("普通", () => {});'
+        self.assertEqual(checker.count_tests_in_text(sample), 2,
+                         "it.skipIf 没有被算进用例数")
+
     def test_missing_script_yields_no_suites(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(checker, "ROOT", Path(directory)):
