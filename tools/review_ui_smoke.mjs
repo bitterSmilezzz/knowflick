@@ -132,5 +132,18 @@ try {
     "今天不再有待复习的卡（它被推到了未来某天）"
   );
 
+  // 知识测验使用同一组件，但评分只推进练习，不能改卡片的复习安排。
+  await seed([card({ id: "practice", headline: "测验专用卡" })]);
+  const beforePractice = await ev("localStorage.getItem('knowflick.workspace.v1')");
+  await ev("(() => { const entry = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('知识测验')); entry?.click(); return !!entry; })()");
+  await check("document.querySelector('[data-page=quiz] .ws-review-card h1')?.textContent === '测验专用卡'", "从工作台进入知识测验");
+  await ev("(() => { document.querySelector('.ws-review-reveal-btn').click(); return true; })()");
+  await check("document.querySelector('.ws-review-card-back')?.textContent.includes('因为获取成本')", "测验展示答案");
+  await ev("(() => { document.querySelector('.rating-good').click(); return true; })()");
+  await check("document.querySelector('[data-page=quiz] h2')?.textContent === '本轮知识测验完成'", "测验评分后完成本轮");
+  assert.equal(await ev("localStorage.getItem('knowflick.workspace.v1')"), beforePractice, "测验评分后资料库应逐字一致");
+  count++;
+  console.log("PASS 知识测验不改复习安排");
+
   console.log(`Review UI smoke: ${count} checks passed.`);
 } finally { await b("close").catch(() => {}); }

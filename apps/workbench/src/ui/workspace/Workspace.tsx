@@ -2419,9 +2419,6 @@ export function Workspace() {
                 <QuizPage
                   QuizComponent={Quiz}
                   cards={cards}
-                  recordHistory={inShell()}
-                  projectContext={reviewProjectContext}
-                  onChange={persistReview}
                 />
               ) : null}
               {page === "review" && reviewEnabled ? (

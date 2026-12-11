@@ -53,7 +53,7 @@
 | 单实例含窗口 | **已验，判据已换（2026-12-10）**：原先用「AX 树 AXWindows 数量 ≥ 1」，实测该判据**恒为真**——本应用的 AXWindows 返回 1 项，而那一项满足 CFEqual(app, win) == true（就是应用元素本身，role AXApplication，AXPosition/AXSize 都是 kAXErrorNoValue）。现改用 **CG 层 onScreenOnly**：窗口可见时 cgcount=1；按「Hide KnowFlick」隐藏后（进程仍在）cgcount=0；未开窗的 TextEdit 恒为 0。对照证明探针有分辨力（Finder 的 AXWindows 是 CFEqual == false 的真窗口） |
 | 验收脚本收尾（不留孤儿实例） | **已验（并实测判据）**。真正根因是 bash 的 EXIT trap **只有最后一个生效**：脚本后段又设了一个 swift 临时目录的 trap，把 `cleanup` 整个覆盖掉。① 另一半是 `end_instance` 只发 TERM 不等待（已补超时 KILL）。两处都修后复跑完整验收：**无进程残留、无临时目录**；修复前同一条命令会留下 PID 33989。用例 11 项，把第二个 trap 加回去即报红 |
 | 卸载/重装后库哈希与笔记卡片一致 | 已验（`--reinstall-only`） |
-| **安装版里的测验页** | **未验（需真人）**，但边界要说准（2026-12-10 核代码更正）：`Workspace` 的「知识测验」路由到 `QuizPage`→懒加载 `StudyViews.QuizView`，交互是**「揭示答案 → 重来/较难/良好/容易 四档评分」**，**没有选择题、没有交卷、没有对错与解析**（`QuizView` 里「选项/对错/解析」出现次数均为 0）。`real_app_pages.mjs` 与 `usability_journey_smoke.mjs` 只证入口可达；`review_ui_smoke.mjs` 在**浏览器模式**下覆盖了完整评分链（断言 `reviewCount >= 1`、完成提示「本轮温故复习完成」、按钮「再来一轮温故」）。**差的只是「安装版这一层」**：桌面壳懒加载是否正常、写入是否落到真实库、重启后评分是否还在。 |
+| **安装版里的测验页** | **本机隔离包已取证**。知识测验评为「良好」后显示本轮完成，复习状态和事件数重启前后均一致。同一张卡随后在「温故复习」获得三天间隔与一条 `good/fsrs` 事件，重启可读回。[操作与证据](MAC_ARM64_HUMAN_ACCEPTANCE.md#6-安装版的知识测验与温故复习) |
 | **重装后由界面打开原库** | **未验（需真人）** |
 
 ### 4b. E3 真人 7 项逐项（[真人验收单](MAC_ARM64_HUMAN_ACCEPTANCE.md) 第 1–7 节）

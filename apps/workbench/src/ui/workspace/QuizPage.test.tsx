@@ -10,19 +10,12 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { QuizPage, type QuizPageProps } from "./QuizPage";
 
-const fakeQuiz = vi.fn(() => createElement("div", { "data-quiz-stub": "1" }));
-
-// 用 unknown 中转，避免 `as` 直接断言触发 TS2352（两边类型不充分重叠）。
-const base = {
-  QuizComponent: fakeQuiz as unknown as QuizPageProps["QuizComponent"],
-  cards: [],
-  recordHistory: false,
-  projectContext: () => null,
-  onChange: async () => {},
-} as unknown as QuizPageProps;
+const fakeQuiz = vi.fn((_props: ComponentProps<QuizPageProps["QuizComponent"]>) =>
+  createElement("div", { "data-quiz-stub": "1" }));
+const base: QuizPageProps = { QuizComponent: fakeQuiz, cards: [] };
 
 const render = (over: Partial<QuizPageProps> = {}) =>
   renderToString(createElement(QuizPage, { ...base, ...over }));
@@ -43,9 +36,8 @@ describe("知识测验页", () => {
     expect(render()).toContain('data-quiz-stub="1"');
   });
 
-  it("algorithm 固定 fsrs，不需要调用方再传", () => {
-    // 传了也不该覆盖：这一页的算法由页面决定，避免调用点各写一套。
-    const html = render();
-    expect(html).toContain('data-quiz-stub="1"');
+  it("测验组件仅收到练习所需的卡片，无复习写入回调", () => {
+    render();
+    expect(fakeQuiz.mock.lastCall?.[0]).toEqual({ algorithm: "fsrs", cards: [] });
   });
 });

@@ -18,21 +18,19 @@ import type { QuizView } from "../StudyViews";
 /** 直接取 QuizView 的真实 props 类型，不要自己手写一份——手写的那份迟早与实现漂移。 */
 type QuizViewProps = ComponentProps<typeof QuizView>;
 
-export type QuizPageProps = Omit<QuizViewProps, "algorithm"> & {
-  /** 是否记录复习历史（只在桌面壳里有库可写）。 */
-  recordHistory: boolean;
+export type QuizPageProps = Pick<QuizViewProps, "cards"> & {
   /** 已懒加载的测验组件（见文件头第 2 点）。 */
   QuizComponent: ComponentType<QuizViewProps>;
 };
 
-export function QuizPage({ QuizComponent, ...quizProps }: QuizPageProps) {
+export function QuizPage({ QuizComponent, cards }: QuizPageProps) {
   return (
     <div className="ws-review-page-scroll" data-page="quiz">
       <div className="ws-quiz-head">
         <h1>知识测验</h1>
         <p className="ws-hint">从全库随机抽十张卡来答——这是「练手」，不影响温故复习的到期安排。</p>
       </div>
-      <QuizComponent algorithm="fsrs" {...quizProps} />
+      <QuizComponent algorithm="fsrs" cards={cards} />
     </div>
   );
 }

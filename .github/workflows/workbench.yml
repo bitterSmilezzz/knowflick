@@ -88,6 +88,8 @@ on:
       # 结果只改它们时云端门禁不会启动，而本机照样绿（本机不看 paths）。
       # 由 tools/check_gate_paths_coverage.py 逐条对账，缺一个就报红。
       - 'tools/check_about_entry.py'
+      - 'tools/check_shell_marker.py'
+      - 'tools/test_check_shell_marker.py'
       - 'tools/check_acceptance_index.py'
       - 'tools/test_check_acceptance_index.py'
       - 'tools/check_backup_no_walk.py'
@@ -292,6 +294,8 @@ on:
       # 结果只改它们时云端门禁不会启动，而本机照样绿（本机不看 paths）。
       # 由 tools/check_gate_paths_coverage.py 逐条对账，缺一个就报红。
       - 'tools/check_about_entry.py'
+      - 'tools/check_shell_marker.py'
+      - 'tools/test_check_shell_marker.py'
       - 'tools/check_acceptance_index.py'
       - 'tools/test_check_acceptance_index.py'
       - 'tools/check_backup_no_walk.py'

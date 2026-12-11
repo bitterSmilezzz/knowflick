@@ -91,7 +91,8 @@ export function QuizView({
   cards: KnowledgeCard[];
   algorithm: SpacedAlgorithm;
   dueOnly?: boolean;
-  onChange: (cards: KnowledgeCard[], event?: ReviewEvent) => Promise<void>;
+  /** 提供保存函数时才更新复习进度。知识测验只推进当前回合。 */
+  onChange?: (cards: KnowledgeCard[], event?: ReviewEvent) => Promise<void>;
   recordHistory?: boolean;
   projectContext?: (card: KnowledgeCard) => { projectIds: string[]; complete: boolean };
 }) {
@@ -121,6 +122,12 @@ export function QuizView({
     }
     // 评分给一声轻提示；开关在设置里（跨端共享的 soundEffectsEnabled）。
     playSwipeTone(rating === "again" ? "left" : rating === "hard" ? "skip" : "right");
+    if (!onChange) {
+      if (ids === null) setIds(queueIds);
+      setRevealed(false);
+      setIndex((value) => value + 1);
+      return;
+    }
     const { card } = session;
     const pending = pendingReview.current;
     if (pending && (pending.cardId !== card.id || pending.rating !== rating)) return;
@@ -232,8 +239,8 @@ export function QuizView({
       <div className="ws-review-container">
         <div className="ws-review-done-card">
           <Icon name="check" size={36} style={{ color: "var(--accent)", marginBottom: 14 }} />
-          <h2>本轮温故复习完成</h2>
-          <p>共完成 {session.total} 张知识卡的提取练习。间隔重复算法已计算下次到期间隔。</p>
+          <h2>{onChange ? "本轮温故复习完成" : "本轮知识测验完成"}</h2>
+          <p>共完成 {session.total} 张知识卡的提取练习。{onChange ? "间隔重复算法已计算下次到期间隔。" : "温故复习的到期安排保持原样。"}</p>
           <button
             type="button"
             className="ws-primary"
@@ -245,7 +252,15 @@ export function QuizView({
               setRevealed(false);
             }}
           >
-            再来一轮温故
+            {onChange ? (
+              <span>
+                再来一轮温故
+              </span>
+            ) : (
+              <span>
+                再测一轮
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -256,8 +271,8 @@ export function QuizView({
     return (
       <div className="ws-review-container">
         <div className="ws-review-done-card">
-          <h2>复习队列已更新</h2>
-          <p>知识库卡片在此期间发生了变动，请重新开始本轮复习。</p>
+          <h2>{onChange ? "复习队列已更新" : "测验队列已更新"}</h2>
+          <p>知识库卡片在此期间发生了变动，请重新开始本轮{onChange ? "复习" : "测验"}。</p>
           <button
             type="button"
             className="ws-primary"
@@ -276,7 +291,7 @@ export function QuizView({
   }
 
   const { card } = session;
-  const preview = previewIntervals(card, algorithm);
+  const preview = onChange ? previewIntervals(card, algorithm) : null;
   const pendingRating = pendingReview.current?.cardId === card.id ? pendingReview.current.rating : null;
   const progressPct = Math.round(((session.index + 1) / session.total) * 100);
 
@@ -352,7 +367,7 @@ export function QuizView({
           >
             <span className="rating-num">1</span>
             <strong>重来</strong>
-            <small>{preview.again} 天</small>
+            {preview && <small>{preview.again} 天</small>}
           </button>
           <button
             type="button"
@@ -362,7 +377,7 @@ export function QuizView({
           >
             <span className="rating-num">2</span>
             <strong>较难</strong>
-            <small>{preview.hard} 天</small>
+            {preview && <small>{preview.hard} 天</small>}
           </button>
           <button
             type="button"
@@ -372,7 +387,7 @@ export function QuizView({
           >
             <span className="rating-num">3</span>
             <strong>良好</strong>
-            <small>{preview.good} 天</small>
+            {preview && <small>{preview.good} 天</small>}
           </button>
           <button
             type="button"
@@ -382,7 +397,7 @@ export function QuizView({
           >
             <span className="rating-num">4</span>
             <strong>容易</strong>
-            <small>{preview.easy} 天</small>
+            {preview && <small>{preview.easy} 天</small>}
           </button>
         </footer>
 
