@@ -392,6 +392,13 @@ FRONT="$("${AX}" x frontmost)"
 if [ "${FRONT}" = "${BUNDLE}" ]; then echo "FAIL：没能把前台换成别的 App（需要辅助功能权限）" >&2; exit 2; fi
 # 合成按键先做一次**系统级自检**：这台机器上实测 ⌘Space 唤不出 Spotlight，
 # 说明当前会话不接收注入的全局快捷键事件（不是本应用的缺陷，也不是键盘映射错）。
+#
+# **2026-12-11 解锁态复测：结论不变，且对照更强**。当时怀疑是锁屏导致，解锁后重做：
+#   AXIsProcessTrusted = True（授权确实在）；
+#   ⌘Tab 发下去前台应用**完全没变**（前后都是同一个进程）——连系统级快捷键都收不到；
+#   ⌘3 在应用前台时按下去也没有切页，应用在后台时也切不到前台。
+# 所以「注入的合成按键驱动不了应用」是**会话/焦点层面**的事实，与锁屏无关，
+# 也不是本应用的快捷键注册问题。这一项只能真人按一次。
 # 不先自检就直接断言「⌥Space 没反应 = 产品坏了」，会把环境限制记成产品缺陷。
 SELFCHECK=0
 osascript -e 'tell application "Finder" to activate' >/dev/null 2>&1 || true
@@ -400,7 +407,8 @@ sleep 1
 sleep 1
 if [ "$("${AX}" x frontmost)" != "${FRONT}" ]; then SELFCHECK=1; fi
 if [ "${SELFCHECK}" -ne 1 ]; then
-  echo "SKIP：当前会话不接收注入的全局快捷键（⌘Space 唤不出 Spotlight——环境限制，不是本应用缺陷）" >&2
+  echo "SKIP：当前会话不接收注入的全局快捷键（⌘Space 唤不出 Spotlight、⌘Tab 也切不动前台——" >&2
+  echo "      环境限制，不是本应用缺陷）。解锁态复测同样如此，这一项只能真人按一次。" >&2
   echo "  ⌥Space 唤起这一项必须由真人在真键盘上确认一次：不能记失败，也不能记通过。" >&2
   SKIPPED="$SKIPPED ⌥Space唤起"
 else
