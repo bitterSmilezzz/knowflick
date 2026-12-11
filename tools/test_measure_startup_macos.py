@@ -108,5 +108,32 @@ class UsageTest(unittest.TestCase):
         self.assertIn("跳过", r.stdout + r.stderr)
 
 
+class ProbeCaliberTest(unittest.TestCase):
+    """内容计数必须用探针首行的 `nonMenuNodes`，不能自己另算一套。
+
+    2026-11 实测教训：工具原先自己按 STRUCTURAL_ROLES 累加角色计数，
+    而探针的角色行（带 "other "/"menu " 前缀）根本不在首行里 → 永远数成 0，
+    于是**解锁会话下也报「未测到」**，把「已渲染」误记成「测不到」。
+    这类错会直接把结论反转，所以用静态断言钉住。
+    """
+
+    def test_uses_probe_nonmenu_nodes(self):
+        text = (ROOT / "tools" / "measure_startup_macos.py").read_text(encoding="utf-8")
+        self.assertIn(r"nonMenuNodes", text)
+        self.assertIn("nonmenu_n >= CONTENT_THRESHOLD", text)
+
+    def test_reports_captured_node_count(self):
+        """两个检查点时间常相等：必须同时报出被捕捉到的节点数，否则会被读成「瞬间填满」。"""
+        text = (ROOT / "tools" / "measure_startup_macos.py").read_text(encoding="utf-8")
+        self.assertIn("t_webarea={fmt(t_webarea)}ms(nodes={webarea_at})", text)
+        self.assertIn("不要因为两个数字相等就声称", text)
+
+    def test_requires_complete_observation(self):
+        """截断或读失败时不能下结论——这是探针 exit 3 那条约定的延续。"""
+        text = (ROOT / "tools" / "measure_startup_macos.py").read_text(encoding="utf-8")
+        self.assertIn("truncated=0", text)
+        self.assertIn("readErrors=0", text)
+
+
 if __name__ == "__main__":
     unittest.main()

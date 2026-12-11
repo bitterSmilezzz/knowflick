@@ -9,7 +9,14 @@
 **三个检查点，不许互相替代**：
   t_window   CG onScreenOnly 里首次出现该 PID 的窗口（alpha>0、宽高>0）
   t_webarea  AX 里首次出现**尺寸非零**的 AXWebArea（WebView 内容区已布局）
-  t_content  非菜单结构角色节点数首次 >= CONTENT_THRESHOLD
+  t_content  非菜单节点数首次 >= CONTENT_THRESHOLD
+
+**t_webarea 与 t_content 在本工具口径下通常不可分辨**（实测读数里两者完全相同，
+且被捕捉到的那一刻节点数已是 58–59）。原因是采样粒度：每次采样要起一个子进程
+（`cgwindows` + `axtree`），单轮 60–80 ms；而实测「AXWebArea 刚出现、内容只有 8 个节点」
+那个中间态只存在于**更快的采样序列**里（每轮只读 axtree 时看到过）。
+所以这里如实报出每个检查点被捕捉到的节点数
+（`t_webarea=...ms(nodes=N)`），不要因为两个数字相等就声称「内容瞬间填满」。
 
 **本工具读窗口用的是子进程探针，因此读数偏大**（实测对比，别把两个数字混用）：
 同一候选包、同机、隔离数据根，进程内直读 CG 得 189–195 ms（10 次中位数 191），
@@ -51,7 +58,13 @@ from windows_console import emit  # noqa: E402
 POLL_SEC = 0.01
 WINDOW_TIMEOUT = 20.0
 CONTENT_TIMEOUT = 40.0
-CONTENT_THRESHOLD = 10
+# 内容阈值：**实测稳定态是 58–59 个非菜单节点**（2026-12-11 解锁会话实测）。
+# 取稳定态的一半多，用来区分「刚出现骨架」与「内容已填进去」；
+# 但注意本工具的采样粒度常常一次就跨过去（见文件头的说明），
+# 所以不要把 t_content 相等当成「瞬间填满」的证据。
+CONTENT_THRESHOLD = 40
+# 用来判定「已到稳定态」的读数（只作对照，不参与超时判断）。
+STABLE_NONMENU = 59
 MENU_ROLES = {"AXMenuBar", "AXMenuBarItem", "AXMenu", "AXMenuItem"}
 STRUCTURAL_ROLES = {"AXWebArea", "AXWindow", "AXScrollArea", "AXButton", "AXStaticText",
                     "AXDisclosureTriangle", "AXTable", "AXTextField"}
@@ -298,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
                 emit(f"  {mode}#{trial} 起不来（30 秒内没拿到 PID）")
                 continue
             t_window = t_webarea = t_content = None
+            webarea_at = content_at = -1
             while time.monotonic() - t0 < WINDOW_TIMEOUT:
                 if t_window is None:
                     n = probe_cgwindows(probe, pid)
@@ -307,22 +321,29 @@ def main(argv: list[str] | None = None) -> int:
                         and time.monotonic() - t0 < CONTENT_TIMEOUT:
                     r = subprocess.run([str(probe), f"pid:{pid}", "axtree"],
                                        capture_output=True, text=True)
-                    line = r.stdout.splitlines()[0] if r.stdout else ""
-                    structural = 0
-                    for role in STRUCTURAL_ROLES:
-                        m = re.search(rf"{role}=(\d+)", line)
-                        if m:
-                            structural += int(m.group(1))
-                    if t_webarea is None and re.search(r"AXWebArea=(\d+)", line) \
-                            and int(re.search(r"AXWebArea=(\d+)", line).group(1)) > 0:
+                    first = r.stdout.splitlines()[0] if r.stdout else ""
+                    # 口径必须与仓库探针的历史读法**完全一致**：用首行的 nonMenuNodes，
+                    # 而不是自己按 STRUCTURAL_ROLES 另算一套。
+                    # 2026-12-11 实测教训：本工具原先自己累加角色计数，而探针的角色行
+                    # （带 "other "/"menu " 前缀）根本不在首行里 → 永远数成 0，
+                    # 于是解锁会话下也报「未测到」，把「已渲染」误记成「测不到」。
+                    nonmenu = re.search(r"nonMenuNodes=(\d+)", first)
+                    nonmenu_n = int(nonmenu.group(1)) if nonmenu else -1
+                    complete = ("truncated=0" in first and "readErrors=0" in first)
+                    # AXWebArea 只认「确实出现在角色分布里」——同理，不能靠首行乱猜。
+                    webarea = re.search(r"AXWebArea=(\d+)", r.stdout)
+                    if complete and t_webarea is None and webarea and int(webarea.group(1)) > 0:
                         t_webarea = (time.monotonic() - t0) * 1000
-                    if structural >= CONTENT_THRESHOLD:
+                        webarea_at = nonmenu_n          # 记下这一刻的真实节点数
+                    # 观测不完整（截断/读失败）时不能下结论，继续等下一轮。
+                    if complete and t_webarea is not None and nonmenu_n >= CONTENT_THRESHOLD:
                         t_content = (time.monotonic() - t0) * 1000
+                        content_at = nonmenu_n
                         break
                 if t_window is not None and args.skip_content:
                     break
                 if not _alive(pid):
-                    emit(f"  {mode}#{trial} 窗口出现前进程就没了")
+                    emit(f"  {mode}#{trial} 进程在窗口出现前退出（记未测到，不算失败）")
                     break
                 time.sleep(POLL_SEC)
             stop(app, pid, handle)
@@ -332,7 +353,8 @@ def main(argv: list[str] | None = None) -> int:
             # 断言颜色：读不到就是读不到，不能把 None 折成 0 —— 那会变成「0 毫秒」的假通过。
             fmt = lambda v: "未测到" if v is None else f"{int(v)}"
             emit(f"  {mode}#{trial} t_window={fmt(t_window)}ms "
-                 f"t_webarea={fmt(t_webarea)}ms t_content={fmt(t_content)}ms")
+                 f"t_webarea={fmt(t_webarea)}ms(nodes={webarea_at}) "
+                 f"t_content={fmt(t_content)}ms(nodes={content_at})")
             if t_window is not None:
                 readings[mode].append(int(t_window))
     subprocess.run(["rm", "-rf", str(tmp)], capture_output=True)
