@@ -43,6 +43,14 @@ func TestPreviewReviewOnSeededLibrary(t *testing.T) {
 		t.Fatalf("review deck: %+v, %v", deck, err)
 	}
 	card := deck.Cards[0]
+	page, err := service.ListWorkspaceCards(ctx, opened.Generation, 1, 0)
+	if err != nil || len(page) != 1 || page[0].ID != card.ID || page[0].Version < 1 ||
+		page[0].EaseFactor != card.EaseFactor || page[0].CreatedAt != card.CreatedAt {
+		t.Fatalf("workspace card: %+v, %v", page, err)
+	}
+	if next, err := service.ListWorkspaceCards(ctx, opened.Generation, 1, 1); err != nil || len(next) != 0 {
+		t.Fatalf("workspace offset: %+v, %v", next, err)
+	}
 	event := reviewhistory.Event{
 		ID: "33333333-3333-4333-8333-333333333333", CardID: card.ID, ReviewedAt: 1700000000200,
 		Rating: reviewhistory.RatingGood, Algorithm: reviewhistory.AlgorithmFsrs, ProjectIDs: []string{},
@@ -68,6 +76,12 @@ func TestPreviewReviewOnSeededLibrary(t *testing.T) {
 	deck, err = service.LoadReviewDeck(ctx, writable.Generation)
 	if err != nil || len(deck.Cards) != 1 || deck.Cards[0].ReviewCount != state.ReviewCount || deck.Cards[0].Stability != state.Stability {
 		t.Fatalf("review card: %+v, %v", deck, err)
+	}
+	updated, err := service.ListWorkspaceCards(ctx, writable.Generation, 1, 0)
+	if err != nil || len(updated) != 1 || updated[0].ReviewCount != state.ReviewCount ||
+		updated[0].IntervalDays != state.IntervalDays || updated[0].Stability != state.Stability ||
+		updated[0].Version != page[0].Version+1 {
+		t.Fatalf("workspace card after rating: %+v, %v", updated, err)
 	}
 	history, err := service.ReadReviewHistoryPeriod(writable.Generation, event.ReviewedAt, event.ReviewedAt)
 	if err != nil || len(history.Events) != 1 || history.Events[0].ID != event.ID || history.Events[0].ProjectAttributionComplete {

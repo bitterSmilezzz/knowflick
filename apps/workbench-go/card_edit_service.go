@@ -9,6 +9,18 @@ import (
 	"knowflick.local/workbench-go/internal/library"
 )
 
+func (s *PreviewService) ListWorkspaceCards(ctx context.Context, generation, limit, offset int) ([]cards.WorkspaceCard, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	if limit < 1 || offset < 0 {
+		return nil, errors.New("页码或每页数量无效")
+	}
+	return s.current.ListWorkspaceCards(ctx, limit, offset)
+}
+
 func (s *PreviewService) BrowseCards(ctx context.Context, generation int, query string, offset int) (library.CardPage, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

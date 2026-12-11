@@ -112,6 +112,45 @@ func TestListMapsNullsAndLenientJSON(t *testing.T) {
 	}
 }
 
+// TestListWorkspaceCarriesStudyState 守「桌面读卡必须带学习状态」这条契约。
+//
+// 2026-12-11 实测：桌面走的是 BrowseCards（编辑摘要，只有 id/version/正文），
+// 于是测验页四档评分全显示 NaN、点完评分也写不进库（state 非法被拒）。
+// 换到 ListWorkspace 之后四档是 1/1/3/8 天，评分落库并在重启后仍在。
+// 这条用例钉住的是「坏掉时的具体症状」，不是实现细节。
+func TestListWorkspaceCarriesStudyState(t *testing.T) {
+	// 用带 version 的独立库：共享夹具故意不含这一列（编辑用例自己加），
+	// 而生产 schema 有它。桌面读卡要带上版本，所以这条用例按生产形态建库。
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "workspace.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.Exec(schema + "ALTER TABLE cards ADD COLUMN version INTEGER NOT NULL DEFAULT 1;"); err != nil {
+		t.Fatal(err)
+	}
+	insertCard(t, db, "study", 100, "学习卡")
+	statement := "UPDATE cards SET review_count=2, repetition=2, interval_days=3.5, ease_factor=2.4, stability=3.1, difficulty=4, version=7 WHERE id='study'"
+	if _, err := db.Exec(statement); err != nil {
+		t.Fatal(err)
+	}
+	items, err2 := ListWorkspace(context.Background(), db, 10, 0)
+	if err2 != nil || len(items) != 1 {
+		t.Fatalf("workspace: %+v %v", items, err)
+	}
+	item := items[0]
+	if item.Version != 7 || item.ReviewCount != 2 || item.Repetition != 2 || item.IntervalDays != 3.5 ||
+		item.EaseFactor != 2.4 || item.Stability != 3.1 || item.Difficulty != 4 || item.CreatedAt != 100 {
+		t.Fatalf("workspace study state: %+v", item)
+	}
+	// 编辑摘要那条路径**不该**被改成携带学习状态：它按内容版本做冲突检测，两者语义不同。
+	browse, err3 := Browse(context.Background(), db, "", 10, 0)
+	if err3 != nil || len(browse) != 1 || browse[0].Version != 7 {
+		t.Fatalf("browse: %+v %v", browse, err)
+	}
+}
+
 func TestToJSONEmitsCamelCaseAndNulls(t *testing.T) {
 	db := openCards(t)
 	insertCard(t, db, "a", 100, "标题")

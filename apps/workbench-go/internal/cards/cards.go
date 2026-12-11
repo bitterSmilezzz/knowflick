@@ -72,6 +72,31 @@ func List(ctx context.Context, db *sql.DB, limit, offset int64) ([]Card, error) 
 	return list(ctx, db, limit, offset, false)
 }
 
+// WorkspaceCard includes the edit version alongside the complete learning state.
+type WorkspaceCard struct {
+	Card
+	Version int64 `json:"version"`
+}
+
+// ListWorkspace orders tied creation times by ID so pages have a stable order.
+func ListWorkspace(ctx context.Context, db *sql.DB, limit, offset int) ([]WorkspaceCard, error) {
+	rows, err := db.QueryContext(ctx, "SELECT "+columnList+", version FROM cards WHERE is_deleted = 0 ORDER BY created_at DESC, id LIMIT ? OFFSET ?", limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]WorkspaceCard, 0)
+	for rows.Next() {
+		var version int64
+		card, err := scanCard(rows, false, &version)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, WorkspaceCard{Card: card, Version: version})
+	}
+	return items, rows.Err()
+}
+
 // ListForBackup 读取同一个备份事务中的活动卡片，损坏的 JSON 字段会中止备份。
 func ListForBackup(ctx context.Context, tx *sql.Tx) ([]Card, error) {
 	return list(ctx, tx, -1, 0, true)
@@ -130,17 +155,18 @@ func ReadJSON(ctx context.Context, db *sql.DB, dir string) (string, error) {
 // scanCard 按列下标取值——下标顺序就是 columnList 的顺序，
 // 与 Rust 的 map_card_row 一一对应。下标错了不会报错，只会取到别人的值，
 // 所以列顺序在测试里被钉住。
-func scanCard(rows *sql.Rows, strict bool) (Card, error) {
+func scanCard(rows *sql.Rows, strict bool, extra ...any) (Card, error) {
 	var card Card
 	var isFavorite int64
 	var linksJSON, tagsJSON, prereqJSON string
-	if err := rows.Scan(
+	dest := []any{
 		&card.ID, &card.MaterialID, &card.Category, &card.Headline, &card.Summary, &card.Details,
 		&linksJSON, &tagsJSON, &card.Source, &card.SeenAt, &card.Swiped, &isFavorite,
 		&card.FavoritedAt, &card.ReviewCount, &card.MasteryLevel, &card.LastReviewedAt,
 		&card.Repetition, &card.IntervalDays, &card.EaseFactor, &card.Stability, &card.Difficulty,
 		&card.Subject, &card.Branch, &card.Level, &card.Track, &card.OrderKey, &prereqJSON, &card.CreatedAt, &card.EditedAt,
-	); err != nil {
+	}
+	if err := rows.Scan(append(dest, extra...)...); err != nil {
 		return Card{}, err
 	}
 	card.IsFavorite = isFavorite != 0

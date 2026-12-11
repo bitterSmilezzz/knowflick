@@ -50,7 +50,8 @@ export async function invoke<T = unknown>(name: string, args: BridgeArgs = {}): 
     if (param === "generation") return active;
     if (param === "now") return Date.now();
     if (name === "db_search_cards_fts" && param === "offset") return args.limit ?? 0;
-    if (name === "db_load_cards" && param === "query") return "";
+    if (name === "db_load_cards" && param === "limit") return args.limit ?? 200;
+    if (name === "db_load_cards" && param === "offset") return args.offset ?? 0;
     if (param.toLowerCase() === "accountid") {
       if ("id" in args) return args.id;
       if ("accountId" in args) return args.accountId;
@@ -149,7 +150,8 @@ function adaptResult(name: string, result: unknown): unknown {
   }
   if (name === "note_get") return noteFromGo(result);
   if (name === "profile_claims_active" || name === "profile_claims_all" || name === "profile_claims_for_answer") return result ?? [];
-  if ((name === "db_load_cards" || name === "db_search_cards_fts") && result && typeof result === "object" && Array.isArray((result as Record<string, unknown>).cards)) {
+  if (name === "db_load_cards" && Array.isArray(result)) return result.map(cardFromGo);
+  if (name === "db_search_cards_fts" && result && typeof result === "object" && Array.isArray((result as Record<string, unknown>).cards)) {
     return ((result as Record<string, unknown>).cards as unknown[]).map(cardFromGo);
   }
   if ((name === "db_search_cards_hybrid" || name === "db_search_cards_vector") && Array.isArray(result)) {

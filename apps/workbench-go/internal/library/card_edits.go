@@ -11,6 +11,10 @@ type CardPage struct {
 	HasMore bool                 `json:"hasMore"`
 }
 
+func (l *Library) ListWorkspaceCards(ctx context.Context, limit, offset int) ([]cards.WorkspaceCard, error) {
+	return cards.ListWorkspace(ctx, l.db, limit, offset)
+}
+
 func (l *Library) BrowseCards(ctx context.Context, query string, offset int) (CardPage, error) {
 	items, err := cards.Browse(ctx, l.db, query, PageSize+1, offset)
 	if err != nil {

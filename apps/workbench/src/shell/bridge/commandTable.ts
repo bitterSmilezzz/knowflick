@@ -37,7 +37,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "db_list_stale_embedding_card_ids": {"service": "PreviewService","method": "ListStaleEmbeddingCardIDs","args": ["generation","dim","provider","model","limit"]},
   "db_list_subscriptions": {"service": "SubscriptionService","method": "ListSubscriptions","args": []},
   "db_list_unembedded_card_ids": {"service": "PreviewService","method": "ListUnembeddedCardIDs","args": ["generation","limit"]},
-  "db_load_cards": {"service": "PreviewService","method": "BrowseCards","args": ["generation","query","offset"]},
+  "db_load_cards": {"service": "PreviewService","method": "ListWorkspaceCards","args": ["generation","limit","offset"]},
   "db_mark_subscription_polled": {"service": "SubscriptionService","method": "MarkSubscriptionPolled","args": ["id","polledAt"]},
   "db_replace_cards": {"service": "PreviewService","method": "ReplaceCards","args": ["generation","list"]},
   "db_save_artifact": {"service": "PreviewService","method": "SaveArtifact","args": ["generation","artifact"]},
