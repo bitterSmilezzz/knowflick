@@ -86,6 +86,14 @@ bundle id 或通知权限登记，**不是横幅样式**。把
 所以 **AX 这一层不是缺口**。仍未验的是朗读质量本身：VoiceOver 念得顺不顺、分组是否读得出名字与数量、
 长文与列表的漫游体验——这些只能人耳判断，节点计数替代不了。
 
+**前提：会话必须是解锁的（2026-12-11 实测）。** 锁屏时窗口照样被创建
+（CG `onScreenOnly` 立刻就有 1 个、直接 exec 10 次都在 189–195 ms），但被遮挡的 WebView 不渲染内容：
+AX 树到 20 秒仍只有菜单栏（`visited=139`/`nonMenuNodes=1`），`activate` 也拽不回前台
+（`frontmost` 一直是 `com.apple.loginwindow`）。
+所以锁屏状态下上面这张表**一项都取不到**，而那盏「窗口数 >= 1」的检查在锁屏下永远通过——
+它通过时什么也没说明。`tools/verify_macos_acceptance.sh` 现在会在启动前读
+`CGSSessionScreenIsLocked` 并直接记 SKIP（exit 2），不要在锁屏机器上把「全部通过」当真。
+
 **怎么做这件事的取证（可复跑，不需要真人）**：
 
 ```sh

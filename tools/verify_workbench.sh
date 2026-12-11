@@ -380,6 +380,11 @@ fi
   # 留下 PPID 已变 1、握着单实例锁 8 小时的孤儿；`--reinstall-only` 当时还整段跳过清理。
   # 用例用真进程钉住这两条（忽略 TERM 的进程只能被兜底 KILL 结束），不需要启动应用。
   python3 -m unittest discover -s tools -p test_verify_macos_acceptance.py
+  # 启动测量：**只跑离线口径自检**，不启动应用、不需要 .app。
+  # 守的是三条实测教训：锁屏要认出来并关掉内容检查点（否则两项等满超时，
+  # 看上去像「启动慢」）；读不到必须记「未测到」，不能折成 0 毫秒的假通过；
+  # 平台判断要可打桩（CI 跑 ubuntu，直接读 sys.platform 会让用例在 Linux 上全拿 2）。
+  python3 -m unittest discover -s tools -p test_measure_startup_macos.py
   # 可访问性：2026-12-10 复测确认界面内容**确实**对 AX 暴露（此前「读不到」的结论已收回）。
   # 这里只跑**离线**判据自检（打桩探针输出，钉住五种结局：对照失效/无窗口/截断记 SKIP、
   # 真未暴露报红、已暴露通过）。真机那条要 macOS + 已构建 .app + 辅助功能权限，

@@ -147,5 +147,77 @@ class ExitTrapTest(unittest.TestCase):
         self.assertIn("SWIFT_TMP", "\n".join(block))
 
 
+class LockedScreenTest(unittest.TestCase):
+    """锁屏时「窗口数 >= 1」永远成立，那一项通过时什么都没说明（2026-12-11 实测）。
+
+    所以脚本必须在启动被测应用前先认锁屏，并直接记 SKIP（exit 2）。
+    这里守三件事，都不启动应用：
+      1. 脚本里确实有 session_locked，并且在断言窗口之前就用了它；
+      2. 锁屏分支走到 exit 2（跳过，不是通过、也不是失败）；
+      3. **零值与缺失要分开**：键存在但为 0 是「未锁屏」，读不到字典是「未知」。
+         只判「键存在 = 锁屏」会让解锁的机器永远 SKIP——仓库里 real_app_pages.mjs
+         就踩过这个坑（它把键名出现当成锁着）。
+    """
+
+    def _function_text(self) -> str:
+        text = SCRIPT.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        start = next(i for i, l in enumerate(lines) if l.startswith("session_locked() {"))
+        # heredoc 里也有 "}"，所以按「这一行只有 }」并取第一处作为函数结尾。
+        end = next(i for i in range(start + 1, len(lines)) if lines[i] == "}")
+        return "\n".join(lines[start:end + 1])
+
+    def test_locked_check_precedes_window_assertion(self):
+        """按**调用行**比位置，不按字符串找。
+
+        变异实测：把调用行整段挪到窗口断言之后，而变量定义留在原处，
+        旧写法（text.index 找 "session_locked || echo unknown"）仍然通过——
+        因为那句在文档注释里也出现过。真守门要认「第一次**执行**它」的位置。
+        """
+        lines = SCRIPT.read_text(encoding="utf-8").splitlines()
+        call = next(i for i, l in enumerate(lines)
+                    if "session_locked" in l and not l.lstrip().startswith("#")
+                    and "LOCKED=" in l)
+        window = next(i for i, l in enumerate(lines)
+                      if '进程在但屏幕上没有任何窗口' in l
+                      and not l.lstrip().startswith("#"))
+        self.assertLess(call, window,
+                        "锁屏判定必须在窗口断言之前，否则锁屏下窗口断言先通过")
+
+    def test_locked_branch_skips_instead_of_passing(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        marker = 'if [ "${LOCKED:-}" = "1" ]; then'
+        branch = text[text.index(marker):]
+        self.assertIn("exit 2", branch.split("fi")[0],
+                      "锁屏要记 SKIP（exit 2），不能 exit 0 当成通过")
+
+    def test_locked_function_output_is_zero_or_one(self):
+        """真跑那段 heredoc：本机现在锁着，应当输出 1（不是 0、也不是报错）。"""
+        script = self._function_text() + "\nsession_locked\n"
+        result = subprocess.run(["/bin/bash", "-c", script],
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(result.stdout.strip(), ("0", "1"))
+
+    def test_unknown_state_is_not_treated_as_locked(self):
+        """读不到字典时返回非零，调用方记 unknown——不能让整台机器永远 SKIP。"""
+        script = self._function_text() + "\nsession_locked\n"
+        # 打桩：让 find_library 永远返回 None（模拟非 macOS / 读不到）。
+        patched = script.replace(
+            'cg = ctypes.CDLL(ctypes.util.find_library("CoreGraphics"))',
+            "cg = None")
+        result = subprocess.run(["/bin/bash", "-c", patched],
+                                capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(result.returncode, 0,
+                            "读不到会话字典时必须返回非零，调用方据此记 unknown")
+
+    def test_nonempty_check_would_not_distinguish_unknown(self):
+        """按非空判会把 unknown 与 0 都算成锁屏——这正是要防的写法。"""
+        text = SCRIPT.read_text(encoding="utf-8")
+        marker = 'if [ "${LOCKED:-}" = "1" ]; then'
+        self.assertIn(marker, text)
+        self.assertNotIn('if [ -n "${LOCKED:-}" ]; then', text)
+
+
 if __name__ == "__main__":
     unittest.main()

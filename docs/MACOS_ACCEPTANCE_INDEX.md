@@ -18,14 +18,15 @@
 | **升级后的退路** | `python3 tools/verify_upgrade_rollback.py --old-library <老库> --binary <产物二进制>` | 当前源码写出 `store/backups/pre-upgrade-*.db`；用该快照重开后，可见笔记数与迁移前一致，指定二进制的只读 CLI 能读回 | 旧版应用是否能打开迁移后的库，以及当前安装包的界面恢复流程 |
 | **从已发布版本升级** | `python3 tools/verify_published_upgrade.py --from-tag workbench-v0.1.0 --new-binary <产物二进制>` | 下载 Release 里已发布的 DMG（默认 `workbench-v0.1.0`）→ 用**那个版本自己的二进制**建库（表结构由它决定，不是照文档仿的）→ 按该版本表结构写入内容 → 用当前源码迁移 → 校对用户可见字段并用当前二进制的只读 CLI 回读。**2026-12-09 实测**：缓存已有时 2.1 秒；首次要下载 10 MB 产物，**3 分 43 秒** | 只验 `--from-tag` 指定的那一版（不是所有历史版本）；不经过 GUI 点击；升级失败后的回退靠升级前字节快照。**不进每次门禁**：首次下载太久且依赖网络，只在改动库结构/迁移逻辑或发版前跑 |
 | 写入中强杀 / 双开 | `python3 tools/verify_wal_crash.py --binary <产物二进制>` | SIGKILL 后库可只读打开且完整；两进程同写最终值属于某一方 | 真实磁盘写满、断电、跨机器双开 |
-| 产物体积与内存 | `python3 tools/verify_release_baseline.py --dmg <安装包> --app <解出的 .app>` | DMG 体积与 physical footprint 在基线内（同时报 RSS 口径并说明差异） | 冷启动到「窗口出现」（需 AX，本会话拿不到） |
+| 产物体积与内存 | `python3 tools/verify_release_baseline.py --dmg <安装包> --app <解出的 .app>` | DMG 体积与 physical footprint 在基线内（同时报 RSS 口径并说明差异） | 启动耗时：**由 `python3 tools/measure_startup_macos.py --app <.app>` 单独测**，不要再写在这张表里。三个检查点（窗口 / `AXWebArea` / 内容节点数）不许互相替代；锁屏时会话不渲染，内容两项只能记「未测到」，不是「慢」。同一支工具读窗口走子进程探针（偏大，实测 312–655 ms），进程内直读 CG 是 189–195 ms |
 | **发布来源与完整性** | `python3 tools/verify_release_provenance.py --require <刚发布的 tag>`（`--all` 审计全部） | 已发布产物的 SHA-256 与 Release 记录的 digest 一致，且 `gh attestation verify` 通过——**两件事分开判** | 只覆盖 `workbench-v*` 的 macOS arm64 DMG；历史版本的 provenance 追溯不了（`0.1.0` 实测不可验证） |
 | Go 后端门禁 | `./tools/verify_workbench.sh go` | 单测、竞态、构建入口、桥接类型检查 | 真实 IMAP / WebDAV / S3 对端 |
 | 备份不打包凭据（结构） | `python3 tools/check_backup_no_walk.py` | 备份实现里没有「目录遍历 + 凭据目录」的组合 | 不证明备份内容正确（那是 `tools/verify_backup_restore.py`）；不覆盖变量间接拼出的路径 |
 | 无遥测（结构） | `python3 tools/check_no_telemetry.py` | 生产代码里没有硬编码的名单外上报端点 | 本仓请求目标都是变量，它**看不到**——跑绿时会明说「本次没有可比对的字面量」 |
 | **无遥测（运行时）** | `python3 tools/verify_no_network_on_start.py --app <解出的 .app>` | 用隔离数据根启动安装包，每秒采样进程实际建立的连接；**实测 20 次采样、零条非回环连接**。先做对照：对已知在监听的进程跑同一命令，测不到就判「观测方法失效」而不是「应用很干净」 | 用户配置模型 / IMAP / WebDAV 之后的连接（那时联网是预期行为）、依赖库内部短连接、流量层面。与上一条是**两种不同证据** |
 | **隐私承诺（结构与自动更新）** | `python3 tools/check_no_auto_update.py` | 打包配置与生产代码里没有更新 feed 键、自动更新依赖（Sparkle / autoUpdater）或广告 SDK；实测扫 835 个文件零命中 | 运行时动态引入、依赖库内部行为、流量层面 |
-| **可访问性：界面是否对 AX 暴露** | `python3 tools/check_ax_content_exposure.py --app <解出的 .app>` | 先读对照应用（Finder）证明探针有分辨力且观测完整，再读被测应用：**2026-12-10 复测确认界面内容已暴露**（非菜单节点 58–59 个，含 `AXWindow`/`AXWebArea`/`AXButton`/`AXStaticText`；5 个采样点的祖先链都落在 `AXWebArea` 内；界面文案可读出 ≥25 条）。`--app` 必填、只观察自己启动的隔离实例；探针也可单独跑：`tools/ax_probe_macos.swift pid:<PID> axtree`（另有 `selftest`/`hit`/`attrs`/`labels`） | 不证明 VoiceOver 念得顺、也不证明键盘可达性（那两项需真人走查）；对照失效 / 窗口没出现 / 观测被截断一律记 SKIP 而不是通过；节点计数是定性证据，不同版本的绝对值会变 |
+| **可访问性：界面是否对 AX 暴露** | `python3 tools/check_ax_content_exposure.py --app <解出的 .app>` | **锁屏机器上这一项必然失败**（窗口会创建但 WebView 不渲染，AX 只有菜单栏）——先解锁再跑。
+先读对照应用（Finder）证明探针有分辨力且观测完整，再读被测应用：**2026-12-10 复测确认界面内容已暴露**（非菜单节点 58–59 个，含 `AXWindow`/`AXWebArea`/`AXButton`/`AXStaticText`；5 个采样点的祖先链都落在 `AXWebArea` 内；界面文案可读出 ≥25 条）。`--app` 必填、只观察自己启动的隔离实例；探针也可单独跑：`tools/ax_probe_macos.swift pid:<PID> axtree`（另有 `selftest`/`hit`/`attrs`/`labels`） | 不证明 VoiceOver 念得顺、也不证明键盘可达性（那两项需真人走查）；对照失效 / 窗口没出现 / 观测被截断一律记 SKIP 而不是通过；节点计数是定性证据，不同版本的绝对值会变 |
 
 ## 二、需要外部条件（有前提才跑）
 

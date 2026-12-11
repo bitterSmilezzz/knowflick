@@ -236,6 +236,52 @@ echo "  ok 资料库 quick_check=ok，user_version=${VERSION}"
 
 echo "- 单实例与窗口存在性"
 pgrep -x KnowFlick >/dev/null 2>&1 || { echo "FAIL：应用没在运行" >&2; exit 1; }
+
+# 锁屏要先认出来，否则后面几项会给出**假结论**（2026-12-11 实测）：
+# 锁屏时窗口照样被创建（CG onScreenOnly 立刻就有 1 个），但被遮挡的 WebView 不渲染内容——
+# AX 树到 20 秒仍然只有 139 个菜单节点、nonMenuNodes=1，而且 activate 也拽不回前台
+# （实测 frontmost 一直是 com.apple.loginwindow）。
+# 于是「窗口数 >= 1 通过」这一项在锁屏下**永远通过**，而它本该说明的东西什么都没说明。
+# 判据沿用仓库里已有的一条（real_app_pages.mjs / desktop_external_write_smoke.mjs）：
+# 正常会话里 CGSSessionScreenIsLocked **根本不出现**，出现且有值就是锁着。
+# 抽成函数是为了让自检能在干净 bash 里替换它并测两个方向
+# （键存在但为 0 = 未锁屏；不返回 = 不是 macOS 或读不到字典 -> 按未知处理，不阻塞）。
+session_locked() {
+python3 - <<'PY' 2>/dev/null || return 1
+import ctypes, ctypes.util
+cg = ctypes.CDLL(ctypes.util.find_library("CoreGraphics"))
+cf = ctypes.CDLL(ctypes.util.find_library("CoreFoundation"))
+if not cg or not cf:
+    raise SystemExit(1)
+# CGSessionCopyCurrentDictionary 返回 CFDictionaryRef（+0，需 CFRelease）；
+# 正常会话里 CGSSessionScreenIsLocked **根本不出现**，出现且有值才表示锁着。
+cg.CGSessionCopyCurrentDictionary.restype = ctypes.c_void_p
+ref = cg.CGSessionCopyCurrentDictionary()
+if not ref:
+    raise SystemExit(1)
+cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+skey = cf.CFStringCreateWithCString(None, b"CGSSessionScreenIsLocked", 0x08000100)
+cf.CFDictionaryGetValue.restype = ctypes.c_void_p
+cf.CFDictionaryGetValue.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+val = cf.CFDictionaryGetValue(ref, skey)
+if not val:
+    print(0)
+    raise SystemExit(0)
+cf.CFNumberGetValue.restype = ctypes.c_int
+cf.CFNumberGetValue.argtypes = [ctypes.c_void_p, ctypes.c_int32, ctypes.c_void_p]
+got = ctypes.c_int(0)
+ok = cf.CFNumberGetValue(val, 9, ctypes.byref(got))  # kCFNumberIntType
+print(got.value if ok else 1)
+PY
+}
+LOCKED="$(session_locked || echo unknown)"
+if [ "${LOCKED:-}" = "1" ]; then
+  echo "SKIP：屏幕处于锁屏状态——窗口会被创建但 WebView 内容不渲染，"
+  echo "      「窗口数 >= 1」在锁屏下永远成立、说明不了任何事（实测 20 秒仍 nonMenuNodes=1）。" >&2
+  echo "      请解锁后重跑；本次可自动项【未】验证，不能记成通过。" >&2
+  exit 2
+fi
 sleep 3
 # 第二个实例会在拿到单实例锁前打开日志，启动时也要使用隔离目录。
 KNOWFLICK_DEBUG_DATA_ROOT="${TMP}/data" "${TMP}/KnowFlick.app/Contents/MacOS/KnowFlick" >"${TMP}/second.log" 2>&1 &
