@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,6 +149,39 @@ func TestListWorkspaceCarriesStudyState(t *testing.T) {
 	browse, err3 := Browse(context.Background(), db, "", 10, 0)
 	if err3 != nil || len(browse) != 1 || browse[0].Version != 7 {
 		t.Fatalf("browse: %+v %v", browse, err)
+	}
+}
+
+// TestListWorkspaceHonoursRequestedPageSize 守分页契约：前端按「返回条数 < 请求条数」
+// 判断还有没有下一页，所以**后端不能偷偷截断**。
+//
+// 2026-12-11 实测：旧路径 BrowseCards 把页固定截到 PageSize(60)，
+// 而前端每次要 200——拿到 60 就以为没有下一页，超过 60 张卡的库从第 61 张起
+// 在桌面里根本读不到（侧栏计数会停在 60）。换成 ListWorkspace 后 150 张全读到。
+func TestListWorkspaceHonoursRequestedPageSize(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "paging.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.Exec(schema + "ALTER TABLE cards ADD COLUMN version INTEGER NOT NULL DEFAULT 1;"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 150; i++ {
+		insertCard(t, db, fmt.Sprintf("bulk-%04d", i), int64(1000-i), "批量")
+	}
+	first, err2 := ListWorkspace(context.Background(), db, 200, 0)
+	if err2 != nil || len(first) != 150 {
+		t.Fatalf("page size must not be capped below the request: %d %v", len(first), err2)
+	}
+	second, err3 := ListWorkspace(context.Background(), db, 200, 200)
+	if err3 != nil || len(second) != 0 {
+		t.Fatalf("offset past the end: %d %v", len(second), err3)
+	}
+	tail, err4 := ListWorkspace(context.Background(), db, 10, 140)
+	if err4 != nil || len(tail) != 10 {
+		t.Fatalf("last partial page: %d %v", len(tail), err4)
 	}
 }
 
