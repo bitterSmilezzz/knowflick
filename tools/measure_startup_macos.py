@@ -53,9 +53,17 @@ STRUCTURAL_ROLES = {"AXWebArea", "AXWindow", "AXScrollArea", "AXButton", "AXStat
                     "AXDisclosureTriangle", "AXTable", "AXTextField"}
 
 
+_PLATFORM_OVERRIDE: str | None = None
+
+
 def platform_supported() -> bool:
-    """判据只在 macOS 上有意义。抽成函数是为了自检能打桩（CI 跑在 ubuntu）。"""
-    return sys.platform == "darwin"
+    """判据只在 macOS 上有意义。抽成函数是为了自检能打桩（CI 跑在 ubuntu）。
+
+    打桩必须能覆盖**子进程**（--expect-platform）：只在本进程 monkeypatch
+    sys.platform 时，子进程读到的仍是真平台，验证的是测试自己的平台
+    （run 48738870016 实测：本地模拟 Linux 全绿、CI 上 2 != 1）。
+    """
+    return (_PLATFORM_OVERRIDE or sys.platform) == "darwin"
 
 
 def session_locked() -> bool:
@@ -239,7 +247,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", default="both", choices=["direct", "open", "both"])
     parser.add_argument("--skip-content", action="store_true")
     parser.add_argument("--keep-data", action="store_true")
+    # 仅给自检用：把「被测入口会读的平台」注射进来。
+    # 子进程用例没法靠本进程 monkeypatch，上一轮就是这么假绿的（run 48738870016）。
+    parser.add_argument("--expect-platform", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+
+    if args.expect_platform is not None:
+        global _PLATFORM_OVERRIDE
+        _PLATFORM_OVERRIDE = args.expect_platform
 
     if not platform_supported():
         emit("跳过：这条判据只适用于 macOS")

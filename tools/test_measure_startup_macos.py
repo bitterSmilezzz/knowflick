@@ -63,18 +63,38 @@ class ProbeResolutionTest(unittest.TestCase):
 
 
 class UsageTest(unittest.TestCase):
+    """这两个是**子进程**用例：被测脚本自己会读 sys.platform。
+
+    上一轮踩的坑：只在本进程里把 sys.platform 打桩成 linux 再跑，子进程仍是 darwin，
+    于是本地「模拟 Linux」全绿、CI 上照样红（run 48738870016 实测 2 != 1）。
+    打桩必须打到**被测进程真正会读的那个条件**上（这里用 --expect-platform 传下去），
+    否则验证的是测试自己的平台，不是被测入口的平台。
+    """
+
+    def run_tool(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(ROOT / "tools" / "measure_startup_macos.py"),
+                               *args], capture_output=True, text=True, timeout=60)
+
     def test_requires_app_argument(self):
         """不给 --app 必须报错退出，不能默默返回「没问题」。"""
-        r = subprocess.run([sys.executable, str(ROOT / "tools" / "measure_startup_macos.py")],
-                           capture_output=True, text=True, timeout=60)
+        r = self.run_tool()
         self.assertEqual(r.returncode, 2, r.stderr)
 
+    @unittest.skipUnless(sys.platform == "darwin", "缺二进制那条要求平台判断先放行")
     def test_missing_binary_is_error(self):
         """路径里没有可执行文件时必须 exit 1，而不是把空读数当成功。"""
-        r = subprocess.run([sys.executable, str(ROOT / "tools" / "measure_startup_macos.py"),
-                            "--app", str(ROOT / "tools")],
-                           capture_output=True, text=True, timeout=60)
+        r = self.run_tool("--app", str(ROOT / "tools"))
         self.assertEqual(r.returncode, 1, r.stderr)
+
+    def test_non_macos_short_circuits_to_skip(self):
+        """非 macOS 必须记 SKIP（exit 2），且**先于**任何 --app 检查。
+
+        Linux 门禁上这条才是真正会走到的分支；它得能被验证，
+        所以工具要接受 --expect-platform 把这个条件注射进去。
+        """
+        r = self.run_tool("--expect-platform", "linux", "--app", str(ROOT / "tools"))
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("跳过", r.stdout + r.stderr)
 
 
 if __name__ == "__main__":
