@@ -154,6 +154,11 @@ $ bash tools/assemble_workbench_release.sh --tag workbench-v0.9.0-rc2   # → �
 3. 跑 `python3 tools/check_release_note_is_final.py --tag workbench-v0.9.0-rc3 --require-sections`，确认选中的正式说明在导言区包含未签名提示、校验方法和回滚步骤；
 4. 所有者授权后再打 tag。
 
+> **演练（`workflow_dispatch` 填 tag）只能填与 `package.json` 一致的 tag**：产物按当前
+> manifest 版本构建，组装那一步会用 `--tag "$TAG"` 校验产物名。填 rc2 退出 0；填 rc1 会被
+> 「tag 里的版本 0.9.0-rc1 与 apps/workbench/package.json 的 0.9.0-rc2 不一致」拦下。
+> 所以**切版本号要排在演练之前**——切完再拿 `workbench-v0.9.0-rc3` 跑演练才有意义。
+>
 > **这四步要按顺序做**：跳过第 2 步直接跑第 3 步会红——守卫会指名
 > 「会被发布的说明是草稿文件名」并返回 1。那不是缺陷，是它在拦草稿被当正式版发出去
 > （2026-12-12 实测：命令真实退出码 1，注意别用 `| tail` 看，管道会把 1 吞成 0）。
