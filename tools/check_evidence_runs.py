@@ -36,9 +36,23 @@ sys.path.insert(0, str(ROOT / "tools"))
 from windows_console import emit  # noqa: E402
 
 EVIDENCE = ROOT / "docs" / "EVIDENCE_E1_E2_LOCAL_2026-12-05.md"
+# 两种列序都要认（2026-12-12 补）：证据表先后用过
+#   ① `| \`sha\`（日期） | [run](…) | 结论 |`   ← 早期格式
+#   ② `| 描述 | [run](…) | \`sha\` 结论 |`   ← 现在的格式
+# 第一版只认 ①，于是 ② 的行**一条都没被解析**：守卫照样打印「182 行全部核过」，
+# 而 202 条带 run 链接的行里有 20 条（1091–1111 连续段）从未参与核对——
+# 比漏报本身更糟的是它说自己核过了。所以两条正则都列，且 parse_rows 之外
+# 另有一条断言「带 run 链接的行必须全部被解析」（见 coverage_gap）。
 ROW = re.compile(
     r"\|\s+`([0-9a-f]{8})`.*?\[(\d+)\]\(https://github\.com/\S+/actions/runs/(\d+)\)"
 )
+# 列序 ②：run 链接在前，SHA 在后（可带反引号，也可能裸写）。
+ROW_LINK_FIRST = re.compile(
+    r"\[(\d+)\]\(https://github\.com/\S+/actions/runs/(\d+)\)\s*\|\s*`?([0-9a-f]{8})`?"
+)
+_RUN_LINK = re.compile(r"https://github\.com/\S+/actions/runs/(\d+)")
+# 行内出现的短提交号（8 位、带反引号）。多 run 行按它做位置配对。
+_SHA_AFTER_CELL = re.compile(r"`([0-9a-f]{8})`")
 
 # 声称「这一轮是绿的」的判据：只看**结论段开头**，不在全文找关键词。
 #
@@ -63,7 +77,38 @@ def parse_rows(text: str) -> list[tuple[str, str, int, str]]:
         match = ROW.search(line)
         if match:
             found.append((match.group(1), match.group(2), number, match.group(3)))
+            continue
+        # 列序 ②：run 在前、SHA 在后。反引号是可选的——裸写也认，
+        # 但**必须**是同一条行里的那个 SHA，不跨行、不按「出现的第一个 8 位」猜。
+        match2 = ROW_LINK_FIRST.search(line)
+        if match2:
+            # 一行里可以有**多个** run 与多个提交（「A/B 两轮各四项全绿」那种写法，
+            # 实测 7 行）。只取第一对会把第二个 run 配给第一个提交——守卫于是报
+            # 「这一轮没验过它」，而其实配对只是被我拆错了。多 run 行按**位置**一一对应：
+            # 第 k 个 run ↔ 第 k 个 SHA；数量对不上就整行略过交给 coverage_gap 报出来。
+            runs = [m.group(1) for m in _RUN_LINK.finditer(line)]
+            shas = _SHA_AFTER_CELL.findall(line)
+            if len(runs) == len(shas) and len(runs) > 1:
+                for run_id, sha in zip(runs, shas):
+                    found.append((sha, run_id, number, run_id))
+            else:
+                found.append((match2.group(3), match2.group(1), number, match2.group(2)))
     return found
+
+
+def coverage_gap(text: str) -> list[int]:
+    """带 run 链接、却没被 parse_rows 认出的行号。
+
+    为什么需要这条：`audit` 只会核它**解析到**的行，未解析的行不会被报成任何问题。
+    2026-12-12 实测——列序改了之后 20 条行静默退出核对，而工具照样打印
+    「182 行全部核过」。漏报不稀奇，**说「全部核过」才是真问题**。
+    """
+    parsed = {row[2] for row in parse_rows(text)}
+    return [
+        number
+        for number, line in enumerate(text.splitlines(), 1)
+        if _RUN_LINK.search(line) and number not in parsed
+    ]
 
 
 def audit(entries, heads, resolve, is_ancestor, claims=None, lookup=None):
@@ -234,6 +279,16 @@ def main() -> int:
         number: line
         for number, line in enumerate(EVIDENCE.read_text(encoding="utf-8").splitlines(), 1)
     }
+    # 先守「有没有漏核」：未解析的行不会被 audit 报成任何问题，
+    # 于是漏检能一路走到「全部核过」那句话。这一条必须排在 audit 之前。
+    text = EVIDENCE.read_text(encoding="utf-8")
+    gap = coverage_gap(text)
+    if gap:
+        emit(f"证据表有 {len(gap)} 行带 run 链接却解析不出来，它们从未参与核对："
+             f"第 {', '.join(str(n) for n in gap[:12])}{'…' if len(gap) > 12 else ''} 行。"
+             "改过列序或写法时，parse_rows 的正则要跟上——否则「全部核过」是假的。")
+        return 1
+
     failures = audit(entries, heads, resolve, is_ancestor, claims, lookup=lookup_run)
     if any(failures):
         report(failures)

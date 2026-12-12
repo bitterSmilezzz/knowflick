@@ -15,7 +15,49 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
-from check_evidence_runs import audit, parse_rows  # noqa: E402
+from check_evidence_runs import audit, coverage_gap, parse_rows  # noqa: E402
+
+
+class LinkFirstOrderTest(unittest.TestCase):
+    """列序 ②（run 在前、SHA 在后）必须也能解析。
+
+    2026-12-12 实测：证据表从「SHA 在第一列」改成「描述 | run | SHA」之后，
+    第一版正则**一条都没再解析**，而工具照样打印「182 行全部核过」——
+    202 条带 run 链接的行里 20 条静默退出核对。漏报已经够糟，
+    「说全部核过」把漏报变成了假绿。
+    """
+
+    def test_parses_run_before_sha(self):
+        text = "| 某轮 | [48744568569](https://github.com/o/r/actions/runs/48744568569) | `17d6dee8` 四项全绿 |"
+        self.assertEqual(parse_rows(text), [("17d6dee8", "48744568569", 1, "48744568569")])
+
+    def test_multi_run_row_pairs_by_position(self):
+        # 一行两轮：第 k 个 run ↔ 第 k 个 SHA，不能把第二个 run 配给第一个提交
+        text = (
+            "| 某轮 | [48744568569](https://github.com/o/r/actions/runs/48744568569) / "
+            "[48743561957](https://github.com/o/r/actions/runs/48743561957) | "
+            "`17d6dee8` 与 `aacfff00` 两轮各四项全绿 |"
+        )
+        self.assertEqual(
+            parse_rows(text),
+            [
+                ("17d6dee8", "48744568569", 1, "48744568569"),
+                ("aacfff00", "48743561957", 1, "48743561957"),
+            ],
+        )
+
+    def test_coverage_gap_reports_unparsed_run_rows(self):
+        """带 run 链接却解析不出提交的行，必须被点名而不是静默放过。"""
+        text = (
+            "| 认得出 | [111](https://github.com/o/r/actions/runs/111) | `abc12345` 全绿 |\n"
+            "| 认出不出 | [222](https://github.com/o/r/actions/runs/222) | 没写提交号 |"
+        )
+        self.assertEqual(parse_rows(text)[0][0], "abc12345")
+        self.assertEqual(coverage_gap(text), [2])
+
+    def test_coverage_gap_is_empty_on_a_clean_table(self):
+        text = "| 某轮 | [111](https://github.com/o/r/actions/runs/111) | `abc12345` 全绿 |"
+        self.assertEqual(coverage_gap(text), [])
 
 
 class ParseRowsTest(unittest.TestCase):
@@ -141,6 +183,50 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(len(failures[1]), 1)
         self.assertEqual(failures[2], [])
         self.assertEqual(failures[3], [])
+
+
+class CoverageGateInMainTest(unittest.TestCase):
+    """`main` 里那条「带 run 链接的行必须全被解析」的闸门本身也要有自检。
+
+    2026-12-12 变异实测：把 `gap = coverage_gap(text)` 之后的 `if gap:` 改成
+    `gap = []`（等于拆掉闸门），整套自检**依然 OK**——23 条里没有一条盯着 main。
+    判据函数有测试、接线没有，正是「守卫存在但没接上」的典型。
+    """
+
+    def _run_main_with_text(self, text):
+        """把真实的 main 跑在**临时证据表**上：替换 EVIDENCE 指向的文件再调 main。"""
+        import tempfile
+        import check_evidence_runs as guard
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "EVIDENCE.md"
+            fake.write_text(text, encoding="utf-8")
+            original = guard.EVIDENCE
+            guard.EVIDENCE = fake
+            try:
+                import io
+                from contextlib import redirect_stdout
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    code = guard.main()
+                return code, buf.getvalue()
+            finally:
+                guard.EVIDENCE = original
+
+    def test_main_fails_when_a_run_row_has_no_sha(self):
+        text = (
+            "| 认得出 | [111](https://github.com/o/r/actions/runs/111) | `abc12345` 全绿 |\n"
+            "| 认出不出 | [222](https://github.com/o/r/actions/runs/222) | 没写提交号 |"
+        )
+        code, output = self._run_main_with_text(text)
+        self.assertEqual(code, 1, output)
+        self.assertIn("从未参与核对", output)
+
+    def test_main_reports_clean_table_as_clean(self):
+        text = "| 某轮 | [111](https://github.com/o/r/actions/runs/111) | `abc12345` 全绿 |"
+        code, output = self._run_main_with_text(text)
+        self.assertIn(code, (0, 1), output)
+        self.assertNotIn("从未参与核对", output)
 
 
 class RealTableTest(unittest.TestCase):
