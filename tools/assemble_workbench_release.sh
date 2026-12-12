@@ -59,7 +59,13 @@ fi
 if [ -f "$release_notes" ]; then
   echo "✓ 发布说明：$(basename "$release_notes")"
 else
-  echo "::warning::找不到 docs/workbench_RELEASE_$VERSION.md 或同名 -DRAFT.md" >&2
+  # **缺说明直接失败**，不是 warning（2026-12-12 实测）：
+  # 早先这里只发 warning 并继续，于是「两份都对不上」的版本也能退出 0 组装成功——
+  # 而 `--print-notes` 会打印空路径、`--publish` 才在更晚的步骤报错。
+  # 组装是发布通道的第一步，缺说明应该在**这里**停下，而不是让它带着空 notes 往下走。
+  echo "::error::找不到 docs/workbench_RELEASE_$VERSION.md 或同名 -DRAFT.md" >&2
+  echo "请先补发布说明（草稿可命名为 workbench_RELEASE_$VERSION-DRAFT.md；发布前需改成正式名）。" >&2
+  exit 1
 fi
 if [ "$PRINT_NOTES" = 1 ]; then
   # 只打印选定路径就退出：让「守卫查的文件 == 上传的文件」这条能被运行时证明，

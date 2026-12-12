@@ -5,6 +5,10 @@
 > `apps/workbench/package.json` 目前为 `0.9.0-rc2`，准备 rc3 时再同步版本号与安装包名。
 > 发布时才建 tag 并把标题改成正式版本号。
 >
+> **切版前先把这份草稿改成正式文件名**：`tools/assemble_workbench_release.sh` 现在在
+> **缺发布说明时直接失败**（2026-12-12 收紧，早先只发 warning 并退出 0）。
+> 演练阶段可以保留 `-DRAFT` 后缀通过本地组装；`--publish` 会拒绝草稿名并要求正式说明。
+>
 > **切版本号要一起改的位置**（`python3 tools/check_version_sync.py` 会逐条核对）：
 > `apps/workbench/package.json` 的 `version`；`apps/workbench/package-lock.json` 的根 `version`
 > 与 `packages[""].version`。
