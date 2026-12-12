@@ -290,7 +290,10 @@
 
 **0.9 公开测试版（无证书）**
 
-1. 打 `workbench-v0.9.0` 注解 tag；CI 出四档产物 + `SHA256SUMS.txt` + provenance attestation；
+1. 打 `workbench-v0.9.0` 注解 tag；CI 出 **macOS arm64 单档**产物 + `SHA256SUMS.txt` + provenance attestation；
+   > **2026-12-12 更正**：原文写「四档产物」——按 ADR-0044 与实际 workflow 矩阵，
+   > 现在**只出 macOS arm64 一档**（`workbench-release.yml` 的另外三档已注释掉）。
+   > 照「四档」核对 Release 附件会以为缺了三个；恢复其他平台时连同安装冒烟一起加回。
 2. 写 `docs/workbench_RELEASE_0.9.0.md`：未签名说明、[INSTALL_UNSIGNED](../INSTALL_UNSIGNED.md) 链接、
    三平台首启证据、已知限制与回滚；
 3. CHANGELOG 分节；Release notes 顶部置顶「未签名 / 校验方法 / 回滚」；
