@@ -255,15 +255,32 @@ def lookup_run(run_id: str) -> dict | None:
     return {"headSha": data["headSha"], "conclusion": data.get("conclusion") or ""}
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    """argv 可注入：默认读 `sys.argv`，测试里传 `[]`。
+
+    为什么（2026-12-12 CI 实测）：不带参数就 `sys.argv` 全用上，
+    而 unittest 的进程 argv 里带着 `-p test_xxx.py`——argparse 认不出，
+    直接 `SystemExit: 2`，整套自检在云端报 ERROR 而本机全绿（本机是直接
+    `python3 tools/test_check_...py`，argv 干净，永远复现不出来）。
+    """
     parser = argparse.ArgumentParser(description="核对证据表声称的提交是否真在那一轮历史里")
     parser.add_argument("--branch", default="workbench/p3-multidevice")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if not EVIDENCE.exists():
         emit(f"::error::找不到证据表：{EVIDENCE}", file=sys.stderr)
         return 1
-    entries = parse_rows(EVIDENCE.read_text(encoding="utf-8"))
+    text = EVIDENCE.read_text(encoding="utf-8")
+    # 漏核闸门排在**最前**：未解析的行不会被 audit 报成任何问题，
+    # 于是漏检能一路走到「全部核过」那句话。它也不依赖网络，先跑不浪费。
+    gap = coverage_gap(text)
+    if gap:
+        emit(f"::error::证据表有 {len(gap)} 行带 run 链接却解析不出来，它们从未参与核对："
+             f"第 {', '.join(str(n) for n in gap[:12])}{'…' if len(gap) > 12 else ''} 行。"
+             "改过列序或写法时，parse_rows 的正则要跟上——否则「全部核过」是假的。")
+        return 1
+
+    entries = parse_rows(text)
     if not entries:
         emit("::error::证据表里没有一行带提交号与 run 链接的记录", file=sys.stderr)
         return 1
@@ -279,16 +296,6 @@ def main() -> int:
         number: line
         for number, line in enumerate(EVIDENCE.read_text(encoding="utf-8").splitlines(), 1)
     }
-    # 先守「有没有漏核」：未解析的行不会被 audit 报成任何问题，
-    # 于是漏检能一路走到「全部核过」那句话。这一条必须排在 audit 之前。
-    text = EVIDENCE.read_text(encoding="utf-8")
-    gap = coverage_gap(text)
-    if gap:
-        emit(f"证据表有 {len(gap)} 行带 run 链接却解析不出来，它们从未参与核对："
-             f"第 {', '.join(str(n) for n in gap[:12])}{'…' if len(gap) > 12 else ''} 行。"
-             "改过列序或写法时，parse_rows 的正则要跟上——否则「全部核过」是假的。")
-        return 1
-
     failures = audit(entries, heads, resolve, is_ancestor, claims, lookup=lookup_run)
     if any(failures):
         report(failures)

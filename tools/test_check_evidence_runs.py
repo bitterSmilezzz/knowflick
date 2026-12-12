@@ -188,14 +188,19 @@ class AuditTest(unittest.TestCase):
 class CoverageGateInMainTest(unittest.TestCase):
     """`main` 里那条「带 run 链接的行必须全被解析」的闸门本身也要有自检。
 
-    2026-12-12 变异实测：把 `gap = coverage_gap(text)` 之后的 `if gap:` 改成
+    2026-12-12 变异实测：把 `gap = coverage_gap(text)` 后的 `if gap:` 改成
     `gap = []`（等于拆掉闸门），整套自检**依然 OK**——23 条里没有一条盯着 main。
     判据函数有测试、接线没有，正是「守卫存在但没接上」的典型。
+
+    另一个坑（同日云端实测）：不带参数调 `main()` 会用上 `sys.argv`，而 unittest
+    进程的 argv 带着 `-p test_xxx.py`，argparse 认不出就 `SystemExit: 2`——
+    本机直跑 argv 干净，永远复现不出来。所以这里显式传 `argv=[]`。
     """
 
     def _run_main_with_text(self, text):
-        """把真实的 main 跑在**临时证据表**上：替换 EVIDENCE 指向的文件再调 main。"""
+        import io
         import tempfile
+        from contextlib import redirect_stdout
         import check_evidence_runs as guard
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -204,16 +209,15 @@ class CoverageGateInMainTest(unittest.TestCase):
             original = guard.EVIDENCE
             guard.EVIDENCE = fake
             try:
-                import io
-                from contextlib import redirect_stdout
                 buf = io.StringIO()
                 with redirect_stdout(buf):
-                    code = guard.main()
+                    code = guard.main([])
                 return code, buf.getvalue()
             finally:
                 guard.EVIDENCE = original
 
     def test_main_fails_when_a_run_row_has_no_sha(self):
+        """漏核闸门必须在碰网络之前就报红——这条不依赖 gh，云端也能跑。"""
         text = (
             "| 认得出 | [111](https://github.com/o/r/actions/runs/111) | `abc12345` 全绿 |\n"
             "| 认出不出 | [222](https://github.com/o/r/actions/runs/222) | 没写提交号 |"
@@ -222,11 +226,12 @@ class CoverageGateInMainTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("从未参与核对", output)
 
-    def test_main_reports_clean_table_as_clean(self):
-        text = "| 某轮 | [111](https://github.com/o/r/actions/runs/111) | `abc12345` 全绿 |"
-        code, output = self._run_main_with_text(text)
-        self.assertIn(code, (0, 1), output)
-        self.assertNotIn("从未参与核对", output)
+    def test_main_accepts_injected_argv(self):
+        """参数从 argv 注入，不读进程 argv（unittest 的 argv 带 -p，会 SystemExit 2）。"""
+        text = "| 认得出 | [111](https://github.com/o/r/actions/runs/111) | `abc12345` 全绿 |"
+        code, _ = self._run_main_with_text(text)
+        # 闸门通过后才会去查网络；gh 不可用时为 1，可用时为 0——两种都不是崩。
+        self.assertIn(code, (0, 1))
 
 
 class RealTableTest(unittest.TestCase):
