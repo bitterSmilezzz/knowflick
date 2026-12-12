@@ -107,7 +107,7 @@ import {
   markSystemReviewNotificationAttempted,
   readReviewSchedule,
   reviewReminders,
-  shouldSendSystemReviewNotification,
+  shouldDeliverSystemReviewNotification,
   writeReviewSchedule,
   type ReviewReminder,
   type ReviewSchedule,
@@ -1725,9 +1725,15 @@ export function Workspace() {
     let active = true;
     const isDocumentVisible = () => document.visibilityState === "visible";
     const checkForSystemReviewNotification = async () => {
-      if (!active || notificationCheckInFlight.current || isDocumentVisible() || !inShell()) return;
+      // 环境判定统一交给 shouldDeliverSystemReviewNotification：这里只剩「本轮是否还有效 /
+      // 是否有检查在飞」两个生命周期条件。此前把壳与可见性也内联在这里，等于同一条规则
+      // 有两份实现，改一处漏一处没人拦得住。
+      if (!active || notificationCheckInFlight.current) return;
       const initial = notificationSnapshot.current;
-      if (!initial.ready || initial.reminders.length === 0 || !shouldSendSystemReviewNotification(initial.schedule, Date.now())) return;
+      if (!initial.ready || !shouldDeliverSystemReviewNotification({
+        inShell: inShell(), documentVisible: isDocumentVisible(),
+        reminders: initial.reminders.length, schedule: initial.schedule, now: Date.now(),
+      })) return;
 
       notificationCheckInFlight.current = true;
       try {
@@ -1735,7 +1741,10 @@ export function Workspace() {
         if (!active || isDocumentVisible()) return;
         const current = notificationSnapshot.current;
         const now = Date.now();
-        if (!current.ready || current.reminders.length === 0 || !shouldSendSystemReviewNotification(current.schedule, now)) return;
+        if (!current.ready || !shouldDeliverSystemReviewNotification({
+          inShell: inShell(), documentVisible: isDocumentVisible(),
+          reminders: current.reminders.length, schedule: current.schedule, now,
+        })) return;
         if (!(await isPermissionGranted())) return;
         const next = markSystemReviewNotificationAttempted(current.schedule, now);
         if (next.lastNotificationAt === current.schedule.lastNotificationAt) return;

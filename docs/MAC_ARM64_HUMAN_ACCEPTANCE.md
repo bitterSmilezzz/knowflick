@@ -24,13 +24,29 @@ open dist/workbench/KnowFlick.app          # 首次打开会要求确认
    > 开关在**复盘页**（`ReviewFactsView` 的 `systemNotificationsEnabled`），
    > 同一区域还有提醒频率与安静时段。按原路径找不到开关，会误判成「应用没有通知功能」。
 2. 让**至少有一条到期要回顾的卡或目标**（空库不会提醒——「只提醒可处理的事」是设计）。
-3. 把 KnowFlick 窗口**切到后台**（点别的应用）。前台时它故意不弹系统横幅。
+3. 把 KnowFlick 窗口**切到后台**——最可靠的做法是**最小化**（判据是
+   `document.visibilityState`，见下方更正①：仅被别的窗口遮挡时页面通常仍算可见）。
 4. 等一个频率周期（默认按天算），或把频率改成最小后等下一次检查。
 
 **通过判据**：屏幕右上角出现 KnowFlick 的横幅；点横幅能跳到复盘页。
 
 **它刻意不弹的情况**（都不算缺陷）：频率为「关」、已暂停、处于安静时段、
-同一周期内已经弹过一次、窗口在前台。这四条在 `shouldSendSystemReviewNotification` 里有单测钉着。
+同一周期内已经弹过一次、**页面可见**。
+
+> **2026-12-12 更正两处**：
+> ① 原文写「窗口在前台」，实现里判的是 **`document.visibilityState === "visible"`**
+>    （`Workspace.tsx` 每 60 秒轮询一次，可见时不发）。两者在 Wails 里**不完全等价**：
+>    窗口被别的应用遮挡时页面通常仍算可见，所以「点别的应用」未必能触发；
+>    验收时若等不到横幅，**先试着最小化**窗口而不是继续点别的应用。
+> ② 原文说这四条「在 `shouldSendSystemReviewNotification` 里有单测钉着」——
+>    **不准确**：那个函数只管频率/暂停/安静时段/周期闩锁四条（`reviewReminder.test.ts`），
+>    **页面可见性不在其中，此前也没有任何单测**。
+>
+> **同轮已补上这个未覆盖面**：新增 `shouldDeliverSystemReviewNotification`
+> （`src/domain/reviewReminder.ts`）把「在桌面壳里 / 页面不可见 / 有可处理提醒 / 配置与周期允许」
+> 串成一处判定，`Workspace.tsx` 的两处调用点都改走它；`reviewReminderDelivery.test.ts`
+> 按单条否决 + 全满足 + 安静时段 + 周期闩锁共 10 条钉住，并有一条静态契约盯着
+> 轮询 effect 里不许再内联环境判定。三处变异（删壳判、删可见性判、删空提醒判）各自报红。
 
 **失败时先看这里**：如果第 1 步根本没出现授权框（也没有任何系统对话框），问题在
 bundle id 或通知权限登记，**不是横幅样式**。安装版的 bundle id 是 `app.knowflick.workbench`

@@ -101,6 +101,31 @@ export function shouldSendSystemReviewNotification(schedule: ReviewSchedule, now
   return anchor === 0 || now - anchor >= reminderPeriodMs(schedule.frequency);
 }
 
+/**
+ * 一次系统通知投递的**完整前置判定**（含环境与可见性）。
+ *
+ * 为什么单独成函数（2026-12-12）：`shouldSendSystemReviewNotification` 只管
+ * 「配置允许 + 周期到了」，而调用点还要判「在桌面壳里」「页面不可见」「有可处理提醒」。
+ * 那三条此前**写在 Workspace 的 effect 里、零测试覆盖**——而验收单第 1 项恰恰依赖
+ * 「窗口不在前台才弹」这条行为。抽出来后整条链可测。
+ *
+ * `documentVisible` 用的是 `document.visibilityState === "visible"` 的语义，
+ * 它与「窗口是否在前台」**不完全等价**：被别的应用遮挡时页面通常仍算可见。
+ * 所以验收时若等不到横幅，先试最小化而不是继续点别的应用。
+ */
+export function shouldDeliverSystemReviewNotification(input: {
+  inShell: boolean;
+  documentVisible: boolean;
+  reminders: number;
+  schedule: ReviewSchedule;
+  now: number;
+}): boolean {
+  if (!input.inShell) return false;
+  if (input.documentVisible) return false;
+  if (input.reminders <= 0) return false;
+  return shouldSendSystemReviewNotification(input.schedule, input.now);
+}
+
 /** 记录通知投递尝试，不修改 `lastRemindedAt`。 */
 export function markSystemReviewNotificationAttempted(schedule: ReviewSchedule, now: number): ReviewSchedule {
   if (!shouldSendSystemReviewNotification(schedule, now)) return schedule;

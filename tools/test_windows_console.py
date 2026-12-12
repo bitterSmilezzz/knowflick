@@ -37,8 +37,14 @@ SKIP = {
 # 需要**仓库外**资源才能跑的脚本：它们退出非零是环境的事，不是「崩了」。
 # 仍然要 import emit（会打印中文），只是不参与「跑一遍」那步。
 NEEDS_EXTERNAL_RESOURCES = {
-    "generate_app_icons.py",  # 要 PIL 与 shared/icons/AppIcon.iconset（母版未入库）
-    "import_lessons.py",      # 要仓库外的内容数据源（~/workspace/.../kj-content.json）
+    "generate_app_icons.py",   # 要 PIL 与 shared/icons/AppIcon.iconset（母版未入库）
+    "import_lessons.py",       # 要仓库外的内容数据源（~/workspace/.../kj-content.json）
+    # 2026-12-12 补：这个守卫要为证据表**每一行**各跑一次 `gh run view`
+    # （182 行 → 182 次网络请求，实测本机 6 分钟以上）。它自己的 docstring 就写着
+    # 「只在**本机**跑……不进 tools/verify_workbench.sh」，却被这个循环选进来——
+    # 于是 web 门禁多了一段与 cp1252 无关的长网络等待，看起来像卡死。
+    # 它仍然要在名单里 import emit（打印中文），只是不参与「跑一遍」那步。
+    "check_evidence_runs.py",  # 要 gh 登录与网络（逐行查各 run 的 headSha）
 }
 
 # `print(` / `emit(` 的调用点（排除 `x.print(` 这类方法调用）。
@@ -83,6 +89,26 @@ class WindowsConsoleTest(unittest.TestCase):
         found = scripts_printing_chinese()
         for name in ("taxonomy.py", "workflow_paths.py"):
             self.assertNotIn(name, found, f"{name} 不打印任何东西，扫描不该认它")
+
+    def test_exempt_scripts_stay_in_the_scan(self):
+        """豁免只跳过「跑一遍」，不许连「要 import emit」也一起放过。
+
+        2026-12-12 实测：`check_evidence_runs.py` 为证据表 182 行各跑一次
+        `gh run view`，web 门禁因此多出六分钟网络等待、看起来像卡死。它被加进
+        `NEEDS_EXTERNAL_RESOURCES`——但那是**只跳过执行**的名单。若哪天有人图省事
+        把它改成 SKIP，静态断言也会跟着消失却没人发现。
+        """
+        found = scripts_printing_chinese()
+        self.assertIn(
+            "check_evidence_runs.py",
+            found,
+            "证据守卫仍然打印中文，豁免执行不等于退出名单",
+        )
+        self.assertNotIn(
+            "check_evidence_runs.py",
+            SKIP,
+            "SKIP 是「连 import emit 都不查」，网络依赖不属于这一类",
+        )
 
     def test_checks_print_chinese_via_the_shared_helper(self):
         """会打印中文的脚本要用共享的 emit，而不是裸 print。"""
