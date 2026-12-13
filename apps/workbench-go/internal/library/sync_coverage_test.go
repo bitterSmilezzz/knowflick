@@ -2,6 +2,8 @@ package library
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"testing"
 
 	"knowflick.local/workbench-go/internal/materials"
@@ -86,14 +88,24 @@ func TestMaterialWritesAdvanceSyncRevision(t *testing.T) {
 	}
 }
 
-// syncRevisionOf 读某实体当前的同步版本；没有行时返回 0。
+// syncRevisionOf 读某实体当前的同步版本。
+//
+// **查询出错必须让测试失败，不能静默返回 0**（2026-12-14 自查）：调用方的断言是
+// `after <= before`，如果两侧都因查询错误返回 0，0 <= 0 成立、测试会报
+// 「必须推进（之前 0、之后 0）」——看上去像「没推进」，实际是查询本身坏了。
+// 那会把排查引向错误的方向。
+//
+// 只有「没有行」才返回 0（调用方据此判断「还没有同步状态」是合法语义）。
 func syncRevisionOf(t *testing.T, lib *Library, kind, id string) int64 {
 	t.Helper()
 	var rev int64
 	err := lib.db.QueryRowContext(context.Background(),
 		"SELECT revision FROM sync_state WHERE entity_kind=? AND entity_id=?", kind, id).Scan(&rev)
 	if err != nil {
-		return 0
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0
+		}
+		t.Fatalf("读 sync_state 失败（不是「没有行」而是查询出错，别当成「没推进」）: %v", err)
 	}
 	return rev
 }
