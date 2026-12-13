@@ -46,8 +46,17 @@ def main() -> int:
             print("覆盖率降到 40% 仍然通过——基线守卫没在守：")
             print(text)
             return 1
-        if "40.0" not in text or "51.77" not in text:
-            print("报红了但没说清下降前后两个数字：")
+        # 判据不能把基线值硬编码进来（2026-12-13 实测）：原来这里写死 "51.77"，
+        # 于是把基线调到 52.95 之后这条测试必红——而它红的原因跟覆盖率无关，
+        # 是判据自己过期了。改成「必须出现当前基线的值」，基线怎么改都成立。
+        import re as _re
+        baseline = _re.search(r"BASELINE_LINES_PCT\s*=\s*([0-9.]+)",
+                              (ROOT / "tools" / "check_coverage_baseline.py").read_text(encoding="utf-8"))
+        if not baseline:
+            print("读不出检查脚本里的 BASELINE_LINES_PCT，判据无法核对：")
+            return 1
+        if "40.0" not in text or baseline.group(1) not in text:
+            print(f"报红了但没说清下降前后两个数字（应含 40.0 与当前基线 {baseline.group(1)}）：")
             print(text)
             return 1
     finally:
