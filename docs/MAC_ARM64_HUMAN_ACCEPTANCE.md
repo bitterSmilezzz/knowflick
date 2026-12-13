@@ -316,6 +316,19 @@ Release 上的 `workbench-v0.9.0-rc2`（`KnowFlick-Workbench-0.9.0-rc2-macos-arm
 > 要等界面请求数据时才报错。逻辑本身正确（`TestFutureSchemaVersionIsRejected`
 > 直接调 `OpenForWrite` 验证过），但提示时机靠后，报障时值得知道这一点。
 
+## 安装体验（不依赖屏幕渲染，2026-12-14 07:46 核实）
+
+用户拿到的 DMG 挂载后应当看到两样东西——**拖拽安装是否顺手，全看这两样在不在**：
+
+| 内容 | 实测 |
+| --- | --- |
+| `KnowFlick.app` | 在 |
+| `Applications` 符号链接 → `/Applications` | 在（`readlink` 确认指向正确） |
+
+包内属性：只看到 `com.apple.provenance`（构建产生的正常属性），**没有 `com.apple.quarantine`**——
+量化属性由下载渠道加，不是打包时产生的。这点与「首次打开需手动放行」一致：
+隔离属性是浏览器下载时打的，所以安装指南里的 `xattr -dr` 步骤仍然必要。
+
 ## 交付快照（2026-12-14 04:29）
 
 - 包：`.scratch/rc3-verify/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
