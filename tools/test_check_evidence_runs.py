@@ -234,6 +234,58 @@ class CoverageGateInMainTest(unittest.TestCase):
         self.assertIn(code, (0, 1))
 
 
+class LookupRetryTest(unittest.TestCase):
+    """gh 抖动要重试，不能直接报成「这一轮查不到」。
+
+    2026-12-13 实测：同一份证据表连跑两次报出**不同的行**——那说明报的是网络，
+    不是数据。而措辞「该分支下查不到这个 run」会让接手人以为证据造假。
+    """
+
+    def test_transient_failure_is_retried(self):
+        import check_evidence_runs as guard
+        calls = []
+
+        class FakeRun:
+            def __init__(self, returncode, stdout="", stderr=""):
+                self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
+
+        def fake_subprocess_run(cmd, **kwargs):
+            calls.append(cmd)
+            if len(calls) == 1:
+                return FakeRun(1, "", "read: connection reset by peer")
+            return FakeRun(0, '{"headSha": "abc12345deadbeef", "conclusion": "success"}', "")
+
+        original = guard.subprocess.run
+        guard.subprocess.run = fake_subprocess_run
+        try:
+            info = guard.lookup_run("111")
+        finally:
+            guard.subprocess.run = original
+        self.assertEqual(len(calls), 2, "第一次失败后应当重试一次")
+        self.assertEqual(info["headSha"], "abc12345deadbeef")
+
+    def test_permanent_failure_returns_none_after_retry(self):
+        import check_evidence_runs as guard
+
+        class FakeRun:
+            returncode, stdout, stderr = 1, "", "gh: not found"
+
+        calls = []
+
+        def fake_subprocess_run(cmd, **kwargs):
+            calls.append(cmd)
+            return FakeRun()
+
+        original = guard.subprocess.run
+        guard.subprocess.run = fake_subprocess_run
+        try:
+            info = guard.lookup_run("111")
+        finally:
+            guard.subprocess.run = original
+        self.assertIsNone(info)
+        self.assertEqual(len(calls), 2, "两次都失败才放弃")
+
+
 class RealTableTest(unittest.TestCase):
     def test_parse_real_evidence_table(self):
         table = ROOT / "docs" / "EVIDENCE_E1_E2_LOCAL_2026-12-05.md"

@@ -240,19 +240,31 @@ def lookup_run(run_id: str) -> dict | None:
     返回体与 remote_heads 的 value 同形（含 headSha 与 conclusion），
     这样 audit 里两处来源可以互换。
     """
-    result = subprocess.run(
-        ["gh", "run", "view", run_id, "--json", "headSha,conclusion"],
-        capture_output=True, text=True, timeout=120,
-    )
-    if result.returncode != 0:
-        return None
-    try:
-        data = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict) or not data.get("headSha"):
-        return None
-    return {"headSha": data["headSha"], "conclusion": data.get("conclusion") or ""}
+    # 重试一次（2026-12-13 实测）：网络抖动会 `gh` 直接非 0 退出，此前一律返回 None，
+    # 于是**同一份证据表连跑两次会报出不同的行**——那说明报的是网络，不是数据。
+    # 而报错措辞是「该分支下查不到这个 run」，接手人会以为证据造假。
+    last_error = ""
+    for attempt in range(2):
+        result = subprocess.run(
+            ["gh", "run", "view", run_id, "--json", "headSha,conclusion"],
+            capture_output=True, text=True, timeout=120,
+        )
+        if result.returncode != 0:
+            lines_out = (result.stderr or "").strip().splitlines()
+            last_error = lines_out[-1] if lines_out else "gh 非 0 退出（无 stderr）"
+            if attempt == 0:
+                continue
+            emit(f"::warning::查 run {run_id} 时 gh 失败（已重试一次）：{last_error}",
+                 file=sys.stderr)
+            return None
+        try:
+            data = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(data, dict) or not data.get("headSha"):
+            return None
+        return {"headSha": data["headSha"], "conclusion": data.get("conclusion") or ""}
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
