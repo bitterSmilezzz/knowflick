@@ -85,8 +85,8 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         # 档位检查只作用于**未发布**文案：已发布的 rc2 写着「Windows x64 用 EXE」是历史事实，
         # 不该被要求改。所以这里改草稿（下一版要说的话），而不是 release_doc_path()
         # ——后者在版本没 bump 时仍指向已发布的 rc2。
-        live = next(iter(sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md"))), None)
-        self.assertIsNotNone(live, "仓库里应有待发布草稿（*-DRAFT.md）")
+        live = self.pending_note()
+        self.assertIsNotNone(live, "仓库里应有与 package.json 版本对应的待发布说明")
         original = live.read_text(encoding="utf-8")
         live.write_text(original + "\n- Windows 用户请下载 windows-x64.exe 安装。\n", encoding="utf-8")
         try:
@@ -139,10 +139,28 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         finally:
             note.write_text(original, encoding="utf-8")
 
-    def test_guard_reads_the_draft_not_the_published_note(self) -> None:
-        # 版本已发过版时，活文案在 *-DRAFT.md 里；检查已发布的旧说明等于没守。
-        draft = next((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md"), None)
-        self.assertIsNotNone(draft, "仓库里应有待发布草稿（*-DRAFT.md）")
+    def pending_note(self):
+        """找出「待发布的那份说明」——不能只认 *-DRAFT.md。
+
+        2026-12-13 切 rc3 时踩到：这两条测试原来直接 glob(\"*-DRAFT.md\")，切版把草稿
+        转成正式名之后它们就报「仓库里应有待发布草稿」。那是**测试把某一时刻的仓库
+        状态写死成了判据**，而「待发布」这件事与文件叫什么名字无关：
+        版本还没 bump 时用 -DRAFT，bump 之后就是同名正式文件。
+        """
+        import json
+        version = json.loads((ROOT / "apps" / "workbench" / "package.json").read_text(encoding="utf-8"))["version"]
+        for candidate in (
+            ROOT / "docs" / f"workbench_RELEASE_{version}.md",
+            ROOT / "docs" / f"workbench_RELEASE_{version}-DRAFT.md",
+        ):
+            if candidate.is_file():
+                return candidate
+        return None
+
+    def test_guard_reads_the_pending_note_not_a_published_one(self) -> None:
+        # 版本已发过版时，活文案在待发布那份里；检查已发布的旧说明等于没守。
+        draft = self.pending_note()
+        self.assertIsNotNone(draft, "仓库里应有与 package.json 版本对应的待发布说明")
         original = draft.read_text(encoding="utf-8")
         draft.write_text(original + "\n- Windows 用户请下载 windows-x64.exe 安装。\n", encoding="utf-8")
         try:
@@ -213,7 +231,9 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         # ——最该检查的窗口——被静默跳过。
         exact = ROOT / "docs/workbench_RELEASE_0.9.0-rc9.md"
         self.assertFalse(exact.exists(), "测试自身前提：rc9 说明不该已存在")
-        draft = next(iter(sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md")))).read_text(encoding="utf-8")
+        source = self.pending_note()
+        self.assertIsNotNone(source, "仓库里应有与 package.json 版本对应的待发布说明")
+        draft = source.read_text(encoding="utf-8")
         exact.write_text(
             draft.replace("*-DRAFT.md", "") + "\n- Windows 用户请下载 windows-x64.exe 安装。\n",
             encoding="utf-8",

@@ -1,20 +1,4 @@
-# KnowFlick Workbench 0.9.0-rc3（草稿，未发布）
-
-> **Status: not released.** 当前候选版在 `workbench/p3-multidevice` 分支验收。
-> 云端验收结果按提交记录在 [验收证据](EVIDENCE_E1_E2_LOCAL_2026-12-05.md#云端交叉验证2026-12-06)。
-> `apps/workbench/package.json` 目前为 `0.9.0-rc2`，准备 rc3 时再同步版本号与安装包名。
-> 发布时才建 tag 并把标题改成正式版本号。
->
-> **切版前先把这份草稿改成正式文件名**：`tools/assemble_workbench_release.sh` 现在在
-> **缺发布说明时直接失败**（2026-12-12 收紧，早先只发 warning 并退出 0）。
-> 演练阶段可以保留 `-DRAFT` 后缀通过本地组装；`--publish` 会拒绝草稿名并要求正式说明。
->
-> **切版本号要一起改的位置**（`python3 tools/check_version_sync.py` 会逐条核对）：
-> `apps/workbench/package.json` 的 `version`；`apps/workbench/package-lock.json` 的根 `version`
-> 与 `packages[""].version`。
-> **只改 package.json 不会立刻报错**：`npm ci` 会因 lock 与 manifest 不一致而失败，
-> 或产物元数据与源码版本错位；旧守卫要到**打 tag** 才发现（`assemble_workbench_release.sh`
-> 实测退出 1：tag 是 rc3、package.json 还是 rc2）。新守卫让漏改在改的当场就停下。
+# KnowFlick Workbench 0.9.0-rc3
 
 > **未签名说明**：本版是 ad-hoc 签名的公开测试版，未经 Apple 公证；首次打开需手动放行，步骤见
 > [安装和校验指南](INSTALL_UNSIGNED.md)。
@@ -122,7 +106,7 @@
 
 ## 发 rc3 之前必须先改版本号（2026-12-09 核对）
 
-`apps/workbench/package.json` 当前是 `0.9.0-rc2`，而 `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md`
+`apps/workbench/package.json` 已切到 `0.9.0-rc3`，`docs/workbench_RELEASE_0.9.0-rc3.md`
 已经写好了。组装脚本第 45 行会硬性检查「tag 里的版本 == package.json 的版本」：
 
 ```
@@ -149,8 +133,8 @@ $ bash tools/assemble_workbench_release.sh --tag workbench-v0.9.0-rc2   # → �
 `tools/prepare_rc3_rehearsal.sh` 在新建的隔离目录演练版本对齐和草稿转正式。
 脚本通过 `--print-notes` 核对选中的说明，再按新建 Release 的规则检查导言区。第二个参数必须是尚不存在的路径。
 
-1. 改 `apps/workbench/package.json` 的 version 为 `0.9.0-rc3`；
-2. 把 `docs/workbench_RELEASE_0.9.0-rc3-DRAFT.md` 改名为 `workbench_RELEASE_0.9.0-rc3.md`，并移除开头的草稿标记；
+1. ~~改 `apps/workbench/package.json` 的 version 为 `0.9.0-rc3`~~ **已完成（2026-12-13）**；
+2. ~~把草稿改名为正式名并移除草稿标记~~ **已完成（2026-12-13）**；
 3. 跑 `python3 tools/check_release_note_is_final.py --tag workbench-v0.9.0-rc3 --require-sections`，确认选中的正式说明在导言区包含未签名提示、校验方法和回滚步骤；
 4. 所有者授权后再打 tag。
 

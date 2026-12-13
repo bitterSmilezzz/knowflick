@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import check_release_notes_sections as guard  # noqa: E402
 
-DRAFT = ROOT / "docs" / "workbench_RELEASE_0.9.0-rc3-DRAFT.md"
+DRAFT = ROOT / "docs" / "workbench_RELEASE_0.9.0-rc3.md"
 
 
 class ReleaseNotesSectionsTest(unittest.TestCase):
