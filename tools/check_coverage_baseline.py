@@ -24,7 +24,12 @@ SUMMARY = ROOT / "apps" / "workbench" / "coverage" / "coverage-summary.json"
 
 # 2026-12-04 首次配置 coverage 时的实测基线（Lines 百分比）。
 # 上升了就把它调高；下降说明有人删了测试或加了没测的代码——两种情况都该看。
-BASELINE_LINES_PCT = 51.77
+#
+# 2026-12-13 上调 51.77 → 52.95：守卫自己提示「已高于基线 1.18pt，可以把
+# BASELINE_LINES_PCT 调到 52.95 锁定成果」。不锁的话，覆盖回落到 51.77% 时
+# 没人会察觉——那 1.18pt 就白涨了。数字当场重跑两次一致（52.95）。
+# 容差 0.1 仍在，所以实际闸门是「低于 52.85% 才红」。
+BASELINE_LINES_PCT = 52.95
 # 浮点与执行顺序的微小抖动，不要因为 0.01 就红。
 TOLERANCE_PCT = 0.1
 
