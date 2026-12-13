@@ -291,6 +291,19 @@ Release 上的 `workbench-v0.9.0-rc2`（`KnowFlick-Workbench-0.9.0-rc2-macos-arm
 
 复跑素材：`.scratch/rc2-release/`（已下载的 rc2 DMG）。
 
+**第三个方向：降级到更新版本建的库（2026-12-14 05:36 核查）**。
+用户装了更新版本后想退回旧版本，旧版本打开会遇到「库比程序新」。实测与核查结论：
+- **只读打开容忍**：`library.Open` 用 `mode=ro`、`migrate=false`，`checkSchemaVersion` 不执行——
+  看数据本身不写库，不该因为版本新就拒绝浏览。实测 `user_version=2` 的库用只读方式打开
+  退出码 0、库未被改动。
+- **可写打开拒绝**：`library.OpenForWrite` 走 `ensureSchema` → `checkSchemaVersion`，
+  版本高于基线时返回「资料库由更新版本的应用创建（结构版本 N，本程序支持到 1），请升级后再打开」。
+- 两条都有用例：`TestFutureSchemaVersionIsRejected`、`TestReadOnlyOpenToleratesFutureVersion`，
+  本轮复跑均 PASS。
+
+所以**版本兼容的三个方向都有据**：rc2 → rc3 升级（实机闭环）、rc3 → rc2 回滚（快照可被旧版打开）、
+新库 → 旧程序（只读容忍、可写拒绝）。
+
 ## 交付快照（2026-12-14 04:29）
 
 - 包：`.scratch/rc3-verify/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
