@@ -284,6 +284,15 @@ bundle id 改成 `app.knowflick.workbench`。用 `open -a KnowFlick.app` 启动�
 系统登记的就是 `"KnowFlick"` / `app.knowflick.workbench`，**没有 preview 残留**。
 结论：验窗口标题与 bundle 名要**通过 `open` 启动**，直接跑二进制会命中残留记录。
 
+**③ 验证「包里有没有这轮新代码」时，不能用注释当判据。**
+2026-12-14 实测：想确认重建的安装包含最新修复，于是按错误文案里的中文串去二进制里找——
+命中的那些都在，但有一条「合并失败不该阻断保存」怎么都找不到。
+原因是**那是注释**：Go 编译会丢弃注释，只保留函数名与字符串常量。
+所以判据要选**函数名**（`preserveWindowSection`、`cardUpdatedAtForRestore`）
+或**真的会进二进制的错误文案**（`errtext.Wrap("推进同步版本失败", …)` 这类）。
+同一轮还犯过一次相邻的错：我凭印象写了 `保存笔记失败` 当对照，而源码里根本没有这句话——
+**判据里的字符串必须先去源码里查证存在**，不能凭记忆编。
+
 **② 用 `strings` 查中文会误判「包里是旧的前端」。**
 `strings` 只认 ASCII，中文多字节抓不到。要按 **UTF-8 字节**在二进制里查
 （`python3 -c "print(b'本轮知识测验完成'.decode() in open('…','rb').read())"`）。
