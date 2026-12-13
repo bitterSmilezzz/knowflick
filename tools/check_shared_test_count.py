@@ -18,6 +18,7 @@ shared-ui 17 / desktop 20），0 失败。差了一倍多——读者会拿这�
 不覆盖其它形式的计数声明。
 """
 import re
+import os
 import sys
 from pathlib import Path
 
@@ -108,7 +109,16 @@ def problems() -> tuple[list[str], int]:
 def main() -> int:
     result = measured()
     if result is None:
-        emit("跳过：apps/android 下没有 build/test-results，先跑一次四模块 jvmTest 再来核")
+        # 「跳过」与「通过」必须分开（2026-12-13）。这条守卫在 web 分片里跑，而 web
+        # 分片**不跑 Android jvmTest**，所以它在那里每次都走这一支、退出 0——
+        # 门禁日志里看着是绿的，实际一个数都没核。修法是给门禁一个开关：
+        # 设了 KF_REQUIRE_INPUT=1 就要求输入必须存在，缺了算失败。
+        # 手动跑（想先看别的）仍可跳过，但输出要说清「没有核」。
+        missing = "apps/android 下没有 build/test-results，先跑一次四模块 jvmTest 再来核"
+        if os.environ.get("KF_REQUIRE_INPUT") == "1":
+            emit(f"::error::{missing}——门禁要求这条必须真核，不允许跳过当作通过", file=sys.stderr)
+            return 1
+        emit(f"跳过（未核对任何数字）：{missing}")
         return 0
     issues, checked = problems()
     if issues:

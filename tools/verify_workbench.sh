@@ -462,6 +462,10 @@ fi
   python3 tools/test_check_spec_status_claims.py
   # 共享 Kotlin 模块的「N 项」声明必须与实测一致。实测两处都写 201 项，实跑 467 项
   # （domain 266 / shared-data 164 / shared-ui 17 / desktop 20）。没有 XML 时跳过，不猜。
+  # **它在这里从不真核**（2026-12-13 查明）：web 分片不跑 Android jvmTest，
+  # 因此这条每次都走「跳过」分支退出 0——门禁日志看着绿，实际一个数字都没比。
+  # 不能在这里设 KF_REQUIRE_INPUT=1：CI 的 web job 同样没有 build/test-results，
+  # 那样只会制造假红。真正的核对要跑 tools/build_android.sh 那一侧。
   python3 tools/check_shared_test_count.py
   python3 tools/test_check_shared_test_count.py
   # 验收索引里点名的每个工具都必须结构上可运行（语法 / 可执行位）。

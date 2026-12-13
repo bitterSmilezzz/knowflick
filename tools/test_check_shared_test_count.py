@@ -25,12 +25,49 @@ def run_guard() -> int:
     return 1 if issues else 0
 
 
+def missing_input_case() -> list[str]:
+    """缺输入时：开关该报错、不设开关要说清「未核对任何数字」。
+
+    2026-12-13：这一段此前是 `print("跳过"); return 0`——和被测守卫犯同一个错，
+    自检跟着恒绿，等于没人守。现在它真的去跑一遍守卫的两种模式。
+    """
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "tools").mkdir()
+        for name in ("check_shared_test_count.py", "windows_console.py"):
+            shutil.copy(ROOT / "tools" / name, root / "tools")
+        base = {**os.environ}
+        base.pop("KF_REQUIRE_INPUT", None)
+        cmd = [sys.executable, str(root / "tools" / "check_shared_test_count.py")]
+        strict = subprocess.run(cmd, cwd=str(root), capture_output=True,
+                                env={**base, "KF_REQUIRE_INPUT": "1"})
+        if strict.returncode == 0:
+            problems.append("缺输入时 KF_REQUIRE_INPUT=1 仍退出 0——开关没接上")
+        lenient = subprocess.run(cmd, cwd=str(root), capture_output=True, env=base)
+        if lenient.returncode != 0:
+            problems.append("缺输入且未设开关时不该报错（那是环境的事）")
+        if "未核对任何数字" not in lenient.stdout.decode("utf-8", "replace"):
+            problems.append("跳过时必须写明「未核对任何数字」，否则读者会以为核过了")
+    return problems
+
+
 def main() -> int:
     failures = []
     result = checker.measured()
     if result is None:
-        print("跳过：没有 build/test-results，先跑一次四模块 jvmTest 再来")
-        return 0
+        failures = missing_input_case()
+        if failures:
+            for f in failures:
+                print(f"::error::{f}", file=sys.stderr)
+        else:
+            print("缺输入场景两种模式行为正确（严格报错、宽松说清未核）")
+        return 1 if failures else 0
     real = result[0]
     if PROBE.exists():
         failures.append(f"临时文件已存在，拒绝覆盖：{PROBE}")
