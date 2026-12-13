@@ -76,6 +76,32 @@ def _section_covered(index: int, gap: str) -> bool:
     return False
 
 
+def active_text(gap_text: str) -> str:
+    """去掉「已更正的旧说法」之后剩下的现行文本。
+
+    两层排除：① 以「> 」开头的引用块；② 同一行里带「订正 / 原写 / 原文 / 此前写」的
+    更正说明——更正文字常把旧说法原样引用一遍（本轮就写在表格格里：
+    「此格原写『…全部未验』」），那是在说明历史，不是现行声明。
+    把两类都算进来，守卫会永远红，进而被关掉——误报的守卫比没有更糟。
+    """
+    correction_markers = ("订正", "原写", "原文", "此前写")
+    return "\n".join(
+        line for line in gap_text.splitlines()
+        if not line.lstrip().startswith(">")
+        and not any(marker in line for marker in correction_markers)
+    )
+
+
+def says_all_unverified_today(gap_text: str) -> bool:
+    """差距表**现在**是否仍一刀切写着「全部未验 / 全部不能自动化」。"""
+    return re.search(r"全部未验|全部不能自动化|七节全部", active_text(gap_text)) is not None
+
+
+def claims_some_automated(human_text: str) -> bool:
+    """真人单里是否已声明某些项「已有自动取证」。"""
+    return re.search(r"已有自动取证|已经自动化的那一半|已自动取证", human_text) is not None
+
+
 def main() -> int:
     human_text = HUMAN.read_text(encoding="utf-8")
     gap_text = GAP.read_text(encoding="utf-8")
@@ -90,7 +116,23 @@ def main() -> int:
         for title in missing:
             emit(f"::error::真人单的这一节没有出现在差距表里：{title}", file=sys.stderr)
         return 1
-    emit(f"覆盖完整：真人单 {len(sections)} 节，差距表都提到了")
+
+    # 第二层：**状态不能自相矛盾**（2026-12-13 补）。
+    # 原判据只核「提没提」，于是差距表一直写着「7 项全部未验、全部不能自动化」，
+    # 而其中两项在 12-11 就已自动取证——它全绿，因为两边都提到了。
+    # 能自动判的那一部分：真人单已注明某些节「已有自动取证」，差距表就不能再
+    # 一刀切写「全部未验 / 全部不能自动化」。这不需要读懂全文，两个词同时出现即矛盾。
+    # 只看**非引用行**：更正说明常把旧说法原样留在「> 」引用块里做对照
+    # （本轮就是这么写的：「原文写『七节全部未验、全部不能自动化』」）。
+    # 把引用也算进来，等于把「已更正的旧说法」当成「现行说法」，守卫会一直红。
+    if says_all_unverified_today(gap_text) and claims_some_automated(human_text):
+        emit("::error::差距表里仍写「全部未验 / 全部不能自动化」，但真人单已注明有项目"
+             "「已有自动取证」——两者矛盾。差距表要按实际状态改写，否则读者会把已经"
+             "自动化的部分再做一遍。", file=sys.stderr)
+        return 1
+
+    emit(f"覆盖完整：真人单 {len(sections)} 节，差距表都提到了；且没有「全部未验」与"
+         f"「已有自动取证」并存的自相矛盾")
     return 0
 
 

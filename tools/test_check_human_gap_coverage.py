@@ -41,6 +41,44 @@ class SectionCoveredTest(unittest.TestCase):
         self.assertTrue(cov._section_covered(5, "第 1-9 节"))
 
 
+class ContradictionTest(unittest.TestCase):
+    """「提没提」之外还要判「状态对不对」。
+
+    2026-12-13 实测：差距表一直写「7 项全部未验、全部不能自动化」，而其中两项
+    在 12-11 就已自动取证——旧判据全绿，因为两边都提到了。能自动判的那部分是：
+    真人单已声明有项目「已有自动取证」时，差距表不能再一刀切写「全部未验」。
+    """
+
+    def test_all_unverified_next_to_automated_claim_is_contradiction(self):
+        gap = "| 4 | 首启验收 | **E3 真人 7 项全部未验** | 用户 |"
+        human = "> 第 6、7 项自 2026-12-11 起已有自动取证。"
+        self.assertTrue(cov.says_all_unverified_today(gap))
+        self.assertTrue(cov.claims_some_automated(human))
+
+    def test_corrected_line_is_not_treated_as_current_claim(self):
+        """更正时原样引用旧说法，不该被当成「现在仍这么写」。"""
+        gap = "**真人项由 7 项收窄为 5 项**（订正：此格原写「E3 真人 7 项全部未验」）"
+        self.assertFalse(cov.says_all_unverified_today(gap))
+
+    def test_quoted_block_is_not_treated_as_current_claim(self):
+        gap = "> 原文写「七节全部未验、全部不能自动化」——后半句已不成立。\n\n现行：5 项。"
+        self.assertFalse(cov.says_all_unverified_today(gap))
+
+    def test_quoted_block_alone_is_excluded(self):
+        """只靠「引用块」这一层排除也能挡住——不带任何更正词。
+
+        上一版用例的引用行里恰好含「原文写」，于是把「引用块排除」删掉后
+        这条仍然绿（被更正词那层拦住），变异没被抓到。这条专门只依赖引用块排除。
+        """
+        gap = "> 七节全部未验、全部不能自动化\n\n现行：真人项为 5 项。"
+        self.assertFalse(cov.says_all_unverified_today(gap))
+
+    def test_without_automated_claim_no_contradiction(self):
+        """真人单若没声明任何自动取证，差距表写「全部未验」就不算矛盾。"""
+        human = "七节都要真人做。"
+        self.assertFalse(cov.claims_some_automated(human))
+
+
 class RealDocsTest(unittest.TestCase):
     def test_current_docs_pass(self):
         import subprocess
