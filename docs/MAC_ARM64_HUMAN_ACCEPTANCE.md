@@ -273,6 +273,22 @@ VoiceOver 的朗读质量（念得顺不顺、分组是否念得出名字、长�
 **仍然只有你能做的**：真的把 `/Applications/KnowFlick.app` 拖进废纸篓、再从 DMG 装一次
 （脚本用的是目录内覆盖，不是 Finder 的废纸篓 + 重新挂载流程）；以及装到另一台机器上看。
 
+## 两个取证陷阱（2026-12-14 实测，踩过才写）
+
+**① 直接运行 `KnowFlick.app/Contents/MacOS/knowflick` 会看到旧的窗口标题。**
+系统给我回的是 `KnowFlick Go Preview` / `bundleID=app.knowflick.go-preview`，看着像
+硬门槛第 1 条（用户可见面不得出现「预览 / preview / Go 版」）被违反。
+实际是**本机残留的 LaunchServices 记录**（早前跑过源码 `Info.plist` 留下的）：
+打包脚本在构建时已把 `CFBundleName` / `CFBundleDisplayName` 改写成 `KnowFlick`、
+bundle id 改成 `app.knowflick.workbench`。用 `open -a KnowFlick.app` 启动，
+系统登记的就是 `"KnowFlick"` / `app.knowflick.workbench`，**没有 preview 残留**。
+结论：验窗口标题与 bundle 名要**通过 `open` 启动**，直接跑二进制会命中残留记录。
+
+**② 用 `strings` 查中文会误判「包里是旧的前端」。**
+`strings` 只认 ASCII，中文多字节抓不到。要按 **UTF-8 字节**在二进制里查
+（`python3 -c "print(b'本轮知识测验完成'.decode() in open('…','rb').read())"`）。
+这条现在由 `apps/workbench-go/embed_ui_strings_test.go` 守着，不必每次手工验。
+
 ## 已经自动化、不需要你再做的
 
 > **2026-12-12 复核过一遍**（此前这张表只有「历史通过」的说法，没人保证它现在还站得住）：
