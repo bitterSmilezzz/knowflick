@@ -272,7 +272,13 @@ func (l *Library) Restore(ctx context.Context, id string) (bool, error) {
 	if _, err := tx.ExecContext(ctx, "UPDATE notes SET is_deleted=0, deleted_at=NULL WHERE id=?1", id); err != nil {
 		return false, err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO fts_notes (note_id, title, body) VALUES (?1,?2,?3)", id, note.Title, note.Body); err != nil {
+	// **必须走 syncNoteFTS，不能自己 INSERT**（2026-12-14 修，独立审查发现）：
+	// 直接插三列会漏掉别名后缀，于是「删除 → 恢复」一篇带别名的笔记后，
+	// 用别名搜不到它，而且没有任何提示——要等用户下次编辑保存才自动修好。
+	// syncNoteFTS 的注释本就写着「所有保存路径都经过这个函数，逐处补调用点会漏」，
+	// 而 Restore 正是那个漏掉的调用点。
+	// 传 deleted=false：上面已经把 is_deleted 置 0，恢复后的笔记应当进索引。
+	if err := syncNoteFTS(ctx, tx, id, note.Title, note.Body, false); err != nil {
 		return false, err
 	}
 	if err := rebuildNoteChunks(ctx, tx, id, note.Body, note.Revision); err != nil {

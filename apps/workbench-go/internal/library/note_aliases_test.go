@@ -1,6 +1,7 @@
 package library
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -112,5 +113,49 @@ func TestSavingNoteKeepsAliasIndex(t *testing.T) {
 	hits, err := lib.MatchNoteAliases(ctx, "周会")
 	if err != nil || len(hits) != 1 {
 		t.Fatalf("保存后别名仍在：%+v, %v", hits, err)
+	}
+}
+
+// 删除 → 恢复之后，别名必须重新进入 FTS 索引。
+//
+// 2026-12-14：Restore 原来自己写 `INSERT INTO fts_notes (note_id,title,body)`，
+// 绕过 syncNoteFTS——而别名后缀正是在那里拼进 body 列的。于是恢复一篇带别名的
+// 笔记后，**全文搜索**按别名搜不到它，且没有任何提示，要等用户下次编辑保存才修好。
+//
+// 判据必须查 fts_notes，不能查 MatchNoteAliases：后者走的是 note_aliases 表
+// 与 notes 的 JOIN，与 FTS 无关，删了恢复也不影响它——第一版就是这么写错的，
+// 变异（把 Restore 改回自己 INSERT）照样绿，才反推出判据测错了对象。
+func TestRestoringNoteRebuildsFtsWithAliases(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	if err := lib.AddNoteAlias(ctx, "note-active", "周会记录", 1); err != nil {
+		t.Fatal(err)
+	}
+	// 保存一次，让别名进 FTS（AddNoteAlias 只写别名表）。
+	n, err := lib.get(ctx, "note-active")
+	if err != nil || n == nil {
+		t.Fatalf("读笔记：%+v, %v", n, err)
+	}
+	if _, err := lib.Upsert(ctx, *n, n.Revision, 2); err != nil {
+		t.Fatalf("保存笔记失败：%v", err)
+	}
+	if _, err := lib.Delete(ctx, "note-active", 3); err != nil {
+		t.Fatalf("删除笔记失败：%v", err)
+	}
+	restored, err := lib.Restore(ctx, "note-active")
+	if err != nil {
+		t.Fatalf("恢复笔记失败：%v", err)
+	}
+	if !restored {
+		t.Fatal("应当真的恢复了（返回 false 说明前置条件不成立，本用例没验到目标场景）")
+	}
+	var body string
+	if err := lib.db.QueryRowContext(ctx,
+		"SELECT body FROM fts_notes WHERE note_id = 'note-active'").Scan(&body); err != nil {
+		t.Fatalf("恢复后 fts_notes 里应有一行，查不到说明索引没重建：%v", err)
+	}
+	if !strings.Contains(body, "周会记录") {
+		t.Fatalf("恢复后的 FTS body 里没有别名（body=%q）——说明 Restore 没走 syncNoteFTS，"+
+			"全文搜索按别名会搜不到这篇笔记", body)
 	}
 }
