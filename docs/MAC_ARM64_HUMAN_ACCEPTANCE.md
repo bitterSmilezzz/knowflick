@@ -273,6 +273,22 @@ VoiceOver 的朗读质量（念得顺不顺、分组是否念得出名字、长�
 **仍然只有你能做的**：真的把 `/Applications/KnowFlick.app` 拖进废纸篓、再从 DMG 装一次
 （脚本用的是目录内覆盖，不是 Finder 的废纸篓 + 重新挂载流程）；以及装到另一台机器上看。
 
+## 交付快照（2026-12-14 04:29）
+
+- 包：`.scratch/rc3-verify/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
+- 大小 **14,008,952 字节**（13.4 MB）
+- SHA-256 **`0db721808e87d70bd235fa30911251d59f59b25e48fe3f718c4c1a5489b7137b`**
+- 由当前 HEAD 重建（含同步/设置/备份三处修复）
+
+**`verify_macos_acceptance.sh` 本轮结果（如实分项）**：
+- ✅ DMG 校验与安装
+- ✅ 产物品牌与随包许可（app 名、二进制名、CFBundleName 一致，许可正文随包，无 preview 残留）
+- ✅ 隔离数据目录首启（`quick_check=ok`、`user_version=1`）
+- ⏸️ **单实例与窗口存在性：未验证**——屏幕处于锁屏状态，窗口会被创建但 WebView 不渲染，
+  「窗口数 ≥ 1」在锁屏下永远成立、说明不了任何事（脚本实测 20 秒仍 `nonMenuNodes=1`）。
+  脚本自己写明「本次可自动项【未】验证，不能记成通过」，这是对的。
+  解锁后重跑即可补上这一项。
+
 ## 两个取证陷阱（2026-12-14 实测，踩过才写）
 
 **① 直接运行 `KnowFlick.app/Contents/MacOS/knowflick` 会看到旧的窗口标题。**
