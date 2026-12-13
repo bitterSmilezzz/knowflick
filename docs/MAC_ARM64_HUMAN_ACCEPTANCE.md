@@ -331,6 +331,13 @@ Release 上的 `workbench-v0.9.0-rc2`（`KnowFlick-Workbench-0.9.0-rc2-macos-arm
   > 数进程要用 `pgrep -fl 'KnowFlick.app/Contents/MacOS'`（按命令行匹配），
   > 且验证前先确认没有遗留实例。
 
+  > **为什么「窗口数 ≥ 1」在锁屏下不算数——2026-12-14 06:19 实测确认**：
+  > 锁屏时 CG 层**确实看得到窗口**（`cgcount=1`、972×649、layer=0），
+  > 用 Finder 做对照是 `cgcount=0`，说明这个判据本身有分辨力。
+  > **但同一时刻 AX 层只读到 `labels count=1`（应用自己），内容并没有渲染**。
+  > 也就是说：窗口被创建了，却是个空壳。所以「CG 有窗口」与「界面渲染出来了」是两个层，
+  > **前者在锁屏下会给出假阳性**。脚本拒判这一项是对的，不是过度保守。
+
 ## 两个取证陷阱（2026-12-14 实测，踩过才写）
 
 **① 直接运行 `KnowFlick.app/Contents/MacOS/knowflick` 会看到旧的窗口标题。**
