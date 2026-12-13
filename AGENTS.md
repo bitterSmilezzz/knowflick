@@ -105,6 +105,27 @@ Go 侧构建产物另有位置：`apps/workbench-go/bin/`（可执行文件）�
 
 ## 已知陷阱
 
+- **「看着绿」有三条路径，逐条查过才叫核过**（2026-12-13 同日踩到三类，每类都真的发生了）：
+  ① **恒绿**——`check_doc_ui_phrases` 把源码全移走后取到 0 个标签（正常 587），
+  文档里所有「按钮「X」」断言照旧通过、退出 0；「0 个」与「587 个」它都当通过。
+  ② **跳过即通过**——`check_shared_test_count` 在 web 分片跑，而 web 分片不跑 Android
+  jvmTest，于是每次都走「跳过」分支退出 0：日志看着绿，一个数字都没比；它的自检
+  犯同一个错（`measured() is None` 时也 `return 0`），所以没人守得住。
+  ③ **判据认不出正确写法**——给 ① 加下限时写 `if not source`，而
+  `test_check_empty_scan_guards` 的「必须能看到下限」判据只匹配一组固定模式，
+  于是被误判成「看不到下限」、门禁报红。三条都不是逻辑错误，是**判据与现实的缝**。
+  **做法**：查恒绿要**把所有扫目录的守卫**都试一遍（`check_empty_scan_guards` 的名单
+  只登实测过的，没登不等于没问题——① 就是这么漏掉的）；跳过分支要么改失败，
+  要么输出里写明「未核对任何数字」；改守卫写法后先跑它的自检，别只看主逻辑。
+- **注释里写脚本全路径会被门禁对账当成「调用了它」**（2026-12-13 实测）：
+  `check_gate_paths_coverage` 扫门禁文本，注释也算。在 `verify_workbench.sh` 的说明里
+  写「真正的核对要跑 tools/build_android.sh」，它立刻报「该脚本被门禁调用却没进
+  workbench.yml 的 paths」。改措辞（写「build_android 脚本」不带路径）即可——
+  不要为了消红去动 paths，那条门禁本来就不该由 workbench 触发。
+- **改完 `git archive HEAD` 类自检前先提交**（2026-12-13 实测）：那类自检（如
+  `check_empty_scan_guards`、`test_check_empty_scan_guards`）在 HEAD 的副本里跑，
+  工作树里没提交的修复它看不见——于是刚修好的东西被它判成「还没修」。
+
 - **`shared/assets` 不要在 `apps/*/` 留副本**——现在三处都是直接引用：android 用 Gradle `assets.srcDirs`、第一套桌面用 Vite `publicDir`（进 `dist/`）、`:desktop` 用 classpath 资源。两份副本必然漂移（历史教训见 MULTI_PLATFORM.md）。
 - **行尾**：仓库一律 LF（`.gitattributes` 管辖）。Windows 上 clone 后如果 `git status` 出现大范围假修改，先查 `git config core.autocrlf`——应为 `false`（或 `input`），不要设为 `true`。
 - **三条 workflow 的路径过滤**：改 `apps/workbench/**` 只触发 workbench 那两条，改 `apps/android/**` 只触发 android / desktop——都是有意设计，各端额度不互相烧。改 `shared/**` 与 `tools/**` 则多条会跑，因为契约与脚本是共用的。
