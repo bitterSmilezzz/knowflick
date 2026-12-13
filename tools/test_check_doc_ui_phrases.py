@@ -73,6 +73,48 @@ class DetectionTest(unittest.TestCase):
         self.assertEqual(self.check("断言「揭示答案 → 四档评分」"), [])
 
 
+class EmptyScanTest(unittest.TestCase):
+    """扫描根失效时必须报错，不能报「都能在代码里找到」。
+
+    2026-12-13 实测：移走 apps/workbench/src 与 apps/workbench-go 后，
+    button_labels() 返回 0（正常 587），而文档里所有「按钮「X」」断言照旧通过，
+    守卫打印「都能在代码里找到」并 exit 0。那时它**不在** check_empty_scan_guards
+    的名单里——名单只登实测过的，所以盲区就是这样形成的。
+    """
+
+    def test_no_labels_is_an_error_not_a_pass(self):
+        original = dp.button_labels
+        original_docs = dp.DOCS
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "CLAIM.md"
+            doc.write_text("点**按钮「不存在的按钮」**继续。", encoding="utf-8")
+            dp.button_labels = lambda: set()
+            dp.DOCS = [doc]
+            try:
+                issues = dp.problems()
+            finally:
+                dp.button_labels = original
+                dp.DOCS = original_docs
+        self.assertTrue(issues, "取到 0 个标签时 problems() 必须报错")
+        self.assertIn("扫描根失效", issues[0])
+
+    def test_real_label_makes_the_same_doc_pass(self):
+        """同一个文档，标签存在时应当通过——否则下限会变成无差别报错。"""
+        original = dp.button_labels
+        original_docs = dp.DOCS
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "CLAIM.md"
+            doc.write_text("点**按钮「不存在的按钮」**继续。", encoding="utf-8")
+            dp.button_labels = lambda: {"不存在的按钮"}
+            dp.DOCS = [doc]
+            try:
+                issues = dp.problems()
+            finally:
+                dp.button_labels = original
+                dp.DOCS = original_docs
+        self.assertEqual(issues, [])
+
+
 class RealRepoTest(unittest.TestCase):
     def test_repo_is_clean(self):
         self.assertEqual(dp.problems(), [])

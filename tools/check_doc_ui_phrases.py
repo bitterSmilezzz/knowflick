@@ -59,6 +59,13 @@ def button_labels() -> set[str]:
 
 def problems() -> list[str]:
     source = button_labels()
+    # 扫描根失效时必须报错（2026-12-13 实测）：移走 apps/workbench/src 与
+    # apps/workbench-go 后，button_labels() 返回 **0** 个标签，而文档里所有
+    # 「按钮「X」」断言照旧全部「找得到」——守卫打印「都能在代码里找到」并退出 0。
+    # 正常环境是 587 个，所以「0」与「587」这两种读数它都当通过：这就是恒绿。
+    # 它也因此一直没进 check_empty_scan_guards 的名单（那份名单只登实测过的）。
+    if not source:
+        return ["扫描源码后一个界面文案都没取到——扫描根失效时这条守卫会恒绿，先查路径"]
     issues = []
     for doc in DOCS:
         if not doc.is_file():

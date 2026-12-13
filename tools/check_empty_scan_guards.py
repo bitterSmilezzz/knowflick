@@ -41,6 +41,12 @@ SOURCE_DEPENDENT = (
     "check_destructive_confirm.py",
     "check_no_cookie_jar.py",
     "check_no_auto_update.py",
+    # 2026-12-13 补：把 apps/workbench/src 与 apps/workbench-go 移走后，
+    # 它的 button_labels() 取到 **0** 个标签（正常是 587），而文档里所有
+    # 「按钮「X」」断言照旧「找得到」，于是打印「都能在代码里找到」并退出 0。
+    # **它一直没进这份名单**——名单只登实测过的，这就是盲区的形成方式：
+    # 做这类探测时不要只看名单里的，要把所有扫源码的守卫都试一遍。
+    "check_doc_ui_phrases.py",
 )
 
 
