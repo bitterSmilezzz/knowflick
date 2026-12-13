@@ -238,15 +238,18 @@ func (l *Library) GraphNeighbors(ctx context.Context, noteID string, limit int, 
 	// 排序稳定：按 kind 再按 id，避免每次刷新顺序抖动。
 	sortGraphNodes(kept)
 	result.Nodes = kept
-	// 边只保留两端都在返回集合里的：半截边在图上是个断头。
-	present := make(map[string]bool, len(kept))
-	for _, node := range kept {
-		present[node.ID] = true
-	}
+	// 边与节点同源：Edges 只从 kept 逐条生成，所以每条边的 To 都在 Nodes 里，
+	// 截断时不会留下「源在集合内、目标已被截掉」的断头边。
+	//
+	// **2026-12-14 清理**：这里此前建过一个 present map，注释写着「边只保留两端都在
+	// 返回集合里的」，但代码紧接着就 `_ = present` 丢掉，然后无条件 append——
+	// 注释描述的逻辑从来没实现。核对数据流后确认：kept 由 neighbors 过滤而来，
+	// neighbors 只含被引用/同标签的**其他**笔记，不含 noteID 本身；边也只遍历 kept，
+	// 因此 present 恒为满集，写不写都不改变结果——它是死代码，不是缺失的过滤。
+	// 删掉它而不是补一个恒真判断，避免下一个人以为这里真在做过滤。
 	for _, node := range kept {
 		result.Edges = append(result.Edges, GraphEdge{From: noteID, To: node.ID, Kind: node.Kind})
 	}
-	_ = present
 	return result, nil
 }
 

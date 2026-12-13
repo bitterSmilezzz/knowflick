@@ -137,6 +137,46 @@ func TestGraphTruncatesWithExplicitCount(t *testing.T) {
 	}
 }
 
+// 不变量：返回的每条边，两端都必须在 Nodes 里（截断时也不留断头边）。
+//
+// 2026-12-14 查过这段代码：曾经有个 present map 配着「边只保留两端都在集合里的」
+// 的注释，但 map 建完就被 `_ = present` 丢掉、边无条件 append——注释描述的逻辑
+// 从未实现。核对数据流后确认它**不是缺失的过滤而是死代码**：Edges 只从 kept 生成，
+// kept 由 neighbors 过滤而来且不含源节点本身，所以两端必然都在集合里。
+// 于是删掉了死代码，保留这条用例来钉住这个不变量——将来若有人改成
+// 「一次查询拿全部边、再按节点裁剪」，这里会先红。
+func TestGraphTruncationLeavesNoDanglingEdges(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := t.Context()
+	for i := 0; i < 12; i++ {
+		id := "note-fan-" + strings.Repeat("y", i+1)
+		if _, err := lib.db.ExecContext(ctx,
+			"INSERT INTO notes (id,title,body_md,current_revision,created_at,updated_at) VALUES (?,?,?,1,?,?)",
+			id, "扇"+id, "引："+graphRefPrefix+"note-active", 1, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := lib.GraphNeighbors(ctx, "note-active", 5, GraphFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Edges) == 0 {
+		t.Fatal("应当有边；没有边说明这个用例没覆盖到要验的场景")
+	}
+	present := map[string]bool{"note-active": true}
+	for _, n := range result.Nodes {
+		present[n.ID] = true
+	}
+	for _, e := range result.Edges {
+		if !present[e.From] {
+			t.Fatalf("边的源节点 %q 不在返回集合里（断头边）", e.From)
+		}
+		if !present[e.To] {
+			t.Fatalf("边的目标 %q 不在返回集合里（断头边）——图渲染会取不到节点", e.To)
+		}
+	}
+}
+
 // 已删除的目标不连边（悬空边点开是空的）。
 func TestGraphSkipsDeletedTargets(t *testing.T) {
 	lib, _ := newDocumentLibrary(t)
