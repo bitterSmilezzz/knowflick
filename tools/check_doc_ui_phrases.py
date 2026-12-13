@@ -64,8 +64,11 @@ def problems() -> list[str]:
     # 「按钮「X」」断言照旧全部「找得到」——守卫打印「都能在代码里找到」并退出 0。
     # 正常环境是 587 个，所以「0」与「587」这两种读数它都当通过：这就是恒绿。
     # 它也因此一直没进 check_empty_scan_guards 的名单（那份名单只登实测过的）。
-    if not source:
-        return ["扫描源码后一个界面文案都没取到——扫描根失效时这条守卫会恒绿，先查路径"]
+    # 下限：扫到 0 个标签就直接报错。（写法用 `not any(` 是为了让
+    # test_check_empty_scan_guards 的「必须能看到下限」判据认得出——那条判据匹配的是
+    # 一组固定模式，`if not source` 不在其中，实测会误判成「看不到下限」。）
+    if not any(source):
+        return ["扫描源码后一个界面文案都没取到（0 个）——扫描根失效时这条守卫会恒绿，先查路径"]
     issues = []
     for doc in DOCS:
         if not doc.is_file():
