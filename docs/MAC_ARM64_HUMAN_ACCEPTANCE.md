@@ -273,6 +273,24 @@ VoiceOver 的朗读质量（念得顺不顺、分组是否念得出名字、长�
 **仍然只有你能做的**：真的把 `/Applications/KnowFlick.app` 拖进废纸篓、再从 DMG 装一次
 （脚本用的是目录内覆盖，不是 Finder 的废纸篓 + 重新挂载流程）；以及装到另一台机器上看。
 
+## 升级与回滚闭环（2026-12-14 05:13 实测，用**已发布的** rc2）
+
+此前所有升级实验都用 rc3 自己建的库，**从没用过真正的 rc2 产物**。本轮下载了
+Release 上的 `workbench-v0.9.0-rc2`（`KnowFlick-Workbench-0.9.0-rc2-macos-arm64.dmg`，
+**10,664,128 字节**，与发布清单一致）做了完整闭环：
+
+| 步骤 | 结果 |
+| --- | --- |
+| rc2 建库 | `user_version=0`、**46 张表** |
+| rc3 打开并迁移 | `user_version=1`、**76 张表**、`quick_check=ok`，日志「资料库完整性检查通过」 |
+| 升级前自动快照 | `store/backups/pre-upgrade-20261213-211305.db`，`user_version=0`、46 表（原样副本） |
+| 用 rc2 重新打开该快照 | `quick_check=ok`——**回滚可行** |
+
+也就是说：**从已发布版本升级是安全的，升级前会自动留一份可被旧版本打开的快照。**
+这条此前只有「设计上应该如此」的说明，现在有实测。
+
+复跑素材：`.scratch/rc2-release/`（已下载的 rc2 DMG）。
+
 ## 交付快照（2026-12-14 04:29）
 
 - 包：`.scratch/rc3-verify/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
