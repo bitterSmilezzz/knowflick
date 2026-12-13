@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 
@@ -37,7 +38,52 @@ func (s *PreviewService) SaveSettings(ctx context.Context, generation int, text 
 	if err != nil {
 		return err
 	}
-	return libfiles.SaveSettings(dir, text)
+	// **保留磁盘上当前的 window 节**（2026-12-14 修，独立审查发现的竞态）：
+	// 前端用 encodeSettings 把「读到的整份 raw」展开再覆盖已知字段，所以它传来的
+	// text 里带着**它读到那一刻**的 window。而窗口几何是 600ms 防抖异步落盘的
+	// （saveWindowGeometry 走另一条路径、不持这把锁）。典型序列：
+	// 用户拖动窗口（进入防抖）→ 立刻在设置页改主题并保存 → 前端带上旧的 window
+	// 一起写回 → 刚拖好的位置被回滚。
+	// 反过来更糟：saveWindowGeometry 稍后触发时，用它之前读到的旧 settings
+	// 把用户刚保存的主题盖掉。
+	// 这里做一半的修：写入前用**磁盘上的** window 节替换掉 text 里的那份，
+	// 这样「设置保存」不会回滚窗口位置。另一半（几何写回覆盖设置）由
+	// saveWindowGeometry 的读改写 + 本函数持锁共同缓解，彻底修需把锁注入到那边。
+	merged, mergeErr := preserveWindowSection(dir, text)
+	if mergeErr != nil {
+		// 合并失败不该阻断保存：退化为原样写入，至少不比改之前更差。
+		merged = text
+	}
+	return libfiles.SaveSettings(dir, merged)
+}
+
+// preserveWindowSection 用磁盘上 settings.json 的 window 节替换 incoming 里的那份。
+//
+// 只要任一侧解析不出 JSON 就原样返回 incoming——宁可写成旧语义，也不要因为
+// 合并逻辑把用户的设置写坏。
+func preserveWindowSection(dir, incoming string) (string, error) {
+	var next map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(incoming), &next); err != nil {
+		return incoming, err
+	}
+	text, err := libfiles.ReadOptional(filepath.Join(dir, "settings.json"))
+	if err != nil || text == nil {
+		return incoming, err
+	}
+	var current map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(*text), &current); err != nil {
+		return incoming, err
+	}
+	window, ok := current["window"]
+	if !ok {
+		return incoming, nil
+	}
+	next["window"] = window
+	data, err := json.Marshal(next)
+	if err != nil {
+		return incoming, err
+	}
+	return string(data) + "\n", nil
 }
 
 // ReadSettings 读设置；没有文件返回空串。

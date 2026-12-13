@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"knowflick.local/workbench-go/internal/libfiles"
 	"knowflick.local/workbench-go/internal/library"
 
 	"knowflick.local/workbench-go/internal/creds"
@@ -109,5 +111,57 @@ func TestAPIKeyIsPrivateAndSignatureTracksContent(t *testing.T) {
 	}
 	if strings.Split(second, "|")[2] == "settings.json:-" {
 		t.Fatalf("settings fingerprint missing: %q", second)
+	}
+}
+
+// 保存设置时不能把窗口几何回滚成「前端读到那一刻」的旧值。
+//
+// 2026-12-14（独立审查发现的竞态）：前端 encodeSettings 会把从磁盘读到的整份 raw
+// 展开再覆盖已知字段，所以它传来的 text 里带着旧的 window 节；而窗口几何是 600ms
+// 防抖异步落盘的。用户拖动窗口后立刻改主题并保存，就会把刚拖好的位置写回旧值。
+//
+// 修法：PreviewService.SaveSettings 写入前用**磁盘上的** window 节替换 incoming 里那份。
+func TestSaveSettingsPreservesDiskWindowSection(t *testing.T) {
+	dir := t.TempDir()
+	// 磁盘上先有一份「窗口已拖到新位置」的设置。
+	if err := libfiles.SaveSettings(dir, `{"paperTheme":"light","window":{"x":700,"y":400,"width":1200,"height":800}}`); err != nil {
+		t.Fatal(err)
+	}
+	// 前端带着旧的窗口位置来保存主题。
+	incoming := `{"paperTheme":"dark","window":{"x":10,"y":20,"width":800,"height":600}}`
+	merged, err := preserveWindowSection(dir, incoming)
+	if err != nil {
+		t.Fatalf("合并失败：%v", err)
+	}
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(merged), &got); err != nil {
+		t.Fatalf("合并结果不是合法 JSON：%v", err)
+	}
+	var window struct{ X, Y, Width, Height int }
+	if err := json.Unmarshal(got["window"], &window); err != nil {
+		t.Fatal(err)
+	}
+	if window.X != 700 || window.Y != 400 {
+		t.Fatalf("窗口位置被回滚了：得到 x=%d y=%d，磁盘上是 700/400", window.X, window.Y)
+	}
+	// 前端编辑的字段仍要生效。
+	if string(got["paperTheme"]) != `"dark"` {
+		t.Fatalf("用户改的主题没写进去：%s", got["paperTheme"])
+	}
+}
+
+// 磁盘上没有 window 节时，不能凭空造一个，也不能改坏传入内容。
+func TestSaveSettingsWithoutDiskWindowKeepsIncoming(t *testing.T) {
+	dir := t.TempDir()
+	if err := libfiles.SaveSettings(dir, `{"paperTheme":"light"}`); err != nil {
+		t.Fatal(err)
+	}
+	incoming := `{"paperTheme":"dark"}`
+	merged, err := preserveWindowSection(dir, incoming)
+	if err != nil {
+		t.Fatalf("合并失败：%v", err)
+	}
+	if strings.Contains(merged, "window") {
+		t.Fatalf("磁盘上没有 window 节，不该凭空造一个：%s", merged)
 	}
 }

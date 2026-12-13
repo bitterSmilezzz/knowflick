@@ -418,18 +418,18 @@ func artifactDeletedValue(deleted bool) int {
 
 // cardUpdatedAtForRestore 决定恢复卡片时 updated_at 写什么。
 //
-// **2026-12-14 说明（独立审查发现，未彻底修）**：cards 表的 columnList 里没有
-// updated_at，所以**正常保存路径完全不维护这一列**——它只会拿到 schema 默认值。
-// schema.go 却为它建了索引 idx_cards_updated，那个「按更新时间排序」的意图
-// 其实从未生效。
+// **2026-12-14 复查后的准确结论**：cards.updated_at 是**死列**，不需要维护。
+// 证据：`columnList` 里没有它（所以正常保存路径从不写），`cards` 的所有查询
+// （`cards.go:83/110`、`deleted.go:16/31`）都按 `created_at` 排序，
+// **没有任何一处读 updated_at**；备份走 `cards.Card` 结构体的 JSON，结构体也没有这一列。
+// schema.go 为它建的 `idx_cards_updated` 因此也是死索引。
 //
-// 恢复时原先写的是 card.CreatedAt，等于用一个语义不同的时间冒充 updated_at，
-// 会让「恢复后的库」与「原库」在这一列上永久分叉。这里改成优先用 edited_at
-// （更接近「最后一次改动」的语义），没有再退回 CreatedAt——至少不再假装它是更新时刻。
+// 所以正确做法不是「补上维护逻辑」，而是不要在恢复时用一个语义不同的时间冒充它。
+// 这里优先用 editedAt（更接近「最后一次改动」），没有再退回 CreatedAt。
 //
-// 彻底修需要：Card 加 UpdatedAt 字段、columnList 与三处 scan 同步加列、保存路径写 now。
-// 那会动到跨语言行格式（注释写明「与 Rust 的列顺序一致，按下标取值」），
-// 属于需要单独验证的改动，不在发布前夜做。
+// 若要彻底清理：删列或删索引属对外 schema 的破坏性变更，要按迁移规程走，
+// 不在发布前夜做。上一版注释写的「那个按更新时间排序的意图从未生效」不够准确——
+// 不是意图未生效，是**根本没有这个意图**。
 func cardUpdatedAtForRestore(card cards.Card) int64 {
 	if card.EditedAt != nil {
 		return *card.EditedAt
