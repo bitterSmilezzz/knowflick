@@ -1,0 +1,99 @@
+package library
+
+import (
+	"context"
+	"testing"
+
+	"knowflick.local/workbench-go/internal/materials"
+)
+
+// 非内容字段的改动也必须推进同步版本。
+//
+// 2026-12-14（独立审查 H1）：Upsert 只在 title/body 变化时才推进 sync_state，
+// touchSyncStateTx 深藏在 afterContentChange 里。于是「只取消收藏 / 只置顶 /
+// 只归档 / 只换笔记本」时 UPDATE 已提交、local_seq 不动——界面显示同步成功，
+// 另一台机器永远收不到，且该实体此后若无内容变更就永远不会被推出去。
+func TestNoteMetadataChangeAdvancesSyncRevision(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := context.Background()
+	n, err := lib.get(ctx, "note-active")
+	if err != nil || n == nil {
+		t.Fatalf("读夹具笔记: %v", err)
+	}
+	before := syncRevisionOf(t, lib, "note", "note-active")
+
+	// 只改收藏，正文与标题都不动。
+	n.Favorite = !n.Favorite
+	if _, err := lib.Upsert(ctx, *n, n.Revision, 1000); err != nil {
+		t.Fatalf("写笔记: %v", err)
+	}
+	after := syncRevisionOf(t, lib, "note", "note-active")
+
+	if after <= before {
+		t.Fatalf("只改收藏也必须推进同步版本（之前 %d、之后 %d）——"+
+			"否则另一端永远收不到这次改动", before, after)
+	}
+}
+
+// 改标签也必须推进同步版本。
+func TestSetNoteTagsAdvancesSyncRevision(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := context.Background()
+	before := syncRevisionOf(t, lib, "note", "note-active")
+	if _, err := lib.SetNoteTags(ctx, "note-active", []string{"周会"}, 1000); err != nil {
+		t.Fatalf("写标签: %v", err)
+	}
+	after := syncRevisionOf(t, lib, "note", "note-active")
+	if after <= before {
+		t.Fatalf("改标签也必须推进同步版本（之前 %d、之后 %d）", before, after)
+	}
+}
+
+// 素材的编辑与删除都必须进同步状态；删除要留墓碑。
+func TestMaterialWritesAdvanceSyncRevision(t *testing.T) {
+	lib, _ := newWritable(t)
+	ctx := context.Background()
+	id, err := lib.UpsertMaterial(ctx, materials.Material{
+		ID: "mat-sync", Title: "素材", RawText: "正文", InboxStatus: "inbox", MetadataJSON: "{}",
+	})
+	if err != nil {
+		t.Fatalf("写素材: %v", err)
+	}
+	created := syncRevisionOf(t, lib, "material", id)
+
+	// 再写一次：同步版本要前进。
+	if _, err := lib.UpsertMaterial(ctx, materials.Material{
+		ID: id, Title: "素材改过", RawText: "正文", InboxStatus: "inbox", MetadataJSON: "{}",
+	}); err != nil {
+		t.Fatalf("再写素材: %v", err)
+	}
+	updated := syncRevisionOf(t, lib, "material", id)
+	if updated <= created {
+		t.Fatalf("素材编辑必须推进同步版本（之前 %d、之后 %d）", created, updated)
+	}
+
+	// 删除：必须留墓碑，否则另一端收不到。
+	if _, err := lib.DeleteMaterial(ctx, id, 2000); err != nil {
+		t.Fatalf("删素材: %v", err)
+	}
+	var deletedAt *int64
+	if err := lib.db.QueryRowContext(ctx,
+		"SELECT deleted_at FROM sync_state WHERE entity_kind='material' AND entity_id=?", id).Scan(&deletedAt); err != nil {
+		t.Fatalf("删素材后应有 sync_state 行: %v", err)
+	}
+	if deletedAt == nil {
+		t.Fatal("删素材必须留墓碑，否则另一端永远收不到「被删了」，删除会在两台机器之间还魂")
+	}
+}
+
+// syncRevisionOf 读某实体当前的同步版本；没有行时返回 0。
+func syncRevisionOf(t *testing.T, lib *Library, kind, id string) int64 {
+	t.Helper()
+	var rev int64
+	err := lib.db.QueryRowContext(context.Background(),
+		"SELECT revision FROM sync_state WHERE entity_kind=? AND entity_id=?", kind, id).Scan(&rev)
+	if err != nil {
+		return 0
+	}
+	return rev
+}

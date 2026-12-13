@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -111,6 +112,11 @@ func (l *Library) UpsertMaterial(ctx context.Context, material materials.Materia
 		"SELECT id, title, raw_text, COALESCE(source_url, '') FROM materials WHERE id = ?", material.ID); err != nil {
 		return "", errtext.Wrap("保存素材索引失败", err)
 	}
+	// 素材是已纳入同步的实体，写入必须推进同步版本（2026-12-14 修）：
+	// 原来只写 materials 与 fts 就 Commit，另一端收不到这次编辑。
+	if err := touchSyncStateTx(ctx, tx, "material", material.ID, time.Now().UnixMilli()); err != nil {
+		return "", errtext.Wrap("推进同步版本失败", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return "", errtext.Wrap("保存素材失败", err)
 	}
@@ -167,6 +173,11 @@ func (l *Library) DeleteMaterial(ctx context.Context, id string, now int64) (boo
 	if _, err := tx.ExecContext(ctx, "DELETE FROM fts_materials WHERE material_id = ?", id); err != nil {
 		return false, errtext.Wrap("清理素材索引失败", err)
 	}
+	// 墓碑必须在同一事务里写（2026-12-14 修）：只置 is_deleted 而不记同步状态，
+	// 另一端永远收不到「这条素材被删了」——用户会看到删了还在，再同步还可能反向推回来。
+	if err := markDeletedTx(ctx, tx, "material", id, now); err != nil {
+		return false, errtext.Wrap("记录素材删除失败", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return false, errtext.Wrap("删除素材失败", err)
 	}
@@ -205,6 +216,12 @@ func (l *Library) UndeleteMaterial(ctx context.Context, id string, now int64) (b
 	if _, err := tx.ExecContext(ctx, "INSERT INTO fts_materials (material_id, title, raw_text, source_url) "+
 		"SELECT id, title, raw_text, COALESCE(source_url, '') FROM materials WHERE id = ?", id); err != nil {
 		return false, errtext.Wrap("恢复素材索引失败", err)
+	}
+	// 恢复也要推进同步并**清掉墓碑**（2026-12-14 修）：只清本机 is_deleted，
+	// 另一端看到的还是「已删除」，恢复了也不传播；版本仍要推进，
+	// 否则另一端看到「同一版本但墓碑没了」无法判断该不该跟着恢复。
+	if err := clearDeletedTx(ctx, tx, "material", id, now); err != nil {
+		return false, errtext.Wrap("清除素材删除标记失败", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return false, errtext.Wrap("恢复素材失败", err)

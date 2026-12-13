@@ -104,6 +104,12 @@ func (l *Library) Upsert(ctx context.Context, note Note, baseRevision, now int64
 		if err := afterContentChange(ctx, tx, note, next, now); err != nil {
 			return SaveOutcome{}, err
 		}
+	} else {
+		// 内容没变，但地图上的字段（pinned/favorite/notebook/archived/exclude）可能变了：
+		// 同步版本仍要推进，否则另一端收不到这次改动。
+		if err := touchSyncStateTx(ctx, tx, "note", note.ID, now); err != nil {
+			return SaveOutcome{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return SaveOutcome{}, err

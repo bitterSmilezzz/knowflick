@@ -332,6 +332,14 @@ func (l *Library) SetNoteTags(ctx context.Context, noteID string, paths []string
 		"UPDATE notes SET tags_json = ?, updated_at = ? WHERE id = ?", string(encoded), now, noteID); err != nil {
 		return 0, errtext.Wrap("写入标签兼容字段失败", err)
 	}
+	// **标签变更也要推进同步版本**（2026-12-14 修，独立审查发现）：
+	// 原来写完 note_tags 与 tags_json 就直接 Commit，sync_state 不动——
+	// 于是「改标签」在界面上显示同步成功，另一台机器永远收不到。
+	// sync_state.go 的注释本就写着「各写入路径（Upsert / Delete / SetNoteTags /
+	// 建属性…）在同一事务里调它」，这里是漏掉的调用点之一。
+	if err := touchSyncStateTx(ctx, tx, "note", noteID, now); err != nil {
+		return 0, errtext.Wrap("推进同步版本失败", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, errtext.Wrap("保存标签失败", err)
 	}
