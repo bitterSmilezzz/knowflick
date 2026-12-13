@@ -65,6 +65,11 @@ func (s *PreviewService) toggleCapsule() error {
 				window.Hide()
 			})
 			s.capsuleWindow = window
+			// **必须显式 Show**（2026-12-13 实测缺陷）：新窗口创建后不会自己出现，
+			// 而这里原来直接 return——于是**用户第一次按 ⌥Space 毫无反应**，
+			// 要按第二次才走到下面的 Show 分支。首次使用就失灵，正是最容易被当成
+			// 「这个功能坏了」的地方。
+			window.Show()
 			return
 		}
 		if s.capsuleWindow.IsVisible() {
