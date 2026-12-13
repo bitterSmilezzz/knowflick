@@ -47,8 +47,30 @@ func (s *PreviewService) CopyBackupToDirectory(ctx context.Context, targetDir, a
 	}
 	fileName := fmt.Sprintf("knowflick-backup-%s-%02d.kfbackup", date, seq)
 	out := filepath.Join(targetDir, fileName)
-	if err := os.WriteFile(out, archiveBytes, 0o644); err != nil {
+	// **原子写**（2026-12-14 修，独立审查发现）：原来直接 os.WriteFile 到最终文件名，
+	// 磁盘满 / 进程被杀 / 断电时会留下一个**叫完整名字的残缺 .kfbackup**，
+	// 而 sidecar 还没写——用户按文件名判断「这是今天的备份」，实际打不开。
+	// 仓里 card_export.go 早就是 CreateTemp + Sync + Rename，这里没对齐。
+	// 先写临时文件再改名：改名是原子的，读者只会看到「不存在」或「完整」。
+	tmp, err := os.CreateTemp(targetDir, ".knowflick-backup-*.tmp")
+	if err != nil {
+		return BackupCopyResult{}, errtext.Wrap("无法创建备份临时文件", err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName) // 成功改名后这一步是空操作
+	if _, err := tmp.Write(archiveBytes); err != nil {
+		tmp.Close()
 		return BackupCopyResult{}, errtext.Wrap("备份写入失败", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return BackupCopyResult{}, errtext.Wrap("备份没有写完整", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return BackupCopyResult{}, errtext.Wrap("备份没有写完整", err)
+	}
+	if err := os.Rename(tmpName, out); err != nil {
+		return BackupCopyResult{}, errtext.Wrap("备份保存失败", err)
 	}
 	digest := sha256.Sum256(archiveBytes)
 	hexDigest := hex.EncodeToString(digest[:])

@@ -741,9 +741,22 @@ func migrateSchema(ctx context.Context, db execQuerier) error {
 		return err
 	}
 	if !hadProvider {
-		// Rust 这里忽略错误：列已存在时重复 ALTER 会失败，属于预期分支。
-		_, _ = db.ExecContext(ctx, "ALTER TABLE card_embeddings ADD COLUMN provider TEXT NOT NULL DEFAULT ''")
-		_, _ = db.ExecContext(ctx, "ALTER TABLE card_embeddings ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+		// **不要丢弃这里的错误**（2026-12-14 改，独立审查发现）：原来写成
+		// `_, _ = db.ExecContext(...)` 并注释「列已存在时失败属预期」——但上面已经
+		// 用 hasColumn 判过 provider 不存在，所以「列已存在」不是预期分支。
+		// SQLite 的错误不区分原因：磁盘满、库被锁、表被外部改坏都会走到同一个被丢弃
+		// 的分支，迁移照常提交并盖章 user_version，症状随后出现在很远的地方
+		// （某次写向量时 no such column provider），而迁移早已「成功」。
+		// 与旁边的 ensureColumn 对齐：检查过不存在就无条件返回错误。
+		if err := ensureColumn(ctx, db, "card_embeddings", "provider",
+			"ALTER TABLE card_embeddings ADD COLUMN provider TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	// model 与 provider 成对出现：旧库可能只有其中一个（半迁移中断），所以单独判。
+	if err := ensureColumn(ctx, db, "card_embeddings", "model",
+		"ALTER TABLE card_embeddings ADD COLUMN model TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
 	}
 	// 产物证据里的笔记 id 列（R4/D07）。
 	if err := ensureColumn(ctx, db, "artifacts", "source_note_ids",

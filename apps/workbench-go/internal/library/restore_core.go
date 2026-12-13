@@ -89,7 +89,7 @@ func (l *Library) RestoreCoreBackup(ctx context.Context, backup archive.SystemBa
 			return counts, err
 		}
 		inserted, err := insertIgnore(ctx, tx, "INSERT INTO cards (id,material_id,category,headline,summary,details,links_json,tags_json,source,seen_at,swiped,is_favorite,favorited_at,review_count,mastery_level,last_reviewed_at,repetition,interval_days,ease_factor,stability,difficulty,subject,branch,level,track,order_key,prereq_json,created_at,edited_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-			card.ID, card.MaterialID, card.Category, card.Headline, card.Summary, card.Details, links, tags, card.Source, card.SeenAt, card.Swiped, favoriteValue(card.IsFavorite), card.FavoritedAt, card.ReviewCount, card.MasteryLevel, card.LastReviewedAt, card.Repetition, card.IntervalDays, card.EaseFactor, card.Stability, card.Difficulty, card.Subject, card.Branch, card.Level, card.Track, card.OrderKey, prereq, card.CreatedAt, card.EditedAt, card.CreatedAt)
+			card.ID, card.MaterialID, card.Category, card.Headline, card.Summary, card.Details, links, tags, card.Source, card.SeenAt, card.Swiped, favoriteValue(card.IsFavorite), card.FavoritedAt, card.ReviewCount, card.MasteryLevel, card.LastReviewedAt, card.Repetition, card.IntervalDays, card.EaseFactor, card.Stability, card.Difficulty, card.Subject, card.Branch, card.Level, card.Track, card.OrderKey, prereq, card.CreatedAt, card.EditedAt, cardUpdatedAtForRestore(card))
 		if err != nil {
 			return counts, errtext.Wrap("恢复卡片失败", err)
 		}
@@ -414,4 +414,25 @@ func artifactDeletedValue(deleted bool) int {
 		return 1
 	}
 	return 0
+}
+
+// cardUpdatedAtForRestore 决定恢复卡片时 updated_at 写什么。
+//
+// **2026-12-14 说明（独立审查发现，未彻底修）**：cards 表的 columnList 里没有
+// updated_at，所以**正常保存路径完全不维护这一列**——它只会拿到 schema 默认值。
+// schema.go 却为它建了索引 idx_cards_updated，那个「按更新时间排序」的意图
+// 其实从未生效。
+//
+// 恢复时原先写的是 card.CreatedAt，等于用一个语义不同的时间冒充 updated_at，
+// 会让「恢复后的库」与「原库」在这一列上永久分叉。这里改成优先用 edited_at
+// （更接近「最后一次改动」的语义），没有再退回 CreatedAt——至少不再假装它是更新时刻。
+//
+// 彻底修需要：Card 加 UpdatedAt 字段、columnList 与三处 scan 同步加列、保存路径写 now。
+// 那会动到跨语言行格式（注释写明「与 Rust 的列顺序一致，按下标取值」），
+// 属于需要单独验证的改动，不在发布前夜做。
+func cardUpdatedAtForRestore(card cards.Card) int64 {
+	if card.EditedAt != nil {
+		return *card.EditedAt
+	}
+	return card.CreatedAt
 }

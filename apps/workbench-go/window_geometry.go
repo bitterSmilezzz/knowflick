@@ -135,6 +135,17 @@ func loadWindowGeometry(dir string) *windowGeometry {
 
 // saveWindowGeometry 只替换 settings.json 的 window 一节，其余键原样保留。
 //
+// **已知竞态（2026-12-14 独立审查发现，未修）**：这里是「读整份 → 改 window 节 →
+// 整份写回」，而 SettingsService.SaveSettings 是「把渲染进程传来的整份文本写下去」。
+// 两个写入者都做整份覆盖、互不相认，且这条路径**不持 PreviewService.mu**
+// （本函数只有 dir，拿不到那把锁）。典型序列：用户拖动窗口（进入 600ms 防抖）→
+// 立刻在设置页改主题并保存 → 防抖触发，把**拖动前读到的旧 settings** + 新 window 节
+// 写回去，用户刚保存的主题被静默回滚。
+//
+// 彻底修需要把锁或一个 UpdateSettingsSection 回调注入进来，是服务层改动；
+// 或者把窗口状态拆到独立的 window_state.json 与 settings.json 分离。
+// 两者都要单独验证，不在发布前夜做。
+//
 // 文件存在却解析不出来时**放弃写入**：这时候整份重写会把主题、同步地址之类
 // 用户设置一起抹掉，远比「窗口位置没记住」严重。
 func saveWindowGeometry(dir string, geometry windowGeometry) error {
