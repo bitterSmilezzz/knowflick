@@ -312,7 +312,8 @@ Release 上的 `workbench-v0.9.0-rc2`（`KnowFlick-Workbench-0.9.0-rc2-macos-arm
 >
 > 同一轮还查清一件用户体验上的事：**GUI 启动时库并非立刻打开**（`preview.go` 的
 > `s.open` 由前端请求触发）。所以用户装了新版本再退回旧版本时，启动界面**不会当场**
-> 提示「库版本过高」，要等界面请求数据时才报错。逻辑本身正确（`TestFutureSchemaVersionIsRejected`
+> 提示库版本过高（真实错误串是「资料库由更新版本的应用创建…请升级后再打开」），
+> 要等界面请求数据时才报错。逻辑本身正确（`TestFutureSchemaVersionIsRejected`
 > 直接调 `OpenForWrite` 验证过），但提示时机靠后，报障时值得知道这一点。
 
 ## 交付快照（2026-12-14 04:29）
