@@ -16,7 +16,11 @@
 # 对照：Finder 的 AXWindows 是 CFEqual==false 的真窗口，TextEdit 未开窗时是 0 项；
 # CG onScreenOnly 下 KnowFlick=1、TextEdit=0，有分辨力。
 #
-# 不覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判、首启五步闭环。
+# 不覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判。
+#
+# **「首启五步闭环」不在这里，但它也**不是**必须真人**：`tools/verify_firstrun_five_steps.sh`
+# 走真实服务层跑「导入素材 → 转卡 → 取牌堆 → 评分落库 → 导出备份」，2026-12-14 实测 PASS。
+# 原注释把它列进「必须真人」是错的——那会让接手人去做已经能自动验的事。
 #
 # 用法：tools/verify_macos_acceptance.sh [--dmg <路径>] [--reinstall-only]
 # --reinstall-only：在隔离目录重装应用，用安装包内的 CLI 读回同一资料库。
@@ -442,6 +446,7 @@ if [ -n "${SKIPPED:-}" ]; then
 else
   echo "PASS：安装/首启建库、单实例（含屏幕上窗口存在）、跨应用 ⌥Space 唤起 三项自动取证通过"
 fi
-echo "未覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判、首启五步业务闭环"
+echo "未覆盖（必须真人）：通知横幅、Finder 物理拖拽、VoiceOver 朗读、标点挤压眼判"
+echo "（首启五步业务闭环由 tools/verify_firstrun_five_steps.sh 自动验，不在此列）"
 # 有跳过项就退 2：0 必须是「全部可自动项都真的通过」。
 if [ -n "${SKIPPED:-}" ]; then exit 2; fi
