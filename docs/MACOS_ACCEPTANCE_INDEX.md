@@ -3,6 +3,17 @@
 > 目的：让接手的人一眼看到**哪些验收能自己跑、哪些要外部条件**，而不是翻十几份证据文档去拼。
 > 每条都写清「跑什么、要什么前提、证明到什么程度、不能证明什么」。
 
+## 当前交付快照（2026-12-15）
+
+| 项 | 值 |
+| --- | --- |
+| DMG | `.scratch/rc3-head-234/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg` |
+| SHA-256 | `3753e2438fd11b717b817258035d278fcbf191c13e486e1faed65f595c1f1848` |
+| 对应提交 | `047abcf0`（[CI 49350806244](https://github.com/bitterSmilezzz/knowflick/actions/runs/49350806244) 四项全绿） |
+| 打 tag 前 | 若 HEAD 超过 `047abcf0`，需重打 DMG 并更新本表 |
+
+通用命令示例：`./tools/verify_macos_acceptance.sh --dmg .scratch/rc3-head-234/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
+
 ## 一、无需外部条件（本机直接跑）
 
 | 工具 | 命令 | 证明什么 | 不能证明什么 |
