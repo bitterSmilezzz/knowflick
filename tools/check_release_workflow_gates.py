@@ -21,6 +21,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from windows_console import emit  # noqa: E402
+
 RELEASE = ROOT / ".github" / "workflows" / "workbench-release.yml"
 
 REQUIRED = [
@@ -73,14 +76,14 @@ def check(text: str) -> list:
 
 def main() -> int:
     if not RELEASE.is_file():
-        print("::error::读不到 " + str(RELEASE), file=sys.stderr)
+        emit("::error::读不到 " + str(RELEASE), file=sys.stderr)
         return 2
     problems = check(RELEASE.read_text(encoding="utf-8"))
     if problems:
         for problem in problems:
-            print("::error::" + problem, file=sys.stderr)
+            emit("::error::" + problem, file=sys.stderr)
         return 1
-    print("发布 workflow 在上传之前核对了版本同步与 CHANGELOG 分节。")
+    emit("发布 workflow 在上传之前核对了版本同步与 CHANGELOG 分节。")
     return 0
 
 
