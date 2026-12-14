@@ -93,7 +93,18 @@ export function generateCognitiveBriefing(
     })),
   };
 
-  const weekLabel = `第 ${Math.ceil(new Date(now).getDate() / 7)} 周知识洞察`;
+  // **标签写实际回溯的区间，不再说「第 N 周」**（2026-12-14 同 reviewFacts 一处实测缺陷）：
+  // 这里的窗口是「最近 lookbackDays 天」的滚动窗口，跟自然周、跟「本月第几个 7 天块」
+  // 都无关；`ceil(getDate()/7)` 只是把今天的日号除以 7，用户拿去和日历对照必然对不上。
+  const from = new Date(now - windowMs);
+  const to = new Date(now);
+  const sameMonth = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear();
+  const sameYear = from.getFullYear() === to.getFullYear();
+  // 跨年时必须带年份，否则「12月26日–1月2日」会被读成同一年。
+  const span = sameMonth
+    ? `${from.getMonth() + 1}月${from.getDate()}日–${to.getDate()}日`
+    : `${from.getMonth() + 1}月${from.getDate()}日–${to.getMonth() + 1}月${to.getDate()}日`;
+  const weekLabel = (sameYear ? "" : `${from.getFullYear()}年`) + span + "知识洞察";
 
   // 拼装 Markdown 文本
   const mdLines: string[] = [

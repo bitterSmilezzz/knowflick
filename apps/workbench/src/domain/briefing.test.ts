@@ -93,4 +93,23 @@ describe("周期性认知简报算法测试 (固定三板块)", { timeout: 30_00
     expect(briefing.markdown).toContain("OpenViking 架构解析");
     expect(briefing.markdown).toContain("SQLite WAL 机制深入");
   });
+
+  // 简报标题写**实际回溯的区间**（2026-12-14 实测缺陷）：原来用
+  // `第 ${ceil(getDate()/7)} 周知识洞察`，而窗口是「最近 lookbackDays 天」的滚动窗口，
+  // 跟自然周、跟「本月第几个 7 天块」都无关——用户拿标题和日历对照必然对不上。
+  it("简报标题写实际回溯区间而不是「第 N 周」", () => {
+    // 固定时刻 2026-12-14 12:00（周一），默认回溯 7 天 → 12/7 至 12/14。
+    const at = new Date("2026-12-14T12:00:00").getTime();
+    const same = generateCognitiveBriefing([], at);
+    expect(same.weekLabel).toBe("12月7日–14日知识洞察");
+    // 跨月：2026-03-03 回溯 7 天 → 2/24 至 3/3。
+    const crossMonth = generateCognitiveBriefing([], new Date("2026-03-03T12:00:00").getTime());
+    expect(crossMonth.weekLabel).toBe("2月24日–3月3日知识洞察");
+    // 跨年：2026-01-02 回溯 7 天 → 2025/12/26 至 2026/1/2。只说月日会读成同年。
+    const crossYear = generateCognitiveBriefing([], new Date("2026-01-02T12:00:00").getTime());
+    expect(crossYear.weekLabel).toBe("2025年12月26日–1月2日知识洞察");
+    // 自定义回溯天数也要跟着变，不能写死 7。
+    const lookback3 = generateCognitiveBriefing([], new Date("2026-12-14T12:00:00").getTime(), 3);
+    expect(lookback3.weekLabel).toBe("12月11日–14日知识洞察");
+  });
 });

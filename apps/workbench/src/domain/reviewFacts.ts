@@ -37,7 +37,25 @@ export function periodStart(kind: "day" | "week" | "month", now: number): number
 export function periodLabel(kind: "day" | "week" | "month", now: number): string {
   const d = new Date(now);
   if (kind === "day") return `${d.getMonth() + 1}月${d.getDate()}日`;
-  if (kind === "week") return `${d.getMonth() + 1}月第 ${Math.ceil(d.getDate() / 7)} 周`;
+  if (kind === "week") {
+    // **周复盘直接写实际覆盖的区间，不再说「第 N 周」**（2026-12-14 实测缺陷）：
+    // 原来按「本月第几个 7 天块」算（`ceil(getDate()/7)`），与 `periodStart` 的「周一为始」
+    // 根本不是同一段——12/14 会显示「12月第 2 周」而数据是 12/14–12/20；
+    // 11/30 显示「11月第 5 周」而数据跨到 12/6；12/31 显示「12月第 5 周」而数据跨年。
+    // 用户看到的标题必须是**统计的那一段**，所以这里直接给日期区间。
+    // 区间用 `periodStart` 的起点算，与聚合用的 `from` 同一个函数——两边不会再次漂。
+    const start = new Date(periodStart("week", now));
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    const span = (from: Date, to: Date) =>
+      from.getMonth() === to.getMonth()
+        ? `${from.getMonth() + 1}月${from.getDate()}日–${to.getDate()}日`
+        : `${from.getMonth() + 1}月${from.getDate()}日–${to.getMonth() + 1}月${to.getDate()}日`;
+    // 起点在上一年时补年份：跨年那周（如 12/29–1/4）只说「12月29日–1月4日」会读成同年。
+    return start.getFullYear() === end.getFullYear()
+      ? span(start, end)
+      : `${start.getFullYear()}年${span(start, end)}`;
+  }
   return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月`;
 }
 

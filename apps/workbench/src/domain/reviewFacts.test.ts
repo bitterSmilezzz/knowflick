@@ -266,4 +266,39 @@ describe("复盘事实聚合（R4/D03 底座）", () => {
     expect(periodLabel("day", NOW)).toContain("10月25日");
     expect(periodLabel("month", NOW)).toContain("2026 年 10 月");
   });
+
+  // 周复盘标签必须是**实际统计的那一段**（2026-12-14 实测缺陷）：
+  // 原来按「本月第几个 7 天块」（ceil(getDate()/7)）算，而聚合用的是「周一为始」的
+  // periodStart，两者不是同一段。下面五个用例各自钉住一个会出错的形态。
+  it("周标签等于实际覆盖的周一至周日", () => {
+    const at = (iso: string) => new Date(iso + "T12:00:00").getTime();
+    const weekOf = (iso: string) => {
+      const start = new Date(periodStart("week", at(iso)));
+      const end = new Date(start);
+      end.setDate(start.getDate() + 6);
+      return { start, end };
+    };
+    // ① 月内对齐：12/14 是周一。原来显示「12月第 2 周」，而数据是 12/14–12/20。
+    const a = weekOf("2026-12-14");
+    expect(periodLabel("week", at("2026-12-14"))).toBe("12月14日–20日");
+    expect(a.start.getMonth() + 1).toBe(12);
+    expect(a.start.getDate()).toBe(14);
+    // ② 跨月：11/30 那周跨到 12/6。原来显示「11月第 5 周」。
+    expect(periodLabel("week", at("2026-11-30"))).toBe("11月30日–12月6日");
+    // ③ 跨年：12/31 那周跨到次年 1/3，必须带年份，否则会被读成同年。
+    const c = weekOf("2026-12-31");
+    expect(periodLabel("week", at("2026-12-31"))).toBe("2026年12月28日–1月3日");
+    expect(c.end.getFullYear()).not.toBe(c.start.getFullYear());
+    // ④ 1/4 那周起点落在上一年 12/29。
+    expect(periodLabel("week", at("2026-01-04"))).toBe("2025年12月29日–1月4日");
+    // ⑤ 月内但不在月首那块：3/1 那周起于 2/23。
+    expect(periodLabel("week", at("2026-03-01"))).toBe("2月23日–3月1日");
+  });
+
+  it("周标签与聚合用的 from 是同一个起点", () => {
+    // 回归保护：标签与数据范围由同一个 periodStart 算，不允许再各算一套。
+    const now = new Date("2026-12-14T12:00:00").getTime();
+    const from = new Date(periodStart("week", now));
+    expect(periodLabel("week", now)).toContain(`${from.getMonth() + 1}月${from.getDate()}日`);
+  });
 });
