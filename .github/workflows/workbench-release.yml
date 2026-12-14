@@ -166,6 +166,15 @@ jobs:
       - name: 发布档位一致性
         run: python3 tools/check_release_matrix.py
 
+      # 发布时刻再核一遍版本与 CHANGELOG：这两条在 PR 门禁里守着，而**打 tag 走的是
+      # 另一条 workflow**（workbench-release.yml），它此前只跑档位守卫。
+      # 也就是说版本号没同步、或 CHANGELOG 缺本版分节，要到用户打开 Release 页才发现。
+      # 放在上传之前：这里红就等于没发出去，不会留下一个说明不全的公开 Release。
+      - name: 版本与 CHANGELOG 一致性
+        run: |
+          python3 tools/check_version_sync.py
+          python3 tools/check_changelog_entry.py
+
       - name: 校验命名并生成 SHA256SUMS
         env:
           TAG: ${{ inputs.tag || github.ref_name }}

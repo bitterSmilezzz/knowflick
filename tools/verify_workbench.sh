@@ -372,6 +372,11 @@ fi
   # 真要发版时选中项不能是草稿——否则 Release 页会带着「Status: not released」上线。
   python3 tools/check_release_note_is_final.py
   python3 -m unittest discover -s tools -p test_check_release_note_is_final.py
+  # 打 tag 走的是另一条 workflow（workbench-release.yml），它此前只跑档位守卫：
+  # 版本没同步、或 CHANGELOG 缺本版分节，都要到用户打开 Release 页才发现。
+  # 这条守卫钉住「发布链路的上传之前必须自查这两项」。
+  python3 tools/check_release_workflow_gates.py
+  python3 -m unittest discover -s tools -p test_check_release_workflow_gates.py
   # 上传成功后立刻核对来源时，provenance 可能还在传播：`gh attestation verify` 会短暂报
   # 「no attestation found / 404」。可传播的失败有上限重试，权限/网络这类立刻判红——
   # 边界由假 gh 的四个用例钉住，两种变异（全重试 / 全不重试）实测都会报红。

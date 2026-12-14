@@ -52,6 +52,10 @@ on:
       - 'apps/workbench-go/go.sum'
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
+      - 'tools/check_release_workflow_gates.py'
+      - 'tools/test_check_release_workflow_gates.py'
+      # 发布 workflow 本身也要在触发路径里：这道守卫守的就是它。
+      - '.github/workflows/workbench-release.yml'
       # workflow 以 ./ 直接调用的 .sh 必须有可执行位（100644 时 Runner 上直接 126，
       # 而本机发现不了）。2026-12-06 的发布演练暴露过 assemble 脚本缺 x 位。
       - 'tools/check_workflow_exec_bits.py'
@@ -280,6 +284,10 @@ on:
       - 'apps/workbench-go/go.sum'
       - 'tools/check_release_matrix.py'
       - 'tools/test_check_release_matrix.py'
+      - 'tools/check_release_workflow_gates.py'
+      - 'tools/test_check_release_workflow_gates.py'
+      # 发布 workflow 本身也要在触发路径里：这道守卫守的就是它。
+      - '.github/workflows/workbench-release.yml'
       # workflow 以 ./ 直接调用的 .sh 必须有可执行位（100644 时 Runner 上直接 126，
       # 而本机发现不了）。2026-12-06 的发布演练暴露过 assemble 脚本缺 x 位。
       - 'tools/check_workflow_exec_bits.py'
