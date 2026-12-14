@@ -77,6 +77,27 @@ own_instances() {
   done
 }
 
+# shortcut_registration_status <logdir>：读应用自己的按天日志，回答「全局快捷键注册有没有报错」。
+#
+#   failed  = 日志里有「全局快捷键未注册」（`main.go` 注册失败时 `log.Printf` 的那一句）
+#   ok      = 有日志、且没有那一句（负向判据：**只有失败才写**）
+#   unknown = 找不到日志——「没读到」不等于「没失败」，必须单独一种状态
+#
+# 为什么单列出来（2026-12-15）：上一版的标准输出直接写「可自动的部分已核：应用日志里没有
+# 『全局快捷键未注册』→ 注册本身是成功的」，而脚本**从不打开任何日志**——那是一条没验过的
+# 结论，正是本仓明令禁止的伪证据（「判据要能覆盖目标」）。现在这句话的依据由本函数给出，
+# 自检用三个方向的日志夹具钉住它。
+shortcut_registration_status() {
+  local dir="$1" newest
+  newest="$(ls -t "${dir}"/knowflick-*.log 2>/dev/null | head -1 || true)"
+  [ -n "${newest}" ] || { printf 'unknown\n'; return 0; }
+  if grep -q "全局快捷键未注册" "${newest}" 2>/dev/null; then
+    printf 'failed\n'
+  else
+    printf 'ok\n'
+  fi
+}
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DMG=""
 REINSTALL_ONLY=0
@@ -404,32 +425,38 @@ if [ "${FRONT}" = "${BUNDLE}" ]; then echo "FAIL：没能把前台换成别的 A
 # 所以「注入的合成按键驱动不了应用」是**会话/焦点层面**的事实，与锁屏无关，
 # 也不是本应用的快捷键注册问题。这一项只能真人按一次。
 # 不先自检就直接断言「⌥Space 没反应 = 产品坏了」，会把环境限制记成产品缺陷。
+# **两个前提分两个变量**（2026-12-15 更正）：
+#   FINDER_FRONT=1：前台真的是别的 App，「跨应用」这个前提才成立；
+#   SELFCHECK=1：注入的按键真的被系统接收（⌘Space 改得动前台），才有资格去判 ⌥Space。
+# 上一版只有一个 SELFCHECK：Finder 没到前台时也落进「会话不接收注入按键」那个分支，
+# 于是**跳过项被记两次**，还打出一句当时**根本没测过**的结论。没测到的事不写成结论。
+FINDER_FRONT=0
 SELFCHECK=0
 osascript -e 'tell application "Finder" to activate' >/dev/null 2>&1 || true
 # **先确认 Finder 真的到前台了再发键**（2026-12-14 实测）：osascript activate 会静默失败
 # （实测当时前台仍是 Tabbit Browser），于是下面的自检读到另一个 App，判据就失效了。
 # 自检本身不可靠，会把「环境不接收注入按键」错记成「产品没响应」。
 for _ in $(seq 1 10); do
-  [ "$("${AX}" x frontmost 2>/dev/null)" = "com.apple.finder" ] && break
+  [ "$("${AX}" x frontmost 2>/dev/null)" = "com.apple.finder" ] && { FINDER_FRONT=1; break; }
   sleep 0.5
 done
-if [ "$("${AX}" x frontmost 2>/dev/null)" != "com.apple.finder" ]; then
+if [ "${FINDER_FRONT}" -ne 1 ]; then
   echo "SKIP：没能让 Finder 到前台（当前 $("${AX}" x frontmost 2>/dev/null)，osascript activate 静默失效）。" >&2
-  echo "      跨应用 ⌥Space 要求「前台是别的 App」；这个前提没成立，不能据此判定应用。" >&2
+  echo "      跨应用 ⌥Space 要求「前台是别的 App」；前提没成立，本项**什么都没测到**，不据此判定应用。" >&2
   SKIPPED="${SKIPPED} ⌥Space唤起（前台切换失败）"
-  SELFCHECK=0
 else
   sleep 1
   "${TMP}/ax_key" 49 cmd >/dev/null 2>&1 || true   # ⌘Space
   sleep 1
   if [ "$("${AX}" x frontmost)" != "${FRONT}" ]; then SELFCHECK=1; fi
 fi
-if [ "${SELFCHECK}" -ne 1 ]; then
-  echo "SKIP：当前会话不接收注入的全局快捷键（⌘Space 唤不出 Spotlight、⌘Tab 也切不动前台——" >&2
+if [ "${FINDER_FRONT}" -eq 1 ] && [ "${SELFCHECK}" -ne 1 ]; then
+  echo "SKIP：当前会话不接收注入的全局快捷键（自检：前台为 Finder 时发 ⌘Space，前台没有变化——" >&2
   echo "      环境限制，不是本应用缺陷）。解锁态复测同样如此，这一项只能真人按一次。" >&2
   echo "  ⌥Space 唤起这一项必须由真人在真键盘上确认一次：不能记失败，也不能记通过。" >&2
-  SKIPPED="$SKIPPED ⌥Space唤起"
-else
+  SKIPPED="${SKIPPED} ⌥Space唤起（会话不接收注入按键）"
+fi
+if [ "${FINDER_FRONT}" -eq 1 ] && [ "${SELFCHECK}" -eq 1 ]; then
 if ! { cliclick kd:alt && cliclick kp:space && cliclick ku:alt; } >"${TMP}/cliclick.log" 2>&1; then
   cliclick ku:alt >/dev/null 2>&1 || true
   echo "FAIL：发送 ⌥Space 失败：" >&2
@@ -452,14 +479,31 @@ if [ "${CAPSULE}" -ne 1 ]; then
   # 那是系统级 HID 热键注册，**不经过普通事件队列**；而 cliclick 发的是合成事件，
   # Carbon 不会把它当成热键触发。所以「模拟按 ⌥Space 没弹出胶囊」既不是产品缺陷，
   # 也不能反过来当通过——它只是这条自动化路径对这类热键本来就无效。
-  # 结论改记 SKIP，并把可自动的那部分（注册成功与否）写清楚：日志里没有
-  # 「全局快捷键未注册」即注册成功（`main.go` 注册失败时会打印那句）。
-  echo "SKIP：模拟按 ⌥Space 后胶囊没出现，但**这条判据对 Carbon 全局热键无效**——" >&2
-  echo "      Wails 用 RegisterEventHotKey（系统级 HID 热键，不经普通事件队列），合成事件驱动不了它。" >&2
-  echo "      可自动的部分已核：应用日志里没有「全局快捷键未注册」→ 注册本身是成功的。" >&2
-  echo "      首次按键是否真弹出仍需真人按一次（不能记失败，也不能记通过）。" >&2
-  SKIPPED="${SKIPPED} ⌥Space唤起（合成事件对 Carbon 热键无效）"
-  SELFCHECK=0
+  #
+  # 可自动的那部分（注册有没有报错）**必须真去读日志**，不能靠嘴说（2026-12-15 更正）。
+  # 三种状态分开处理：注册失败是真缺陷（FAIL）；日志干净是 SKIP 且说明依据；
+  # 找不到日志是「没核到」，也不能写成「注册成功」。
+  SHORTCUT_STATUS="$(shortcut_registration_status "${TMP}/data/logs")"
+  case "${SHORTCUT_STATUS}" in
+    failed)
+      echo "FAIL：应用日志里有「全局快捷键未注册」——注册本身失败了，⌥Space 在这台机器上唤不出胶囊。" >&2
+      echo "      这不是「合成事件无效」，是真缺陷（日志目录：${TMP}/data/logs）。" >&2
+      exit 1
+      ;;
+    ok)
+      echo "SKIP：模拟按 ⌥Space 后胶囊没出现，但**这条判据对 Carbon 全局热键无效**——" >&2
+      echo "      Wails 用 RegisterEventHotKey（系统级 HID 热键，不经普通事件队列），合成事件驱动不了它。" >&2
+      echo "      已核的另一半：应用日志里没有「全局快捷键未注册」→ 注册本身没报错（负向判据，只有失败才写）。" >&2
+      echo "      首次按键是否真弹出仍需真人按一次（不能记失败，也不能记通过）。" >&2
+      SKIPPED="${SKIPPED} ⌥Space唤起（合成事件对 Carbon 热键无效）"
+      ;;
+    *)
+      echo "SKIP：模拟按 ⌥Space 后胶囊没出现，且**找不到应用日志**（${TMP}/data/logs）——" >&2
+      echo "      注册是否成功无从核对（「没读到」不等于「没失败」）。" >&2
+      echo "      首次按键是否真弹出仍需真人按一次（不能记失败，也不能记通过）。" >&2
+      SKIPPED="${SKIPPED} ⌥Space唤起（无日志可核注册状态）"
+      ;;
+  esac
 fi
 if [ "${CAPSULE}" -eq 1 ]; then
   echo "  ok 前台为 ${FRONT} 时按下 ⌥Space，屏幕上出现第二个窗口（胶囊）"

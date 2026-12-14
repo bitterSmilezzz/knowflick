@@ -11,8 +11,10 @@ TMP 被删之后进程还握着单实例锁，PPID 变成 1，8 小时没人发�
   2. 判据要能在 open -n 改写命令行后仍认得出来（只看环境变量会漏）；
   3. 结束函数必须等到进程真的没了（先 TERM、超时 KILL、再确认）。
 """
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -37,6 +39,23 @@ def extract_functions() -> str:
 
 
 FUNCS = extract_functions()
+
+
+def extract_function(name: str) -> str:
+    """按括号深度抽出脚本里的一个函数（不执行脚本主体）。"""
+    text = SCRIPT.read_text(encoding="utf-8")
+    start = text.index(f"{name}() {{")
+    out = []
+    depth = 0
+    for line in text[start:].splitlines():
+        out.append(line)
+        depth += line.count("{") - line.count("}")
+        if depth == 0 and line.rstrip().endswith("}"):
+            break
+    return "\n".join(out)
+
+
+FUNC_SHORTCUT_STATUS = extract_function("shortcut_registration_status")
 
 
 class CriterionTest(unittest.TestCase):
@@ -228,6 +247,90 @@ class LockedScreenTest(unittest.TestCase):
         marker = 'if [ "${LOCKED:-}" = "1" ]; then'
         self.assertIn(marker, text)
         self.assertNotIn('if [ -n "${LOCKED:-}" ]; then', text)
+
+
+class ShortcutRegistrationStatusTest(unittest.TestCase):
+    """⌥Space 那段的「注册成功」必须以**真的读了日志**为准（2026-12-15 更正）。
+
+    上一版脚本在输出里写「可自动的部分已核：应用日志里没有『全局快捷键未注册』→ 注册本身是
+    成功的」，但它从不打开任何日志——那是一条没验过的结论，属于本仓明令禁止的伪证据。
+    这里用三个方向的日志夹具钉住新函数：失败 → failed、干净 → ok、没有日志 → unknown。
+    """
+
+    def classify(self, logdir) -> str:
+        script = FUNC_SHORTCUT_STATUS + '\nshortcut_registration_status "$1"\n'
+        result = subprocess.run(["/bin/bash", "-c", script, "_", str(logdir)],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def test_failure_line_is_failed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "knowflick-2026-12-15.log").write_text(
+                "2026/12/15 00:00:00 全局快捷键未注册：hotkey already registered\n",
+                encoding="utf-8")
+            self.assertEqual(self.classify(tmp), "failed")
+
+    def test_clean_log_is_ok(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "knowflick-2026-12-15.log").write_text(
+                "2026/12/15 00:00:00 资料库 quick_check=ok\n", encoding="utf-8")
+            self.assertEqual(self.classify(tmp), "ok")
+
+    def test_missing_log_is_unknown_not_ok(self):
+        """没有日志 ≠ 注册成功：那是「没读到」，必须单独记 unknown。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.classify(tmp), "unknown")
+
+    def test_only_newest_log_counts(self):
+        """多份按天日志时只看最新的：旧日志里的一次失败不该永远毒化后续判定。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / "knowflick-2026-12-14.log"
+            new = Path(tmp) / "knowflick-2026-12-15.log"
+            old.write_text("2026/12/14 00:00:00 全局快捷键未注册：旧\n", encoding="utf-8")
+            new.write_text("2026/12/15 00:00:00 资料库 quick_check=ok\n", encoding="utf-8")
+            os.utime(old, (1_700_000_000, 1_700_000_000))
+            os.utime(new, (1_700_000_100, 1_700_000_100))
+            self.assertEqual(self.classify(tmp), "ok")
+
+
+class HotkeySegmentTest(unittest.TestCase):
+    """⌥Space 那一段的两种伪证据：没读日志就说「注册成功」、没测就说「会话不接收按键」。"""
+
+    def test_no_claim_without_reading_log(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('shortcut_registration_status "${TMP}/data/logs"', text,
+                      "注册状态必须从本次启动的隔离数据根下读日志")
+        # 「日志里没有那句」这类结论只能出现在读了日志之后的 ok 分支里。
+        # 上一版把它写死在 echo 里、脚本从不打开文件——那是对外输出伪证据。
+        case = text[text.index('case "${SHORTCUT_STATUS}" in'):]
+        ok_start = case.index("ok)")
+        ok_branch = case[ok_start:case.index(";;", ok_start)]
+        offenders = [line for line in text.splitlines()
+                     if "应用日志里没有" in line
+                     and not line.lstrip().startswith("#")
+                     and line not in ok_branch.splitlines()]
+        self.assertEqual(offenders, [],
+                         "这句结论必须在 shortcut_registration_status 返回 ok 之后才输出")
+
+    def test_registration_failure_is_a_real_failure(self):
+        """日志里有那句就是注册失败——真缺陷，不能混进 SKIP 当成「合成事件无效」。"""
+        text = SCRIPT.read_text(encoding="utf-8")
+        case = text[text.index('case "${SHORTCUT_STATUS}" in'):]
+        case = case[:case.index("esac")]
+        failed = case[case.index("failed)"):case.index(";;")]
+        self.assertIn("exit 1", failed)
+        self.assertNotIn("SKIPPED=", failed)
+
+    def test_session_skip_requires_measured_selfcheck(self):
+        """Finder 没到前台时不能打印「当前会话不接收注入快捷键」——那是没测过的结论。"""
+        lines = SCRIPT.read_text(encoding="utf-8").splitlines()
+        index = next(i for i, l in enumerate(lines)
+                     if "当前会话不接收注入的全局快捷键" in l
+                     and not l.lstrip().startswith("#"))
+        head = "\n".join(lines[max(0, index - 3):index])
+        self.assertIn("FINDER_FRONT", head, "这句结论只在 Finder 真的到前台后才成立")
+        self.assertIn("SELFCHECK", head, "这句结论只在自检真的跑过之后才成立")
 
 
 if __name__ == "__main__":
