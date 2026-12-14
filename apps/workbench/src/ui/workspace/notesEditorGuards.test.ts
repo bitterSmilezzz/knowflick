@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   NoteConflictError,
+  emptyNotesState,
   upsertNote,
   type Note,
   type NotesState,
@@ -13,7 +14,7 @@ import {
 } from "./notesEditorGuards";
 
 function makeIo(seed: Note): { io: SessionIo; state: NotesState } {
-  let state = { notes: [seed], notebooks: [], knowledgeBases: [] } as NotesState;
+  let state = upsertNote(emptyNotesState(), seed, 0, 1).state;
   return {
     state,
     io: {
