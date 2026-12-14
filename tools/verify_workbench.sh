@@ -404,6 +404,13 @@ fi
   # 切 rc3 时只改一处，`npm ci` 会失败或产物元数据错位，而旧守卫要到打 tag 才报。
   python3 tools/check_version_sync.py
   python3 -m unittest discover -s tools -p test_check_version_sync.py
+  # 当前版本必须有自己的 CHANGELOG 分节：rc3 曾有正式发布说明、有 DMG、有 SHA256SUMS，
+  # 而 CHANGELOG 里一条 rc3 都没有（rc1/rc2 都有）。GA_PLAN §7 要求「CHANGELOG 分节」，
+  # 但「有没有写」只能靠人比对两个文件，此前没有任何东西守着。
+  # 判据刻意窄：只对**已有正式说明**的版本要求（草稿不算），且必须锚定 Workbench 前缀
+  # （CHANGELOG 里 mac 与 android 是两条版本序列，裸版本号会互相误中）。
+  python3 tools/check_changelog_entry.py
+  python3 -m unittest discover -s tools -p test_check_changelog_entry.py
   # 可访问性：2026-12-10 复测确认界面内容**确实**对 AX 暴露（此前「读不到」的结论已收回）。
   # 这里只跑**离线**判据自检（打桩探针输出，钉住五种结局：对照失效/无窗口/截断记 SKIP、
   # 真未暴露报红、已暴露通过）。真机那条要 macOS + 已构建 .app + 辅助功能权限，

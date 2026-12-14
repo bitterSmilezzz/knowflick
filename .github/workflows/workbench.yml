@@ -92,6 +92,11 @@ on:
       - 'tools/test_check_shell_marker.py'
       - 'tools/check_version_sync.py'
       - 'tools/test_check_version_sync.py'
+      - 'tools/check_changelog_entry.py'
+      - 'tools/test_check_changelog_entry.py'
+      # CHANGELOG 本身也要在触发路径里：这道守卫守的就是它。只改 CHANGELOG 时云端不跑，
+      # 等于守卫只在「顺手改了别的文件」时才生效——那正是「登记了却不跑」那类假绿。
+      - 'CHANGELOG.md'
       - 'tools/check_acceptance_index.py'
       - 'tools/test_check_acceptance_index.py'
       - 'tools/check_backup_no_walk.py'
@@ -300,6 +305,11 @@ on:
       - 'tools/test_check_shell_marker.py'
       - 'tools/check_version_sync.py'
       - 'tools/test_check_version_sync.py'
+      - 'tools/check_changelog_entry.py'
+      - 'tools/test_check_changelog_entry.py'
+      # CHANGELOG 本身也要在触发路径里：这道守卫守的就是它。只改 CHANGELOG 时云端不跑，
+      # 等于守卫只在「顺手改了别的文件」时才生效——那正是「登记了却不跑」那类假绿。
+      - 'CHANGELOG.md'
       - 'tools/check_acceptance_index.py'
       - 'tools/test_check_acceptance_index.py'
       - 'tools/check_backup_no_walk.py'
