@@ -129,9 +129,11 @@ def main() -> int:
         for problem in problems:
             emit(f"::error::{problem}", file=sys.stderr)
         return 1
-    emit(f"DMG {dmg_mb:.1f} MB、物理占用 {footprint_mb:.0f} MB（均在基线内；"
+    # 分号只写一个：这里原来拼成「均在基线内；；同为 RSS 口径」，多出来那个分号
+    # 会让人以为中间漏了一段说明（2026-12-14 复跑时看到）。
+    emit(f"DMG {dmg_mb:.1f} MB、物理占用 {footprint_mb:.0f} MB（均在基线内）"
          f"；同为 RSS 口径为 {rss_mb:.0f} MB——WebKit 预留的地址空间会计入 RSS，"
-         "与发布记录里的 73 MB 不是同一口径，比较时要说清）")
+         "与发布记录里的 73 MB 不是同一口径，比较时要说清。")
     return 0
 
 
