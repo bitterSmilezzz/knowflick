@@ -20,6 +20,10 @@ git push origin workbench-v0.9.0-rc3
 
 `HEAD`（9672bbee）较 047abcf0 仅文档提交；Release 会按 tag 所指 commit 在 CI 重打包。
 
+## CI 打包因 runner 容量失败时（2026-12-15）
+
+[49359380299](https://github.com/bitterSmilezzz/knowflick/actions/runs/49359380299)：**未编译失败**，而是 macOS arm64 托管 runner 在时限内拿不到槽位（`job was not acquired…`）。可稍后重跑 `gh workflow run workbench-release.yml`，或先用本机备案 DMG 做验收/内部分发。
+
 ## 打 tag 后
 
 1. 核对 Release 附件 DMG SHA
