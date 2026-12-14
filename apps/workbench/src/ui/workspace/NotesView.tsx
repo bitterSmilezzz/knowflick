@@ -45,6 +45,11 @@ import {
   readDraftMirror,
   type SessionIo,
 } from "./noteSession";
+import {
+  flushAllDirtySessions as flushDirtySessionsInMap,
+  flushDirtySessionsForBackup,
+  noteForExport,
+} from "./notesEditorGuards";
 import { registerNotesDraftFlusher } from "./backupCollect";
 import { OCRPanel } from "./OCRPanel";
 import { NoteAliasesPanel } from "./NoteAliasesPanel";
@@ -308,25 +313,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     []
   );
 
-  /**
-   * 把所有未落库的会话冲一遍，返回「是否全部干净」（2026-12-15 审查）。
-   *
-   * 为什么需要：批量替换 / 撤销 / 重做 / 导出备份原先只看当前会话或直接清空
-   * `sessionsRef`。后台还开着别的脏会话时，清空就是**静默丢稿**（只剩 localStorage
-   * 镜像那条恢复线索）；而用列表快照写库会把刚改的内容冲掉。
-   * 冲刷失败的（冲突 / 保存失败）不硬写：返回 false，由调用方如实拒绝。
-   */
-  const flushAllDirtySessions = useCallback(async () => {
-    const dirty = [...sessionsRef.current.values()].filter((s) => s.isDirty);
-    for (const s of dirty) {
-      try {
-        await s.flush();
-      } catch {
-        // 失败原因留在会话相态里（conflict / error），下面按 isDirty 统一判断。
-      }
-    }
-    return [...sessionsRef.current.values()].every((s) => !s.isDirty);
-  }, []);
+  const flushAllDirtySessions = useCallback(
+    () => flushDirtySessionsInMap(sessionsRef.current.values()),
+    [],
+  );
 
   // 笔记内图片的识别面板用它：当前会话的 id 与正文里的图片引用。
   const noteSession = currentSession();
@@ -398,20 +388,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   // 冲刷结果如实上报，保存失败/冲突时回执不得声称「完整备份」。
   useEffect(() => {
     registerNotesDraftFlusher(async () => {
-      // 备份采集读的是库：**所有**脏会话都要先落库，不只是当前打开的那篇。
-      // 只冲当前会话时，后台会话的草稿不会进备份，回执却仍说「完整备份」（2026-12-15 审查）。
-      const dirty = [...sessionsRef.current.values()].filter((s) => s.isDirty);
-      if (dirty.length === 0) return { attempted: false, saved: true };
-      let saved = true;
-      for (const s of dirty) {
-        try {
-          const snap = await s.flush();
-          if (snap.dirty || snap.phase === "error") saved = false;
-        } catch {
-          saved = false;
-        }
-      }
-      return { attempted: true, saved };
+      return flushDirtySessionsForBackup(sessionsRef.current.values());
     });
     return () => registerNotesDraftFlusher(null);
   }, []);
@@ -822,7 +799,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     const session = currentSession();
     const picked = visible
       .filter((n) => batchIds.has(n.id))
-      .map((n) => (session && n.id === session.noteId ? session.effectiveNote() : n));
+      .map((n) => noteForExport(n, n.id === session?.noteId ? session : null));
     if (picked.length === 0) return;
     try {
       const where = await exportNotesBundle(picked);
@@ -1311,8 +1288,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   const exportCurrent = async () => {
     if (!selected) return;
     setViewError("");
-    // 导出的是**用户眼前的内容**：有未保存草稿就导草稿，而不是列表里的旧正文。
-    const target = currentSession()?.effectiveNote() ?? selected;
+    const target = noteForExport(selected, currentSession());
     try {
       const where = await exportNoteMarkdown(target);
       setViewNotice(where ? `已导出 Markdown：${where}` : "已取消导出");
