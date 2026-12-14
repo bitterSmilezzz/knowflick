@@ -28,7 +28,7 @@
 | **无遥测（运行时）** | `python3 tools/verify_no_network_on_start.py --app <解出的 .app>` | 用隔离数据根启动安装包，每秒采样进程实际建立的连接；**实测 20 次采样、零条非回环连接**。先做对照：对已知在监听的进程跑同一命令，测不到就判「观测方法失效」而不是「应用很干净」 | 用户配置模型 / IMAP / WebDAV 之后的连接（那时联网是预期行为）、依赖库内部短连接、流量层面。与上一条是**两种不同证据** |
 | **隐私承诺（结构与自动更新）** | `python3 tools/check_no_auto_update.py` | 打包配置与生产代码里没有更新 feed 键、自动更新依赖（Sparkle / autoUpdater）或广告 SDK；实测扫 835 个文件零命中 | 运行时动态引入、依赖库内部行为、流量层面 |
 | **可访问性：界面是否对 AX 暴露** | `python3 tools/check_ax_content_exposure.py --app <解出的 .app>` | **锁屏机器上这一项必然失败**（窗口会创建但 WebView 不渲染，AX 只有菜单栏）——先解锁再跑。
-先读对照应用（Finder）证明探针有分辨力且观测完整，再读被测应用：**2026-12-10 复测确认界面内容已暴露**（非菜单节点 58–59 个，含 `AXWindow`/`AXWebArea`/`AXButton`/`AXStaticText`；5 个采样点的祖先链都落在 `AXWebArea` 内；界面文案可读出 ≥25 条）。`--app` 必填、只观察自己启动的隔离实例；探针也可单独跑：`tools/ax_probe_macos.swift pid:<PID> axtree`（另有 `selftest`/`hit`/`attrs`/`labels`） | 不证明 VoiceOver 念得顺、也不证明键盘可达性（那两项需真人走查）；对照失效 / 窗口没出现 / 观测被截断一律记 SKIP 而不是通过；节点计数是定性证据，不同版本的绝对值会变 |
+先读对照应用（Finder）证明探针有分辨力且观测完整，再读被测应用：**2026-12-10 复测确认界面内容已暴露**（非菜单节点 58–59 个）；**2026-12-14 在 0.9.0-rc3 上复测为 `nonMenuNodes=78`**（`AXStaticText=17`、`AXButton=16`、`AXCheckBox=5`、`AXGroup=26`），含 `AXWindow`/`AXWebArea`/`AXButton`/`AXStaticText`；界面文案可读出多条。节点数随版本增加（新增同步/设置等元素），**判据是「有没有内容节点」而不是具体数字**。`--app` 必填、只观察自己启动的隔离实例；探针也可单独跑：`tools/ax_probe_macos.swift pid:<PID> axtree`（另有 `selftest`/`hit`/`attrs`/`labels`） | 不证明 VoiceOver 念得顺、也不证明键盘可达性（那两项需真人走查）；对照失效 / 窗口没出现 / 观测被截断一律记 SKIP 而不是通过；节点计数是定性证据，不同版本的绝对值会变 |
 
 ## 二、需要外部条件（有前提才跑）
 
