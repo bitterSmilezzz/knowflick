@@ -50,6 +50,14 @@ gh attestation verify KnowFlick-Workbench-<版本>-macos-arm64.dmg --repo bitter
 
 ## macOS
 
+> **先拖到「应用程序」再打开，不要直接从 DMG 里的副本运行。**
+> DMG 里那个 `Applications` 快捷方式就是干这个用的。直接双击挂载点里的 app 会遇到两个问题：
+> ① 它是**只读挂载点**上的副本，`xattr -dr` 对它的清理不可靠；
+> ② 2026-12-14 实测：给挂载点里的 app 打上隔离属性后运行，日志会出现
+> `sandbox_extension_issue_file_to_process failed … Operation not permitted`。
+> 应用当时仍能启动，但这类报错会让「装好了没有」变得说不清——拖到「应用程序」再放行，
+> 路径和属性都是稳定的。
+
 1. 打开 DMG，把 `KnowFlick.app` 拖进「应用程序」。
 2. 首次打开会被 Gatekeeper 拦下（「无法验证开发者」）。任选其一：
    - 右键（或按住 Control 点击）App →「打开」→ 在弹窗里再点「打开」；
