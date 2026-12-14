@@ -1,0 +1,27 @@
+# 0.9.0-rc3 打 tag 清单（所有者授权后执行）
+
+> 代码与 CI 已就绪；**只有所有者能推 tag**。未明确授权前 agent 不执行 push tag。
+
+## 前提
+
+- 版本：`0.9.0-rc3`（package.json）
+- 门禁 CI：[49350806244](https://github.com/bitterSmilezzz/knowflick/actions/runs/49350806244) 对 `047abcf0` success
+- 本机备案 DMG：`.scratch/rc3-head-234/` · `3753e2438fd11b717b817258035d278fcbf191c13e486e1faed65f595c1f1848`
+
+## 推荐命令（tag 打在已验门禁的提交）
+
+```bash
+git checkout 047abcf03048fc03055acea140c9cd4d46192537
+git tag -a workbench-v0.9.0-rc3 -m "Workbench 0.9.0-rc3 macOS arm64"
+git push origin workbench-v0.9.0-rc3
+```
+
+触发 [workbench-release.yml](../.github/workflows/workbench-release.yml)。
+
+`HEAD`（9672bbee）较 047abcf0 仅文档提交；Release 会按 tag 所指 commit 在 CI 重打包。
+
+## 打 tag 后
+
+1. 核对 Release 附件 DMG SHA
+2. 解锁后跑 verify_macos_acceptance.sh
+3. HANDOFF 真人项仍须人工
