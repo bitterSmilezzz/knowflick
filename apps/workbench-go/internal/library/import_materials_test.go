@@ -62,13 +62,14 @@ func TestSaveImportedMaterialAdvancesSyncState(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO meta (key, value) VALUES ('sync.local_device_id', 'dev-test')"); err != nil {
 		t.Fatal(err)
 	}
-	material := ImportedMaterial{ID: "m-capture", SourceType: "capture", Title: "闪念", RawText: "正文", MetadataJSON: "{}", InboxStatus: "inbox", CreatedAt: 1000, UpdatedAt: 1000}
+	// 与 Capture()/订阅写入一致：无链接是 manual，不是臆造的 "capture"（那会让来源标签守卫误报）。
+	material := ImportedMaterial{ID: "m-import", SourceType: "manual", Title: "闪念", RawText: "正文", MetadataJSON: "{}", InboxStatus: "inbox", CreatedAt: 1000, UpdatedAt: 1000}
 	inserted, err := SaveImportedMaterial(ctx, db, material)
 	if err != nil || !inserted {
 		t.Fatalf("insert: %v %v", inserted, err)
 	}
 	var rev int64
-	if err := db.QueryRow("SELECT revision FROM sync_state WHERE entity_kind='material' AND entity_id='m-capture'").Scan(&rev); err != nil {
+	if err := db.QueryRow("SELECT revision FROM sync_state WHERE entity_kind='material' AND entity_id='m-import'").Scan(&rev); err != nil {
 		t.Fatalf("新素材应有 sync_state 行: %v", err)
 	}
 	if rev < 1 {
