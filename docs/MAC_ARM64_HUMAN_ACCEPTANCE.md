@@ -335,12 +335,13 @@ Release 上的 `workbench-v0.9.0-rc2`（`KnowFlick-Workbench-0.9.0-rc2-macos-arm
 量化属性由下载渠道加，不是打包时产生的。这点与「首次打开需手动放行」一致：
 隔离属性是浏览器下载时打的，所以安装指南里的 `xattr -dr` 步骤仍然必要。
 
-## 交付快照（2026-12-14 04:29）
+## 交付快照（2026-12-14 18:12 重建）
 
-- 包：`.scratch/rc3-verify/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
-- 大小 **14,008,952 字节**（13.4 MB）
-- SHA-256 **`0db721808e87d70bd235fa30911251d59f59b25e48fe3f718c4c1a5489b7137b`**
-- 由当前 HEAD 重建（含同步/设置/备份三处修复）
+- 包：`.scratch/rc3-final-1812/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
+- 大小 **14,009,010 字节**（13.4 MB）
+- SHA-256 **`a662b9f6e7b86899d630e9970fc630489b66dd436fc7eaba1acf8cd9b7861fca`**
+- 由当前 HEAD 重建（含同步/设置/备份三处修复 + 周复盘/简报标签改日期区间）
+- **包内核对**：二进制里「日–」出现 4 次、「周知识洞察」**0 次**——说明新逻辑真的进了产物
 
 **`verify_macos_acceptance.sh` 本轮结果（如实分项）**：
 - ✅ DMG 校验与安装
