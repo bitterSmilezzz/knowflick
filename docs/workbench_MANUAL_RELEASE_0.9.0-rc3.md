@@ -11,3 +11,5 @@
 - 门禁：[49350806244](https://github.com/bitterSmilezzz/knowflick/actions/runs/49350806244) success
 
 自检：`hdiutil verify` + `shasum -a 256 -c .scratch/rc3-head-234/SHA256SUMS.txt`
+
+打 tag 的自动化路径见 [workbench_RELEASE_TAG_0.9.0-rc3.md](workbench_RELEASE_TAG_0.9.0-rc3.md)。
