@@ -45,8 +45,14 @@
 
 ## 三、必须真人（自动化取不到证据）
 
-见 [MAC_ARM64_HUMAN_ACCEPTANCE](MAC_ARM64_HUMAN_ACCEPTANCE.md)：通知横幅、⌥Space 跨应用唤起、
-Finder 物理拖拽、VoiceOver 朗读、标点排印，以及安装版测验与重装后由界面打开原库。
+见 [MAC_ARM64_HUMAN_ACCEPTANCE](MAC_ARM64_HUMAN_ACCEPTANCE.md)。**真正只剩五项**：
+通知横幅、⌥Space 跨应用唤起、Finder 物理拖拽、VoiceOver 朗读、标点排印（眼判）。
+
+> **2026-12-14 更正**：原文把「安装版测验」「重装后由界面打开原库」也列在这里，
+> **但那两项已自动取证**——`ax_click_macos.swift` 在安装包上走完「揭示答案 → 四档评分」
+> 并对照确认知识测验不写复习安排；`verify_reinstall_ui_macos.py` 覆盖式重装后从界面确认
+> 徽标 1 条笔记、列表项读出标题与正文、库哈希一致。这两项**只剩装机手感与换机**要真人。
+> 另外「首启五步业务闭环」也不在这里——`verify_firstrun_five_steps.sh` 能自动验（实测 PASS）。
 
 ## 四、这里的「工具」与门禁里的「守卫」不是一回事
 
