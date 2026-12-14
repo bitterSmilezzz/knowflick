@@ -109,3 +109,63 @@ func syncRevisionOf(t *testing.T, lib *Library, kind, id string) int64 {
 	}
 	return rev
 }
+
+// UpdateMaterialStatus 只改 inbox/processed/dismissed，也是用户可见的同步改动（2026-12-15 审查）。
+func TestMaterialStatusChangeAdvancesSyncRevision(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := context.Background()
+	before := syncRevisionOf(t, lib, "material", "material-active")
+	if before == 0 {
+		// 夹具素材可能还没登记 sync_state：先补一次，测「状态变更推进」而不是「从无到有」。
+		if _, err := lib.BackfillSyncState(ctx, 500); err != nil {
+			t.Fatal(err)
+		}
+		before = syncRevisionOf(t, lib, "material", "material-active")
+	}
+	if err := lib.UpdateMaterialStatus(ctx, "material-active", "processed", 1000); err != nil {
+		t.Fatalf("改收件箱状态: %v", err)
+	}
+	after := syncRevisionOf(t, lib, "material", "material-active")
+	if after <= before {
+		t.Fatalf("只改收件箱状态也必须推进同步版本（之前 %d、之后 %d）——否则另一端永远收不到「已处理」", before, after)
+	}
+}
+
+// Backfill 对已删除实体必须写墓碑，不能把回收站里的内容补成「未删」同步态。
+func TestBackfillDeletedNoteRegistersTombstone(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := context.Background()
+	if _, err := lib.db.ExecContext(ctx, "DELETE FROM sync_state WHERE entity_kind='note' AND entity_id='note-deleted'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.BackfillSyncState(ctx, 2000); err != nil {
+		t.Fatal(err)
+	}
+	var deletedAt *int64
+	if err := lib.db.QueryRowContext(ctx,
+		"SELECT deleted_at FROM sync_state WHERE entity_kind='note' AND entity_id='note-deleted'").Scan(&deletedAt); err != nil {
+		t.Fatalf("回收站笔记应补出 sync_state 行: %v", err)
+	}
+	if deletedAt == nil {
+		t.Fatal("Backfill 已删笔记必须带墓碑，否则首次同步推不出删除，另一端会一直留着这篇笔记")
+	}
+}
+
+func TestBackfillDeletedMaterialRegistersTombstone(t *testing.T) {
+	lib, _ := newDocumentLibrary(t)
+	ctx := context.Background()
+	if _, err := lib.db.ExecContext(ctx, "DELETE FROM sync_state WHERE entity_kind='material' AND entity_id='material-deleted'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.BackfillSyncState(ctx, 2100); err != nil {
+		t.Fatal(err)
+	}
+	var deletedAt *int64
+	if err := lib.db.QueryRowContext(ctx,
+		"SELECT deleted_at FROM sync_state WHERE entity_kind='material' AND entity_id='material-deleted'").Scan(&deletedAt); err != nil {
+		t.Fatalf("回收站素材应补出 sync_state 行: %v", err)
+	}
+	if deletedAt == nil {
+		t.Fatal("Backfill 已删素材必须带墓碑，否则首次同步把删除当成正常内容推出去——删除还魂")
+	}
+}

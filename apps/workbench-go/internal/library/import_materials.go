@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 
+	"knowflick.local/workbench-go/internal/errtext"
 	"knowflick.local/workbench-go/internal/media"
 )
 
@@ -94,7 +95,20 @@ func insertImportedMaterial(ctx context.Context, tx *sql.Tx, material ImportedMa
 		return false, err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO fts_materials (material_id,title,raw_text,source_url) VALUES (?,?,?,?)", material.ID, material.Title, material.RawText, material.SourceURL)
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	// 新素材必须同时登记同步状态（2026-12-15 审查）：剪藏、订阅、邮件摘要、图片/文档导入
+	// 全都走这里。漏了这一步，同步界面显示成功，另一台机器却永远收不到这条素材——
+	// 只有用户手动跑「补同步状态」才会补上。
+	now := material.UpdatedAt
+	if now == 0 {
+		now = material.CreatedAt
+	}
+	if err := touchSyncStateTx(ctx, tx, "material", material.ID, now); err != nil {
+		return false, errtext.Wrap("推进素材同步版本失败", err)
+	}
+	return true, nil
 }
 
 func nullableText(value string) any {

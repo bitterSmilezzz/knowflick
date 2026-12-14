@@ -108,8 +108,24 @@ func nullText(value sql.NullString) *string {
 	return &text
 }
 
+// execer 让状态更新既能跑在 *sql.DB 上，也能跑进调用方已有的事务里。
+// 同步状态必须与状态更新同事务（P3-1.1），所以库层需要一个 Tx 入口。
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
 // UpdateStatus 改素材的收件箱状态；状态取值只有三种，写错直接报错。
 func UpdateStatus(ctx context.Context, db *sql.DB, id, status string, now int64) error {
+	return updateStatus(ctx, db, id, status, now)
+}
+
+// UpdateStatusTx 与 UpdateStatus 同义，但在调用方事务里执行——
+// 收件箱状态也是用户可见的同步改动，必须与 sync_state 推进同事务。
+func UpdateStatusTx(ctx context.Context, tx *sql.Tx, id, status string, now int64) error {
+	return updateStatus(ctx, tx, id, status, now)
+}
+
+func updateStatus(ctx context.Context, db execer, id, status string, now int64) error {
 	switch status {
 	case "inbox", "processed", "dismissed":
 	default:

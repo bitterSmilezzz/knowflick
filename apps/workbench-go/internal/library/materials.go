@@ -135,7 +135,23 @@ func (l *Library) UpdateMaterialStatus(ctx context.Context, id, status string, n
 	if !l.writable {
 		return ErrReadOnly
 	}
-	return materials.UpdateStatus(ctx, l.db, id, status, now)
+	// 只改 inbox 状态也是用户可见的同步改动（2026-12-15 审查）：原先只 UPDATE materials，
+	// sync_state 不动，另一端永远收不到「已处理 / 已忽略」。
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return errtext.Wrap("无法开始更新素材状态", err)
+	}
+	defer tx.Rollback()
+	if err := materials.UpdateStatusTx(ctx, tx, id, status, now); err != nil {
+		return err
+	}
+	if err := touchSyncStateTx(ctx, tx, "material", id, now); err != nil {
+		return errtext.Wrap("推进同步版本失败", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return errtext.Wrap("更新素材状态失败", err)
+	}
+	return nil
 }
 
 // DeleteMaterial 软删一条素材（进回收站），并在同一事务里清掉它的全文索引。

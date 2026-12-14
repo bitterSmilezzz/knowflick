@@ -292,8 +292,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
       setState(next);
       setNotesReadFor(snapshotDir);
       onStateChange?.(next);
+      return next;
     } catch (e) {
       setViewError(`读取笔记失败：${String(e)}`);
+      return null;
     } finally {
       setLoaded(true);
     }
@@ -305,6 +307,26 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     () => (selectedIdRef.current ? sessionsRef.current.get(selectedIdRef.current) ?? null : null),
     []
   );
+
+  /**
+   * 把所有未落库的会话冲一遍，返回「是否全部干净」（2026-12-15 审查）。
+   *
+   * 为什么需要：批量替换 / 撤销 / 重做 / 导出备份原先只看当前会话或直接清空
+   * `sessionsRef`。后台还开着别的脏会话时，清空就是**静默丢稿**（只剩 localStorage
+   * 镜像那条恢复线索）；而用列表快照写库会把刚改的内容冲掉。
+   * 冲刷失败的（冲突 / 保存失败）不硬写：返回 false，由调用方如实拒绝。
+   */
+  const flushAllDirtySessions = useCallback(async () => {
+    const dirty = [...sessionsRef.current.values()].filter((s) => s.isDirty);
+    for (const s of dirty) {
+      try {
+        await s.flush();
+      } catch {
+        // 失败原因留在会话相态里（conflict / error），下面按 isDirty 统一判断。
+      }
+    }
+    return [...sessionsRef.current.values()].every((s) => !s.isDirty);
+  }, []);
 
   // 笔记内图片的识别面板用它：当前会话的 id 与正文里的图片引用。
   const noteSession = currentSession();
@@ -376,13 +398,23 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   // 冲刷结果如实上报，保存失败/冲突时回执不得声称「完整备份」。
   useEffect(() => {
     registerNotesDraftFlusher(async () => {
-      const s = currentSession();
-      if (!s || !s.isDirty) return { attempted: false, saved: true };
-      const snap = await s.flush();
-      return { attempted: true, saved: !snap.dirty && snap.phase !== "error" };
+      // 备份采集读的是库：**所有**脏会话都要先落库，不只是当前打开的那篇。
+      // 只冲当前会话时，后台会话的草稿不会进备份，回执却仍说「完整备份」（2026-12-15 审查）。
+      const dirty = [...sessionsRef.current.values()].filter((s) => s.isDirty);
+      if (dirty.length === 0) return { attempted: false, saved: true };
+      let saved = true;
+      for (const s of dirty) {
+        try {
+          const snap = await s.flush();
+          if (snap.dirty || snap.phase === "error") saved = false;
+        } catch {
+          saved = false;
+        }
+      }
+      return { attempted: true, saved };
     });
     return () => registerNotesDraftFlusher(null);
-  }, [currentSession]);
+  }, []);
 
   const openNote = useCallback(
     (note: Note) => {
@@ -785,7 +817,12 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
 /** 批量移动：只改笔记本，不追加修订；结果如实说清移动了几篇、几篇没找到。 */
   /** 批量导出为一份 Markdown 合集（B02）：顺序就是列表当前顺序。 */
   const exportSelected = async () => {
-    const picked = visible.filter((n) => batchIds.has(n.id));
+    // 当前这篇有未保存草稿时用草稿导出：列表快照是上次保存的内容，
+    // 导出它等于把用户刚写的东西静默丢掉（2026-12-15 审查）。
+    const session = currentSession();
+    const picked = visible
+      .filter((n) => batchIds.has(n.id))
+      .map((n) => (session && n.id === session.noteId ? session.effectiveNote() : n));
     if (picked.length === 0) return;
     try {
       const where = await exportNotesBundle(picked);
@@ -801,13 +838,21 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
    * 为什么不直接用 `confirm`：确认框只有「改 12 篇 37 处」这一个数字，用户没法判断搜的是不是
    * 自己想的那个词，也没机会在写库前逐篇看一眼。清单里每篇带第一处上下文与高亮。
    */
-  const replaceAcrossNotes = () => {
+  const replaceAcrossNotes = async () => {
     const q = findQuery.trim();
     if (!q) {
       setViewError("先在查找框里填要替换的词。");
       return;
     }
-    const hits = planBulkReplace(state.notes, q, replaceText);
+    // 预览必须建立在**已落库的正文**上：脏草稿没冲掉时，预览是旧内容，
+    // 用户看到的「会改 N 处」和实际写回的不是同一份（2026-12-15 审查）。
+    if (!(await flushAllDirtySessions())) {
+      setViewError("有笔记没能保存（冲突或保存失败），先处理那条笔记再预览替换。");
+      return;
+    }
+    const fresh = await refresh();
+    if (!fresh) return;
+    const hits = planBulkReplace(fresh.notes, q, replaceText);
     if (hits.length === 0) {
       setViewNotice(`没有笔记包含「${q}」，什么都没改。`);
       return;
@@ -819,15 +864,28 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   const applyBulkReplace = async () => {
     const pending = bulkPreview;
     if (!pending) return;
+    // 预览到确认之间用户可能又改过正文：先落草稿，再按**当前正文**重算命中。
+    // 用预览时的旧正文写回，会把这几分钟内新写的内容冲掉（2026-12-15 审查）。
+    if (!(await flushAllDirtySessions())) {
+      setViewError("有笔记没能保存（冲突或保存失败），先处理那条笔记再替换——直接替换会丢掉未保存的内容。");
+      return;
+    }
+    const fresh = await refresh();
+    if (!fresh) return;
     setBulkPreview(null);
-    const totals = bulkReplaceTotals(pending.hits);
+    const hits = planBulkReplace(fresh.notes, pending.query, replaceText);
+    if (hits.length === 0) {
+      setViewNotice(`这些笔记里已经没有「${pending.query}」，什么都没改。`);
+      return;
+    }
+    const totals = bulkReplaceTotals(hits);
     // 撤销凭据要在写库**之前**取：写完之后正文已经是新内容了。
-    const undoEntries = pending.hits.map((hit) => {
-      const before = state.notes.find((n) => n.id === hit.id);
+    const undoEntries = hits.map((hit) => {
+      const before = fresh.notes.find((n) => n.id === hit.id);
       return { id: hit.id, previousBody: before?.bodyMd ?? "" };
     });
     try {
-      const result = await bulkReplaceInNotes(pending.hits, state.notes, dirRef.current);
+      const result = await bulkReplaceInNotes(hits, fresh.notes, dirRef.current);
       // 打开的这篇可能也被改了：重读库并让会话以新基线重开，避免编辑器里还是旧正文。
       sessionsRef.current.forEach((s) => s.disposeTimer());
       sessionsRef.current.clear();
@@ -846,7 +904,13 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   const undoBulkReplace = async () => {
     const entries = bulkUndo;
     if (!entries) return;
-    const plans = planBulkUndo(state.notes, entries);
+    if (!(await flushAllDirtySessions())) {
+      setViewError("有笔记没能保存（冲突或保存失败），先处理那条笔记再撤销——直接撤销会丢掉未保存的内容。");
+      return;
+    }
+    const fresh = await refresh();
+    if (!fresh) return;
+    const plans = planBulkUndo(fresh.notes, entries);
     const totals = bulkUndoTotals(entries, plans);
     if (plans.length === 0) {
       setBulkUndo(null);
@@ -855,11 +919,11 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     }
     // 重做凭据要在写库**之前**取：撤销之后就只剩「撤销结果」了，替换后的正文没处拿。
     const redoEntries = plans.map((plan) => {
-      const before = state.notes.find((n) => n.id === plan.id);
+      const before = fresh.notes.find((n) => n.id === plan.id);
       return { id: plan.id, undoBody: before?.bodyMd ?? "", restoredBody: plan.body };
     });
     try {
-      const result = await bulkUndoInNotes(plans, state.notes, dirRef.current);
+      const result = await bulkUndoInNotes(plans, fresh.notes, dirRef.current);
       sessionsRef.current.forEach((s) => s.disposeTimer());
       sessionsRef.current.clear();
       selectedIdRef.current = null;
@@ -884,7 +948,13 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   const redoBulkReplace = async () => {
     const entries = bulkRedo;
     if (!entries) return;
-    const plans = planBulkRedo(state.notes, entries);
+    if (!(await flushAllDirtySessions())) {
+      setViewError("有笔记没能保存（冲突或保存失败），先处理那条笔记再重做——直接重做会丢掉未保存的内容。");
+      return;
+    }
+    const fresh = await refresh();
+    if (!fresh) return;
+    const plans = planBulkRedo(fresh.notes, entries);
     const totals = bulkRedoTotals(entries, plans);
     if (plans.length === 0) {
       setBulkRedo(null);
@@ -893,11 +963,11 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     }
     // 重做也要能再撤销：凭据同样在写库之前取。
     const undoEntries = plans.map((plan) => {
-      const before = state.notes.find((n) => n.id === plan.id);
+      const before = fresh.notes.find((n) => n.id === plan.id);
       return { id: plan.id, previousBody: before?.bodyMd ?? "" };
     });
     try {
-      const result = await bulkUndoInNotes(plans, state.notes, dirRef.current);
+      const result = await bulkUndoInNotes(plans, fresh.notes, dirRef.current);
       sessionsRef.current.forEach((s) => s.disposeTimer());
       sessionsRef.current.clear();
       selectedIdRef.current = null;
@@ -1241,8 +1311,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   const exportCurrent = async () => {
     if (!selected) return;
     setViewError("");
+    // 导出的是**用户眼前的内容**：有未保存草稿就导草稿，而不是列表里的旧正文。
+    const target = currentSession()?.effectiveNote() ?? selected;
     try {
-      const where = await exportNoteMarkdown(selected);
+      const where = await exportNoteMarkdown(target);
       setViewNotice(where ? `已导出 Markdown：${where}` : "已取消导出");
     } catch (e) {
       setViewError(`导出 Markdown 失败：${String(e)}`);

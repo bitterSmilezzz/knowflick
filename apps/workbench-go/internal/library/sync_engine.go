@@ -172,7 +172,10 @@ func (l *Library) BackfillSyncState(ctx context.Context, now int64) (int, error)
 		kind  string
 		query string
 	}{
-		{"note", "SELECT id FROM notes WHERE is_deleted = 0"},
+		// 回收站里的笔记也要补：**墓碑是同步的一部分**（P3-1.4）。
+		// 只补 is_deleted = 0 的话，从备份恢复（或清过 sync_state）后首次同步，
+		// 本端已删的笔记永远不会被推成删除，另一端会一直留着它——删除还魂。
+		{"note", "SELECT id FROM notes"},
 		{"material", "SELECT id FROM materials"},
 	}
 	total := 0
@@ -223,9 +226,16 @@ func (l *Library) registerSyncState(ctx context.Context, kind, id string, now in
 	if err != nil || payload == nil {
 		return false, err
 	}
+	// 已删除的实体必须以墓碑登记：sync_state 的 deleted_at 是「这次改动是删除」的唯一凭据，
+	// 分片里的 DeletedAt 也取自它（sync_shard_state.go 的 outgoingShard）。
+	// 补登记时漏掉墓碑，远端会把回收站里的实体当成正常内容——同样是删除还魂。
+	tombstone, err := entityTombstoneAt(ctx, tx, kind, id)
+	if err != nil {
+		return false, err
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO sync_state
-		(entity_kind, entity_id, revision, origin_device, updated_at, base_fingerprint)
-		VALUES (?,?,1,?,?,?)`, kind, id, device, now, shardDigest(payload))
+		(entity_kind, entity_id, revision, origin_device, updated_at, base_fingerprint, deleted_at)
+		VALUES (?,?,1,?,?,?,?)`, kind, id, device, now, shardDigest(payload), tombstone)
 	if err != nil {
 		return false, err
 	}
@@ -233,6 +243,53 @@ func (l *Library) registerSyncState(ctx context.Context, kind, id string, now in
 		return false, err
 	}
 	return true, nil
+}
+
+// entityTombstoneAt 读内容表里实体自己的删除时间，供回填同步状态时写墓碑。
+//
+// 为什么从内容表读而不是从 sync_state 读：这条路径正是给「还没有 sync_state 行」的
+// 实体补登记，墓碑只能来自实体自身（notes.is_deleted/deleted_at、
+// materials.is_deleted/deleted_at）。没有删除时间的旧库用 updated_at 兜底——
+// 宁可把墓碑时间记早一点，也不能记成空：空的墓碑等于「没删」。
+func entityTombstoneAt(ctx context.Context, tx *sql.Tx, kind, id string) (*int64, error) {
+	switch kind {
+	case "note":
+		note, err := getNoteTx(ctx, tx, id)
+		if err != nil || note == nil {
+			return nil, err
+		}
+		if !note.Deleted {
+			return nil, nil
+		}
+		if note.DeletedAt != nil {
+			return note.DeletedAt, nil
+		}
+		at := note.UpdatedAt
+		return &at, nil
+	case "material":
+		var isDeleted int
+		var deletedAt sql.NullInt64
+		var updatedAt int64
+		err := tx.QueryRowContext(ctx,
+			"SELECT is_deleted, deleted_at, updated_at FROM materials WHERE id = ?", id).
+			Scan(&isDeleted, &deletedAt, &updatedAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, errtext.Wrap("读取素材删除态失败", err)
+		}
+		if isDeleted == 0 {
+			return nil, nil
+		}
+		if deletedAt.Valid {
+			at := deletedAt.Int64
+			return &at, nil
+		}
+		return &updatedAt, nil
+	default:
+		return nil, nil
+	}
 }
 
 // Push 把自 sinceSeq 以来的改动推到适配器。
