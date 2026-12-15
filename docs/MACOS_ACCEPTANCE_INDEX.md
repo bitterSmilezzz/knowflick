@@ -7,10 +7,12 @@
 
 | 项 | 值 |
 | --- | --- |
-| DMG | `.scratch/rc3-head-234/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg` |
-| SHA-256 | `3753e2438fd11b717b817258035d278fcbf191c13e486e1faed65f595c1f1848` |
-| 对应提交 | `047abcf0`（[CI 49350806244](https://github.com/bitterSmilezzz/knowflick/actions/runs/49350806244) 四项全绿） |
-| 打 tag 前 | 若 HEAD 超过 `047abcf0`，需重打 DMG 并更新本表 |
+| **CI DMG（主）** | `.scratch/ci-release-257/workbench-dmg/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`（run [49430499638](https://github.com/bitterSmilezzz/knowflick/actions/runs/49430499638) success） |
+| SHA-256 | `d6166322862ec6705df8b5053573255f4b3b5d7c2bbb7479fd89bf2c17de23ae` · 13,989,677 B |
+| 对应提交 | `ae6781e3`（含 fetch-depth 修复；之后仅文档提交）· CFBundleVersion **1837** |
+| 本地备选 | `.scratch/rc3-head-234/` · `3753e243…` · CFBundleVersion 1814（`047abcf0`） |
+| 窗口验收 | **2026-12-15 解锁态通过**：窗口数 1（EXIT=2 仅剩 ⌥Space / 胶囊 SKIP，见证据 257–258） |
+| 打 tag 前 | 若 HEAD 再变，tag 触发的新一轮 CI 会重打包，以 Release 附件 SHA 为准 |
 
 通用命令示例：`./tools/verify_macos_acceptance.sh --dmg .scratch/rc3-head-234/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
 
