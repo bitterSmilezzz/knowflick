@@ -1,5 +1,4 @@
-/* 桌面壳（Go/Wails）的最小样式：只有共享工作台外壳 + 资料库菜单。
-   旧版 Preview 界面的样式已随旧壳删除（2026-12-15）。 */
+/* 桌面壳（Go/Wails）的最小样式：窗口里只有共享工作台。旧版 Preview 与旧壳顶栏已删除（2026-12-15）。 */
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.6 system-ui, sans-serif; }
@@ -15,42 +14,6 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.6 syste
   overflow: hidden;
   background: var(--bg);
 }
-
-.preview-shared-bar {
-  position: relative;
-  z-index: 35;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-  font-size: 12px;
-}
-
-.preview-shared-bar details { min-width: 0; }
-.preview-shared-bar summary {
-  padding: 3px 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-.preview-shared-bar summary:hover,
-.preview-shared-bar details[open] summary { background: var(--hover); }
-.preview-library-actions {
-  position: absolute;
-  top: 100%;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
-}
-.preview-library[open] .preview-library-actions { display: grid; gap: 4px; }
-.preview-library-actions button { text-align: start; }
 
 .preview-shared-shell > .ws {
   flex: 1;

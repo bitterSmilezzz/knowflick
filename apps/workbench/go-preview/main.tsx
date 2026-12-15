@@ -7,8 +7,6 @@ import { Workspace } from "../src/ui/workspace/Workspace";
 import { WorkspaceBoundary } from "./WorkspaceBoundary";
 import {
   CaptureCapsuleMaterial,
-  ChooseLibrary,
-  EnableEditing,
   GetShortcutStatus,
   HideCapsule,
   OpenInitialLibrary,
@@ -19,9 +17,8 @@ import type { LibraryView, ShortcutStatus } from "./bindings/knowflick.local/wor
 if (!("__TAURI_INTERNALS__" in window)) {
   (window as unknown as { __TAURI_INTERNALS__: Record<string, unknown> }).__TAURI_INTERNALS__ = {};
 }
-// 崩溃取证：必须装在标记设置**之后**——上报器用 inShell() 判是否在桌面壳里，
-// 标记没设好时装上去会静默不生效（打包后的 .app 里就永远抓不到前端异常）。
-// 也必须装在 createRoot 之前，否则初始化阶段的异常抓不到。
+// 崩溃取证：必须装在标记设置**之后**，否则上报器用 inShell() 判桌面壳会静默不生效；
+// 也必须在 createRoot 之前，否则初始化阶段的异常抓不到。
 installFrontendCrashReporter();
 
 import "../src/ui/workspace/workspace.css";
@@ -95,35 +92,7 @@ function WorkbenchShell() {
     return () => { disposed = true; off?.(); offMenu?.(); offNotification?.(); offDrop?.(); };
   }, []);
 
-  async function choose() {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await ChooseLibrary();
-      if (result) { setLib(result); currentLibrary(result); }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function enableEditing() {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await EnableEditing();
-      if (result) { setLib(result); currentLibrary(result); }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // 应用内「关于」入口在设置页；原生菜单的「关于 KnowFlick」直接打开设置页的关于一节。
+  // 应用内「关于」入口在设置页；原生菜单的「关于 KnowFlick」直接打开设置页。
   useEffect(() => {
     const onAbout = () => window.dispatchEvent(new CustomEvent("knowflick:menu", { detail: "settings" }));
     window.addEventListener("knowflick:open-about", onAbout);
@@ -132,21 +101,6 @@ function WorkbenchShell() {
 
   return (
     <section className="preview-shared-shell" aria-label="KnowFlick">
-      <div className="preview-shared-bar">
-        <details className="preview-library">
-          <summary>{lib ? lib.name + (lib.writable ? "" : "（只读）") : "未打开资料库"}</summary>
-          <div className="preview-library-actions" onClick={(event) => {
-            const trigger = event.target instanceof Element ? event.target.closest("button") : null;
-            if (trigger && !trigger.disabled) {
-              const disclosure = event.currentTarget.closest("details");
-              if (disclosure) disclosure.open = false;
-            }
-          }}>
-            <button type="button" disabled={busy} onClick={() => void choose()}>打开资料库</button>
-            {lib && !lib.writable ? <button type="button" disabled={busy} onClick={() => void enableEditing()}>启用编辑</button> : null}
-          </div>
-        </details>
-      </div>
       {error ? <p className="preview-error" role="alert" style={{ margin: "8px 12px" }}>{error}</p> : null}
       {lib ? <WorkspaceBoundary><Workspace key={lib.generation} /></WorkspaceBoundary> : <p className="preview-count" style={{ padding: 16 }}>{busy ? "正在打开资料库…" : "先打开一个资料库。"}</p>}
     </section>
