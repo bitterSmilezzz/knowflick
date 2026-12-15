@@ -23,6 +23,24 @@ func TestResolveWindowBounds(t *testing.T) {
 		}
 	})
 
+	t.Run("全零保存值是无效几何，回退默认居中", func(t *testing.T) {
+		saved := &windowGeometry{}
+		if got := resolveWindowBounds(saved, screens, testPrimary, fallback); got != fallback {
+			t.Fatalf("全零窗口几何被当成了已保存：got %+v, want fallback %+v", got, fallback)
+		}
+	})
+
+	t.Run("只有宽或高为 0 也当没保存", func(t *testing.T) {
+		for _, saved := range []*windowGeometry{
+			{X: 100, Y: 80, Width: 0, Height: 800},
+			{X: 100, Y: 80, Width: 1200, Height: 0},
+		} {
+			if got := resolveWindowBounds(saved, screens, testPrimary, fallback); got != fallback {
+				t.Fatalf("零尺寸的保存值应回退默认居中：got %+v", got)
+			}
+		}
+	})
+
 	t.Run("读不到屏幕用默认", func(t *testing.T) {
 		saved := &windowGeometry{X: 100, Y: 80, Width: 1200, Height: 800}
 		if got := resolveWindowBounds(saved, nil, testPrimary, fallback); got != fallback {

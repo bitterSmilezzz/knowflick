@@ -41,7 +41,10 @@ const (
 //  2. 尺寸夹到 [最小尺寸, 最大屏尺寸]；
 //  3. 与任何一块工作区的可见重叠不足 → 在主屏工作区居中（拔掉副屏、改分辨率后必须这样）。
 func resolveWindowBounds(saved *windowGeometry, workAreas []application.Rect, primary application.Rect, fallback application.Rect) application.Rect {
-	if saved == nil || len(workAreas) == 0 {
+	// width/height <= 0 说明这一节还没被真正写过（例如前端默认/启动瞬间写下的全零）：
+	// 它不算「保存过几何」，否则会被下面的最小尺寸夹到 380×440 —— 应用每次开机都
+	// 只有最窄的单栏（2026-12-15 实测 / 用户「布局还是差一点」）。当作没保存走默认居中。
+	if saved == nil || saved.Width <= 0 || saved.Height <= 0 || len(workAreas) == 0 {
 		return fallback
 	}
 	width, height := saved.Width, saved.Height
@@ -272,6 +275,10 @@ func attachWindowGeometry(app *application.App, window application.Window, dir s
 	)
 	save := func() {
 		bounds := window.Bounds()
+		if bounds.Width <= 0 || bounds.Height <= 0 {
+			// 窗口还没拿到真实尺寸就退出了：别把 0 写进 settings（会把下次启动变成最小窗）。
+			return
+		}
 		geometry := windowGeometry{
 			X: bounds.X, Y: bounds.Y, Width: bounds.Width, Height: bounds.Height,
 			Maximised: window.IsMaximised(),
