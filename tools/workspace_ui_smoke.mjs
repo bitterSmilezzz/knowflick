@@ -863,6 +863,17 @@ try {
     "统计页至少四个指标块"
   );
 
+  // 响应式：380×760（宿主最小窗宽）下，曾溢出的三页不能再有元素越界。
+  // 2026-12-15 修：briefing header 的 3 个按钮 nowrap、创作台两列 240+184、设置表单 auto 列/两列字段。
+  const noHorizontalOverflow = `(() => { const vw = innerWidth; if (document.documentElement.scrollWidth > vw) return false; for (const el of document.querySelectorAll("body *")) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 1 && r.right > vw + 1) return false; } return true; })()`;
+  await setViewport(380, 760);
+  await clickButton("设置");
+  await check(noHorizontalOverflow, "settings fits a 380px window without horizontal overflow");
+  await clickButton("认知简报");
+  await check(noHorizontalOverflow, "briefing fits a 380px window without horizontal overflow");
+  await clickButton("创作台");
+  await check(noHorizontalOverflow, "creative fits a 380px window without horizontal overflow");
+
   // 这句原来说「cargo tests」——Rust 壳已随 ADR-0042 删除，Go 才是唯一建库方，别再指向不存在的测试。
   console.log("UI smoke complete. 桌面侧 SQLite 行为由 Go 单测（internal/library）与原生窗口检查覆盖。");
 } finally {

@@ -122,7 +122,7 @@ export function BriefingView({ cards, onOpenCard }: BriefingProps) {
               基于三层知识模型自动生成：聚类近期新增、洞察长期趋势、挑选高价值待温故卡片。
             </p>
           </div>
-          <div className="ws-editor-actions" style={{ flexWrap: "nowrap" }}>
+          <div className="ws-editor-actions">
             <button type="button" className="ws-bordered" onClick={handleRegenerate}>
               <Icon name="brief" size={14} /> {regenerated ? "已按当前卡片重算" : "重新分析"}
             </button>

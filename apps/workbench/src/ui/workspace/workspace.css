@@ -3365,6 +3365,10 @@ body.capsule-window { overflow: hidden; background: transparent; }
 }
 .ws-creative-hint { font-size: var(--text-meta); color: var(--muted); margin: 0; }
 
+/* 候选是 align-items:flex-start 的列 flex：其子项默认取 max-content 宽，
+   长 excerpt 可到 1395px → 380px 窗口溢出（2026-12-15 冒烟抓到）。 */
+.ws-creative-candidate > * { max-width: 100%; overflow-wrap: anywhere; }
+
 /* 主动回顾（R4/D09） */
 .rv-reminder-controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .rv-reminder-controls label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-meta); color: var(--muted); }
@@ -3399,3 +3403,18 @@ body.capsule-window { overflow: hidden; background: transparent; }
   border-bottom: 1px solid var(--line); font-size: var(--text-body);
 }
 .rv-reminders li span { color: var(--muted); font-size: var(--text-meta); }
+
+/* ---------- 窄窗回退（≤700px；2026-12-15 响应式审计） ---------- */
+@media (max-width: 700px) {
+  /* 简报 header 的 3 个操作按钮与标题并排会把 380px 窗口撑破。 */
+  .ws-briefing-head { flex-wrap: wrap; }
+  .ws-briefing-head .ws-editor-actions { flex-wrap: wrap; }
+  /* 创作台：minmax(240px,1fr) 2fr 在 380px 下是 240+184+16=440 > 321。 */
+  .ws-creative-body { grid-template-columns: minmax(0, 1fr); }
+  /* 设置：flex 子与 grid auto 列把内容撑成 362px（容器 289）。 */
+  .ws-settings-form section { grid-template-columns: minmax(0, 1fr); }
+  .ws-insight-head { flex-wrap: wrap; }
+  .ws-insight-head > div { min-width: 0; }
+  /* 设置：接口地址/模型名两列在 380px 下各 174px（容器 289）。 */
+  .ws-field-grid { grid-template-columns: minmax(0, 1fr); }
+}
