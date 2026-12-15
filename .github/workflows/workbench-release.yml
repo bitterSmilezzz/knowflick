@@ -59,6 +59,11 @@ jobs:
           #   artifact: workbench-exe
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 打包脚本用 `git rev-list --count HEAD` 当 CFBundleVersion。
+          # actions/checkout 默认 fetch-depth: 1（浅 clone）→ 这里会算出 `1`，
+          # 与本地全历史构建（1814）不一致（2026-12-15 实测 CI 包 CFBundleVersion=1）。
+          fetch-depth: 0
 
       - uses: actions/setup-node@v6
         with:
