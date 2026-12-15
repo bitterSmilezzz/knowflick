@@ -85,16 +85,18 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         # 档位检查只作用于**未发布**文案：已发布的 rc2 写着「Windows x64 用 EXE」是历史事实，
         # 不该被要求改。所以这里改草稿（下一版要说的话），而不是 release_doc_path()
         # ——后者在版本没 bump 时仍指向已发布的 rc2。
-        live = self.pending_note()
-        self.assertIsNotNone(live, "仓库里应有与 package.json 版本对应的待发布说明")
-        original = live.read_text(encoding="utf-8")
-        live.write_text(original + "\n- Windows 用户请下载 windows-x64.exe 安装。\n", encoding="utf-8")
-        try:
-            result = self.run_guard()
-        finally:
-            live.write_text(original, encoding="utf-8")
+        # 用临时 -DRAFT.md 当待发布文案：rc3 打 tag 之后「当前版本」已是已发布说明，
+        # 不能再把仓库状态当判据（2026-12-15 实测两条反向测试因此失效）。
+        self.temp_draft("# 草稿\n\n- Windows 用户请下载 windows-x64.exe 安装。\n")
+        result = self.run_guard()
         self.assertNotEqual(result.returncode, 0, "发布说明引导下载 EXE 时必须报红")
         self.assertIn("Windows", result.stderr)
+
+    def temp_draft(self, text: str) -> Path:
+        path = ROOT / "docs" / "workbench_RELEASE_0.0.0-test-DRAFT.md"
+        path.write_text(text, encoding="utf-8")
+        self.addCleanup(lambda: path.unlink(missing_ok=True))
+        return path
 
     def test_clarifying_absence_is_not_a_violation(self) -> None:
         # **宁可漏报也不误报**：说「本次不提供 EXE / DEB / Intel 版」是真话，不该报红。
@@ -159,15 +161,9 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
 
     def test_guard_reads_the_pending_note_not_a_published_one(self) -> None:
         # 版本已发过版时，活文案在待发布那份里；检查已发布的旧说明等于没守。
-        draft = self.pending_note()
-        self.assertIsNotNone(draft, "仓库里应有与 package.json 版本对应的待发布说明")
-        original = draft.read_text(encoding="utf-8")
-        draft.write_text(original + "\n- Windows 用户请下载 windows-x64.exe 安装。\n", encoding="utf-8")
-        try:
-            result = self.run_guard()
-            self.assertNotEqual(result.returncode, 0, "草稿里引导下载 EXE 时必须报红——否则守的是历史文件")
-        finally:
-            draft.write_text(original, encoding="utf-8")
+        self.temp_draft("# 草稿\n\n- Windows 用户请下载 windows-x64.exe 安装。\n")
+        result = self.run_guard()
+        self.assertNotEqual(result.returncode, 0, "草稿里引导下载 EXE 时必须报红——否则守的是历史文件")
 
 
     def test_guard_and_publish_read_the_same_note(self) -> None:

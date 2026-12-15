@@ -90,6 +90,7 @@ class PublishEntryTest(unittest.TestCase):
             "assemble_workbench_release.sh",
             "check_release_note_is_final.py",
             "check_release_notes_sections.py",
+            "github_release_notes.py",
             "windows_console.py",
         ):
             shutil.copyfile(ROOT / "tools" / filename, tools / filename)
@@ -152,8 +153,26 @@ class PublishEntryTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls.read_text(encoding="utf-8")
         self.assertIn("release\ncreate\n", calls)
-        self.assertIn(f"--notes-file\n{note.resolve()}\n", calls)
+        lines = calls.splitlines()
+        posted = Path(lines[lines.index("--notes-file") + 1])
+        if not posted.is_absolute():
+            posted = self.root / posted
+        self.assertTrue(posted.exists())
+        self.assertEqual(posted.read_text(encoding="utf-8"), self.valid_note)
         self.assertNotIn("--generate-notes", calls)
+
+    def test_github_body_links_are_docs_prefixed(self):
+        note = self.docs / self.final_name
+        note.write_text(self.valid_note + "\n[安装](INSTALL_UNSIGNED.md)\n", encoding="utf-8")
+        (self.docs / "INSTALL_UNSIGNED.md").write_text("guide\n", encoding="utf-8")
+        result = self.assemble("--publish")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = self.calls.read_text(encoding="utf-8").splitlines()
+        posted = Path(lines[lines.index("--notes-file") + 1])
+        if not posted.is_absolute():
+            posted = self.root / posted
+        self.assertIn("(docs/INSTALL_UNSIGNED.md)", posted.read_text(encoding="utf-8"))
+        self.assertIn("(INSTALL_UNSIGNED.md)", note.read_text(encoding="utf-8"))
 
     def test_creation_requires_sections_even_with_released_marker(self):
         note = self.docs / self.final_name

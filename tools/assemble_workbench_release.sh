@@ -121,7 +121,12 @@ if [ "$PUBLISH" = 1 ]; then
   else
     # 只有确认已有 Release 时，才能按历史说明处理。
     python3 "$ROOT/tools/check_release_note_is_final.py" --tag "$TAG" --require-sections
-    args=(--verify-tag --title "KnowFlick Workbench $VERSION" --notes-file "$release_notes")
+    # GitHub 的 Release 正文按仓库根解析相对链接；docs/ 下写的 [安装指南](INSTALL_UNSIGNED.md)
+    # 会 404（2026-12-15 rc3 实测）。只在上传正文这一步做归一化（docs/ 前缀），
+    # 仓库里已发布说明原样不动。
+    gh_notes="$OUT_DIR/RELEASE_NOTES.github.md"
+    python3 "$ROOT/tools/github_release_notes.py" --notes "$release_notes" > "$gh_notes"
+    args=(--verify-tag --title "KnowFlick Workbench $VERSION" --notes-file "$gh_notes")
     if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); fi
     gh release create "$TAG" "${release_files[@]}" "${args[@]}"
   fi
