@@ -873,6 +873,10 @@ try {
   await check(noHorizontalOverflow, "briefing fits a 380px window without horizontal overflow");
   await clickButton("创作台");
   await check(noHorizontalOverflow, "creative fits a 380px window without horizontal overflow");
+  for (const label of ["收件箱", "全部知识", "知识问答", "产物库", "统计", "知识测验", "复盘", "我的记忆", "目标", "项目记忆"]) {
+    await clickButton(label);
+    await check(noHorizontalOverflow, `${label} fits a 380px window without horizontal overflow`);
+  }
 
   // 这句原来说「cargo tests」——Rust 壳已随 ADR-0042 删除，Go 才是唯一建库方，别再指向不存在的测试。
   console.log("UI smoke complete. 桌面侧 SQLite 行为由 Go 单测（internal/library）与原生窗口检查覆盖。");
