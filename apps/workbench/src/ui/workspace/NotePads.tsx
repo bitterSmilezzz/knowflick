@@ -6,6 +6,7 @@ import { formatDuration } from "../../domain/ink";
 import { userError } from "./userError";
 import { deleteConfirmLabels } from "./deleteConfirm";
 import { useDeleteConfirm } from "./useDeleteConfirm";
+import { BusyLabel } from "./BusyLabel";
 
 /** 手写板：记录笔迹并交给调用方保存。 */
 export function InkPad({ initial, onCancel, onSave }: {
@@ -143,7 +144,7 @@ export function InkPad({ initial, onCancel, onSave }: {
       <div className="ink-actions">
         <button type="button" className="ws-bordered" disabled={busy} onClick={onCancel}>取消</button>
         <button type="button" className="ws-primary" disabled={busy} onClick={() => void save()}>
-          <Icon name="check" size={14} />{busy ? "保存中…" : "保存手写笔记"}
+          <Icon name="check" size={14} /><BusyLabel busy={busy} idle="保存手写笔记" busyText="保存中…" />
         </button>
       </div>
     </div>
@@ -285,7 +286,7 @@ export function VoiceRecorder({ onCancel, onSave, localStorageHint = "录音保�
             {audio ? "重录" : "开始录音"}
           </button>}
       <button type="button" className="ws-primary" disabled={!audio || state !== "ready"} onClick={() => void save()}>
-        <Icon name="check" size={14} />{state === "saving" ? "保存中…" : "保存语音笔记"}
+        <Icon name="check" size={14} /><BusyLabel busy={state === "saving"} idle="保存语音笔记" busyText="保存中…" />
       </button>
     </div>
     <p className="ws-hint">{localStorageHint}</p>

@@ -33,6 +33,7 @@ import { userError } from "./userError";
 import { webdavBackupReceipt } from "./backupCollect";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_V11_FORMAT_GAP } from "../../domain/systemBackup";
 import { appVersion } from "../../shell/bridge/app";
+import { BusyLabel } from "./BusyLabel";
 
 export interface WorkspaceSettingsProps {
   dir: string;
@@ -1138,7 +1139,7 @@ export function WorkspaceSettings({
             form="ws-settings-form"
             disabled={isSaving}
           >
-            {isSaving ? "正在保存…" : "保存设置"}
+            <BusyLabel busy={isSaving} idle="保存设置" busyText="正在保存…" />
           </button>
         </div>
       </footer>

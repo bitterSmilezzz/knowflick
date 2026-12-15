@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icon, useSystemAppearance } from "./Icon";
+import { BusyLabel } from "./BusyLabel";
 import "./workspace.css";
 
 type CapsuleWindowProps = {
@@ -99,7 +100,7 @@ export function CapsuleWindow({ saveCapture, hide, shortcut }: CapsuleWindowProp
         <footer className="ws-capsule-footer">
           <span className="ws-capsule-tip">Enter 保存 · Shift+Enter 换行 · Esc 隐藏</span>
           <button type="button" className="ws-capsule-submit" disabled={!text.trim() || saving} onClick={() => void handleSave()}>
-            {saving ? "正在保存…" : "存入收件箱"}
+            <BusyLabel busy={saving} idle="存入收件箱" busyText="正在保存…" />
           </button>
         </footer>
       </section>

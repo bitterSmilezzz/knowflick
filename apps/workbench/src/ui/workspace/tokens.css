@@ -1,10 +1,10 @@
 /*
  * KnowFlick design tokens — single source of truth.
  * Spec: docs/UI_DESIGN_SPEC_2026-10-19.md
- * Rules: body text 14px/1.6, minimum 12px, controls 30–32px,
+ * Rules: body text 15px/1.65, minimum 12px, controls 30–32px,
  *        Tone UI radius scale — sm 6 / control 10 / panel 16 / xl 22 / pill,
  *        warm-neutral Radix Sand surfaces + pure-ink primary (90/9/1).
- * 2026-12-15: direction revised to Tone UI — see §11 of the spec.
+ *        2026-12-15: direction revised to Tone UI — see §11 of the spec.
  */
 :root,
 .ws,
@@ -67,8 +67,11 @@
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI",
     "PingFang SC", "Microsoft Yahei", "Noto Sans SC", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --text-body: 14px;
+  /* Tone UI 字号阶梯（UI scale 15px）：xs 12 / sm 13 / control 14 / body 15 / title 17 */
   --text-meta: 12px;
+  --text-sm: 13px;
+  --text-control: 14px;
+  --text-body: 15px;
   --text-title: 17px;
 
   /* Tone UI 的触感动效：90ms 按下 / 200ms 松开的非对称缩放 */
@@ -78,6 +81,20 @@
   --scale-press: 0.98;
   --shadow-card: 0 1px 2px rgb(26 26 23 / 4.5%), 0 4px 12px rgb(26 26 23 / 6%);
   --shadow-popover: 0 10px 28px -6px rgb(26 26 23 / 11%);
+  /* 双环焦点：2px 底色隔断 + 2px accent 外环（Tone --tone-shadow-focus） */
+  --shadow-focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  /* Tone UI 的 overlay-only 玻璃三原语：只用于 bar / floating / pill-active */
+  --glass-bar-bg: color-mix(in srgb, var(--bg) 78%, transparent);
+  --glass-floating-bg: color-mix(in srgb, var(--surface) 82%, transparent);
+  --glass-pill-bg: color-mix(in srgb, var(--surface) 76%, transparent);
+  --glass-blur: 18px;
+
+  @supports not (color: color-mix(in srgb, red, blue)) {
+    --glass-bar-bg: var(--bg);
+    --glass-floating-bg: var(--surface);
+    --glass-pill-bg: var(--surface);
+  }
 }
 
 /* 原生控件（select 下拉、复选框、滚动条）要跟随**应用**主题，而不是系统主题。

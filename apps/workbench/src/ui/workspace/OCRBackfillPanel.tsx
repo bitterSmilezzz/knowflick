@@ -12,6 +12,7 @@ import {cancelOCRAll, enqueueOCRBackfill, runOCR} from "../../shell/store";
 import { inShell } from "../../shell/platform";
 import { backfillText, runOCRBackfill, stopOCRBackfill, type BackfillResult } from "../../domain/ocrBackfill";
 import { userError } from "./userError";
+import { BusyLabel } from "./BusyLabel";
 
 interface Props {
   /** 识别模块开关：关闭时不入队、不识别。 */
@@ -121,7 +122,7 @@ export function OCRBackfillPanel({ enabled, dir }: Props) {
         <>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <button type="button" className="ws-bordered" data-action="ocr-backfill" disabled={busy} onClick={() => void start()}>
-              {busy ? "补识别中…" : "开始补识别"}
+              <BusyLabel busy={busy} idle="开始补识别" busyText="补识别中…" />
             </button>
             {busy ? (
               <button type="button" className="ws-bordered" data-action="ocr-backfill-stop" onClick={() => void stop()}>

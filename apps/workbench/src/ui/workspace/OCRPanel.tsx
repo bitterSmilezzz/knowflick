@@ -11,6 +11,7 @@ import {cancelOCR, enqueueOCR, ocrStatus, runOCR, saveOCRCorrection, type OCRSta
 import { inShell } from "../../shell/platform";
 import { ocrProgress, ocrProgressText } from "../../domain/ocrProgress";
 import { userError } from "./userError";
+import { BusyLabel } from "./BusyLabel";
 
 interface Props {
   ownerKind: "material" | "note";
@@ -170,7 +171,7 @@ export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
           加入识别队列
         </button>
         <button type="button" className="ws-bordered" data-action="ocr-run" disabled={busy} onClick={() => void runAll()}>
-          {busy ? "识别中…" : "开始识别"}
+          <BusyLabel busy={busy} idle="开始识别" busyText="识别中…" />
         </button>
         {busy ? <button type="button" className="ws-bordered" data-action="ocr-cancel" onClick={() => void stopAll()}>停止</button> : null}
       </div>

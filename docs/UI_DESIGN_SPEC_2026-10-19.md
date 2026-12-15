@@ -174,8 +174,16 @@ Windows 系统字体与 4px/8px 圆角**只需 CSS 令牌，无需重写**。
 - 页面入场：非集合页切换时 `<main class="ws-reader ws-page" key={page}>` 重挂载，子内容以 180ms ease-out 淡入并从下方 6px 上移到位（Tone UI page-enter）。
 - 只给具体属性写 transition，不写 `transition: all`；退出比进入快，不做 400ms+ 的装饰性编排。
 
-### 11.4 本轮落地与待办
+### 11.4 排版、焦点与玻璃（Phase 3）
 
-- 已落地：暖中性色板、圆角阶梯、按压回弹、页面入场、硬编码圆角收敛、本规范修订。
-- 待办（后续轮次）：基础 UI 字号向 Tone UI 的 15px 靠拢、focus 双环、仅 overlay 的玻璃三原语（glass-bar / floating / pill-active）、加载态按钮宽度锁定。
+- 字号阶梯对齐 Tone UI（UI scale 15px）：`--text-meta 12` / `--text-sm 13` / `--text-control 14` / `--text-body 15` / `--text-title 17`。代码里散落的 `12/13/14px` 字面量已全部收敛到令牌（仅剩 16px 以上标题），按钮改用 `--text-control`，正文行高 1.65。
+- 双环焦点：`--shadow-focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent)`；常规控件与邮件页控件用它替代 `outline`。贴边的拖拽条 / 阅读区 / 行内链接 / 胶囊窗口仍用内缩 `outline`，避免被 `overflow` 裁切。
+- overlay-only 玻璃三原语：`--glass-bar-bg`（顶栏 sticky chrome）、`--glass-floating-bg`（搜索历史 popover / 反馈 toast / 原生 dialog / 窄窗浮层导航）、`--glass-pill-bg`（横向分段控件的当前段），一律配 `blur(var(--glass-blur)) saturate(1.35)`。不支持 `backdrop-filter` 或 `prefers-reduced-transparency: reduce` 时退化回实色（`@supports` 与 media 两层兜底）。
+- 宽度锁定 loading：新增 `BusyLabel`（空闲 / 忙碌两个标签同格叠放，隐藏方 `visibility:hidden` 仍占宽），接到 10 处会变文案的异步按钮（设置保存、手写 / 语音保存、邮箱配置、摘要保存、语义模型下载、附件索引重建、OCR 补识别、生成建议 ×2、胶囊窗口）。实测设置页「保存设置」按钮：空闲文案 48px、忙碌文案 58px、按钮总宽 78px（= 最宽标签 58 + 内边距 18 + 边框 2），切换态不跳。
+- 清掉全部 3 处 `transition: all`（复习揭示按钮、评分按钮、分段控件按钮），改为列出的属性 + `transform` 的按下缩放。
+
+### 11.5 本轮落地与待办
+
+- 已落地（Phase 1–3）：暖中性色板、圆角阶梯、按压回弹、页面入场、硬编码圆角 / 字号收敛、15px 排版、双环焦点、玻璃三原语、宽度锁定 loading、零 `transition-all`、设计令牌守卫升级、本规范修订。
+- 待办（后续轮次）：Tone 的同心圆角（`R_inner = max(2, R_outer − pad)`）只在浅层用到，深层嵌套卡片还没普遍落地；`--shadow-card` 尚未覆盖全部卡片；玻璃目前只用在真正悬浮的地方（Tone 的「整块卡片半透明」要先确认可读性）。
 

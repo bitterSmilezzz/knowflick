@@ -3,6 +3,7 @@ import { Icon } from "./Icon";
 import {localEmbedStatus, localEmbedWarmUp, type LocalEmbedStatus} from "../../shell/store";
 import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
+import { BusyLabel } from "./BusyLabel";
 
 /**
  * 本地语义模型管理（M3「本地轻量 Embedding 推理」）。
@@ -77,7 +78,7 @@ export function LocalEmbedPanel() {
               disabled={busy}
               onClick={() => void download()}
             >
-              {busy ? "正在下载并验证…" : "下载本地语义模型"}
+              <BusyLabel busy={busy} idle="下载本地语义模型" busyText="正在下载并验证…" />
             </button>
             <span className="ws-hint">下载后会自动跑一次推理确认可用</span>
           </div>

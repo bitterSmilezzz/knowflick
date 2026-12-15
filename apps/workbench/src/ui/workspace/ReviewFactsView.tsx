@@ -19,6 +19,7 @@ import {
   type ReviewSchedule,
 } from "../../domain/reviewReminder";
 import { Icon } from "./Icon";
+import { BusyLabel } from "./BusyLabel";
 
 /** 复盘视图（R4/D03）：分开展示周期事实、目标现状、缺记录方面与 AI 建议；导出只包含事实。 */
 export function ReviewFactsView({ dir, materials, cards, notes, goals, projects = [], projectIndexStatus = "ready", projectFactsStatus, projectNoteIds, projectMaterialIds, projectCardIds, schedule, settings = defaultSettings, apiKey = "", reminders, onScheduleChange, onEnableSystemNotifications, onOpenMaterial, onOpenCard, onOpenNote }: {
@@ -740,7 +741,7 @@ function ReviewSuggestions({ dir, kind, facts, materials, cards, notes, projectS
                 : endpointStatus.requiresKey && !apiKey.trim() ? <p className="ws-hint">当前服务需要 API 密钥，请先到设置配置。</p>
                   : !projectScopeReady ? <p className="ws-hint">所选项目资料尚未完整读取，暂不能请求 AI 建议。</p> : null}
           <button type="button" className="ws-bordered" disabled={!consentMatches || !canRequest || busy} onClick={() => void generate()}>
-            {busy ? "正在生成…" : "生成建议"}
+            <BusyLabel busy={busy} idle="生成建议" busyText="正在生成…" />
           </button>
         </>
       )}

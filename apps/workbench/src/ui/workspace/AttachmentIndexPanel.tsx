@@ -14,6 +14,7 @@ import { inShell } from "../../shell/platform";
 import { parseDocumentFile } from "../../domain/documentParser";
 import { rebuildAttachmentIndex } from "../../domain/attachmentReindex";
 import { userError } from "./userError";
+import { BusyLabel } from "./BusyLabel";
 
 interface Props {
   dir: string;
@@ -107,7 +108,7 @@ export function AttachmentIndexPanel({ dir }: Props) {
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" className="ws-bordered" data-action="rebuild-attachment-index"
                 disabled={busy || loading || targets.length === 0} onClick={() => void rebuild()}>
-                {busy ? "重建中…" : "重建文档索引"}
+                <BusyLabel busy={busy} idle="重建文档索引" busyText="重建中…" />
               </button>
               {busy ? (
                 <button type="button" className="ws-bordered" onClick={() => { cancelled.current = true; }}>取消</button>

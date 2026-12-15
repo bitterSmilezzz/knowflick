@@ -20,6 +20,7 @@ import { requiresKey } from "../../domain/ingest";
 import { indexNoteProjects } from "../../domain/reviewReminder";
 import { readNotes } from "./repository";
 import { useDeleteConfirm } from "./useDeleteConfirm";
+import { BusyLabel } from "./BusyLabel";
 
 const KIND_LABEL: Record<ProfileClaim["kind"], string> = {
   fact: "已确认事实",
@@ -341,7 +342,7 @@ export function ProfileGovernanceView({
           <span>我已核对所选笔记，并同意本次将这些正文发送到 {destination} 的「{settings.model || "未配置模型"}」生成建议。模型只返回草稿，不会自动写入或确认记忆。</span>
         </label>
         <button type="button" className="ws-primary" disabled={!scopeReady || !inShell() || !consented || !modelReady || selectedNotes.length === 0 || busy} onClick={() => void generate()}>
-          {busy ? "处理中…" : "生成建议"}
+          <BusyLabel busy={busy} idle="生成建议" busyText="处理中…" />
         </button>
 
         {drafts.length > 0 ? (
