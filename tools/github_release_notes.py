@@ -22,6 +22,8 @@ import re
 import sys
 from pathlib import Path
 
+from windows_console import emit
+
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
 
@@ -44,7 +46,7 @@ def github_body(text: str, root: Path = ROOT) -> str:
         path, sep, anchor = href.partition("#")
         resolved = _resolve(path, root)
         if resolved is None:
-            print(f"warning: 链接在仓库根与 docs/ 下都不存在：{href}", file=sys.stderr)
+            emit(f"warning: 链接在仓库根与 docs/ 下都不存在：{href}", file=sys.stderr)
             return m.group(0)
         return f"[{label}]({resolved}{sep}{anchor})"
     return LINK.sub(repl, text)
@@ -55,7 +57,7 @@ def main() -> int:
     ap.add_argument("--notes", required=True)
     args = ap.parse_args()
     text = Path(args.notes).read_text(encoding="utf-8")
-    print(github_body(text), end="")
+    emit(github_body(text), end="")
     return 0
 
 
