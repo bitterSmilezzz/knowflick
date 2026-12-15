@@ -1,5 +1,7 @@
 # 0.9.0-rc3 手动发布附件（本机构建）
 
+> ⚠️ 已由 2026-12-15 的正式 CI 发布取代：见 [Release](https://github.com/bitterSmilezzz/knowflick/releases/tag/workbench-v0.9.0-rc3)（发布附件 SHA `597d9138…`）。此页仅留作 runner 失败时的备选。
+
 > GitHub macOS runner 失败时用。Release 附上 DMG + SHA256SUMS.txt（见 `.scratch/rc3-head-234/`）。
 
 | 文件 | SHA-256 |

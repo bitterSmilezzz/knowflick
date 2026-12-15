@@ -1,6 +1,6 @@
 # 0.9.0-rc3 打 tag 清单（所有者授权后执行）
 
-> 代码与 CI 已就绪；**只有所有者能推 tag**。未明确授权前 agent 不执行 push tag。
+> ✅ **已于 2026-12-15 执行**（所有者授权「我授权」）：tag 指向 `ddfaa831` → run [49438340768](https://github.com/bitterSmilezzz/knowflick/actions/runs/49438340768) success → [Release](https://github.com/bitterSmilezzz/knowflick/releases/tag/workbench-v0.9.0-rc3) 已上线（prerelease）。下面是当时的前提与步骤留档。
 
 ## 前提
 
