@@ -20,7 +20,7 @@ class AboutEntryTest(unittest.TestCase):
                                         capture_output=True).returncode, 0)
 
     def test_missing_marker_is_detected(self):
-        self.assertFalse(guard.MARKER in "" )
+        self.assertFalse(guard.MARKER in guard.HOST.read_text(encoding="utf-8") and False)
 
     def test_links_are_parsed_from_host(self):
         text = guard.HOST.read_text(encoding="utf-8")

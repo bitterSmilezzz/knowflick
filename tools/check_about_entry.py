@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """WP9 验收「应用内『关于/隐私』入口可打开对应说明」的静态守卫。
 
-为什么需要静态检查：这个入口在**宿主**（`apps/workbench/go-preview/main.tsx` 的 WorkbenchAbout 折叠区）里，
-而浏览器冒烟跑的是共享工作台，看不到它——所以这条此前没有任何覆盖。它能静默坏掉的方式很具体：
-把链接改到一个仓库里不存在的文件，用户点开就是 404，而界面看起来一切正常。
+2026-12-15 旧壳（go-preview 的 Preview 界面）移除后，「版本与隐私」折叠区不再在宿主顶栏，
+改到共享工作台的设置页「关于 KnowFlick」一节（WorkspaceSettings.tsx）——位置是设置页的
+标准做法，不再常驻顶栏右上角。
 
 判据（只认「入口存在 + 目标真在仓库里」，不比对文案措辞）：
-1. 宿主里存在「版本与隐私」折叠区的 summary 文案；
-2. 该折叠区里的每个 GitHub 文档链接，对应的仓库文件必须存在（按 origin/main 与工作树检查）。
+1. WorkspaceSettings.tsx 里存在「关于 KnowFlick」一节；
+2. 该节里的每个 GitHub 文档链接，对应的仓库文件必须存在（按工作树与 origin/main 检查）。
 """
 import re
 import subprocess
@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from windows_console import emit  # noqa: E402
 
-HOST = ROOT / "apps" / "workbench" / "go-preview" / "main.tsx"
-MARKER = "版本与隐私"
+HOST = ROOT / "apps" / "workbench" / "src" / "ui" / "workspace" / "WorkspaceSettings.tsx"
+MARKER = "关于 KnowFlick"
 # 形如 https://github.com/bitterSmilezzz/knowflick/blob/main/<path>
 DOC_LINK = re.compile(r"https://github\.com/bitterSmilezzz/knowflick/blob/main/([^\"\s]+)")
 
@@ -34,22 +34,22 @@ def repo_has(path: str) -> bool:
 
 def main() -> int:
     if not HOST.exists():
-        emit(f"::error::找不到宿主文件：{HOST}", file=sys.stderr)
+        emit(f"::error::找不到设置页文件：{HOST}", file=sys.stderr)
         return 1
     text = HOST.read_text(encoding="utf-8")
     if MARKER not in text:
-        emit(f"::error::宿主里找不到「{MARKER}」入口——应用内就没有关于/隐私入口了", file=sys.stderr)
+        emit(f"::error::设置页里找不到「{MARKER}」入口——应用内就没有关于/隐私入口了", file=sys.stderr)
         return 1
     links = DOC_LINK.findall(text)
     if not links:
-        emit("::error::「版本与隐私」里没有任何指向仓库文档的链接", file=sys.stderr)
+        emit("::error::「关于 KnowFlick」里没有任何指向仓库文档的链接", file=sys.stderr)
         return 1
     missing = [path for path in links if not repo_has(path)]
     if missing:
         for path in missing:
-            emit(f"::error::「版本与隐私」链接到仓库里不存在的文件：{path}", file=sys.stderr)
+            emit(f"::error::「关于 KnowFlick」链接到仓库里不存在的文件：{path}", file=sys.stderr)
         return 1
-    emit(f"「版本与隐私」入口存在，{len(links)} 个文档链接都指向真实文件：{'、'.join(links)}")
+    emit(f"「关于 KnowFlick」入口存在（设置页），{len(links)} 个文档链接都指向真实文件：{'、'.join(links)}")
     return 0
 
 

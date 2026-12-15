@@ -32,6 +32,7 @@ import { conflictPair } from "./syncConflictSummary";
 import { userError } from "./userError";
 import { webdavBackupReceipt } from "./backupCollect";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_V11_FORMAT_GAP } from "../../domain/systemBackup";
+import { appVersion } from "../../shell/bridge/app";
 
 export interface WorkspaceSettingsProps {
   dir: string;
@@ -1101,6 +1102,24 @@ export function WorkspaceSettings({
                   </p>
                 ) : null}
                 <McpGrantPanel dir={dir} enabled={mcpServerEnabled !== false} />
+              </div>
+            </section>
+
+            {/* 关于：版本、隐私与许可。原先在旧顶栏右侧的「版本与隐私」折叠区，随旧壳移除迁到这里。 */}
+            <section data-group="about" className="ws-settings-card">
+              <div className="ws-settings-card-head">
+                <Icon name="brief" size={15} />
+                <div>
+                  <h2>关于 KnowFlick</h2>
+                </div>
+              </div>
+              <div className="ws-settings-body">
+                <p className="ws-hint">KnowFlick Workbench {appVersion}</p>
+                <p className="ws-hint">
+                  <a href="https://github.com/bitterSmilezzz/knowflick/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer">隐私与数据说明</a>
+                  {" · "}
+                  <a href="https://github.com/bitterSmilezzz/knowflick/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noreferrer">第三方组件与许可</a>
+                </p>
               </div>
             </section>
           </form>
