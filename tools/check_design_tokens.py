@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """界面设计令牌与规格守卫（docs/UI_DESIGN_SPEC_2026-10-19.md）。
 
-为什么要有这个守卫：规格 §3 写死了「圆角只用 4px（控件）/ 8px（面板），
-删除现有 6/7/9/10/12/20px」，但代码里长期散着 6px，而且没人发现——因为
-**没有任何东西在守它**。同理还有三个反复出现的漂移：
+为什么要有这个守卫：规格 §11（2026-12-15 Tone UI 修订）定了圆角阶梯
+--radius-sm 6 / control 10 / panel 16 / xl 22 / pill 9999，所有 border-radius
+一律走令牌或白名单（无圆角 0、装饰细条 2px、圆形 50%）；但代码里长期散着
+硬编码值，而且没人发现——因为**没有任何东西在守它**。同理还有三个反复出现的漂移：
 
 1. **未定义的颜色令牌**：`var(--paper)`（我新加页面时用过）、`var(--fg)`
    （无 fallback，等于颜色失效）、`var(--danger)`（无 fallback）。
@@ -28,13 +29,17 @@ TOKENS = WORKBENCH / "tokens.css"
 sys.path.insert(0, str(ROOT / "tools"))
 from windows_console import emit  # noqa: E402
 
-# 规格 §3 允许的圆角：控件 4px、面板 8px。
-# 白名单例外：药丸（999px）、圆形（50%）、无圆角（0）、装饰细条（2px）。
-ALLOWED_RADII = {"4px", "8px", "999px", "50%", "0", "2px"}
-# 原生药丸形态，不属于「控件圆角」范畴：
-# - 滚动条滑块（webkit 惯例）
-# - 开关滑块（macOS 开关本身就是药丸；用 4px 会变成方块，与平台原生不符）
-NATIVE_PILL_RULES = ("::-webkit-scrollbar-thumb", ".ws-switch-slider")
+# 规格 §11 的圆角阶梯：border-radius 只允许这些字面量；其余一律走令牌。
+# 白名单：无圆角（0）、装饰细条（2px）、圆形（50%）。
+ALLOWED_RADII = {"0", "2px", "50%"}
+# 圆角令牌的值本身也不许漂移（改 tokens.css 必须同时改这里与 §11）。
+EXPECTED_RADIUS_TOKENS = {
+    "--radius-sm": "6px",
+    "--radius-control": "10px",
+    "--radius-panel": "16px",
+    "--radius-xl": "22px",
+    "--radius-pill": "9999px",
+}
 # 令牌里定义的变量之外，还有 JS 注入的布局宽度（style={{"--nav-w": …}}）。
 JS_INJECTED_VARS = {"--nav-w", "--list-w"}
 
@@ -51,7 +56,15 @@ def check(problems: list[str]) -> list[str]:
     tokens = defined_tokens()
     allowed_tokens = tokens | JS_INJECTED_VARS
 
-    # ---- 1. 圆角只允许 4px / 8px（加白名单例外）----
+    # ---- 1. 圆角：令牌值不许漂移；字面量只许白名单 ----
+    tokens_text = TOKENS.read_text(encoding="utf-8")
+    for name, expected in EXPECTED_RADIUS_TOKENS.items():
+        m = re.search(rf"^\s*{re.escape(name)}\s*:\s*([^;]+);", tokens_text, re.MULTILINE)
+        actual = m.group(1).strip() if m else None
+        if actual != expected:
+            problems.append(
+                f"tokens.css {name} 应为 {expected}（§11 Tone UI 圆角阶梯），实际 {actual or '未定义'}"
+            )
     # 属性常与选择器分行，所以要跟踪当前所处的规则块。
     for css in sorted(WORKBENCH.glob("*.css")):
         lines = css.read_text(encoding="utf-8").splitlines()
@@ -63,17 +76,14 @@ def check(problems: list[str]) -> list[str]:
             m = re.search(r"border-radius:\s*([^;]+);", line)
             if not m:
                 continue
-            # 原生药丸形态整体放行（选择器或本行命中都算）
-            if any(rule in line or rule in current_selector for rule in NATIVE_PILL_RULES):
-                continue
             value = m.group(1).strip()
             if value.startswith("var("):
                 continue  # 令牌化的圆角由 tokens.css 决定
             if value not in ALLOWED_RADII:
                 problems.append(
                     f"{css.relative_to(ROOT)}:{lineno} 圆角 {value}（{current_selector or '?'}）——"
-                    "规格 §3 只允许 4px（控件）/ 8px（面板）"
-                    "（药丸 999px、圆形 50%、装饰细条 2px 除外）"
+                    "规格 §11 要求走 --radius-sm / control / panel / xl / pill"
+                    "（只放行 0、装饰细条 2px、圆形 50%）"
                 )
 
     # ---- 2. 不得使用未定义的颜色令牌 ----
@@ -152,7 +162,7 @@ def main() -> int:
         emit("（共 %d 处）" % len(problems))
         return 1
     emit(
-        "设计令牌检查通过：圆角只用 4px/8px、颜色令牌都已定义、文字色不用裸 accent、"
+        "设计令牌检查通过：圆角走 Tone UI 阶梯且令牌值未漂移、颜色令牌都已定义、文字色不用裸 accent、"
         "错误色走令牌、字号不小于 12px、纯文本里没有 Markdown 标记。"
     )
     return 0

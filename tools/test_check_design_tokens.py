@@ -26,7 +26,11 @@ class DesignTokenGuardTest(unittest.TestCase):
             (ui / "Sample.tsx").write_text(tsx, encoding="utf-8")
             (ui / "tokens.css").write_text(
                 tokens
-                or ":root {\n  --ink: #1c1e20;\n  --surface: #fff;\n  --accent: #0075ff;\n  --accent-text: #005fcc;\n}\n",
+                or (
+                    ":root {\n  --ink: #1c1e20;\n  --surface: #fff;\n  --accent: #0075ff;\n  --accent-text: #005fcc;\n"
+                    "  --radius-sm: 6px;\n  --radius-control: 10px;\n  --radius-panel: 16px;\n"
+                    "  --radius-xl: 22px;\n  --radius-pill: 9999px;\n}\n"
+                ),
                 encoding="utf-8",
             )
             output = io.StringIO()
@@ -42,15 +46,28 @@ class DesignTokenGuardTest(unittest.TestCase):
 
     def test_clean_code_passes(self):
         code, out = self.run_guard(
-            css=".ws-a {\n  border-radius: 4px;\n  color: var(--accent-text);\n  background: var(--surface);\n}\n",
+            css=".ws-a {\n  border-radius: var(--radius-control);\n  color: var(--accent-text);\n  background: var(--surface);\n}\n",
             tsx="export function X() {\n  return <p className=\"ws-hint\">普通文案</p>;\n}\n",
         )
         self.assertEqual(code, 0, out)
 
     def test_non_conforming_radius_is_caught(self):
-        code, out = self.run_guard(css=".ws-a {\n  border-radius: 6px;\n}\n")
+        # 旧口径的 4px 现在也属于「非白名单字面量」——必须走令牌。
+        code, out = self.run_guard(css=".ws-a {\n  border-radius: 4px;\n}\n")
         self.assertEqual(code, 1)
-        self.assertIn("圆角 6px", out)
+        self.assertIn("圆角 4px", out)
+        self.assertIn("--radius", out)
+
+    def test_radius_token_drift_is_caught(self):
+        # 令牌阶梯本身也不许漂移：把 panel 改回旧的 8px 必须报红，且指出是 tokens.css。
+        drifted = (
+            ":root {\n  --radius-sm: 6px;\n  --radius-control: 10px;\n  --radius-panel: 8px;\n"
+            "  --radius-xl: 22px;\n  --radius-pill: 9999px;\n}\n"
+        )
+        code, out = self.run_guard(css=".ws-a {\n  border-radius: var(--radius-panel);\n}\n", tokens=drifted)
+        self.assertEqual(code, 1)
+        self.assertIn("--radius-panel", out)
+        self.assertIn("16px", out)
 
     def test_radius_in_split_rule_block_is_caught(self):
         # 属性与选择器分行时也要抓得到（守卫要跟踪规则块）
@@ -91,11 +108,17 @@ class DesignTokenGuardTest(unittest.TestCase):
         self.assertIn("12px", out)
 
     def test_native_pill_shapes_are_allowed(self):
+        # 原生药丸/圆形改走令牌或 50%，不再允许裸 22px 字面量。
         code, out = self.run_guard(
-            css=".ws-switch-slider {\n  border-radius: 22px;\n}\n"
-            ".x::-webkit-scrollbar-thumb {\n  border-radius: 22px;\n}\n"
+            css=".ws-switch-slider {\n  border-radius: var(--radius-pill);\n}\n"
+            ".x::-webkit-scrollbar-thumb {\n  border-radius: 50%;\n}\n"
         )
         self.assertEqual(code, 0, out)
+
+    def test_bare_22px_pill_is_caught(self):
+        code, out = self.run_guard(css=".ws-switch-slider {\n  border-radius: 22px;\n}\n")
+        self.assertEqual(code, 1)
+        self.assertIn("圆角 22px", out)
 
 
 if __name__ == "__main__":

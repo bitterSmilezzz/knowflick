@@ -2,6 +2,7 @@
 
 > 状态：**已与项目所有者逐条确认**。本文件是界面实现的唯一依据；与旧 `styles.css`（暖赭衬线纸感）冲突时以本文件为准。
 > 关联： [ADR-0003](adr/0003-desktop-second-brain-architecture.md) · [工作台 UI 修复记录](WORKSPACE_UI_REPAIR_2026-10-19.md)
+> **2026-12-15 修订**：色调、圆角与动效改按 Tone UI 口径，见 [§11](#11-2026-12-15-视觉方向修订tone-ui)；§2 的「中性偏冷灰」、§3 的「4/8px 两档」「不用投影」、§7 的动效节奏被 §11 取代，其余条款继续有效。
 
 ---
 
@@ -134,3 +135,47 @@ Windows 系统字体与 4px/8px 圆角**只需 CSS 令牌，无需重写**。
 - 对比度按 WCAG 公式逐处复算，不靠肉眼。
 - 保留现有 `tools/workspace_ui_smoke.mjs` 行为回归，新增折叠栏与主题切换断言。
 - 深浅两套皮肤都要检查；浅色与深色不是简单反色。
+
+---
+
+## 11. 2026-12-15 视觉方向修订：Tone UI
+
+项目所有者看过 [Tone UI](https://tonenote.chendahuang.com/zh)（源码 [realchendahuang/tonenote](https://github.com/realchendahuang/tonenote)）后决定：用它的设计美学与动效理念重构本应用设计。Tone UI 的核心：暖中性 Radix Sand 表面、纯墨主色、90/9/1 配色比例、大圆角阶梯、克制而明确的非对称动效、静态 token 作为单一事实源。
+
+本节取代 §2 的色调方向、§3 的圆角与投影口径、§7 的动效节奏；§2 的字号下限 12px 与正文行高、§3 的控件高度与线性图标体系、§4 的对比度门槛继续有效。
+
+### 11.1 颜色（`tokens.css`）
+
+| 令牌 | 浅色 | 深色 |
+|---|---|---|
+| `--bg` | `#f7f7f5` | `#111110` |
+| `--surface` | `#ffffff` | `#191918` |
+| `--sunken` | `#f2f2ef` | `#141413` |
+| `--line` | `#e6e6e1` | `#252522` |
+| `--control` | `#8f8d86` | `#696760` |
+| `--ink` | `#1a1a17` | `#f0f0ec` |
+| `--muted` | `#504f4a` | `#b3b1a9` |
+| `--selected` | `#efece4` | `#262623` |
+| `--hover` | `#f1efea` | `#222220` |
+
+- 强调色仍跟随 macOS 系统 AccentColor（`--accent`），只做点缀；实心主按钮的 `--accent-solid` 压深逻辑保留。
+- 实测对比度（WCAG 公式）：浅色 `--muted` 对 bg / surface / sunken 为 7.65 / 8.21 / 7.32:1；深色 `--muted` 对 bg / surface 为 8.80 / 8.19:1；`--control` 对 surface 为 3.32:1（浅）/ 3.11:1（深）；`--danger` 对白 5.19:1。
+
+### 11.2 圆角与层次
+
+- 圆角五档：`--radius-sm 6px`（小标签、行内控件）· `--radius-control 10px`（按钮、输入框、小容器）· `--radius-panel 16px`（面板、浮层、卡片）· `--radius-xl 22px`（大容器/胶囊外壳）· `--radius-pill 9999px`（胶囊）。
+- 代码里残留的硬编码 `4px` / `8px` / `22px` / `999px` 已统一收敛到上述令牌（`border-radius:50%` 的圆点与 2px 的进度条保留）。
+- 层次用「1px hairline + 浅底色差」为主，浮层与卡片可用 `--shadow-card` / `--shadow-popover` 的极轻双层投影，不用重阴影、不做 `border-in-border`。
+
+### 11.3 动效
+
+- 令牌：`--duration 160ms`，`--ease cubic-bezier(0.23,1,0.32,1)`，`--duration-press 90ms`，`--scale-press 0.98`；`prefers-reduced-motion: reduce` 下时长归零、缩放归 1，另由 `.ws *` 的全局守卫关闭动画。
+- 按压反馈：按钮 `:active` 缩至 0.98（90ms 按下），松开走 160ms ease-out；禁用与 aria-disabled 不响应。
+- 页面入场：非集合页切换时 `<main class="ws-reader ws-page" key={page}>` 重挂载，子内容以 180ms ease-out 淡入并从下方 6px 上移到位（Tone UI page-enter）。
+- 只给具体属性写 transition，不写 `transition: all`；退出比进入快，不做 400ms+ 的装饰性编排。
+
+### 11.4 本轮落地与待办
+
+- 已落地：暖中性色板、圆角阶梯、按压回弹、页面入场、硬编码圆角收敛、本规范修订。
+- 待办（后续轮次）：基础 UI 字号向 Tone UI 的 15px 靠拢、focus 双环、仅 overlay 的玻璃三原语（glass-bar / floating / pill-active）、加载态按钮宽度锁定。
+

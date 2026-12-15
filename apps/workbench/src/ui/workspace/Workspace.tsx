@@ -2245,7 +2245,7 @@ export function Workspace() {
         </>
       ) : (
         <>
-          <main className="ws-reader ws-page" aria-label={pageTitle}>
+          <main key={page} className="ws-reader ws-page" aria-label={pageTitle}>
             <Suspense fallback={<p className="ws-reader-scroll">正在加载…</p>}>
               {page === "settings" ? (
                 <SettingsPage

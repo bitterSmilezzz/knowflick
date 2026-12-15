@@ -1,24 +1,26 @@
 /*
  * KnowFlick design tokens — single source of truth.
  * Spec: docs/UI_DESIGN_SPEC_2026-10-19.md
- * Rules: body text 14px/1.6, minimum 12px, controls 28–32px,
- *        radii only 4px (controls) / 8px (panels), neutral cool-grey base.
+ * Rules: body text 14px/1.6, minimum 12px, controls 30–32px,
+ *        Tone UI radius scale — sm 6 / control 10 / panel 16 / xl 22 / pill,
+ *        warm-neutral Radix Sand surfaces + pure-ink primary (90/9/1).
+ * 2026-12-15: direction revised to Tone UI — see §11 of the spec.
  */
 :root,
 .ws,
 .ws-capsule-backdrop {
   color-scheme: light dark;
 
-  /* Neutral cool-grey surfaces */
-  --bg: #f5f6f7;
+  /* Neutral warm-grey surfaces — Tone UI / Radix Sand 的 90/9/1（2026-12-15 重构） */
+  --bg: #f7f7f5;
   --surface: #ffffff;
-  --sunken: #eef0f2;
-  --line: #dce0e4;          /* decorative separators only */
-  --control: #7b848d;       /* control boundaries, >=3:1 */
-  --ink: #1c1e20;
-  --muted: #596168;         /* >=4.5:1 on all surfaces above */
-  --selected: #e9eef4;
-  --hover: #eceff2;
+  --sunken: #f2f2ef;
+  --line: #e6e6e1;          /* decorative separators only */
+  --control: #8f8d86;       /* control boundaries, >=3:1 */
+  --ink: #1a1a17;
+  --muted: #504f4a;         /* >=4.5:1 on all surfaces above */
+  --selected: #efece4;
+  --hover: #f1efea;
 
   /* Accent follows the platform (AccentColor) with fallback cool blue. */
   --accent: AccentColor;
@@ -48,11 +50,14 @@
 
   /* 危险/错误色。规格 §4 之前没有定义它，CSS 里散落着写死的 #b3261e
      与无 fallback 的 var(--danger)——后者等于颜色失效。 */
-  --danger: #b3261e;
+  --danger: #ce2d32;
 
-  /* Geometry */
-  --radius-control: 4px;
-  --radius-panel: 8px;
+  /* Geometry — Tone UI 圆角阶梯（6/10/16/22） */
+  --radius-sm: 6px;
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
   --control-h: 30px;
   --control-h-lg: 32px;
   --toolbar-h: 42px;
@@ -66,8 +71,13 @@
   --text-meta: 12px;
   --text-title: 17px;
 
-  --duration: 120ms;
-  --ease: cubic-bezier(0.2, 0, 0.2, 1);
+  /* Tone UI 的触感动效：90ms 按下 / 200ms 松开的非对称缩放 */
+  --duration: 160ms;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration-press: 90ms;
+  --scale-press: 0.98;
+  --shadow-card: 0 1px 2px rgb(26 26 23 / 4.5%), 0 4px 12px rgb(26 26 23 / 6%);
+  --shadow-popover: 0 10px 28px -6px rgb(26 26 23 / 11%);
 }
 
 /* 原生控件（select 下拉、复选框、滚动条）要跟随**应用**主题，而不是系统主题。
@@ -86,15 +96,15 @@
 .ws[data-appearance="dark"],
 .ws-capsule-backdrop[data-appearance="dark"],
 :root[data-appearance="dark"] {
-  --bg: #1b1d1f;
-  --surface: #232629;
-  --sunken: #1f2225;
-  --line: #33383d;
-  --control: #6e777f;
-  --ink: #e6e8ea;
-  --muted: #a3aab3;
-  --selected: #2b3136;
-  --hover: #2e3338;
+  --bg: #111110;
+  --surface: #191918;
+  --sunken: #141413;
+  --line: #252522;
+  --control: #696760;
+  --ink: #f0f0ec;
+  --muted: #b3b1a9;
+  --selected: #262623;
+  --hover: #222220;
   --accent: AccentColor;
   --accent-ink: AccentColorText;
 
@@ -127,5 +137,7 @@
   :root,
   .ws {
     --duration: 0ms;
+    --duration-press: 0ms;
+    --scale-press: 1;
   }
 }
