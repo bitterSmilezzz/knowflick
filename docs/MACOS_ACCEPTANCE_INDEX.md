@@ -7,14 +7,15 @@
 
 | 项 | 值 |
 | --- | --- |
-| **CI DMG（主）** | `.scratch/ci-release-257/workbench-dmg/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`（run [49430499638](https://github.com/bitterSmilezzz/knowflick/actions/runs/49430499638) success） |
-| SHA-256 | `d6166322862ec6705df8b5053573255f4b3b5d7c2bbb7479fd89bf2c17de23ae` · 13,989,677 B |
-| 对应提交 | `ae6781e3`（含 fetch-depth 修复；之后仅文档提交）· CFBundleVersion **1837** |
+| **已发布资产（主）** | GitHub Release [KnowFlick Workbench 0.9.0-rc3](https://github.com/bitterSmilezzz/knowflick/releases/tag/workbench-v0.9.0-rc3)（prerelease）· `KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg` · 本地副本 `.scratch/released-rc3/` |
+| SHA-256 | `597d9138733bd7c4845dacf3b7fe5c8a52dabca90b6154da6333b489be64e905` · 13,989,662 B · CFBundleVersion **1843** |
+| 对应 tag/提交 | `workbench-v0.9.0-rc3` → `ddfaa831` · [49438340768](https://github.com/bitterSmilezzz/knowflick/actions/runs/49438340768) success · provenance 可验证 |
+| CI 候选包 | `.scratch/ci-release-257/` · `d6166322…` · CFBundleVersion 1837（已被发布附件取代） |
 | 本地备选 | `.scratch/rc3-head-234/` · `3753e243…` · CFBundleVersion 1814（`047abcf0`） |
 | 窗口验收 | **2026-12-15 解锁态通过**：窗口数 1（EXIT=2 仅剩 ⌥Space / 胶囊 SKIP，见证据 257–258） |
-| 打 tag 前 | 若 HEAD 再变，tag 触发的新一轮 CI 会重打包，以 Release 附件 SHA 为准 |
+| 发布状态 | **2026-12-15 已发布（prerelease）**；Release 附件 SHA 为正式引用 |
 
-通用命令示例：`./tools/verify_macos_acceptance.sh --dmg .scratch/rc3-head-234/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
+通用命令示例：`./tools/verify_macos_acceptance.sh --dmg .scratch/released-rc3/KnowFlick-Workbench-0.9.0-rc3-macos-arm64.dmg`
 
 ## 一、无需外部条件（本机直接跑）
 
