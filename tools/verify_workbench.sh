@@ -228,6 +228,8 @@ if [ "$SCOPE" != web ]; then
   # 抓不到这类问题。放在构建入口之后：判据依赖 dist。
   run_step "懒加载组件都在产物里" python3 "$ROOT/tools/check_lazy_chunks_present.py"
   run_step "懒加载判据自检" python3 "$ROOT/tools/test_check_lazy_chunks_present.py"
+  run_step "前端包体预算" python3 "$ROOT/tools/check_bundle_budget.py"
+  run_step "包体预算判据自检" python3 "$ROOT/tools/test_check_bundle_budget.py"
   # 数据安全两条一直只写在差距表里说「有可复跑入口」，却从没进门禁——
   # 备份恢复 0.3 秒、强杀 0.6 秒，零外部依赖，没理由只靠谁记得手动跑。
   # 强杀那条要用构建入口刚产出的 bin/knowflick，所以放在它后面。

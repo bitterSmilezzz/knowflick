@@ -61,6 +61,8 @@ GO_SCOPE_GUARDS = (
     # 它读 dist 里刚构建出的 bundle（在 go 分片的构建入口之后跑），
     # 判据依赖 go 分片产出的 assets/dist——放 go 分片是唯一的正确位置。
     "check_lazy_chunks_present.py",
+    # 同样读 go 分片构建产出的 assets/dist，必须在构建之后跑。
+    "check_bundle_budget.py",
 )
 # 有意**不**放进来的（判断依据写在上面那段注释里，避免以后有人凭直觉补）：
 #   check_clip_parity       —— Kotlin ↔ TypeScript 规则表，改它由 shared/clip 触发，不由 Go 分片触发
