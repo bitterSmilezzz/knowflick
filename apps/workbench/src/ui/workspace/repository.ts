@@ -62,10 +62,14 @@ import {
   saveQuestionAttempt,
   wrongQuestionIds,
   createMockExam,
+  getMockExam,
   listMockExams,
+  listMockAnswers,
+  submitMockExam,
   triggerTutorAnswer,
   type QuizQuestion,
   type MockExam,
+  type MockAnswerInput,
   triggerMeetingTranscribe,
   triggerMeetingMinutes,
   triggerSelectionAssist,
@@ -124,7 +128,7 @@ import type { Goal } from "../../shell/store";
 import { encodeSettings, parseSettings, type SettingsFile } from "../../domain/settings";
 import { formatBytes } from "../../domain/media";
 export type { Artifact } from "../../shell/store";
-import { evaluateQuestionAnswer } from "../../domain/practice";
+import { buildMockAnswerInputs, evaluateQuestionAnswer } from "../../domain/practice";
 
 interface BrowserData { materials: RawMaterial[]; cards: KnowledgeCard[]; settings: string | null }
 const browserKey = "knowflick.workspace.v1";
@@ -1216,4 +1220,19 @@ export async function askTutorAction(input: { question: string; mode?: string },
   if (!input.question.trim()) throw new Error("导师问题不能为空");
   await triggerTutorAnswer({ question: input.question.trim(), mode: input.mode?.trim() || "ask" }, "", dir);
   return "AI 导师问题已加入后台队列";
+}
+
+export async function loadMockExamDetailAction(examId: string, dir?: string): Promise<MockExam | null> {
+  const exam = await getMockExam(examId, dir);
+  if (exam) await listMockAnswers(examId, dir);
+  return exam;
+}
+
+export async function submitMockExamAnswersAction(
+  exam: MockExam, questions: QuizQuestion[], rawAnswers: Record<string, string>, selfScores: Record<string, string> = {}, dir?: string,
+): Promise<string> {
+  const inputs = buildMockAnswerInputs(questions, exam.questionIds, rawAnswers, selfScores) as MockAnswerInput[];
+  const answers = await submitMockExam(exam.id, inputs, dir);
+  const score = answers.reduce((sum, answer) => sum + (answer.score ?? 0), 0);
+  return `模考已提交：得分 ${score} / ${exam.maxScore || answers.length}`;
 }

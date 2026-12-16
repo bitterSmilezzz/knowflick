@@ -49,3 +49,30 @@ export function mockExamSummary(exam: { title: string; status: string; score: nu
 export function judgeLabel(value: boolean): string {
   return value ? "正确" : "错误";
 }
+
+export interface MockAnswerItemInput {
+  questionId: string;
+  responseJson: string;
+  selfScore?: number;
+}
+
+/** 按考试题目顺序把逐题输入转为提交契约：客观题按判分结果生成 responseJson，主观题附带 0..1 自评。 */
+export function buildMockAnswerInputs(
+  questions: Array<Pick<QuizQuestion, "id" | "type" | "answer">>,
+  questionIds: string[],
+  rawAnswers: Record<string, string>,
+  selfScores: Record<string, string> = {},
+): MockAnswerItemInput[] {
+  return questionIds.map((questionId) => {
+    const question = questions.find((item) => item.id === questionId);
+    const raw = rawAnswers[questionId] ?? "";
+    if (!question) return { questionId, responseJson: "{}" };
+    const evaluated = evaluateQuestionAnswer(question, raw);
+    if (question.type === "case") {
+      const parsed = Number.parseFloat(selfScores[questionId] ?? "");
+      const selfScore = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : undefined;
+      return { questionId, responseJson: evaluated.responseJson, selfScore };
+    }
+    return { questionId, responseJson: evaluated.responseJson };
+  });
+}

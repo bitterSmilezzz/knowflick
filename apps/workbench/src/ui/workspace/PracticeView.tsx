@@ -6,12 +6,17 @@ import {
   askTutorAction,
   createMockExamFromQuestions,
   createQuickJudgeQuestion,
+  loadMockExamDetailAction,
   loadPracticeData,
   loadTutorAnswers,
+  submitMockExamAnswersAction,
   submitPracticeAttempt,
 } from "./repository";
 
-export { askTutorAction, createMockExamFromQuestions, createQuickJudgeQuestion, submitPracticeAttempt } from "./repository";
+export {
+  askTutorAction, createMockExamFromQuestions, createQuickJudgeQuestion, loadMockExamDetailAction,
+  submitMockExamAnswersAction, submitPracticeAttempt,
+} from "./repository";
 
 export interface PracticePanelProps {
   questions: QuizQuestion[];
@@ -24,6 +29,9 @@ export interface PracticePanelProps {
   mockTitle: string;
   tutorQuestion: string;
   tutorAnswers: Artifact[];
+  activeExam: MockExam | null;
+  mockAnswers: Record<string, string>;
+  mockSelfScores: Record<string, string>;
   busy: boolean;
   error: string;
   notice: string;
@@ -38,6 +46,11 @@ export interface PracticePanelProps {
   onCreateMock: () => void;
   onAskTutor: () => void;
   onRefresh: () => void;
+  onOpenExam: (examId: string) => void;
+  onCloseExam: () => void;
+  onMockAnswerChange: (questionId: string, value: string) => void;
+  onMockSelfScoreChange: (questionId: string, value: string) => void;
+  onSubmitMock: () => void;
 }
 
 export function PracticePanel(props: PracticePanelProps) {
@@ -77,9 +90,34 @@ export function PracticePanel(props: PracticePanelProps) {
         <input aria-label="模考名称" placeholder="模考名称" value={props.mockTitle} onChange={(e) => props.onMockTitleChange(e.target.value)} />
         <button onClick={props.onCreateMock} disabled={busy || questions.length === 0}>用现有题目创建模考</button>
       </div>
-      {exams.length > 0 ? (
+      {props.activeExam ? (
+        <div aria-label="模考作答">
+          <h3>模考作答：{props.activeExam.title}</h3>
+          <ul>
+            {props.activeExam.questionIds.map((questionId, index) => {
+              const question = questions.find((item) => item.id === questionId);
+              return (
+                <li key={questionId}>
+                  <span>{index + 1}. {question?.stem ?? questionId}（{question?.type ?? "未知"}）</span>
+                  <input aria-label={`模考第 ${index + 1} 题作答`} value={props.mockAnswers[questionId] ?? ""} onChange={(e) => props.onMockAnswerChange(questionId, e.target.value)} />
+                  {question?.type === "case" ? (
+                    <input aria-label={`模考第 ${index + 1} 题自评`} placeholder="自评 0-1" value={props.mockSelfScores[questionId] ?? ""} onChange={(e) => props.onMockSelfScoreChange(questionId, e.target.value)} />
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          <button onClick={props.onSubmitMock} disabled={busy}>提交模考</button>
+          <button onClick={props.onCloseExam} disabled={busy}>返回模考列表</button>
+        </div>
+      ) : exams.length > 0 ? (
         <ul aria-label="模考列表">
-          {exams.map((exam) => <li key={exam.id}>{mockExamSummary(exam)}</li>)}
+          {exams.map((exam) => (
+            <li key={exam.id}>
+              {mockExamSummary(exam)}
+              {exam.status !== "submitted" ? <button onClick={() => props.onOpenExam(exam.id)} disabled={busy}>进入模考</button> : null}
+            </li>
+          ))}
         </ul>
       ) : <p>还没有模考。</p>}
       <div className="ws-row">
@@ -108,6 +146,9 @@ export function PracticeView({ dir, onNotice, onError }: { dir?: string; onNotic
   const [mockTitle, setMockTitle] = useState("");
   const [tutorQuestion, setTutorQuestion] = useState("");
   const [tutorAnswers, setTutorAnswers] = useState<Artifact[]>([]);
+  const [activeExam, setActiveExam] = useState<MockExam | null>(null);
+  const [mockAnswers, setMockAnswers] = useState<Record<string, string>>({});
+  const [mockSelfScores, setMockSelfScores] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -156,15 +197,35 @@ export function PracticeView({ dir, onNotice, onError }: { dir?: string; onNotic
     setTutorQuestion("");
     return message;
   });
+  const openExam = (examId: string) => void run(async () => {
+    const exam = await loadMockExamDetailAction(examId, dir);
+    if (!exam) throw new Error("模考不存在");
+    setActiveExam(exam);
+    setMockAnswers({});
+    setMockSelfScores({});
+    return `已进入模考：${exam.title}`;
+  });
+  const submitMock = () => void run(async () => {
+    if (!activeExam) throw new Error("请先进入一场模考");
+    const message = await submitMockExamAnswersAction(activeExam, questions, mockAnswers, mockSelfScores, dir);
+    setActiveExam(null);
+    setMockAnswers({});
+    setMockSelfScores({});
+    return message;
+  });
   return (
     <PracticePanel
       questions={questions} wrongIds={wrongIds} exams={exams} selectedQuestionId={selected?.id ?? ""} answer={answer}
       stem={stem} judgeAnswer={judgeAnswer} mockTitle={mockTitle} tutorQuestion={tutorQuestion} tutorAnswers={tutorAnswers}
+      activeExam={activeExam} mockAnswers={mockAnswers} mockSelfScores={mockSelfScores}
       busy={busy} error={error} notice={notice}
       onSelectQuestion={setSelectedQuestionId} onAnswerChange={setAnswer} onStemChange={setStem}
       onJudgeAnswerChange={setJudgeAnswer} onMockTitleChange={setMockTitle} onTutorQuestionChange={setTutorQuestion}
       onSubmitAnswer={submitAnswer} onCreateQuestion={createQuestion} onCreateMock={createMock} onAskTutor={askTutor}
-      onRefresh={() => void refresh()}
+      onRefresh={() => void refresh()} onOpenExam={openExam} onCloseExam={() => setActiveExam(null)}
+      onMockAnswerChange={(questionId, value) => setMockAnswers((current) => ({ ...current, [questionId]: value }))}
+      onMockSelfScoreChange={(questionId, value) => setMockSelfScores((current) => ({ ...current, [questionId]: value }))}
+      onSubmitMock={submitMock}
     />
   );
 }

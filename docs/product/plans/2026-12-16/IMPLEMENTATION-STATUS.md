@@ -60,13 +60,15 @@
 | WP-08 | 备考计划页增加大纲节点列表/覆盖统计/添加节点；题库练习页增加导师回答展示（读产物库 tutor_answer） | `apps/workbench/src/ui/workspace/ExamPrepView.tsx`、`PracticeView.tsx`、`repository.ts` | `ExamPrepView.test.tsx`、`PracticeView.test.tsx` |
 | WP-11 | 同步 v2 断网故障注入测试：批量上传失败不确认、重试幂等且不重复对象；媒体分块中断后断点续传并完整可拉取 | `apps/workbench-go/internal/library/sync_v2_failure_test.go` | `TestSyncV2PushRetryAfterUploadFailureIsIdempotent` |
 
+| WP-08 | 模考逐题作答与主观题自评：进入模考、逐题输入、客观题生成判分 JSON、主观题 0-1 自评、提交回执得分；纯函数构造提交契约 | `apps/workbench/src/domain/practice.ts`、`ui/workspace/PracticeView.tsx`、`repository.ts` | `domain/practice.test.ts`、`PracticeView.test.tsx` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、信息流来源编辑/过滤规则 UI 细节与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；长录音分块上传/断点恢复（当前停止后一次性保存）；真实录音设备验收；
-- WP-08：覆盖映射的可视化编辑（当前只读展示 + 大纲节点新增）；模考逐题作答与主观题自评 UI（当前模考创建/列表/摘要已接）；
+- WP-08：覆盖映射的可视化编辑（当前只读展示 + 大纲节点新增）；
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：专项基准/故障注入/安全与可访问性测试套件；
 - WP-10：Android 对等（需 D-01 批准）；

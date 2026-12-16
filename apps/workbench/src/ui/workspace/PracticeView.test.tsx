@@ -5,8 +5,10 @@ import {
   askTutorAction,
   createMockExamFromQuestions,
   createQuickJudgeQuestion,
+  loadMockExamDetailAction,
   PracticePanel,
   PracticeView,
+  submitMockExamAnswersAction,
   submitPracticeAttempt,
 } from "./PracticeView";
 
@@ -22,10 +24,13 @@ const question = {
 
 const baseProps = {
   questions: [] as (typeof question)[], wrongIds: [] as string[], exams: [], selectedQuestionId: "",
-  answer: "", stem: "", judgeAnswer: true, mockTitle: "", tutorQuestion: "", tutorAnswers: [], busy: false, error: "", notice: "",
+  answer: "", stem: "", judgeAnswer: true, mockTitle: "", tutorQuestion: "", tutorAnswers: [],
+  activeExam: null as { id: string; title: string; questionIds: string[]; limitMs: number; status: string; score: number; maxScore: number; startedAt: number; submittedAt: number | null; createdAt: number; updatedAt: number } | null,
+  mockAnswers: {} as Record<string, string>, mockSelfScores: {} as Record<string, string>, busy: false, error: "", notice: "",
   onSelectQuestion: () => {}, onAnswerChange: () => {}, onStemChange: () => {}, onJudgeAnswerChange: () => {},
   onMockTitleChange: () => {}, onTutorQuestionChange: () => {}, onSubmitAnswer: () => {}, onCreateQuestion: () => {},
   onCreateMock: () => {}, onAskTutor: () => {}, onRefresh: () => {},
+  onOpenExam: () => {}, onCloseExam: () => {}, onMockAnswerChange: () => {}, onMockSelfScoreChange: () => {}, onSubmitMock: () => {},
 };
 
 describe("题库练习页面", () => {
@@ -60,8 +65,23 @@ describe("题库练习页面", () => {
     expect(html).toContain("快速模考 · 1 题 · 进行中");
     expect(html).toContain("已交模考 · 1 题 · 已提交 · 得分 1/1");
     expect(html).toContain("用现有题目创建模考");
+    expect(html).toContain("进入模考");
     expect(html).toContain("导师回答 · 为什么选 B");
     expect(html).toContain("因为 B 符合题意");
+  });
+
+  it("模考作答界面渲染与提交", () => {
+    const html = renderToStaticMarkup(
+      <PracticePanel
+        {...baseProps}
+        questions={[question]}
+        activeExam={{ id: "e1", title: "期中模考", questionIds: ["q1"], limitMs: 0, status: "in_progress", score: 0, maxScore: 1, startedAt: 1, submittedAt: null, createdAt: 1, updatedAt: 2 }}
+      />,
+    );
+    expect(html).toContain("模考作答：期中模考");
+    expect(html).toContain("流动资产包括现金");
+    expect(html).toContain("提交模考");
+    expect(html).toContain("返回模考列表");
   });
 
   it("练习动作校验并调用桥接", async () => {
@@ -85,5 +105,20 @@ describe("题库练习页面", () => {
     await expect(askTutorAction({ question: " " })).rejects.toThrow("问题不能为空");
     await expect(askTutorAction({ question: "为什么选 B？", mode: "explain" }, "/lib")).resolves.toContain("后台队列");
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.TriggerTutorAnswer", 13, { question: "为什么选 B？", mode: "explain" }, "");
+    const examDispatch = vi.fn(async (name: string) => {
+      if (name.endsWith("GetMockExam")) return { id: "e1", title: "期中模考", questionIds: ["q1"], limitMs: 0, status: "in_progress", score: 0, maxScore: 1, startedAt: 1, submittedAt: null, createdAt: 1, updatedAt: 2 };
+      if (name.endsWith("ListMockAnswers")) return [];
+      if (name.endsWith("SubmitMockExam")) return [{ examId: "e1", questionId: "q1", responseJson: "{}", correct: true, score: 1, answeredAt: 1 }];
+      return null;
+    });
+    setBridgeDispatcher(examDispatch);
+    await expect(loadMockExamDetailAction("e1", "/lib")).resolves.toMatchObject({ id: "e1", title: "期中模考" });
+    expect(examDispatch).toHaveBeenCalledWith("main.PreviewService.GetMockExam", 13, "e1");
+    expect(examDispatch).toHaveBeenCalledWith("main.PreviewService.ListMockAnswers", 13, "e1");
+    await expect(submitMockExamAnswersAction(
+      { id: "e1", title: "期中模考", questionIds: ["q1"], limitMs: 0, status: "in_progress", score: 0, maxScore: 1, startedAt: 1, submittedAt: null, createdAt: 1, updatedAt: 2 },
+      [question as never], { q1: "对" }, {}, "/lib",
+    )).resolves.toBe("模考已提交：得分 1 / 1");
+    expect(examDispatch).toHaveBeenCalledWith("main.PreviewService.SubmitMockExam", 13, "e1", [{ questionId: "q1", responseJson: '{"bool":true}' }]);
   });
 });

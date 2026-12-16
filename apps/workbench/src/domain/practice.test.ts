@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateQuestionAnswer, judgeLabel, mockExamSummary, parseJudgeAnswer, parseOptionKeys } from "./practice";
+import { buildMockAnswerInputs, evaluateQuestionAnswer, judgeLabel, mockExamSummary, parseJudgeAnswer, parseOptionKeys } from "./practice";
 
 describe("练习作答纯函数", () => {
   it("解析选项与判断题答案", () => {
@@ -26,6 +26,23 @@ describe("练习作答纯函数", () => {
     expect(evaluateQuestionAnswer({ type: "judge", answer: { bool: true } }, "maybe")).toEqual({ correct: false, responseJson: '{"bool":null}', normalized: "" });
     const subjective = evaluateQuestionAnswer({ type: "case", answer: { reference: "采分点" } }, " 我的回答 ");
     expect(subjective).toEqual({ correct: false, responseJson: '{"reference":"我的回答"}', normalized: "我的回答" });
+  });
+
+  it("构造模考提交作答列表并限制自评分范围", () => {
+    const items = buildMockAnswerInputs(
+      [
+        { id: "q1", type: "judge", answer: { bool: true } },
+        { id: "q2", type: "case", answer: { reference: "采分点" } },
+      ],
+      ["q1", "q2", "missing"],
+      { q1: "对", q2: " 我的作答 " },
+      { q2: "1.5" },
+    );
+    expect(items[0]).toEqual({ questionId: "q1", responseJson: '{"bool":true}' });
+    expect(items[1]).toEqual({ questionId: "q2", responseJson: '{"reference":"我的作答"}', selfScore: 1 });
+    expect(items[2]).toEqual({ questionId: "missing", responseJson: "{}" });
+    const noSelf = buildMockAnswerInputs([{ id: "q2", type: "case", answer: {} }], ["q2"], { q2: "x" }, { q2: "bad" });
+    expect(noSelf[0].selfScore).toBeUndefined();
   });
 
   it("模考摘要与判断标签", () => {
