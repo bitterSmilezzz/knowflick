@@ -66,11 +66,13 @@
 
 | WP-07 | 长录音分片上传/合并：后端按 uploadID+序号幂等落盘分片、缺片明确失败保留分片、最终合并为媒体附件并清理分片目录（64MB/分片 8MB 校验）；录音组件按 5s 分片串行上传并在停止时合并（32 kbps 控制 3h 体积） | `apps/workbench-go/internal/library/recording_upload.go`、`recording_service.go`；`apps/workbench/src/ui/workspace/MeetingRecorder.tsx`、`repository.ts` | `internal/library/recording_upload_test.go`、`MeetingRecorder.test.tsx` |
 
+| WP-06 | 信息流保留策略：按来源保留天数清理未收藏旧条目（saved 永不自动清理），接入运行时 5 分钟调度 | `apps/workbench-go/internal/feeds/retention.go`、`internal/library/feeds_api.go`、`task_runtime.go` | `internal/library/feeds_retention_test.go` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
-- WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、信息流来源编辑/过滤规则 UI 细节与真实 X API 联调；
+- WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、来源编辑/过滤规则 UI 细节与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；应用重启后的录续恢复 UI（后端分片已可续传/重试）；真实录音设备验收；
 - WP-08：覆盖来源选择器（当前手填来源 ID）；
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；

@@ -82,8 +82,16 @@ func (r *libraryTaskRuntime) start(lib *library.Library, opts libraryTaskOptions
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					if _, err := lib.EnqueueDueFeedPolls(ctx, time.Now().UnixMilli()); err != nil && ctx.Err() == nil && opts.Logf != nil {
+					nowMs := time.Now().UnixMilli()
+					if _, err := lib.EnqueueDueFeedPolls(ctx, nowMs); err != nil && ctx.Err() == nil && opts.Logf != nil {
 						opts.Logf("调度到期订阅源失败：%v", err)
+					}
+					if removed, err := lib.PruneFeedItems(ctx, nowMs); err != nil {
+						if ctx.Err() == nil && opts.Logf != nil {
+							opts.Logf("清理过期信息流条目失败：%v", err)
+						}
+					} else if removed > 0 && opts.Logf != nil {
+						opts.Logf("已清理过期信息流条目 %d 条", removed)
 					}
 				}
 			}

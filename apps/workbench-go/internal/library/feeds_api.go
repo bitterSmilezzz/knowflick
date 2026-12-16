@@ -41,3 +41,11 @@ func (l *Library) SetFeedItemState(ctx context.Context, itemID, state string, no
 func (l *Library) FeedItemCounts(ctx context.Context, sourceID string) (map[string]int, error) {
 	return feeds.CountsByState(ctx, l.db, strings.TrimSpace(sourceID))
 }
+
+// PruneFeedItems 按来源保留天数清理未收藏的旧信息流条目。
+func (l *Library) PruneFeedItems(ctx context.Context, now int64) (int, error) {
+	if !l.writable {
+		return 0, ErrReadOnly
+	}
+	return feeds.PruneOldItems(ctx, l.db, now)
+}
