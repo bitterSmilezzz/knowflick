@@ -81,6 +81,8 @@
 
 | WP-05 | 长列表虚拟滚动：固定行高窗口计算（overscan/边界钳制）+ 虚拟列表组件，接入碎片收件箱与信息流条目列表 | `apps/workbench/src/domain/virtualList.ts`、`ui/workspace/VirtualizedList.tsx`、`FragmentsInboxView.tsx`、`FeedsView.tsx` | `domain/virtualList.test.ts`、`VirtualizedList.test.tsx` |
 
+| WP-04 | NFR-PERF-04 全尺寸全文搜索基准：1 万笔记/10 万切片（默认跳过、可复跑），笔记搜索 p95 36ms、分块搜索 p95 23.6ms（目标 ≤300ms） | `apps/workbench-go/internal/library/fts_fullscale_poc_test.go`、`POC-RESULTS.md` | `KF_POC_FTS=1 go test ./internal/library -run TestPocFullTextSearch10kNotes100kChunks` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
