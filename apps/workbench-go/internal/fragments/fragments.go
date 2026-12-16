@@ -67,9 +67,9 @@ type MetaPatch struct {
 }
 
 type Filter struct {
-	Kind   Kind
-	Status Status
-	Limit  int
+	Kind   Kind   `json:"kind"`
+	Status Status `json:"status"`
+	Limit  int    `json:"limit"`
 }
 
 const SchemaSQL = `

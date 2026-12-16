@@ -27,6 +27,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "backup_validate_subscriptions": {"service": "PreviewService","method": "ValidateSubscriptionDestination","args": ["generation","snapshot"]},
   "complete_chat": {"service": "PreviewService","method": "CompleteChat","args": ["generation","endpoint","apiKey","body"]},
   "capture_fragment": {"service": "PreviewService","method": "CaptureFragment","args": ["generation","input"]},
+  "fragments_list": {"service": "PreviewService","method": "ListFragments","args": ["generation","filter"]},
+  "fragment_status_set": {"service": "PreviewService","method": "SetFragmentStatus","args": ["generation","noteID","status"]},
   "db_backfill_material_fts": {"service": "PreviewService","method": "BackfillMaterialFTS","args": ["generation"]},
   "db_delete_artifact": {"service": "PreviewService","method": "DeleteArtifact","args": ["generation","id"]},
   "db_delete_card": {"service": "PreviewService","method": "DeleteCardContent","args": ["generation","id","version"]},

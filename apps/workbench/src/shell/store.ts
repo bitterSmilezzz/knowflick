@@ -5,7 +5,7 @@ import { invoke } from "./bridge/invoke";
 import { open } from "./bridge/dialog";
 import { base64ToBytes, bytesToBase64 } from "./base64";
 import type { KnowledgeCard } from "../domain/card";
-import type { CaptureFragmentInput, CaptureFragmentResult } from "../domain/fragment";
+import type { CaptureFragmentInput, CaptureFragmentResult, FragmentKind, FragmentRecord, FragmentStatus } from "../domain/fragment";
 import type {
   LearningAdjustment, LearningCoverage, LearningGoal, LearningGoalInput, LearningPlan, PlanProgress, ReadinessReport,
   MockAnswer, MockAnswerInput, MockExam, MockExamInput, TutorInput,
@@ -1896,4 +1896,12 @@ export function listRecordingUploads(dir?: string): Promise<RecordingUploadInfo[
 
 export function discardRecordingUpload(uploadId: string, dir?: string): Promise<void> {
   return invoke("recording_upload_discard", { dir: dir ?? null, uploadID: uploadId });
+}
+
+export function listFragments(filter: { kind?: FragmentKind | ""; status?: FragmentStatus | ""; limit?: number } = {}, dir?: string): Promise<FragmentRecord[]> {
+  return invoke("fragments_list", { dir: dir ?? null, filter });
+}
+
+export function setFragmentStatus(noteId: string, status: FragmentStatus, dir?: string): Promise<FragmentRecord> {
+  return invoke("fragment_status_set", { dir: dir ?? null, noteID: noteId, status });
 }

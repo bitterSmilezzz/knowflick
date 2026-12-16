@@ -81,6 +81,8 @@ import {
   finalizeRecordingUpload,
   listRecordingUploads,
   discardRecordingUpload,
+  listFragments,
+  setFragmentStatus,
   mediaStorageUsage,
   cleanupDerivedMedia,
   generateImageThumbnail,
@@ -132,6 +134,7 @@ import { IGNORED_REF_LIMIT } from "../../domain/referenceIgnore";
 import type { Goal } from "../../shell/store";
 import { encodeSettings, parseSettings, type SettingsFile } from "../../domain/settings";
 import { formatBytes } from "../../domain/media";
+import type { FragmentKind, FragmentRecord, FragmentStatus } from "../../domain/fragment";
 import type { RecordingUploadInfo } from "../../domain/media";
 export type { Artifact } from "../../shell/store";
 export type { RecordingUploadInfo } from "../../domain/media";
@@ -1277,4 +1280,22 @@ export async function resumeRecordingUploadAction(info: { uploadId: string; chun
 export async function discardRecordingUploadAction(uploadId: string, dir?: string): Promise<string> {
   await discardRecordingUpload(uploadId, dir);
   return "已丢弃未完成的录音上传";
+}
+
+export async function loadFragmentsAction(filter: { kind?: FragmentKind | ""; status?: FragmentStatus | "" } = {}, dir?: string): Promise<FragmentRecord[]> {
+  return listFragments({ kind: filter.kind ?? "", status: filter.status ?? "", limit: 200 }, dir);
+}
+
+export async function setFragmentStatusAction(noteId: string, status: FragmentStatus, dir?: string): Promise<string> {
+  if (!noteId) throw new Error("碎片缺少笔记标识");
+  await setFragmentStatus(noteId, status, dir);
+  return `碎片状态已更新：${status}`;
+}
+
+export async function batchSetFragmentStatusAction(noteIds: string[], status: FragmentStatus, dir?: string): Promise<string> {
+  if (noteIds.length === 0) throw new Error("请先选择要处理的碎片");
+  for (const noteId of noteIds) {
+    await setFragmentStatus(noteId, status, dir);
+  }
+  return `已处理 ${noteIds.length} 个碎片：${status}`;
 }

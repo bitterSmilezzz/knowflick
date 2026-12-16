@@ -71,10 +71,12 @@
 | WP-05 | 设置页分组导航/页内搜索/连接器状态：7 个 data-group 分组按钮直达、关键词显隐分组、AI/同步/MCP 状态标签 | `apps/workbench/src/ui/workspace/SettingsNav.tsx`、`WorkspaceSettings.tsx` | `SettingsNav.test.tsx` |
 | WP-07 | 未完成录音上传恢复 UI：后端列出/丢弃未完成分片上传（含 MIME 元数据），录音组件加载未完成上传并可「恢复合并/丢弃」 | `apps/workbench-go/internal/library/recording_upload.go`、`recording_service.go`；`apps/workbench/src/ui/workspace/MeetingRecorder.tsx`、`repository.ts` | `internal/library/recording_upload_test.go`、`MeetingRecorder.test.tsx` |
 
+| WP-05 | 碎片收件箱页：碎片列表/类型与状态筛选/多选/单个归档与移回收件箱/批量归档与设为活跃；后端列表与状态更新（推进同步状态） | `apps/workbench-go/internal/library/fragments_api.go`、`fragments_service.go`；`apps/workbench/src/ui/workspace/FragmentsInboxView.tsx`、`Workspace.tsx` | `internal/library/fragments_api_test.go`、`FragmentsInboxView.test.tsx` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
-- WP-05：统一收件箱界面（素材+碎片统一入口）、虚拟列表/bundle 预算门禁；
+- WP-05：素材与碎片的统一合并入口（当前分为素材收件箱与碎片收件箱）、虚拟列表/bundle 预算门禁；
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、来源编辑/过滤规则 UI 细节与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；真实录音设备验收；
