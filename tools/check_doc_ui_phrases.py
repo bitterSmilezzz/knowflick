@@ -40,7 +40,9 @@ def button_labels() -> set[str]:
     """
     labels: set[str] = set()
     tag = re.compile(r"<strong>([^<]{1,20})</strong>|<h2>([^<]{1,40})</h2>")
-    labelled = re.compile(r'label="([^"]{2,30})"')
+    # label 既可能是 JSX 属性（label="…" / aria-label="…"），也可能是数据驱动导航的
+    # 对象字段（label: "知识测验"，见 Workspace.tsx 的 APP_NAV_GROUPS）。两种都收。
+    labelled = re.compile(r'label\s*[=:]\s*"([^"]{2,30})"')
     titled = re.compile(r'title\s*:\s*"([^"]{2,30})"')
     bare = re.compile(r'^\s{6,}([\u4e00-\u9fff][^<>{}"]{1,20})\s*$', re.M)
     for pattern in ("apps/workbench/src/**/*.ts", "apps/workbench/src/**/*.tsx",

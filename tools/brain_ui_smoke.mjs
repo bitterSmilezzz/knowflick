@@ -191,7 +191,7 @@ try {
   );
   await check("[...document.querySelectorAll('button')].some(b=>/复制/.test(b.textContent))", "简报第一层只留主操作（复制 Markdown）");
   await check("document.querySelectorAll('.ws-action-menu-trigger[aria-haspopup=\"menu\"]').length === 1", "简报次级动作收在「更多」菜单里（第一层不铺开）");
-  await ev("document.querySelector('.ws-action-menu-trigger').click()");
+  await ev("(() => { document.querySelector('.ws-action-menu-trigger')?.click(); return true; })()");
   await new Promise(r => setTimeout(r, 250));
   await check("document.body.innerText.includes('重新分析') && document.body.innerText.includes('存入产物库')", "打开「更多」能看到重新分析与存入产物库");
   await ev("(() => { const b=[...document.querySelectorAll('button')].find(x=>/重新分析/.test(x.textContent)); if(b){b.click();return true} return false })()");
@@ -202,7 +202,7 @@ try {
   // 7. 存入产物库的简报必须能再看到——存进去却无处可读等于白存
   await seed(false);
   await goTo("认知简报");
-  await ev("document.querySelector('.ws-action-menu-trigger').click()");
+  await ev("(() => { document.querySelector('.ws-action-menu-trigger')?.click(); return true; })()");
   await new Promise(r => setTimeout(r, 250));
   await ev("(() => { const b=[...document.querySelectorAll('button')].find(x=>/存入产物库/.test(x.textContent)); if(b){b.click();return true} return false })()");
   await new Promise(r => setTimeout(r, 900));

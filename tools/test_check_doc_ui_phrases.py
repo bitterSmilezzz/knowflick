@@ -34,7 +34,7 @@ class LabelSetTest(unittest.TestCase):
             self.assertIn(expected, labels)
 
     def test_nav_label_is_collected(self):
-        """侧栏导航项用 label= 承载文案，漏了会误报「知识测验」。"""
+        """侧栏导航项用 label= 属性或 label: 数据字段承载文案，漏了会误报「知识测验」。"""
         self.assertIn("知识测验", dp.button_labels())
 
     def test_bare_button_text_is_collected(self):
