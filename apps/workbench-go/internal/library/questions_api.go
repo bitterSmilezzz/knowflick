@@ -19,7 +19,14 @@ func (l *Library) SaveQuestion(ctx context.Context, in questions.QuestionInput, 
 	if !l.writable {
 		return questions.Question{}, ErrReadOnly
 	}
-	return questions.SaveQuestion(ctx, l.db, in, now)
+	saved, err := questions.SaveQuestion(ctx, l.db, in, now)
+	if err != nil {
+		return saved, err
+	}
+	if _, syncErr := l.TouchSyncState(ctx, SyncKindQuestion, saved.ID, now); syncErr != nil {
+		return saved, syncErr
+	}
+	return saved, nil
 }
 
 func (l *Library) SaveQuestionAttempt(ctx context.Context, in questions.AttemptInput, now int64) (questions.Attempt, error) {

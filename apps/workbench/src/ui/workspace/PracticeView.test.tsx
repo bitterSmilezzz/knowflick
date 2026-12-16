@@ -22,7 +22,7 @@ const question = {
 
 const baseProps = {
   questions: [] as (typeof question)[], wrongIds: [] as string[], exams: [], selectedQuestionId: "",
-  answer: "", stem: "", judgeAnswer: true, mockTitle: "", tutorQuestion: "", busy: false, error: "", notice: "",
+  answer: "", stem: "", judgeAnswer: true, mockTitle: "", tutorQuestion: "", tutorAnswers: [], busy: false, error: "", notice: "",
   onSelectQuestion: () => {}, onAnswerChange: () => {}, onStemChange: () => {}, onJudgeAnswerChange: () => {},
   onMockTitleChange: () => {}, onTutorQuestionChange: () => {}, onSubmitAnswer: () => {}, onCreateQuestion: () => {},
   onCreateMock: () => {}, onAskTutor: () => {}, onRefresh: () => {},
@@ -51,6 +51,7 @@ describe("题库练习页面", () => {
           { id: "e1", title: "快速模考", questionIds: ["q1"], limitMs: 3600000, status: "in_progress", score: 0, maxScore: 1, startedAt: 1, submittedAt: null, createdAt: 1, updatedAt: 2 },
           { id: "e2", title: "已交模考", questionIds: ["q1"], limitMs: 0, status: "submitted", score: 1, maxScore: 1, startedAt: 1, submittedAt: 2, createdAt: 1, updatedAt: 2 },
         ]}
+        tutorAnswers={[{ id: "a1", artifactType: "tutor_answer", title: "导师回答 · 为什么选 B", contentMarkdown: "因为 B 符合题意", sourceCardIds: [], sourceNoteIds: [], dateScopeStart: null, dateScopeEnd: null, createdAt: 1, updatedAt: 2, isDeleted: false } as never]}
       />,
     );
     expect(html).toContain("题目 1 道 · 错题本 1 道 · 模考 2 场");
@@ -59,6 +60,8 @@ describe("题库练习页面", () => {
     expect(html).toContain("快速模考 · 1 题 · 进行中");
     expect(html).toContain("已交模考 · 1 题 · 已提交 · 得分 1/1");
     expect(html).toContain("用现有题目创建模考");
+    expect(html).toContain("导师回答 · 为什么选 B");
+    expect(html).toContain("因为 B 符合题意");
   });
 
   it("练习动作校验并调用桥接", async () => {

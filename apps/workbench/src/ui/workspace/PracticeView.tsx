@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MockExam, QuizQuestion } from "../../domain/learning";
+import type { Artifact } from "./repository";
 import { mockExamSummary } from "../../domain/practice";
 import {
   askTutorAction,
   createMockExamFromQuestions,
   createQuickJudgeQuestion,
   loadPracticeData,
+  loadTutorAnswers,
   submitPracticeAttempt,
 } from "./repository";
 
@@ -21,6 +23,7 @@ export interface PracticePanelProps {
   judgeAnswer: boolean;
   mockTitle: string;
   tutorQuestion: string;
+  tutorAnswers: Artifact[];
   busy: boolean;
   error: string;
   notice: string;
@@ -83,6 +86,13 @@ export function PracticePanel(props: PracticePanelProps) {
         <input aria-label="导师问题" placeholder="向 AI 导师提问（如：为什么选 B？）" value={props.tutorQuestion} onChange={(e) => props.onTutorQuestionChange(e.target.value)} />
         <button onClick={props.onAskTutor} disabled={busy}>问 AI 导师</button>
       </div>
+      {props.tutorAnswers.length > 0 ? (
+        <ul aria-label="导师回答列表">
+          {props.tutorAnswers.map((item) => (
+            <li key={item.id}><strong>{item.title}</strong>：{String(item.contentMarkdown ?? "").slice(0, 80)}</li>
+          ))}
+        </ul>
+      ) : <p>还没有导师回答：提问完成后点刷新查看（也会保存到产物库）。</p>}
     </section>
   );
 }
@@ -97,6 +107,7 @@ export function PracticeView({ dir, onNotice, onError }: { dir?: string; onNotic
   const [judgeAnswer, setJudgeAnswer] = useState(true);
   const [mockTitle, setMockTitle] = useState("");
   const [tutorQuestion, setTutorQuestion] = useState("");
+  const [tutorAnswers, setTutorAnswers] = useState<Artifact[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -112,6 +123,7 @@ export function PracticeView({ dir, onNotice, onError }: { dir?: string; onNotic
       setQuestions(loaded.questions);
       setWrongIds(loaded.wrongIds);
       setExams(loaded.exams);
+      setTutorAnswers(await loadTutorAnswers(dir));
       setSelectedQuestionId((current) => current || loaded.questions[0]?.id || "");
       setError("");
     } catch (err) { reportError(err); }
@@ -147,7 +159,7 @@ export function PracticeView({ dir, onNotice, onError }: { dir?: string; onNotic
   return (
     <PracticePanel
       questions={questions} wrongIds={wrongIds} exams={exams} selectedQuestionId={selected?.id ?? ""} answer={answer}
-      stem={stem} judgeAnswer={judgeAnswer} mockTitle={mockTitle} tutorQuestion={tutorQuestion}
+      stem={stem} judgeAnswer={judgeAnswer} mockTitle={mockTitle} tutorQuestion={tutorQuestion} tutorAnswers={tutorAnswers}
       busy={busy} error={error} notice={notice}
       onSelectQuestion={setSelectedQuestionId} onAnswerChange={setAnswer} onStemChange={setStem}
       onJudgeAnswerChange={setJudgeAnswer} onMockTitleChange={setMockTitle} onTutorQuestionChange={setTutorQuestion}

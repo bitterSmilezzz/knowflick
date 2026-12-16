@@ -177,6 +177,11 @@ func (l *Library) BackfillSyncState(ctx context.Context, now int64) (int, error)
 		// 本端已删的笔记永远不会被推成删除，另一端会一直留着它——删除还魂。
 		{"note", "SELECT id FROM notes"},
 		{"material", "SELECT id FROM materials"},
+		{SyncKindNoteFragment, "SELECT note_id FROM note_fragments"},
+		{SyncKindLearningGoal, "SELECT id FROM learning_goals"},
+		{SyncKindQuestion, "SELECT id FROM questions"},
+		{SyncKindFeedSaved, "SELECT id FROM feed_items WHERE state IN ('saved', 'archived')"},
+		{SyncKindArtifact, "SELECT id FROM artifacts"},
 	}
 	total := 0
 	for _, item := range queries {
@@ -512,6 +517,9 @@ func shardPayload(ctx context.Context, tx *sql.Tx, kind, id string) (json.RawMes
 		}
 		return json.Marshal(out)
 	default:
+		if payload, handled, err := syncedShardPayload(ctx, tx, kind, id); handled {
+			return payload, err
+		}
 		// 尚未纳入同步的实体类型：不猜它的形状，如实报出来。
 		// 静默返回空体会让远端存一堆无法解释的分片。
 		return nil, fmt.Errorf("暂不支持同步实体类型 %s", kind)
@@ -710,6 +718,9 @@ func applyShardPayloadForce(ctx context.Context, tx *sql.Tx, body syncShardBody,
 		}
 		return nil
 	default:
+		if handled, err := applySyncedShardPayload(ctx, tx, body); handled {
+			return err
+		}
 		return fmt.Errorf("暂不支持应用同步实体类型 %s", body.Kind)
 	}
 }

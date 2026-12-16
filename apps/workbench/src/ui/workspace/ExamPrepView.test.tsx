@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBridgeDispatcher, setBridgeGeneration } from "../../shell/bridge/invoke";
 import {
+  addSyllabusNodeAction,
   confirmAuthorityCandidateWithNotice,
   createExamGoalFromForm,
   dismissAuthorityCandidateWithNotice,
@@ -19,10 +20,12 @@ afterEach(() => {
 const goal = { id: "g1", examName: "中级会计", examDate: 1800000000000, target: "", subjects: ["会计实务"], syllabusSource: "", syllabusVersion: "", archivedAt: null, createdAt: 1, updatedAt: 2 };
 const baseProps = {
   goals: [] as typeof goal[], selectedGoalId: "", nodes: [], readiness: null, plans: [], candidates: [],
+  coverage: {} as Record<string, Record<string, number>>, nodeTitle: "", nodeSubject: "", nodeWeight: "3",
   examName: "", examDate: "", gap: "", busy: false, error: "", notice: "",
   onSelectGoal: () => {}, onExamNameChange: () => {}, onExamDateChange: () => {}, onGapChange: () => {},
   onCreateGoal: () => {}, onGeneratePlan: () => {}, onFindCandidates: () => {}, onRefresh: () => {},
   onConfirmCandidate: () => {}, onDismissCandidate: () => {},
+  onNodeTitleChange: () => {}, onNodeSubjectChange: () => {}, onNodeWeightChange: () => {}, onAddNode: () => {},
 };
 
 describe("备考计划页面", () => {
@@ -53,6 +56,8 @@ describe("备考计划页面", () => {
     expect(html).toContain("中级会计");
     expect(html).toContain("生成学习计划");
     expect(html).toContain("大纲节点 1 个");
+    expect(html).toContain("总论（权重 3）");
+    expect(html).toContain("覆盖：已存 0 / 已掌握 0");
     expect(html).toContain("就绪度 72%");
     expect(html).toContain("就绪度只是估计值");
     expect(html).toContain("基础");
@@ -83,5 +88,11 @@ describe("备考计划页面", () => {
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.TriggerAuthorityCandidates", 9, { gap: "长投", goalId: "g1", goalName: "中级会计" }, "");
     await expect(confirmAuthorityCandidateWithNotice("c1", "/lib")).resolves.toBe("已导入笔记：note-3");
     await expect(dismissAuthorityCandidateWithNotice("c1", "/lib")).resolves.toBe("已忽略候选");
+    await expect(addSyllabusNodeAction({ goalId: "", title: "x" })).rejects.toThrow("先选择学习目标");
+    await expect(addSyllabusNodeAction({ goalId: "g1", title: " " })).rejects.toThrow("标题不能为空");
+    const dispatchNode = vi.fn(async () => ({ id: "n-new", title: "长期股权投资" }));
+    setBridgeDispatcher(dispatchNode);
+    await expect(addSyllabusNodeAction({ goalId: "g1", title: " 长期股权投资 ", subject: " 会计 ", weight: 5.6 }, "/lib")).resolves.toBe("已添加大纲节点：长期股权投资");
+    expect(dispatchNode).toHaveBeenCalledWith("main.PreviewService.SaveSyllabusNode", 9, expect.objectContaining({ goalId: "g1", title: "长期股权投资", subject: "会计", weight: 6 }));
   });
 });

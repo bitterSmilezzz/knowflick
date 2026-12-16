@@ -56,14 +56,18 @@
 | WP-07 | 会议录音采集组件（麦克风权限/开始/暂停/继续/停止保存为库内音频并自动填入转写路径）+ 会议页「选区 AI」操作 | `apps/workbench/src/ui/workspace/MeetingRecorder.tsx`、`MeetingView.tsx`、`repository.ts` | `MeetingRecorder.test.tsx`、`MeetingView.test.tsx` |
 | WP-08 | 题库练习页：题目/错题本/模考概览、选择题作答自动判分并记录作答事件、新建判断题、用现有题目创建模考、导师提问；纯判分函数 | `apps/workbench/src/domain/practice.ts`、`ui/workspace/PracticeView.tsx`、`repository.ts`、`Workspace.tsx` | `domain/practice.test.ts`、`PracticeView.test.tsx` |
 
+| WP-09 | 学习目标、题库题目、笔记碎片、信息流收藏、认知产物纳入同步：载荷快照/回写/同步状态推进/回填；测试覆盖批量往返与幂等 | `apps/workbench-go/internal/library/sync_new_entities.go`、`sync_engine.go`、`learning_api.go`、`questions_api.go`、`feeds_api.go`、`artifacts.go`、`capture_fragment.go` | `internal/library/sync_new_entities_test.go` |
+| WP-08 | 备考计划页增加大纲节点列表/覆盖统计/添加节点；题库练习页增加导师回答展示（读产物库 tutor_answer） | `apps/workbench/src/ui/workspace/ExamPrepView.tsx`、`PracticeView.tsx`、`repository.ts` | `ExamPrepView.test.tsx`、`PracticeView.test.tsx` |
+| WP-11 | 同步 v2 断网故障注入测试：批量上传失败不确认、重试幂等且不重复对象；媒体分块中断后断点续传并完整可拉取 | `apps/workbench-go/internal/library/sync_v2_failure_test.go` | `TestSyncV2PushRetryAfterUploadFailureIsIdempotent` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、信息流来源编辑/过滤规则 UI 细节与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；长录音分块上传/断点恢复（当前停止后一次性保存）；真实录音设备验收；
-- WP-08：大纲/覆盖的可视化编辑页；模考逐题作答与主观题自评 UI（当前模考创建/列表/摘要已接）；导师回答展示页（提问入队已接）；
-- WP-09：学习/题库/会议/新闻收藏实体纳入同步与冲突策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
+- WP-08：覆盖映射的可视化编辑（当前只读展示 + 大纲节点新增）；模考逐题作答与主观题自评 UI（当前模考创建/列表/摘要已接）；
+- WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：专项基准/故障注入/安全与可访问性测试套件；
 - WP-10：Android 对等（需 D-01 批准）；
 - WP-11/WP-12：全面硬化、基准、发布验收与外部真实服务验收。

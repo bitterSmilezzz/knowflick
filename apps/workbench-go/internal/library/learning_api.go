@@ -16,14 +16,28 @@ func (l *Library) CreateLearningGoal(ctx context.Context, in learning.GoalInput,
 	if !l.writable {
 		return learning.Goal{}, ErrReadOnly
 	}
-	return learning.CreateGoal(ctx, l.db, in, now)
+	goal, err := learning.CreateGoal(ctx, l.db, in, now)
+	if err != nil {
+		return goal, err
+	}
+	if _, syncErr := l.TouchSyncState(ctx, SyncKindLearningGoal, goal.ID, now); syncErr != nil {
+		return goal, syncErr
+	}
+	return goal, nil
 }
 
 func (l *Library) ArchiveLearningGoal(ctx context.Context, id string, now int64) (bool, error) {
 	if !l.writable {
 		return false, ErrReadOnly
 	}
-	return learning.ArchiveGoal(ctx, l.db, strings.TrimSpace(id), now)
+	archived, err := learning.ArchiveGoal(ctx, l.db, strings.TrimSpace(id), now)
+	if err != nil || !archived {
+		return archived, err
+	}
+	if _, syncErr := l.TouchSyncState(ctx, SyncKindLearningGoal, strings.TrimSpace(id), now); syncErr != nil {
+		return archived, syncErr
+	}
+	return archived, nil
 }
 
 func (l *Library) ListSyllabusNodes(ctx context.Context, goalID string) ([]learning.Node, error) {

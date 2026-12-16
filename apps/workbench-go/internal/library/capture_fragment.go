@@ -124,6 +124,7 @@ func (l *Library) CaptureFragment(ctx context.Context, queue *taskqueue.Queue, i
 			if err := tx.Commit(); err != nil {
 				return CaptureFragmentResult{}, err
 			}
+			_, _ = l.TouchSyncState(ctx, SyncKindNoteFragment, cur.NoteID, now)
 			return CaptureFragmentResult{
 				NoteID:    cur.NoteID,
 				Created:   false,
@@ -185,6 +186,7 @@ func (l *Library) CaptureFragment(ctx context.Context, queue *taskqueue.Queue, i
 	if err := tx.Commit(); err != nil {
 		return CaptureFragmentResult{}, err
 	}
+	_, _ = l.TouchSyncState(ctx, SyncKindNoteFragment, noteID, now)
 	return CaptureFragmentResult{
 		NoteID:   noteID,
 		Created:  true,

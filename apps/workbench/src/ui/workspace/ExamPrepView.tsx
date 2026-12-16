@@ -3,6 +3,7 @@ import type { LearningGoal, LearningPlan, ReadinessReport, StoredAuthorityCandid
 import { authorityLabel } from "../../domain/learning";
 import { candidateStatusLabel, readinessSummary } from "../../domain/scenes";
 import {
+  addSyllabusNodeAction,
   confirmAuthorityCandidateWithNotice,
   createExamGoalFromForm,
   dismissAuthorityCandidateWithNotice,
@@ -13,7 +14,7 @@ import {
 } from "./repository";
 
 export {
-  confirmAuthorityCandidateWithNotice, createExamGoalFromForm, dismissAuthorityCandidateWithNotice,
+  addSyllabusNodeAction, confirmAuthorityCandidateWithNotice, createExamGoalFromForm, dismissAuthorityCandidateWithNotice,
   findAuthorityCandidatesFor, generateExamPlanFor,
 } from "./repository";
 
@@ -24,6 +25,10 @@ export interface ExamPrepPanelProps {
   readiness: ReadinessReport | null;
   plans: LearningPlan[];
   candidates: StoredAuthorityCandidate[];
+  coverage: Record<string, Record<string, number>>;
+  nodeTitle: string;
+  nodeSubject: string;
+  nodeWeight: string;
   examName: string;
   examDate: string;
   gap: string;
@@ -40,6 +45,10 @@ export interface ExamPrepPanelProps {
   onRefresh: () => void;
   onConfirmCandidate: (id: string) => void;
   onDismissCandidate: (id: string) => void;
+  onNodeTitleChange: (value: string) => void;
+  onNodeSubjectChange: (value: string) => void;
+  onNodeWeightChange: (value: string) => void;
+  onAddNode: () => void;
 }
 
 export function ExamPrepPanel(props: ExamPrepPanelProps) {
@@ -71,6 +80,26 @@ export function ExamPrepPanel(props: ExamPrepPanelProps) {
       )}
       <p>大纲节点 {nodes.length} 个 · {readiness ? readinessSummary(readiness) : "尚未估算就绪度"}</p>
       {readiness && readiness.hasData && readiness.disclaimer ? <p>{readiness.disclaimer}</p> : null}
+      {nodes.length > 0 ? (
+        <ul aria-label="大纲节点列表">
+          {nodes.map((node) => {
+            const state = props.coverage[node.id] ?? {};
+            const mastered = state.mastered ?? 0;
+            const saved = state.saved ?? 0;
+            return (
+              <li key={node.id}>
+                {node.subject ? `${node.subject} · ` : ""}{node.title}（权重 {node.weight}）· 覆盖：已存 {saved} / 已掌握 {mastered}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p>还没有大纲节点：先添加一个知识点。</p>}
+      <div className="ws-row">
+        <input aria-label="大纲节点标题" placeholder="知识点标题（如 长期股权投资）" value={props.nodeTitle} onChange={(e) => props.onNodeTitleChange(e.target.value)} />
+        <input aria-label="大纲节点学科" placeholder="学科（可选）" value={props.nodeSubject} onChange={(e) => props.onNodeSubjectChange(e.target.value)} />
+        <input aria-label="大纲节点权重" inputMode="numeric" placeholder="权重" value={props.nodeWeight} onChange={(e) => props.onNodeWeightChange(e.target.value)} />
+        <button onClick={props.onAddNode} disabled={busy || !selectedGoalId}>添加大纲节点</button>
+      </div>
       {plans.length > 0 ? (
         <ul aria-label="学习计划列表">
           {plans.map((plan) => (
@@ -110,6 +139,10 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
   const [readiness, setReadiness] = useState<ReadinessReport | null>(null);
   const [plans, setPlans] = useState<LearningPlan[]>([]);
   const [candidates, setCandidates] = useState<StoredAuthorityCandidate[]>([]);
+  const [coverage, setCoverage] = useState<Record<string, Record<string, number>>>({});
+  const [nodeTitle, setNodeTitle] = useState("");
+  const [nodeSubject, setNodeSubject] = useState("");
+  const [nodeWeight, setNodeWeight] = useState("3");
   const [examName, setExamName] = useState("");
   const [examDate, setExamDate] = useState("");
   const [gap, setGap] = useState("");
@@ -131,10 +164,11 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
     } catch (err) { reportError(err); }
   }, [dir, reportError]);
   const refreshGoal = useCallback(async (goalId: string) => {
-    if (!goalId) { setNodes([]); setReadiness(null); setPlans([]); setCandidates([]); return; }
+    if (!goalId) { setNodes([]); setReadiness(null); setPlans([]); setCandidates([]); setCoverage({}); return; }
     try {
       const loaded = await loadExamGoalDetails(goalId, dir);
-      setNodes(loaded.nodes); setReadiness(loaded.readiness); setPlans(loaded.plans); setCandidates(loaded.candidates);
+      setNodes(loaded.nodes); setReadiness(loaded.readiness); setPlans(loaded.plans);
+      setCandidates(loaded.candidates); setCoverage(loaded.coverage);
     } catch (err) { reportError(err); }
   }, [dir, reportError]);
   useEffect(() => { void refreshGoals(); }, [refreshGoals]);
@@ -152,14 +186,24 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
   const findCandidates = () => void run(() => findAuthorityCandidatesFor({
     gap, goalId: selectedGoalId, goalName: goals.find((item) => item.id === selectedGoalId)?.examName ?? "",
   }, dir));
+  const addNode = () => void run(async () => {
+    const weight = Number.parseInt(nodeWeight, 10);
+    const message = await addSyllabusNodeAction({
+      goalId: selectedGoalId, title: nodeTitle, subject: nodeSubject, weight: Number.isFinite(weight) ? weight : 0,
+    }, dir);
+    setNodeTitle(""); setNodeSubject(""); setNodeWeight("3");
+    return message;
+  });
   const confirm = (id: string) => void run(() => confirmAuthorityCandidateWithNotice(id, dir));
   const dismiss = (id: string) => void run(() => dismissAuthorityCandidateWithNotice(id, dir));
   return (
     <ExamPrepPanel
       goals={goals} selectedGoalId={selectedGoalId} nodes={nodes} readiness={readiness} plans={plans} candidates={candidates}
+      coverage={coverage} nodeTitle={nodeTitle} nodeSubject={nodeSubject} nodeWeight={nodeWeight}
       examName={examName} examDate={examDate} gap={gap} busy={busy} error={error} notice={notice}
       onSelectGoal={setSelectedGoalId} onExamNameChange={setExamName} onExamDateChange={setExamDate} onGapChange={setGap}
       onCreateGoal={createGoal} onGeneratePlan={generatePlan} onFindCandidates={findCandidates}
+      onNodeTitleChange={setNodeTitle} onNodeSubjectChange={setNodeSubject} onNodeWeightChange={setNodeWeight} onAddNode={addNode}
       onRefresh={() => { void refreshGoals(); if (selectedGoalId) void refreshGoal(selectedGoalId); }}
       onConfirmCandidate={confirm} onDismissCandidate={dismiss}
     />

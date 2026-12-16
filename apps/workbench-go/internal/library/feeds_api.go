@@ -26,7 +26,16 @@ func (l *Library) SetFeedItemState(ctx context.Context, itemID, state string, no
 	if !l.writable {
 		return false, ErrReadOnly
 	}
-	return feeds.SetItemState(ctx, l.db, strings.TrimSpace(itemID), state, now)
+	changed, err := feeds.SetItemState(ctx, l.db, strings.TrimSpace(itemID), state, now)
+	if err != nil || !changed {
+		return changed, err
+	}
+	if state == feeds.ItemSaved || state == feeds.ItemArchived {
+		if _, syncErr := l.TouchSyncState(ctx, SyncKindFeedSaved, strings.TrimSpace(itemID), now); syncErr != nil {
+			return changed, syncErr
+		}
+	}
+	return changed, nil
 }
 
 func (l *Library) FeedItemCounts(ctx context.Context, sourceID string) (map[string]int, error) {

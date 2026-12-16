@@ -51,6 +51,8 @@ import {
   listAuthorityCandidates,
   listStudyPlans,
   listSyllabusNodes,
+  saveSyllabusNode,
+  learningGoalCoverage,
   triggerAuthorityCandidates,
   confirmAuthorityCandidate,
   dismissAuthorityCandidate,
@@ -121,6 +123,7 @@ import { IGNORED_REF_LIMIT } from "../../domain/referenceIgnore";
 import type { Goal } from "../../shell/store";
 import { encodeSettings, parseSettings, type SettingsFile } from "../../domain/settings";
 import { formatBytes } from "../../domain/media";
+export type { Artifact } from "../../shell/store";
 import { evaluateQuestionAnswer } from "../../domain/practice";
 
 interface BrowserData { materials: RawMaterial[]; cards: KnowledgeCard[]; settings: string | null }
@@ -1054,12 +1057,29 @@ export async function loadExamGoalDetails(goalId: string, dir?: string): Promise
   readiness: ReadinessReport;
   plans: LearningPlan[];
   candidates: StoredAuthorityCandidate[];
+  coverage: Record<string, Record<string, number>>;
 }> {
-  const [nodes, readiness, plans, candidates] = await Promise.all([
+  const [nodes, readiness, plans, candidates, coverage] = await Promise.all([
     listSyllabusNodes(goalId, dir), learningReadiness(goalId, dir), listStudyPlans(goalId, dir),
-    listAuthorityCandidates({ goalId, status: "pending" }, dir),
+    listAuthorityCandidates({ goalId, status: "pending" }, dir), learningGoalCoverage(goalId, dir),
   ]);
-  return { nodes, readiness, plans, candidates };
+  return { nodes, readiness, plans, candidates, coverage };
+}
+
+export async function addSyllabusNodeAction(input: { goalId: string; title: string; subject?: string; weight?: number }, dir?: string): Promise<string> {
+  if (!input.goalId) throw new Error("请先选择学习目标");
+  if (!input.title.trim()) throw new Error("大纲节点标题不能为空");
+  const weight = Number.isFinite(input.weight) ? Math.max(0, Math.round(input.weight ?? 0)) : 0;
+  const saved = await saveSyllabusNode({
+    goalId: input.goalId, title: input.title.trim(), subject: input.subject?.trim() ?? "", weight,
+    required: true, sourceKind: "user",
+  }, dir);
+  return `已添加大纲节点：${saved.title}`;
+}
+
+export async function loadTutorAnswers(dir?: string): Promise<Artifact[]> {
+  const list = await readArtifacts(dir ?? "");
+  return list.filter((item) => item.artifactType === "tutor_answer").slice(0, 5);
 }
 
 export async function createExamGoalFromForm(input: { examName: string; examDate: string }, dir?: string): Promise<{ goal: LearningGoal; message: string }> {

@@ -22,7 +22,13 @@ func (l *Library) SaveArtifact(ctx context.Context, artifact artifacts.Artifact)
 	if !l.writable {
 		return ErrReadOnly
 	}
-	return artifacts.Save(ctx, l.db, artifact)
+	if err := artifacts.Save(ctx, l.db, artifact); err != nil {
+		return err
+	}
+	if _, err := l.TouchSyncState(ctx, SyncKindArtifact, artifact.ID, artifact.UpdatedAt); err != nil {
+		return err
+	}
+	return nil
 }
 
 // DeleteArtifact 软删除产物：保留「依据这些卡片生成」的痕迹。
@@ -30,5 +36,11 @@ func (l *Library) DeleteArtifact(ctx context.Context, id string, now int64) erro
 	if !l.writable {
 		return ErrReadOnly
 	}
-	return artifacts.Delete(ctx, l.db, id, now)
+	if err := artifacts.Delete(ctx, l.db, id, now); err != nil {
+		return err
+	}
+	if _, err := l.TouchSyncState(ctx, SyncKindArtifact, id, now); err != nil {
+		return err
+	}
+	return nil
 }
