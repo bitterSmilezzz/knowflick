@@ -3,6 +3,7 @@ import type { FragmentKind, FragmentRecord, FragmentStatus } from "../../domain/
 import { FRAGMENT_KIND_OPTIONS, fragmentKindLabel } from "../../domain/fragment";
 import { formatTimestamp } from "../../domain/scenes";
 import { batchSetFragmentStatusAction, loadFragmentsAction, setFragmentStatusAction } from "./repository";
+import { VirtualizedList } from "./VirtualizedList";
 
 export { batchSetFragmentStatusAction, loadFragmentsAction, setFragmentStatusAction } from "./repository";
 
@@ -52,16 +53,20 @@ export function FragmentsInboxPanel(props: FragmentsInboxPanelProps) {
       </div>
       <p>共 {fragments.length} 个碎片，已选 {selectedCount} 个。</p>
       {fragments.length === 0 ? <p>没有符合条件的碎片：可先在「存碎片」里捕获。</p> : (
-        <ul aria-label="碎片列表">
-          {fragments.map((item) => (
-            <li key={item.noteId}>
+        <VirtualizedList
+          items={fragments}
+          rowHeight={64}
+          ariaLabel="碎片列表"
+          itemKey={(item) => item.noteId}
+          renderItem={(item) => (
+            <>
               <input type="checkbox" aria-label={`选择碎片 ${item.noteId}`} checked={!!selected[item.noteId]} onChange={() => props.onToggleSelect(item.noteId)} />
               <span>【{fragmentKindLabel(item.kind)}】{item.site || item.sourceUrl || "本地碎片"}</span>
               <span> · {item.intent || "未填写意图"} · {STATUS_LABELS[item.status] ?? item.status} · {formatTimestamp(item.capturedAt)}</span>
               {item.status !== "archived" ? <button onClick={() => props.onSetStatus(item.noteId, "archived")} disabled={busy}>归档</button> : <button onClick={() => props.onSetStatus(item.noteId, "inbox")} disabled={busy}>移回收件箱</button>}
-            </li>
-          ))}
-        </ul>
+            </>
+          )}
+        />
       )}
     </section>
   );

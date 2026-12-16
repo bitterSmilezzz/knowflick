@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FeedItem, FeedItemCounts, FeedItemState, FeedSource } from "../../domain/feeds";
 import { feedSourceKindLabel, feedStatusLabel, formatTimestamp } from "../../domain/scenes";
+import { VirtualizedList } from "./VirtualizedList";
 import {
   addFeedSourceFromForm,
   changeFeedItemState,
@@ -74,17 +75,21 @@ export function FeedsPanel(props: FeedsPanelProps) {
         </ul>
       )}
       {items.length === 0 ? <p>暂无信息流条目。</p> : (
-        <ul aria-label="信息流条目列表">
-          {items.map((item) => (
-            <li key={item.id}>
+        <VirtualizedList
+          items={items}
+          rowHeight={56}
+          ariaLabel="信息流条目列表"
+          itemKey={(item) => item.id}
+          renderItem={(item) => (
+            <>
               <strong>{item.title}</strong>
               <span> · {item.author || "未知来源"} · {formatTimestamp(item.publishedAt)}</span>
               <button onClick={() => props.onPromote(item.id)} disabled={busy}>提升为碎片</button>
               {item.state === "unread" ? <button onClick={() => props.onMarkState(item.id, "read")} disabled={busy}>标记已读</button> : null}
               {item.state !== "archived" ? <button onClick={() => props.onMarkState(item.id, "archived")} disabled={busy}>归档</button> : null}
-            </li>
-          ))}
-        </ul>
+            </>
+          )}
+        />
       )}
     </section>
   );

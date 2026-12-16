@@ -79,10 +79,12 @@
 
 | WP-05 | 前端包体预算门禁：go 分片构建后检查入口 JS gzip ≤400 KiB、全部 JS gzip ≤2.5 MiB，含变异自检并登记 workflow paths/分片归属 | `tools/check_bundle_budget.py`、`tools/test_check_bundle_budget.py`、`tools/verify_workbench.sh`、`.github/workflows/workbench.yml` | 实测入口 330.2 KiB / 全部 1.92 MiB 通过；`test_check_bundle_budget.py` |
 
+| WP-05 | 长列表虚拟滚动：固定行高窗口计算（overscan/边界钳制）+ 虚拟列表组件，接入碎片收件箱与信息流条目列表 | `apps/workbench/src/domain/virtualList.ts`、`ui/workspace/VirtualizedList.tsx`、`FragmentsInboxView.tsx`、`FeedsView.tsx` | `domain/virtualList.test.ts`、`VirtualizedList.test.tsx` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
-- WP-05：长列表虚拟滚动（现有按批加载更多；bundle 预算门禁已落）；
+
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消的前端展示；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、来源编辑/过滤规则 UI 细节与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；真实录音设备验收；
