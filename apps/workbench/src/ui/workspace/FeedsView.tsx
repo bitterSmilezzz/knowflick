@@ -10,11 +10,12 @@ import {
   promoteFeedItemWithNotice,
   runFeedDigest,
   saveFeedCredentialFromForm,
+  toggleFeedSourceAction,
 } from "./repository";
 
 export {
   addFeedSourceFromForm, changeFeedItemState, pollFeedSource, promoteFeedItemWithNotice,
-  runFeedDigest, saveFeedCredentialFromForm,
+  runFeedDigest, saveFeedCredentialFromForm, toggleFeedSourceAction,
 } from "./repository";
 
 const EMPTY_COUNTS: FeedItemCounts = { unread: 0, read: 0, saved: 0, archived: 0 };
@@ -40,6 +41,7 @@ export interface FeedsPanelProps {
   onDigest: (period: "daily" | "weekly") => void;
   onMarkState: (id: string, state: FeedItemState) => void;
   onPromote: (id: string) => void;
+  onToggleSource: (source: FeedSource) => void;
 }
 
 export function FeedsPanel(props: FeedsPanelProps) {
@@ -67,9 +69,10 @@ export function FeedsPanel(props: FeedsPanelProps) {
           {sources.map((source) => (
             <li key={source.id}>
               <strong>{source.title || source.targetUrl}</strong>
-              <span> · {feedSourceKindLabel(source.type)} · {feedStatusLabel(source.lastStatus)}</span>
+              <span> · {feedSourceKindLabel(source.type)} · {feedStatusLabel(source.lastStatus)}{source.enabled ? "" : " · 已停用"}</span>
               {source.lastError ? <span>（{source.lastError}）</span> : null}
-              <button onClick={() => props.onPoll(source.id)} disabled={busy}>立即拉取</button>
+              <button onClick={() => props.onPoll(source.id)} disabled={busy || !source.enabled}>立即拉取</button>
+              <button onClick={() => props.onToggleSource(source)} disabled={busy}>{source.enabled ? "停用" : "启用"}</button>
             </li>
           ))}
         </ul>
@@ -140,12 +143,13 @@ export function FeedsView({ dir, onNotice, onError }: { dir?: string; onNotice?:
   const digest = (period: "daily" | "weekly") => void run(() => runFeedDigest(period, dir));
   const markState = (id: string, state: FeedItemState) => void run(() => changeFeedItemState(id, state, dir));
   const promote = (id: string) => void run(() => promoteFeedItemWithNotice(id, dir));
+  const toggleSource = (source: FeedSource) => void run(() => toggleFeedSourceAction(source, dir));
   return (
     <FeedsPanel
       sources={sources} items={items} counts={counts} url={url} title={title}
       credentialRef={credentialRef} credentialValue={credentialValue} busy={busy} error={error} notice={notice}
       onUrlChange={setUrl} onTitleChange={setTitle} onCredentialRefChange={setCredentialRef} onCredentialValueChange={setCredentialValue}
-      onAddSource={addSource} onSaveCredential={saveCredential} onPoll={poll} onDigest={digest} onMarkState={markState} onPromote={promote}
+      onAddSource={addSource} onSaveCredential={saveCredential} onPoll={poll} onDigest={digest} onMarkState={markState} onPromote={promote} onToggleSource={toggleSource}
     />
   );
 }

@@ -1299,3 +1299,14 @@ export async function batchSetFragmentStatusAction(noteIds: string[], status: Fr
   }
   return `已处理 ${noteIds.length} 个碎片：${status}`;
 }
+
+export async function toggleFeedSourceAction(source: { id: string; type: string; title: string; targetUrl: string; credentialRef: string; intervalMinutes: number; filtersJson: string; retentionDays: number; enabled: boolean }, dir?: string): Promise<string> {
+  if (!source.id) throw new Error("订阅源缺少标识");
+  const next = !source.enabled;
+  await saveFeedSource({
+    id: source.id, type: source.type as "rss" | "x" | "finance" | "other", title: source.title,
+    targetUrl: source.targetUrl, credentialRef: source.credentialRef, intervalMinutes: source.intervalMinutes,
+    filtersJson: source.filtersJson, retentionDays: source.retentionDays, enabled: next,
+  }, dir);
+  return next ? `已启用订阅源：${source.title || source.targetUrl}` : `已停用订阅源：${source.title || source.targetUrl}`;
+}

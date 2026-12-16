@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBridgeDispatcher, setBridgeGeneration } from "../../shell/bridge/invoke";
-import { addFeedSourceFromForm, changeFeedItemState, FeedsPanel, FeedsView, pollFeedSource, promoteFeedItemWithNotice, runFeedDigest, saveFeedCredentialFromForm } from "./FeedsView";
+import { addFeedSourceFromForm, changeFeedItemState, FeedsPanel, FeedsView, pollFeedSource, promoteFeedItemWithNotice, runFeedDigest, saveFeedCredentialFromForm, toggleFeedSourceAction } from "./FeedsView";
 
 afterEach(() => {
   setBridgeDispatcher(null);
@@ -12,7 +12,7 @@ const baseProps = {
   sources: [], items: [], counts: { unread: 0, read: 0, saved: 0, archived: 0 },
   url: "", title: "", credentialRef: "", credentialValue: "", busy: false, error: "", notice: "",
   onUrlChange: () => {}, onTitleChange: () => {}, onCredentialRefChange: () => {}, onCredentialValueChange: () => {},
-  onAddSource: () => {}, onSaveCredential: () => {}, onPoll: () => {}, onDigest: () => {}, onMarkState: () => {}, onPromote: () => {},
+  onAddSource: () => {}, onSaveCredential: () => {}, onPoll: () => {}, onDigest: () => {}, onMarkState: () => {}, onPromote: () => {}, onToggleSource: () => {},
 };
 
 describe("信息流页面", () => {
@@ -47,6 +47,7 @@ describe("信息流页面", () => {
     expect(html).toContain("限流");
     expect(html).toContain("https://example.com/feed");
     expect(html).toContain("新模型发布");
+    expect(html).toContain("停用");
     expect(html).toContain("标记已读");
     expect(html).toContain("未知来源");
   });
@@ -71,5 +72,14 @@ describe("信息流页面", () => {
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SetFeedItemState", 8, "i1", "read");
     await expect(promoteFeedItemWithNotice("i1")).resolves.toBe("已提升为碎片（笔记 note-9）");
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.PromoteFeedItem", 8, "i1");
+    const source = {
+      id: "s1", type: "rss", title: "新闻", targetUrl: "https://example.com/feed", credentialRef: "", intervalMinutes: 60,
+      filtersJson: "{}", retentionDays: 30, enabled: true, lastCursor: "", lastStatus: "ok", lastError: "",
+      lastSuccessAt: 1, lastPolledAt: 1, createdAt: 1, updatedAt: 1,
+    };
+    await expect(toggleFeedSourceAction(source, "/lib")).resolves.toBe("已停用订阅源：新闻");
+    expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SaveFeedSource", 8, expect.objectContaining({ id: "s1", enabled: false }));
+    await expect(toggleFeedSourceAction({ ...source, enabled: false }, "/lib")).resolves.toBe("已启用订阅源：新闻");
+    await expect(toggleFeedSourceAction({ ...source, id: "" })).rejects.toThrow("订阅源缺少标识");
   });
 });
