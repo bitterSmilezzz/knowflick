@@ -1,7 +1,7 @@
 # 目标完成度审计（对照 2026-12-16 完整方案）
 
-审计时间：2026-12-16（目标轮次 56/60）· 审计对象：`docs/product/plans/2026-12-16/` 方案的全部 WP
-结论：**未达成全部规划**——已完成 R0/WP-01 地基和大量领域逻辑/服务层/前端桥接，但 WP-03/04/06/07/08/09/10/11/12 仍有未完成项，另有真实外部服务与界面验收未做。未调用 `UpdateGoal complete`。
+审计时间：2026-12-17（持续更新）· 审计对象：`docs/product/plans/2026-12-16/` 方案的全部 WP
+结论：**未达成全部规划**——R0/WP-01 地基、WP-03/04/05/06/07/08/09 的核心闭环（含前端页面、门禁与基准）已落地并推送至 `workbench/plan-2026-12-16`；仍缺所有者决策 D-01..D-08（尤其 D-01 Android 范围、D-03 外部来源/版权）、真实外部服务与真机验收、WP-10 Android、WP-11/WP-12 专项硬化与发布验收。未调用 `UpdateGoal complete`。
 
 ## 1. 逐 WP 对照
 
@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | WP-00 治理/决策/PoC | 决策 D-01..D-08、PoC P-01..P-05、基准 | D-01..D-08 仍为待所有者拍板（未改 ADR-0044）；P-01（含 10 万×1536 基准）、P-02、P-03（3h 真实 ffmpeg 实测）、P-04（同步 v2 + 媒体 blob + 加密适配器；Android/Kotlin 互通未做）、P-05（RSS/Atom + X API 夹具）均已归档于 `POC-RESULTS.md` | 大部分（除所有者决策与 Android 互通） |
 | WP-01 统一内容与派生层 | 碎片/派生记录/学习域/题库/信息流/产物溯源 | `internal/fragments`、`internal/transcripts`、`internal/learning`、`internal/questions`、`internal/feeds`、`artifacts` 元数据、`internal/library/schema.go` 迁移均有测试；权威候选提示/解析与就绪度已实现 | 基本完成（数据层） |
-| WP-02 任务队列与运行时 | SQLite 队列 + Runner + 接入运行时 | `internal/taskqueue`（队列+Runner，race 通过）、`task_runtime.go` 注册 `capture.fetch` / `feed.poll` / `feed.digest` / `meeting.transcribe` / `meeting.minutes` / `learning.tutor` / `media.transcode`；ADR-0045；到期订阅 5 分钟定时器 | 基本完成（业务 handler 接入；重试观测面板未做） |
+| WP-02 任务队列与运行时 | SQLite 队列 + Runner + 接入运行时 | `internal/taskqueue`（队列+Runner，race 通过）、`task_runtime.go` 注册 `capture.fetch` / `feed.poll` / `feed.digest` / `meeting.transcribe` / `meeting.minutes` / `learning.tutor` / `learning.authority_candidates` / `meeting.selection_assist` / `media.transcode`；ADR-0045；到期订阅与保留清理 5 分钟定时器 | 基本完成（重试观测面板未做） |
 | WP-03 媒体管线 | 内容寻址/转码/缩略图/配额/P-03 | `internal/blobstore`、`internal/mediapipe`（分段/参数/配额/转码执行 + 可断点分片转码 + JPEG 缩略图）、`media.transcode` 处理器与运行时/前端触发、媒体配额/派生清理服务入口、P-03 3h 实测（47.14s/18 片/单片峰值 16.7MB/断点补 1 片 2.58s）已落；媒体存储配额面板页与派生清理入口已接（产出 → 媒体存储）；真机录音验收未做 | 大部分 |
 | WP-04 索引与检索 | FTS + ANN 索引、全尺寸基准 | `internal/vectorindex`（精确/IVF）、`library/note_chunk_ivf.go` 缓存与指纹重建、服务与前端索引版调用已落；10 万切片/1536 维基准已归档（建索引 81.68s、查询 p95 35.4ms、召回@10=1.000）；索引构建支持取消与进度回调并接入笔记分块重建；NFR-PERF-04 1 万笔记/10 万切片 FTS 基准已归档（笔记 p95 36ms、分块 p95 23.6ms）；真实嵌入分布校准与重建进度前端展示未做 | 大部分 |
 | WP-05 捕获/收件箱/前端收敛 | 捕获/收件箱/前端预算/设置重组 | 碎片捕获弹层+桥接+Workspace 接线、`webmeta` 元数据抽取、`capture.fetch` 补全处理器、设置页 7 个分组导航/页内搜索/连接器状态、碎片收件箱（筛选/多选/批量状态）、素材收件箱、主收件箱页碎片入口（同页显示待处理碎片并可跳转）、前端包体预算门禁（入口 gzip ≤400 KiB、全部 ≤2.5 MiB）、长列表虚拟滚动（碎片/信息流列表）已落 | 大部分 |
@@ -23,24 +23,24 @@
 
 ## 2. 已实际执行并通过的门禁
 
-- `./tools/verify_workbench.sh go`：**通过**（Wails bindings 314 Methods；备份/恢复、WAL 崩溃、双开写入、回滚探针通过；此前一次 `TestPreviewMaterialFlowOnSeededLibrary` 偶发 SQLITE_BUSY，单测复跑 3/3 与全量复跑均通过）
+- `./tools/verify_workbench.sh go`：**通过**（Wails bindings 321 Methods；备份/恢复、WAL 崩溃、双开写入、回滚探针、包体预算与懒加载守卫通过；此前一次 `TestPreviewMaterialFlowOnSeededLibrary` 偶发 SQLITE_BUSY，单测复跑 3/3 与全量复跑均通过）
 - `./tools/verify_workbench.sh web`：**通过**（前端单测 + 覆盖率基线 + tsc + ESLint error=0 + 全部静态守卫，含新增场景页面与 repository 数据入口边界）
 - 浏览器冒烟：**19/19 通过**。前 3 套（taste_usability_gate / workspace_ui_smoke / brain_ui_smoke）随完整门禁运行通过；其余 16 套（import_ui_smoke … desktop_interaction_smoke）单独启动 Vite 分批运行全部通过（完整门禁 all 分片在本机 10 分钟执行上限处被截停，非用例失败）
 - 文档守卫：`check_doc_paths.py`、`check_doc_ui_phrases.py`、`check_doc_consistency.py`、`check_doc_tool_paths.py`、`check_adr_status_claims.py` 均 exit=0
-- 注意：以上是**当前工作树**通过；所有改动**未提交**（git status 显示大量未跟踪/修改文件），无 PR。
+- 注意：以上是各提交时点通过的记录；改动已分批提交并推送到 `workbench/plan-2026-12-16`，尚未开 PR/合入 main；未跟踪的 `.qoder/repowiki/` 与 `spark-output/` 是工作区外工具产物，未纳入提交。
 
 ## 3. 仍缺的显式需求（按优先级）
 
-1. 所有者决策 D-01..D-08（尤其 D-01 平台范围、D-03 X/新闻 API 成本与版权边界）。
-2. WP-03 缩略图/配额面板与 P-03 3h 音频流式 PoC；WP-04 10 万切片/1536 维基准。
-3. WP-06 X 官方 API/金融源连接器与信息流 UI；WP-07 录音 UI、真实 ASR 时间戳、附件聚合、选区 AI、导出分享。
-4. WP-08 前端学习页面、模考 UI、权威候选服务入口与确认导入。
-5. WP-09 将 `syncbatch` 批量打包与 blob 分块接入实际同步传输；Android 侧同步/E2EE 对等。
-6. WP-10/WP-11/WP-12：Android（需 D-01）、专项硬化与真实外部验收、Beta 试用、提交/发布。
+1. **所有者决策 D-01..D-08**（README §6）：平台范围（是否修订 ADR-0044 恢复 Android）、场景优先级、外部来源/版权与 API 凭据、会议模板、题目来源与判分、AI 端点、UI 形态、本地组件接受度。这些决定直接影响 WP-06/07/08/09/10 的最终验收口径。
+2. **真实外部验收**：真实麦克风 3h 录音、真实用户模型端点联调、真实 X/WebDAV/S3 凭据与限流联调、真机安装/首次启动与 Beta 试用（需基础设施/凭据/设备）。
+3. **WP-10 Android 对等**：录音/分享/练习/同步 v2/E2EE 客户端（需 D-01 修订 ADR-0044；当前按规则暂缓）。
+4. **WP-11 专项硬化**：系统级故障注入（断电/磁盘满/网络中断的端到端故障注入）、可访问性专项审计与全量基准门禁（已有同步 v2 故障注入、包体预算、向量/FTS 全尺寸基准）。
+5. **WP-12 发布验收**：PR 审查与合入、Beta 验收清单、发布说明与安装包验收。
+6. 次要增强：覆盖来源选择器（当前手填 ID）、信息流来源编辑/过滤规则 UI、转写分段跨端同步策略、应用重启后续录的自动识别提示。
 
-## 4. 建议的下一轮顺序（`/goal resume` 后）
+## 4. 建议的下一轮顺序
 
-1. 重跑 `./tools/verify_workbench.sh`（含 19 套浏览器冒烟）并提交当前工作树；
-2. 完成 WP-03/WP-04 剩余 PoC（3h 音频、10 万切片基准）；
-3. 将 `syncbatch` 接入同步 Push/Pull 并做跨端契约测试；
-4. 为学习/信息流/会议补最小前端页面（配合新增测试维持覆盖率基线）。
+1. 请所有者对 README §6 的 D-01..D-08 给出裁决并写入 ADR；
+2. 按裁决在真实凭据/设备上执行外部验收（模型端点、X API、WebDAV/S3、3h 录音）；
+3. 若 D-01 批准恢复 Android：按 WP-09 v2 契约与 E2EE 向量做 Kotlin 对等实现与跨端联调；
+4. 完成后提交 PR、跑 CI 与完整门禁（含 19 套浏览器冒烟）、整理发布记录。
