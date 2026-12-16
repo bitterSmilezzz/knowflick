@@ -128,6 +128,7 @@ import { BatchBar } from "./BatchBar";
 import { ListHeader } from "./ListHeader";
 import { ListFilterBar } from "./ListFilterBar";
 import { EntryList } from "./EntryList";
+import { InboxFragmentsStrip } from "./InboxFragmentsStrip";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
 import { importOneFile as importOneFileCore } from "./importOne";
@@ -2197,6 +2198,9 @@ export function Workspace() {
               />
             ) : null}
 
+            {page === "inbox" ? (
+              <InboxFragmentsStrip dir={dir} onOpenFragments={() => navigate("fragments")} />
+            ) : null}
             <EntryList
               loading={loading}
               entries={filtered}

@@ -75,10 +75,12 @@
 
 | WP-04 | 索引构建进度与取消：`BuildWithContext` 支持取消检查与分阶段进度回调（构建结果与确定性保持不变），笔记分块 IVF 重建接入 ctx | `apps/workbench-go/internal/vectorindex/index.go`、`internal/library/note_chunk_ivf.go` | `internal/vectorindex/context_test.go` |
 
+| WP-05 | 主收件箱页集成碎片入口：读取收件箱碎片显示待处理数与前 3 条，并可跳转碎片收件箱页；素材收件箱与碎片入口同页呈现 | `apps/workbench/src/ui/workspace/InboxFragmentsStrip.tsx`、`Workspace.tsx` | `InboxFragmentsStrip.test.tsx` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
-- WP-05：素材与碎片的统一合并入口（当前分为素材收件箱与碎片收件箱）、虚拟列表/bundle 预算门禁；
+- WP-05：虚拟列表/bundle 预算门禁；
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消的前端展示；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、来源编辑/过滤规则 UI 细节与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；真实录音设备验收；
