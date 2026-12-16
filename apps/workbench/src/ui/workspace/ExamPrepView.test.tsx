@@ -10,6 +10,7 @@ import {
   ExamPrepView,
   findAuthorityCandidatesFor,
   generateExamPlanFor,
+  setLearningCoverageAction,
 } from "./ExamPrepView";
 
 afterEach(() => {
@@ -21,11 +22,14 @@ const goal = { id: "g1", examName: "中级会计", examDate: 1800000000000, targ
 const baseProps = {
   goals: [] as typeof goal[], selectedGoalId: "", nodes: [], readiness: null, plans: [], candidates: [],
   coverage: {} as Record<string, Record<string, number>>, nodeTitle: "", nodeSubject: "", nodeWeight: "3",
+  coverageNodeId: "", coverageRefKind: "note", coverageRefId: "", coverageState: "learned",
   examName: "", examDate: "", gap: "", busy: false, error: "", notice: "",
   onSelectGoal: () => {}, onExamNameChange: () => {}, onExamDateChange: () => {}, onGapChange: () => {},
   onCreateGoal: () => {}, onGeneratePlan: () => {}, onFindCandidates: () => {}, onRefresh: () => {},
   onConfirmCandidate: () => {}, onDismissCandidate: () => {},
   onNodeTitleChange: () => {}, onNodeSubjectChange: () => {}, onNodeWeightChange: () => {}, onAddNode: () => {},
+  onCoverageNodeChange: () => {}, onCoverageRefKindChange: () => {}, onCoverageRefIdChange: () => {},
+  onCoverageStateChange: () => {}, onSaveCoverage: () => {},
 };
 
 describe("备考计划页面", () => {
@@ -65,6 +69,7 @@ describe("备考计划页面", () => {
     expect(html).toContain("官方大纲/考试机构");
     expect(html).toContain("确认导入");
     expect(html).toContain("忽略");
+    expect(html).toContain("记录学习覆盖");
   });
 
   it("动作函数校验并调用桥接", async () => {
@@ -94,5 +99,11 @@ describe("备考计划页面", () => {
     setBridgeDispatcher(dispatchNode);
     await expect(addSyllabusNodeAction({ goalId: "g1", title: " 长期股权投资 ", subject: " 会计 ", weight: 5.6 }, "/lib")).resolves.toBe("已添加大纲节点：长期股权投资");
     expect(dispatchNode).toHaveBeenCalledWith("main.PreviewService.SaveSyllabusNode", 9, expect.objectContaining({ goalId: "g1", title: "长期股权投资", subject: "会计", weight: 6 }));
+    await expect(setLearningCoverageAction("", "note", "n1", "learned")).rejects.toThrow("大纲节点");
+    await expect(setLearningCoverageAction("node-1", "note", " ", "learned")).rejects.toThrow("覆盖来源标识");
+    const dispatchCoverage = vi.fn(async () => null);
+    setBridgeDispatcher(dispatchCoverage);
+    await expect(setLearningCoverageAction("node-1", "note", " note-9 ", "mastered", "/lib")).resolves.toBe("已记录学习覆盖：note note-9 → mastered");
+    expect(dispatchCoverage).toHaveBeenCalledWith("main.PreviewService.SetLearningCoverage", 9, "node-1", "note", "note-9", "mastered");
   });
 });

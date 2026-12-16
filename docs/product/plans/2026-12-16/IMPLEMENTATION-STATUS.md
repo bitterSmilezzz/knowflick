@@ -62,13 +62,15 @@
 
 | WP-08 | 模考逐题作答与主观题自评：进入模考、逐题输入、客观题生成判分 JSON、主观题 0-1 自评、提交回执得分；纯函数构造提交契约 | `apps/workbench/src/domain/practice.ts`、`ui/workspace/PracticeView.tsx`、`repository.ts` | `domain/practice.test.ts`、`PracticeView.test.tsx` |
 
+| WP-08 | 学习覆盖写入 UI：选择节点/来源类型（笔记/素材/卡片）/来源 ID/覆盖状态并记录，刷新覆盖统计 | `apps/workbench/src/ui/workspace/ExamPrepView.tsx`、`repository.ts` | `ExamPrepView.test.tsx` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、信息流来源编辑/过滤规则 UI 细节与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；长录音分块上传/断点恢复（当前停止后一次性保存）；真实录音设备验收；
-- WP-08：覆盖映射的可视化编辑（当前只读展示 + 大纲节点新增）；
+- WP-08：覆盖来源选择器（当前手填来源 ID）；
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：专项基准/故障注入/安全与可访问性测试套件；
 - WP-10：Android 对等（需 D-01 批准）；

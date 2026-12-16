@@ -53,6 +53,7 @@ import {
   listSyllabusNodes,
   saveSyllabusNode,
   learningGoalCoverage,
+  setLearningCoverage,
   triggerAuthorityCandidates,
   confirmAuthorityCandidate,
   dismissAuthorityCandidate,
@@ -1235,4 +1236,11 @@ export async function submitMockExamAnswersAction(
   const answers = await submitMockExam(exam.id, inputs, dir);
   const score = answers.reduce((sum, answer) => sum + (answer.score ?? 0), 0);
   return `模考已提交：得分 ${score} / ${exam.maxScore || answers.length}`;
+}
+
+export async function setLearningCoverageAction(nodeId: string, refKind: string, refId: string, state: string, dir?: string): Promise<string> {
+  if (!nodeId) throw new Error("请先选择大纲节点");
+  if (!refId.trim()) throw new Error("覆盖来源标识不能为空");
+  await setLearningCoverage(nodeId, refKind, refId.trim(), state, dir);
+  return `已记录学习覆盖：${refKind} ${refId.trim()} → ${state}`;
 }

@@ -11,11 +11,12 @@ import {
   generateExamPlanFor,
   loadExamGoalDetails,
   loadLearningGoals,
+  setLearningCoverageAction,
 } from "./repository";
 
 export {
   addSyllabusNodeAction, confirmAuthorityCandidateWithNotice, createExamGoalFromForm, dismissAuthorityCandidateWithNotice,
-  findAuthorityCandidatesFor, generateExamPlanFor,
+  findAuthorityCandidatesFor, generateExamPlanFor, setLearningCoverageAction,
 } from "./repository";
 
 export interface ExamPrepPanelProps {
@@ -29,6 +30,10 @@ export interface ExamPrepPanelProps {
   nodeTitle: string;
   nodeSubject: string;
   nodeWeight: string;
+  coverageNodeId: string;
+  coverageRefKind: string;
+  coverageRefId: string;
+  coverageState: string;
   examName: string;
   examDate: string;
   gap: string;
@@ -49,6 +54,11 @@ export interface ExamPrepPanelProps {
   onNodeSubjectChange: (value: string) => void;
   onNodeWeightChange: (value: string) => void;
   onAddNode: () => void;
+  onCoverageNodeChange: (value: string) => void;
+  onCoverageRefKindChange: (value: string) => void;
+  onCoverageRefIdChange: (value: string) => void;
+  onCoverageStateChange: (value: string) => void;
+  onSaveCoverage: () => void;
 }
 
 export function ExamPrepPanel(props: ExamPrepPanelProps) {
@@ -100,6 +110,29 @@ export function ExamPrepPanel(props: ExamPrepPanelProps) {
         <input aria-label="大纲节点权重" inputMode="numeric" placeholder="权重" value={props.nodeWeight} onChange={(e) => props.onNodeWeightChange(e.target.value)} />
         <button onClick={props.onAddNode} disabled={busy || !selectedGoalId}>添加大纲节点</button>
       </div>
+      <div className="ws-row">
+        <label>
+          覆盖节点
+          <select aria-label="覆盖节点" value={props.coverageNodeId} onChange={(e) => props.onCoverageNodeChange(e.target.value)}>
+            <option value="">选择节点</option>
+            {nodes.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}
+          </select>
+        </label>
+        <select aria-label="覆盖来源类型" value={props.coverageRefKind} onChange={(e) => props.onCoverageRefKindChange(e.target.value)}>
+          <option value="note">笔记</option>
+          <option value="material">素材</option>
+          <option value="card">卡片</option>
+        </select>
+        <input aria-label="覆盖来源标识" placeholder="来源 ID（笔记/素材/卡片）" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)} />
+        <select aria-label="覆盖状态" value={props.coverageState} onChange={(e) => props.onCoverageStateChange(e.target.value)}>
+          <option value="saved">已保存</option>
+          <option value="learned">已学习</option>
+          <option value="practiced">已练习</option>
+          <option value="mastered">已掌握</option>
+          <option value="due">待复习</option>
+        </select>
+        <button onClick={props.onSaveCoverage} disabled={busy || !selectedGoalId}>记录学习覆盖</button>
+      </div>
       {plans.length > 0 ? (
         <ul aria-label="学习计划列表">
           {plans.map((plan) => (
@@ -143,6 +176,10 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
   const [nodeTitle, setNodeTitle] = useState("");
   const [nodeSubject, setNodeSubject] = useState("");
   const [nodeWeight, setNodeWeight] = useState("3");
+  const [coverageNodeId, setCoverageNodeId] = useState("");
+  const [coverageRefKind, setCoverageRefKind] = useState("note");
+  const [coverageRefId, setCoverageRefId] = useState("");
+  const [coverageState, setCoverageState] = useState("learned");
   const [examName, setExamName] = useState("");
   const [examDate, setExamDate] = useState("");
   const [gap, setGap] = useState("");
@@ -169,6 +206,7 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
       const loaded = await loadExamGoalDetails(goalId, dir);
       setNodes(loaded.nodes); setReadiness(loaded.readiness); setPlans(loaded.plans);
       setCandidates(loaded.candidates); setCoverage(loaded.coverage);
+      setCoverageNodeId((current) => loaded.nodes.some((node) => node.id === current) ? current : (loaded.nodes[0]?.id ?? ""));
     } catch (err) { reportError(err); }
   }, [dir, reportError]);
   useEffect(() => { void refreshGoals(); }, [refreshGoals]);
@@ -194,16 +232,24 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
     setNodeTitle(""); setNodeSubject(""); setNodeWeight("3");
     return message;
   });
+  const saveCoverage = () => void run(async () => {
+    const message = await setLearningCoverageAction(coverageNodeId, coverageRefKind, coverageRefId, coverageState, dir);
+    setCoverageRefId("");
+    return message;
+  });
   const confirm = (id: string) => void run(() => confirmAuthorityCandidateWithNotice(id, dir));
   const dismiss = (id: string) => void run(() => dismissAuthorityCandidateWithNotice(id, dir));
   return (
     <ExamPrepPanel
       goals={goals} selectedGoalId={selectedGoalId} nodes={nodes} readiness={readiness} plans={plans} candidates={candidates}
       coverage={coverage} nodeTitle={nodeTitle} nodeSubject={nodeSubject} nodeWeight={nodeWeight}
+      coverageNodeId={coverageNodeId} coverageRefKind={coverageRefKind} coverageRefId={coverageRefId} coverageState={coverageState}
       examName={examName} examDate={examDate} gap={gap} busy={busy} error={error} notice={notice}
       onSelectGoal={setSelectedGoalId} onExamNameChange={setExamName} onExamDateChange={setExamDate} onGapChange={setGap}
       onCreateGoal={createGoal} onGeneratePlan={generatePlan} onFindCandidates={findCandidates}
       onNodeTitleChange={setNodeTitle} onNodeSubjectChange={setNodeSubject} onNodeWeightChange={setNodeWeight} onAddNode={addNode}
+      onCoverageNodeChange={setCoverageNodeId} onCoverageRefKindChange={setCoverageRefKind}
+      onCoverageRefIdChange={setCoverageRefId} onCoverageStateChange={setCoverageState} onSaveCoverage={saveCoverage}
       onRefresh={() => { void refreshGoals(); if (selectedGoalId) void refreshGoal(selectedGoalId); }}
       onConfirmCandidate={confirm} onDismissCandidate={dismiss}
     />
