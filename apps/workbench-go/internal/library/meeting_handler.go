@@ -71,6 +71,42 @@ func (l *Library) EnqueueMeetingTranscribe(ctx context.Context, noteID, audioPat
 	return job.ID, nil
 }
 
+// SelectionAssistHandler 包装资料库可写性守卫后的选区 AI 任务处理器。
+func (l *Library) SelectionAssistHandler(complete meeting.CompleteFunc, now func() time.Time) taskqueue.Handler {
+	if now == nil {
+		now = time.Now
+	}
+	return func(ctx context.Context, job taskqueue.Job, report func(int, string)) error {
+		if !l.writable {
+			return ErrReadOnly
+		}
+		return meeting.SelectionAssistHandler(l.db, complete, now)(ctx, job, report)
+	}
+}
+
+// EnqueueSelectionAssist 入队一次选区 AI 任务。
+func (l *Library) EnqueueSelectionAssist(ctx context.Context, input meeting.SelectionInput) (string, error) {
+	if !l.writable {
+		return "", ErrReadOnly
+	}
+	if strings.TrimSpace(input.Selection) == "" {
+		return "", errors.New("选区 AI 需要选中的文本")
+	}
+	queue, err := l.NewQueue(ctx)
+	if err != nil {
+		return "", err
+	}
+	job, _, err := queue.Enqueue(ctx, taskqueue.JobInput{
+		Kind:     meeting.JobKindSelectionAssist,
+		Priority: taskqueue.PriorityUser,
+		Payload:  meeting.SelectionPayload(input),
+	})
+	if err != nil {
+		return "", err
+	}
+	return job.ID, nil
+}
+
 // EnqueueMeetingMinutes 入队一次会议纪要生成任务。
 func (l *Library) EnqueueMeetingMinutes(ctx context.Context, noteID, noteTitle, templateID, model, sourceRef string, transcriptRev int64) (string, error) {
 	if !l.writable {

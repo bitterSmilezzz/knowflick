@@ -4,9 +4,13 @@ import {
   exportMeetingPackAction,
   startMeetingMinutesAction,
   startMeetingTranscribeAction,
+  triggerSelectionAssistAction,
 } from "./repository";
+import { MeetingRecorder } from "./MeetingRecorder";
 
-export { exportMeetingPackAction, startMeetingMinutesAction, startMeetingTranscribeAction } from "./repository";
+export {
+  exportMeetingPackAction, startMeetingMinutesAction, startMeetingTranscribeAction, triggerSelectionAssistAction,
+} from "./repository";
 
 export interface MeetingPanelProps {
   noteId: string;
@@ -14,6 +18,8 @@ export interface MeetingPanelProps {
   sourceRef: string;
   model: string;
   templateId: string;
+  selection: string;
+  selectionMode: string;
   busy: boolean;
   error: string;
   notice: string;
@@ -22,10 +28,20 @@ export interface MeetingPanelProps {
   onSourceRefChange: (value: string) => void;
   onModelChange: (value: string) => void;
   onTemplateChange: (value: string) => void;
+  onSelectionChange: (value: string) => void;
+  onSelectionModeChange: (value: string) => void;
   onTranscribe: () => void;
   onMinutes: () => void;
   onExportPack: () => void;
+  onSelectionAssist: () => void;
 }
+
+export const SELECTION_MODES: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "explain", label: "解释" },
+  { id: "expand", label: "补充" },
+  { id: "summarize", label: "总结" },
+  { id: "analyze", label: "分析" },
+];
 
 export function MeetingPanel(props: MeetingPanelProps) {
   const { busy, error, notice } = props;
@@ -53,6 +69,13 @@ export function MeetingPanel(props: MeetingPanelProps) {
         <button onClick={props.onMinutes} disabled={busy}>生成纪要</button>
         <button onClick={props.onExportPack} disabled={busy}>导出会议包</button>
       </div>
+      <div className="ws-row">
+        <textarea aria-label="选区文本" placeholder="选中要 AI 分析补充的文本" value={props.selection} onChange={(e) => props.onSelectionChange(e.target.value)} />
+        <select aria-label="选区 AI 模式" value={props.selectionMode} onChange={(e) => props.onSelectionModeChange(e.target.value)}>
+          {SELECTION_MODES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+        <button onClick={props.onSelectionAssist} disabled={busy}>选区 AI</button>
+      </div>
     </section>
   );
 }
@@ -63,6 +86,8 @@ export function MeetingView({ dir, onNotice, onError }: { dir?: string; onNotice
   const [sourceRef, setSourceRef] = useState("");
   const [model, setModel] = useState("");
   const [templateId, setTemplateId] = useState(MEETING_TEMPLATES[0].id);
+  const [selection, setSelection] = useState("");
+  const [selectionMode, setSelectionMode] = useState("explain");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -79,13 +104,20 @@ export function MeetingView({ dir, onNotice, onError }: { dir?: string; onNotice
   const transcribe = () => void run(() => startMeetingTranscribeAction({ noteId, audioPath, sourceRef, model }, dir));
   const minutes = () => void run(() => startMeetingMinutesAction({ noteId, templateId, model, sourceRef }, dir));
   const exportPack = () => void run(() => exportMeetingPackAction(noteId, dir));
+  const selectionAssist = () => void run(() => triggerSelectionAssistAction({
+    selection, noteId, mode: selectionMode, model,
+  }, dir));
   return (
-    <MeetingPanel
-      noteId={noteId} audioPath={audioPath} sourceRef={sourceRef} model={model} templateId={templateId}
-      busy={busy} error={error} notice={notice}
+    <>
+      <MeetingRecorder dir={dir} onSaved={setAudioPath} onNotice={reportNotice} onError={reportError} />
+      <MeetingPanel
+        noteId={noteId} audioPath={audioPath} sourceRef={sourceRef} model={model} templateId={templateId}
+      selection={selection} selectionMode={selectionMode} busy={busy} error={error} notice={notice}
       onNoteIdChange={setNoteId} onAudioPathChange={setAudioPath} onSourceRefChange={setSourceRef}
       onModelChange={setModel} onTemplateChange={setTemplateId}
-      onTranscribe={transcribe} onMinutes={minutes} onExportPack={exportPack}
-    />
+      onSelectionChange={setSelection} onSelectionModeChange={setSelectionMode}
+        onTranscribe={transcribe} onMinutes={minutes} onExportPack={exportPack} onSelectionAssist={selectionAssist}
+      />
+    </>
   );
 }

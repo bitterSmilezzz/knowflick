@@ -9,6 +9,7 @@ package asr
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -46,12 +47,20 @@ type Status struct {
 	ExpectedBytes int64   `json:"expectedBytes"`
 }
 
+// Segment 是带时间范围的转写分段（毫秒）。
+type Segment struct {
+	StartMs int64  `json:"startMs"`
+	EndMs   int64  `json:"endMs"`
+	Text    string `json:"text"`
+}
+
 // Result 是一次转写结果。
 type Result struct {
-	Text      string `json:"text"`
-	AudioMS   int64  `json:"audioMs"`
-	ElapsedMS int64  `json:"elapsedMs"`
-	Model     string `json:"model"`
+	Text      string    `json:"text"`
+	AudioMS   int64     `json:"audioMs"`
+	ElapsedMS int64     `json:"elapsedMs"`
+	Model     string    `json:"model"`
+	Segments  []Segment `json:"segments,omitempty"`
 }
 
 // ModelsDir 是权重目录（与 Rust 的 <data_root>/models 一致）。
@@ -240,9 +249,10 @@ func Transcribe(ctx context.Context, modelPath, wavPath, modelName string) (Resu
 	}
 	outBase := filepath.Join(os.TempDir(), fmt.Sprintf("knowflick-asr-%d", time.Now().UnixNano()))
 	defer os.Remove(outBase + ".txt")
+	defer os.Remove(outBase + ".json")
 	cmd := exec.CommandContext(ctx, bin,
 		"-m", modelPath, "-f", wavPath,
-		"-l", "auto", "-otxt", "-of", outBase, "--no-prints")
+		"-l", "auto", "-otxt", "-oj", "-of", outBase, "--no-prints")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	start := time.Now()
@@ -250,14 +260,107 @@ func Transcribe(ctx context.Context, modelPath, wavPath, modelName string) (Resu
 		return Result{}, fmt.Errorf("转写失败: %v（%s）", err, strings.TrimSpace(stderr.String()))
 	}
 	elapsed := time.Since(start)
-	text, err := os.ReadFile(outBase + ".txt")
-	if err != nil {
+	text := ""
+	segments, jsonErr := readWhisperJSON(outBase + ".json")
+	if txt, err := os.ReadFile(outBase + ".txt"); err == nil {
+		text = strings.TrimSpace(string(txt))
+	}
+	if text == "" && len(segments) > 0 {
+		parts := make([]string, 0, len(segments))
+		for _, seg := range segments {
+			if strings.TrimSpace(seg.Text) != "" {
+				parts = append(parts, strings.TrimSpace(seg.Text))
+			}
+		}
+		text = strings.Join(parts, "\n")
+	}
+	if text == "" {
+		_ = jsonErr
 		return Result{}, errors.New("转写没有产出文本")
 	}
 	return Result{
-		Text:      strings.TrimSpace(string(text)),
+		Text:      text,
 		AudioMS:   int64(len(samples)) * 1000 / 16000,
 		ElapsedMS: elapsed.Milliseconds(),
 		Model:     modelName,
+		Segments:  segments,
 	}, nil
+}
+
+type whisperJSONDocument struct {
+	Transcription []struct {
+		Offsets struct {
+			From int64 `json:"from"`
+			To   int64 `json:"to"`
+		} `json:"offsets"`
+		Timestamps struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		} `json:"timestamps"`
+		Text string `json:"text"`
+	} `json:"transcription"`
+}
+
+// parseWhisperTimestamp 解析 whisper 的 "HH:MM:SS,mmm"（或点号毫秒）格式。
+func parseWhisperTimestamp(raw string) (int64, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, false
+	}
+	normalized := strings.Replace(raw, ",", ".", 1)
+	if idx := strings.Index(normalized, "."); idx >= 0 {
+		frac := normalized[idx+1:]
+		if len(frac) > 3 {
+			frac = frac[:3]
+		}
+		for len(frac) < 3 {
+			frac += "0"
+		}
+		normalized = normalized[:idx+1] + frac
+	}
+	var hours, minutes int
+	var seconds float64
+	if _, err := fmt.Sscanf(normalized, "%d:%d:%f", &hours, &minutes, &seconds); err != nil {
+		return 0, false
+	}
+	if hours < 0 || minutes < 0 || seconds < 0 {
+		return 0, false
+	}
+	return int64(hours)*3600000 + int64(minutes)*60000 + int64(seconds*1000), true
+}
+
+// readWhisperJSON 读取 whisper.cpp `-oj` 产物中的分段；文件缺失/格式不符时返回错误，调用方回退全文。
+func readWhisperJSON(path string) ([]Segment, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var doc whisperJSONDocument
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	out := make([]Segment, 0, len(doc.Transcription))
+	for _, item := range doc.Transcription {
+		text := strings.TrimSpace(item.Text)
+		if text == "" {
+			continue
+		}
+		start, end := item.Offsets.From, item.Offsets.To
+		if start == 0 && end == 0 || end <= start {
+			// offsets 缺失或为零长时回退到人类可读的时间戳字段。
+			parsedFrom, okFrom := parseWhisperTimestamp(item.Timestamps.From)
+			parsedTo, okTo := parseWhisperTimestamp(item.Timestamps.To)
+			if okFrom {
+				start = parsedFrom
+			}
+			if okTo {
+				end = parsedTo
+			}
+		}
+		if end < start {
+			end = start
+		}
+		out = append(out, Segment{StartMs: start, EndMs: end, Text: text})
+	}
+	return out, nil
 }

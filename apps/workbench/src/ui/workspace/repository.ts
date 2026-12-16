@@ -55,10 +55,21 @@ import {
   confirmAuthorityCandidate,
   dismissAuthorityCandidate,
   generateStudyPlan,
+  listQuestions,
+  saveQuestion,
+  saveQuestionAttempt,
+  wrongQuestionIds,
+  createMockExam,
+  listMockExams,
+  triggerTutorAnswer,
+  type QuizQuestion,
+  type MockExam,
   triggerMeetingTranscribe,
   triggerMeetingMinutes,
+  triggerSelectionAssist,
   exportMeetingPack,
   writeFileBytes,
+  saveMedia,
   mediaStorageUsage,
   cleanupDerivedMedia,
   generateImageThumbnail,
@@ -110,6 +121,7 @@ import { IGNORED_REF_LIMIT } from "../../domain/referenceIgnore";
 import type { Goal } from "../../shell/store";
 import { encodeSettings, parseSettings, type SettingsFile } from "../../domain/settings";
 import { formatBytes } from "../../domain/media";
+import { evaluateQuestionAnswer } from "../../domain/practice";
 
 interface BrowserData { materials: RawMaterial[]; cards: KnowledgeCard[]; settings: string | null }
 const browserKey = "knowflick.workspace.v1";
@@ -1131,4 +1143,57 @@ export async function generateImageThumbnailWithNotice(sha: string, maxSide: num
   const side = Number.isFinite(maxSide) && maxSide > 0 ? Math.round(maxSide) : 320;
   const blob = await generateImageThumbnail(sha.trim(), side, dir);
   return `已生成缩略图（${formatBytes(blob.sizeBytes)}）`;
+}
+
+export async function triggerSelectionAssistAction(
+  input: { selection: string; noteId?: string; noteTitle?: string; mode?: string; model?: string }, dir?: string,
+): Promise<string> {
+  if (!input.selection.trim()) throw new Error("选区 AI 需要选中的文本");
+  await triggerSelectionAssist({
+    selection: input.selection.trim(), noteId: input.noteId?.trim() ?? "", noteTitle: input.noteTitle?.trim() ?? "",
+    mode: input.mode?.trim() || "explain", model: input.model?.trim() ?? "",
+  }, dir);
+  return "选区 AI 任务已加入后台队列";
+}
+
+export async function saveRecordedAudio(data: Uint8Array, mime: string, dir?: string): Promise<string> {
+  if (data.length === 0) throw new Error("录音内容为空，未保存");
+  return saveMedia("audio", mime.trim() || "audio/webm", data, dir);
+}
+
+export async function loadPracticeData(dir?: string): Promise<{ questions: QuizQuestion[]; wrongIds: string[]; exams: MockExam[] }> {
+  const [questions, wrongIds, exams] = await Promise.all([
+    listQuestions({ limit: 50 }, dir), wrongQuestionIds(50, dir), listMockExams(50, dir),
+  ]);
+  return { questions, wrongIds, exams };
+}
+
+export async function createQuickJudgeQuestion(stem: string, answer: boolean, dir?: string): Promise<string> {
+  if (!stem.trim()) throw new Error("题干不能为空");
+  const saved = await saveQuestion({
+    type: "judge", stem: stem.trim(), options: [], answer: { bool: answer }, explanation: "",
+    difficulty: 1, nodeIds: [], sourceKind: "user", sourceRef: "", verified: true,
+  }, dir);
+  return `已创建判断题：${saved.stem.slice(0, 30)}`;
+}
+
+export async function submitPracticeAttempt(question: QuizQuestion, rawAnswer: string, dir?: string): Promise<string> {
+  const evaluated = evaluateQuestionAnswer(question, rawAnswer);
+  await saveQuestionAttempt({
+    questionId: question.id, mode: "drill", startedAt: Date.now(), durationMs: 0,
+    responseJson: evaluated.responseJson, correct: evaluated.correct,
+  }, dir);
+  return evaluated.correct ? "回答正确" : "回答错误，已记录到错题本";
+}
+
+export async function createMockExamFromQuestions(title: string, questionIds: string[], limitMs: number, dir?: string): Promise<string> {
+  if (questionIds.length === 0) throw new Error("请先创建至少一道题目");
+  const exam = await createMockExam({ title: title.trim() || "快速模考", questionIds, limitMs: limitMs > 0 ? limitMs : 0 }, dir);
+  return `已创建模考：${exam.title}（${exam.questionIds.length} 题）`;
+}
+
+export async function askTutorAction(input: { question: string; mode?: string }, dir?: string): Promise<string> {
+  if (!input.question.trim()) throw new Error("导师问题不能为空");
+  await triggerTutorAnswer({ question: input.question.trim(), mode: input.mode?.trim() || "ask" }, "", dir);
+  return "AI 导师问题已加入后台队列";
 }

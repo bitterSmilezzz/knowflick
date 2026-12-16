@@ -31,7 +31,7 @@ func TranscribePayload(p TranscribeJobPayload) string {
 type TranscribeFunc func(ctx context.Context, audioPath, model string) (asr.Result, error)
 
 // TranscribeHandler 返回 meeting.transcribe 任务处理器：
-// 调转写 → 写入 transcripts 新版本（当前 asr.Result 仅含全文，单段覆盖 0..audioMs；分段/时间戳待 ASR 层升级）。
+// 调转写 → 写入 transcripts 新版本。ASR 返回带时间戳的分段时逐段保存；否则退化为覆盖 0..audioMs 的单段。
 func TranscribeHandler(db *sql.DB, transcribe TranscribeFunc, now func() time.Time) taskqueue.Handler {
 	if now == nil {
 		now = time.Now
@@ -75,9 +75,27 @@ func TranscribeHandler(db *sql.DB, transcribe TranscribeFunc, now func() time.Ti
 		if savedModel == "" {
 			savedModel = strings.TrimSpace(result.Model)
 		}
+		segments := make([]transcripts.SegmentInput, 0, len(result.Segments))
+		for _, seg := range result.Segments {
+			segText := strings.TrimSpace(seg.Text)
+			if segText == "" {
+				continue
+			}
+			start, end := seg.StartMs, seg.EndMs
+			if start < 0 {
+				start = 0
+			}
+			if end < start {
+				end = start
+			}
+			segments = append(segments, transcripts.SegmentInput{StartMs: start, EndMs: end, Text: segText})
+		}
+		if len(segments) == 0 {
+			segments = []transcripts.SegmentInput{{StartMs: 0, EndMs: audioMs, Text: text}}
+		}
 		run, err := transcripts.Save(ctx, db, transcripts.SaveInput{
 			NoteID: noteID, SourceRef: sourceRef, Model: savedModel, AudioMs: result.AudioMS,
-			Segments: []transcripts.SegmentInput{{StartMs: 0, EndMs: audioMs, Text: text}},
+			Segments: segments,
 		}, now().UnixMilli())
 		if err != nil {
 			return err

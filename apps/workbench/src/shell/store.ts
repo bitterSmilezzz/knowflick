@@ -1868,3 +1868,16 @@ export function generateImageThumbnail(sourceSha: string, maxSide = 320, dir?: s
 export function cleanupDerivedMedia(dir?: string): Promise<MediaCleanupResult> {
   return invoke("media_derived_cleanup", { dir: dir ?? null });
 }
+
+export interface SelectionAssistInput {
+  noteId?: string;
+  noteTitle?: string;
+  selection: string;
+  mode?: string;
+  context?: string;
+  model?: string;
+}
+
+export function triggerSelectionAssist(input: SelectionAssistInput, dir?: string): Promise<string> {
+  return invoke("trigger_selection_assist", { dir: dir ?? null, input });
+}

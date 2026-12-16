@@ -172,6 +172,7 @@ const ProfileGovernanceView = lazy(() => import("./ProfileGovernanceView").then(
 const GoalsView = lazy(() => import("./GoalsView").then((m) => ({ default: m.GoalsView })));
 const FeedsView = lazy(() => import("./FeedsView").then((m) => ({ default: m.FeedsView })));
 const ExamPrepView = lazy(() => import("./ExamPrepView").then((m) => ({ default: m.ExamPrepView })));
+const PracticeView = lazy(() => import("./PracticeView").then((m) => ({ default: m.PracticeView })));
 const MeetingView = lazy(() => import("./MeetingView").then((m) => ({ default: m.MeetingView })));
 const MediaStorageView = lazy(() => import("./MediaStorageView").then((m) => ({ default: m.MediaStorageView })));
 const ProjectsView = lazy(() => import("./ProjectsView").then((m) => ({ default: m.ProjectsView })));
@@ -180,7 +181,7 @@ const Assistant = lazy(() => import("../BrainViews").then((m) => ({ default: m.B
 const Quiz = lazy(() => import("../StudyViews").then((m) => ({ default: m.QuizView })));
 const ReviewOverviewPanel = lazy(() => import("../StudyViews").then((m) => ({ default: m.ReviewOverviewPanel })));
 
-type Page = Collection | "settings" | "notes" | "briefing" | "review-facts" | "profile" | "goals" | "projects" | "creative" | "brain" | "review" | "quiz" | "subscriptions" | "mail" | "artifacts" | "stats" | "feeds" | "exam" | "meeting" | "media";
+type Page = Collection | "settings" | "notes" | "briefing" | "review-facts" | "profile" | "goals" | "projects" | "creative" | "brain" | "review" | "quiz" | "subscriptions" | "mail" | "artifacts" | "stats" | "feeds" | "exam" | "meeting" | "media" | "practice";
 
 /** 应用段的第一层（2026-12-16 第一层减法）：10 个功能收进四组，组内才是具体页面。 */
 const APP_NAV_GROUPS: ReadonlyArray<{
@@ -193,6 +194,7 @@ const APP_NAV_GROUPS: ReadonlyArray<{
       { page: "brain", icon: "ask", label: "知识问答" },
       { page: "quiz", icon: "ask", label: "知识测验" },
       { page: "exam", icon: "star", label: "备考计划" },
+      { page: "practice", icon: "ask", label: "题库练习" },
     ],
   },
   {
@@ -241,6 +243,7 @@ const PAGE_TITLES: Record<string, string> = {
   exam: "备考计划",
   meeting: "会议",
   media: "媒体存储",
+  practice: "题库练习",
 };
 
 export function Workspace() {
@@ -2510,6 +2513,9 @@ export function Workspace() {
               ) : null}
               {page === "media" ? (
                 <MediaStorageView dir={dir} onNotice={setNotice} onError={setError} />
+              ) : null}
+              {page === "practice" ? (
+                <PracticeView dir={dir} onNotice={setNotice} onError={setError} />
               ) : null}
               {page === "review" && reviewEnabled ? (
                 <div className="ws-review-page-scroll">

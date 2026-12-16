@@ -46,6 +46,7 @@ func (r *libraryTaskRuntime) start(lib *library.Library, opts libraryTaskOptions
 		library.JobKindMediaTranscode:       lib.MediaTranscodeHandler(mediapipe.OSExecRunner(), time.Now),
 		meeting.JobKindTranscribe:           lib.MeetingTranscribeHandler(opts.Transcribe, time.Now),
 		meeting.JobKindMinutes:              lib.MeetingMinutesHandler(opts.Complete, time.Now),
+		meeting.JobKindSelectionAssist:      lib.SelectionAssistHandler(opts.Complete, time.Now),
 		learning.JobKindTutor:               lib.TutorHandler(opts.Complete, time.Now),
 		learning.JobKindAuthorityCandidates: lib.AuthorityCandidatesHandler(opts.Complete, time.Now),
 	}

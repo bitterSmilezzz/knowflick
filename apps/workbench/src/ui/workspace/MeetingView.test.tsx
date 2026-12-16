@@ -7,6 +7,7 @@ import {
   MeetingView,
   startMeetingMinutesAction,
   startMeetingTranscribeAction,
+  triggerSelectionAssistAction,
 } from "./MeetingView";
 
 afterEach(() => {
@@ -16,9 +17,11 @@ afterEach(() => {
 
 const baseProps = {
   noteId: "", audioPath: "", sourceRef: "", model: "", templateId: "minutes.structured",
+  selection: "", selectionMode: "explain",
   busy: false, error: "", notice: "",
   onNoteIdChange: () => {}, onAudioPathChange: () => {}, onSourceRefChange: () => {},
-  onModelChange: () => {}, onTemplateChange: () => {}, onTranscribe: () => {}, onMinutes: () => {}, onExportPack: () => {},
+  onModelChange: () => {}, onTemplateChange: () => {}, onSelectionChange: () => {}, onSelectionModeChange: () => {},
+  onTranscribe: () => {}, onMinutes: () => {}, onExportPack: () => {}, onSelectionAssist: () => {},
 };
 
 describe("会议页面", () => {
@@ -32,6 +35,8 @@ describe("会议页面", () => {
     expect(html).toContain("开始转写");
     expect(html).toContain("生成纪要");
     expect(html).toContain("导出会议包");
+    expect(html).toContain("选区 AI");
+    expect(html).toContain("解释");
     expect(html).toContain("已入队");
     expect(html).toContain("失败");
     const container = renderToStaticMarkup(<MeetingView dir="/lib" />);
@@ -61,5 +66,8 @@ describe("会议页面", () => {
     await expect(exportMeetingPackAction("n1", "/lib", { save: vi.fn(async () => "/tmp/pack.zip"), write: writeFn })).resolves.toContain("已导出会议包：评审会-会议包.zip");
     expect(writeFn).toHaveBeenCalledWith("/tmp/pack.zip", expect.any(Uint8Array));
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.ExportMeetingPack", 10, "n1");
+    await expect(triggerSelectionAssistAction({ selection: " " })).rejects.toThrow("选中的文本");
+    await expect(triggerSelectionAssistAction({ selection: " 需要分析的一段 ", noteId: "n1", mode: "analyze", model: "m" }, "/lib")).resolves.toBe("选区 AI 任务已加入后台队列");
+    expect(dispatch).toHaveBeenCalledWith("main.PreviewService.TriggerSelectionAssist", 10, { selection: "需要分析的一段", noteId: "n1", noteTitle: "", mode: "analyze", model: "m" });
   });
 });

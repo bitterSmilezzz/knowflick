@@ -245,6 +245,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "trigger_media_transcode": {"service": "PreviewService","method": "TriggerMediaTranscode","args": ["generation","inputPath","outputPath","bitrateKbps","sampleRate","channels"]},
   "trigger_meeting_transcribe": {"service": "PreviewService","method": "TriggerMeetingTranscribe","args": ["generation","noteID","audioPath","sourceRef","model"]},
   "trigger_meeting_minutes": {"service": "PreviewService","method": "TriggerMeetingMinutes","args": ["generation","noteID","noteTitle","templateID","model","sourceRef","transcriptRev"]},
+  "trigger_selection_assist": {"service": "PreviewService","method": "TriggerSelectionAssist","args": ["generation","input"]},
   "meeting_pack_export": {"service": "PreviewService","method": "ExportMeetingPack","args": ["generation","noteID"]},
   "media_storage_usage": {"service": "PreviewService","method": "MediaStorageUsage","args": ["generation","limitBytes"]},
   "media_thumbnail_generate": {"service": "PreviewService","method": "GenerateImageThumbnail","args": ["generation","sourceSHA","maxSide"]},
