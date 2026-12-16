@@ -3,6 +3,7 @@
 package vectorindex
 
 import (
+	"context"
 	"errors"
 	"math"
 	"math/rand"
@@ -71,6 +72,18 @@ func clone(v []float32) []float32 {
 
 // Build 构建 IVF 索引。向量先单位化，余弦相似度即点积。
 func Build(vectors [][]float32, opts Options) (*Index, error) {
+	return BuildWithContext(context.Background(), vectors, opts, nil)
+}
+
+// BuildWithContext 与 Build 相同，但支持取消与进度回调（progress(done, total)）：
+// 每次 k-means 迭代与最终倒排分配各推进一格，取消时返回 context 错误且不返回半成品索引。
+func BuildWithContext(ctx context.Context, vectors [][]float32, opts Options, progress func(done, total int)) (*Index, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if len(vectors) == 0 {
 		return nil, errors.New("向量索引需要至少一个向量")
 	}
@@ -116,11 +129,26 @@ func Build(vectors [][]float32, opts Options) (*Index, error) {
 	for i, v := range vectors {
 		normalized[i] = normalize(v)
 	}
+	totalSteps := iterations + 1
+	report := func(done int) {
+		if progress != nil {
+			progress(done, totalSteps)
+		}
+	}
+	report(0)
 	rng := rand.New(rand.NewSource(seed))
 	centroids := initCentroids(normalized, nlist, rng)
 	assign := make([]int, len(normalized))
 	for it := 0; it < iterations; it++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		for i, v := range normalized {
+			if i%1024 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
 			best := 0
 			bestScore := dot(v, centroids[0])
 			for c := 1; c < nlist; c++ {
@@ -154,9 +182,18 @@ func Build(vectors [][]float32, opts Options) (*Index, error) {
 			}
 			centroids[c] = normalize(centroid)
 		}
+		report(it + 1)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	// 最终分配以最后一版质心为准，构建倒排列表。
 	for i, v := range normalized {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		best := 0
 		bestScore := dot(v, centroids[0])
 		for c := 1; c < nlist; c++ {
@@ -172,6 +209,7 @@ func Build(vectors [][]float32, opts Options) (*Index, error) {
 	for i, c := range assign {
 		lists[c] = append(lists[c], i)
 	}
+	report(totalSteps)
 	return &Index{
 		dim: dim, nlist: nlist, nprobe: nprobe, vectors: normalized,
 		centroids: centroids, lists: lists,

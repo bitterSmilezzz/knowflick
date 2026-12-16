@@ -78,7 +78,7 @@ func (l *Library) SearchNoteChunksVectorIndexed(ctx context.Context, query []flo
 			return nil, err
 		}
 		rows.Close()
-		idx, err := vectorindex.Build(vectors, vectorindex.Options{Seed: 1, NProbe: nprobe})
+		idx, err := vectorindex.BuildWithContext(ctx, vectors, vectorindex.Options{Seed: 1, NProbe: nprobe}, nil)
 		if err != nil {
 			return nil, err
 		}

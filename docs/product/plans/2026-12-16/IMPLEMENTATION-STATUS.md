@@ -73,11 +73,13 @@
 
 | WP-05 | 碎片收件箱页：碎片列表/类型与状态筛选/多选/单个归档与移回收件箱/批量归档与设为活跃；后端列表与状态更新（推进同步状态） | `apps/workbench-go/internal/library/fragments_api.go`、`fragments_service.go`；`apps/workbench/src/ui/workspace/FragmentsInboxView.tsx`、`Workspace.tsx` | `internal/library/fragments_api_test.go`、`FragmentsInboxView.test.tsx` |
 
+| WP-04 | 索引构建进度与取消：`BuildWithContext` 支持取消检查与分阶段进度回调（构建结果与确定性保持不变），笔记分块 IVF 重建接入 ctx | `apps/workbench-go/internal/vectorindex/index.go`、`internal/library/note_chunk_ivf.go` | `internal/vectorindex/context_test.go` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
 - WP-05：素材与碎片的统一合并入口（当前分为素材收件箱与碎片收件箱）、虚拟列表/bundle 预算门禁；
-- WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
+- WP-04：真实嵌入分布召回校准与索引重建进度/取消的前端展示；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、来源编辑/过滤规则 UI 细节与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；真实录音设备验收；
 - WP-08：覆盖来源选择器（当前手填来源 ID）；
