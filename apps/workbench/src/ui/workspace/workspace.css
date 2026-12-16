@@ -135,6 +135,11 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 .ws-nav-details[open] > .ws-nav-summary::before { transform: rotate(90deg); }
 .ws-nav-summary:hover { background: var(--hover); color: var(--ink); }
+/* 应用段第二层（2026-12-16）：组标题与组内页行的缩进，表示层级但不加粗框线。 */
+.ws-nav-subgroup { margin-top: 2px; }
+.ws-nav-subgroup > .ws-nav-summary { font-weight: 500; }
+.ws-nav-subgroup > .ws-nav-summary.is-current { color: var(--ink); font-weight: 600; }
+.ws-nav-subgroup > .ws-nav-row { padding-left: 22px; }
 .ws-nav-summary .ws-count { margin-left: auto; }
 .ws .ws-nav-details > .ws-nav-row { padding-left: 22px; }
 
@@ -298,6 +303,38 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-busy-label > span { grid-area: 1 / 1; white-space: nowrap; }
 .ws-busy-label > [aria-hidden="true"] { visibility: hidden; }
 
+/* ---------- Tone UI action menu：第一层主操作 + 「更多」分层 ---------- */
+.ws-action-menu-root { position: relative; display: inline-flex; flex: none; }
+.ws-action-status { font-size: var(--text-meta); color: var(--muted); align-self: center; }
+.ws-action-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 184px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--glass-floating-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  box-shadow: var(--shadow-popover);
+}
+.ws-action-menu[hidden] { display: none; }
+.ws .ws-action-menu-item {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--text-control);
+}
+.ws .ws-action-menu-item:hover { background: var(--hover); }
+
 /* 原生 select 的底色来自浏览器默认：深色模式下是白底，而文字继承浅色墨色，
    于是「选择模板」这类下拉框在深色模式下白底白字。这里给 .ws 里的 select
    兜底主题底色；.ws-field 等更具体的规则仍按各自样式生效。 */
@@ -326,14 +363,16 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 .ws .ws-primary {
-  background: var(--accent-solid, var(--accent));
-  border-color: var(--accent-solid, var(--accent));
-  color: var(--accent-ink);
+  /* Tone UI 主操作 = 纯墨填充，不用彩色；accent 只留给焦点环与文字链接。 */
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
   font-weight: 500;
 }
 
 .ws .ws-primary:hover:not(:disabled):not([aria-disabled="true"]) {
-  filter: brightness(0.94);
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .ws .ws-bordered {
@@ -363,6 +402,16 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws .ws-capture {
   gap: 5px;
   font-weight: 500;
+  /* 顶栏「记录」是全局主操作：Tone UI 纯墨填充，第一眼就能看到唯一 CTA。 */
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  padding: 0 12px;
+}
+
+.ws .ws-capture:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .ws-record-options { margin-bottom: 4px; }
@@ -1417,6 +1466,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   .ws-search-history,
   .ws-feedback-host > *,
   .ws-dialog,
+  .ws-action-menu,
   .ws[data-nav="overlay"] .ws-nav { background: var(--surface); }
   .ws-segmented-control button.ws-seg-active { background: var(--surface) !important; }
 }
@@ -1425,6 +1475,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   .ws-search-history,
   .ws-feedback-host > *,
   .ws-dialog,
+  .ws-action-menu,
   .ws[data-nav="overlay"] .ws-nav { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .ws-segmented-control button.ws-seg-active { background: var(--surface) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
@@ -2000,9 +2051,9 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 .ws-chat-row.user .ws-chat-avatar {
-  background: var(--accent-solid, var(--accent));
-  color: var(--accent-ink);
-  border-color: var(--accent-solid, var(--accent));
+  background: var(--primary);
+  color: var(--primary-ink);
+  border-color: var(--primary);
 }
 
 .ws-chat-content {
@@ -2688,7 +2739,7 @@ body.capsule-window { overflow: hidden; background: transparent; }
 .ws-capsule-tip { font-size: var(--text-meta); color: var(--muted); }
 .ws-capsule-submit {
   height: 28px; font: 12px var(--font-ui); padding: 0 10px;
-  background: var(--accent-solid, var(--accent)); color: var(--accent-ink); border: 0;
+  background: var(--primary); color: var(--primary-ink); border: 0;
   border-radius: var(--radius-control); cursor: pointer; flex: none;
 }
 .ws-capsule-submit:disabled { opacity: .5; cursor: default; }

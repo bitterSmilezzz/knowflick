@@ -3,6 +3,7 @@ import { inShell } from "../../shell/platform";
 import type { Artifact, Project } from "../../shell/store";
 import { storeArtifact } from "./repository";
 import { Icon } from "./Icon";
+import { ActionMenu } from "./ActionMenu";
 import type { KnowledgeCard } from "../../domain/card";
 import type { Note } from "../../domain/note";
 
@@ -424,15 +425,18 @@ export function CreativeView({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
-            <button type="button" className="ws-bordered" disabled={!hasEvidence} onClick={doOutline}>
+            <button type="button" className="ws-primary" disabled={!hasEvidence} onClick={doOutline}>
               按证据生成大纲
             </button>
-            <button type="button" className="ws-bordered" onClick={doExport}>
-              导出 Markdown
-            </button>
-            <button type="button" className="ws-bordered" onClick={doSaveArtifact}>
-              保存为产物
-            </button>
+            {/* 第一层只留主操作「按证据生成大纲」；导出 / 存产物收进「更多」。 */}
+            <ActionMenu
+              label="草稿操作"
+              menuLabel="草稿操作菜单"
+              items={[
+                { key: "export", label: "导出 Markdown", icon: "download", onSelect: doExport },
+                { key: "save-artifact", label: "保存为产物", icon: "archive", onSelect: doSaveArtifact },
+              ]}
+            />
           </div>
           <textarea
             className="ws-creative-body-editor"

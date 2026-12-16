@@ -22,23 +22,19 @@
   --selected: #efece4;
   --hover: #f1efea;
 
-  /* Accent follows the platform (AccentColor) with fallback cool blue. */
+  /* Accent follows the platform (AccentColor) with fallback cool blue.
+     按 Tone UI 只做 1% 功能色（焦点环、文字链接）；主操作按钮用纯墨 --primary。 */
   --accent: AccentColor;
-  --accent-ink: AccentColorText;
 
   @supports not (color: AccentColor) {
     --accent: #315e8b;
-    --accent-ink: #ffffff;
   }
 
-  /* 实心按钮的底色。系统 AccentColor 在浅色模式下常常是亮蓝
-     （实测 macOS 默认 #0075FF），白字压上去只有 4.21:1，低于 WCAG AA 的 4.5。
-     用户还能自选更浅的强调色，所以按钮不用裸 accent，而是把 accent 混向 ink
-     压深一档；文字仍用 accent-ink，对比度稳定在 6:1 以上。 */
-  --accent-solid: color-mix(in srgb, var(--accent) 78%, #000 22%);
-  @supports not (color: color-mix(in srgb, red, blue)) {
-    --accent-solid: var(--accent);
-  }
+  /* Tone UI 主操作 = 纯墨：浅色 #1a1a17 / 深色 #f0f0ec，文字反白。
+     --primary 跟 --ink 走，深色主题换 --ink 时自动跟着变。 */
+  --primary: var(--ink);
+  --primary-ink: #fdfdfc;
+  --primary-hover: #2c2b27;
 
   /* 强调色**当文字色**用时的取值。裸 --accent 在浅色模式下只有约 3.4:1
      （14px 正文不达 WCAG AA 4.5），所以文字链接用这个压深一档的版本
@@ -123,19 +119,13 @@
   --selected: #262623;
   --hover: #222220;
   --accent: AccentColor;
-  --accent-ink: AccentColorText;
 
   @supports not (color: AccentColor) {
     --accent: #7aa7dc;
-    --accent-ink: #15181a;
   }
 
-  /* 深色模式下 accent-ink 实测同样是白字（macOS 的 AccentColorText），
-     所以这里必须和浅色一样往黑压；先前写成往白提亮，白字压在浅蓝上只有 3.55:1。 */
-  --accent-solid: color-mix(in srgb, var(--accent) 78%, #000 22%);
-  @supports not (color: color-mix(in srgb, red, blue)) {
-    --accent-solid: var(--accent);
-  }
+  --primary-ink: #111110;
+  --primary-hover: #e2e0d8;
 
   /* 深色底上强调色已经很浅（#7aa7dc on #232629 约 6.1:1），文字直接用 accent。 */
   --accent-text: var(--accent);

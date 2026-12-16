@@ -255,6 +255,18 @@ try {
     "(()=>{const s=[...document.querySelectorAll('.ws-nav-summary')].find(x=>x.textContent.includes('应用'));return !!(s&&s.closest('details').open)})()",
   );
   assert.equal(groupOpen, true, "在分组标题上按 Enter 应能展开「应用」分组");
+  // 应用段现在分四组（学习 / 洞察 / 记忆 / 产出）。第一层看到的是组；要靠键盘进
+  // 「知识测验」，还得先展开它所在的「学习」子组。断言真实路径，不跳过这一步。
+  await browser(
+    "eval",
+    "(()=>{const s=[...document.querySelectorAll('.ws-subgroup-summary')].find(x=>x.textContent.trim()==='学习');if(s)s.focus();return !!s})()",
+  );
+  await browser("press", "Enter");
+  await new Promise((r) => setTimeout(r, 400));
+  const studyOpen = await evaluate(
+    "(()=>{const s=[...document.querySelectorAll('.ws-subgroup-summary')].find(x=>x.textContent.trim()==='学习');return !!(s&&s.closest('details').open)})()",
+  );
+  assert.equal(studyOpen, true, "在子组标题上按 Enter 应能展开「学习」子组");
   // 记录器装上后**不要清焦点**：焦点此刻还在分组标题上，顺序焦点导航会从它继续，
   // 正好走完组内那一串；一旦 blur 掉，浏览器把起点重置到文档开头，就走不到组内了。
   // 展开之后「知识测验」就是文档里可聚焦的元素，于是按第 13 项的办法从文档开头

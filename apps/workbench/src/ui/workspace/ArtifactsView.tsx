@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
+import { ActionMenu } from "./ActionMenu";
 import type { Artifact } from "../../shell/store";
 import { deleteArtifact, readArtifacts } from "./repository";
 import { userError } from "./userError";
@@ -74,12 +75,15 @@ export function ArtifactsView({ dir, cards, notes = [], onOpenCard, onOpenNote, 
         <p className="ws-hint">认知简报等生成物都存放在这里，随时可以回看或复制。</p>
       </div>
       <div className="ws-editor-actions" style={{ flexWrap: "nowrap" }}>
-        <button type="button" className="ws-bordered" onClick={() => void load()}>
-          <Icon name="brief" size={14} /> 刷新
-        </button>
-        <button type="button" className="ws-bordered" onClick={onBack}>
-          返回简报
-        </button>
+        {/* 第一层只留标题；刷新 / 返回简报收进「更多」菜单。 */}
+        <ActionMenu
+          label="产物库操作"
+          menuLabel="产物库操作菜单"
+          items={[
+            { key: "refresh", label: "刷新", icon: "brief", onSelect: () => void load() },
+            { key: "back", label: "返回简报", icon: "arrow", onSelect: onBack },
+          ]}
+        />
       </div>
     </header>
 

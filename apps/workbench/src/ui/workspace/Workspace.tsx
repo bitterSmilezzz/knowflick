@@ -176,6 +176,44 @@ const ReviewOverviewPanel = lazy(() => import("../StudyViews").then((m) => ({ de
 
 type Page = Collection | "settings" | "notes" | "briefing" | "review-facts" | "profile" | "goals" | "projects" | "creative" | "brain" | "review" | "quiz" | "subscriptions" | "mail" | "artifacts" | "stats";
 
+/** 应用段的第一层（2026-12-16 第一层减法）：10 个功能收进四组，组内才是具体页面。 */
+const APP_NAV_GROUPS: ReadonlyArray<{
+  label: string;
+  items: ReadonlyArray<{ page: Page; icon: string; label: string }>;
+}> = [
+  {
+    label: "学习",
+    items: [
+      { page: "brain", icon: "ask", label: "知识问答" },
+      { page: "quiz", icon: "ask", label: "知识测验" },
+    ],
+  },
+  {
+    label: "洞察",
+    items: [
+      { page: "briefing", icon: "brief", label: "认知简报" },
+      { page: "review-facts", icon: "archive", label: "复盘" },
+      { page: "stats", icon: "brief", label: "统计" },
+    ],
+  },
+  {
+    label: "记忆",
+    items: [
+      { page: "profile", icon: "ask", label: "我的记忆" },
+      { page: "goals", icon: "star", label: "目标" },
+      { page: "projects", icon: "folder", label: "项目记忆" },
+    ],
+  },
+  {
+    label: "产出",
+    items: [
+      { page: "artifacts", icon: "layers", label: "产物库" },
+      { page: "creative", icon: "edit", label: "创作台" },
+    ],
+  },
+];
+const APP_PAGES = APP_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.page));
+
 const PAGE_TITLES: Record<string, string> = {
   settings: "设置",
   "review-facts": "复盘",
@@ -1991,23 +2029,36 @@ export function Workspace() {
                 summary 带 ws-group-label 类：它同时就是这一段的组标签。 */}
             <details
               className="ws-nav-details"
-              open={["brain", "briefing", "artifacts", "stats", "quiz", "review-facts", "profile", "goals", "projects", "creative"].includes(page)}
+              open={APP_PAGES.includes(page)}
             >
-            <summary className="ws-nav-summary ws-group-label">应用</summary>
-            <NavRow icon="ask" label="知识问答" current={page === "brain"} onClick={() => navigate("brain")} />
-            <NavRow icon="brief" label="认知简报" current={page === "briefing"} onClick={() => navigate("briefing")} />
-            <NavRow icon="layers" label="产物库" current={page === "artifacts"} onClick={() => navigate("artifacts")} />
-            <NavRow icon="brief" label="统计" current={page === "stats"} onClick={() => navigate("stats")} />
-            <NavRow icon="ask" label="知识测验" current={page === "quiz"} onClick={() => navigate("quiz")} />
-            {/* R4/D03：复盘页此前**没有任何入口**——视图写好了，用户却进不去。
-                入口补上，D09 的主动回顾也住在这里。 */}
-            <NavRow icon="archive" label="复盘" current={page === "review-facts"} onClick={() => navigate("review-facts")} />
-            <NavRow icon="ask" label="我的记忆" current={page === "profile"} onClick={() => navigate("profile")} />
-            <NavRow icon="star" label="目标" current={page === "goals"} onClick={() => navigate("goals")} />
-            {/* R4/D06：项目记忆的 UI 入口（数据层早就有了，界面这批补上）。 */}
-            <NavRow icon="folder" label="项目记忆" current={page === "projects"} onClick={() => navigate("projects")} />
-            {/* R4/D07：创作工作台（证据 → 大纲 → 修改 → 导出；不代发）。 */}
-            <NavRow icon="edit" label="创作台" current={page === "creative"} onClick={() => navigate("creative")} />
+              <summary className="ws-nav-summary ws-group-label">应用</summary>
+              {/* 第一层只看到四组（学习 / 洞察 / 记忆 / 产出）；具体入口在组内。
+                  当前页所在组自动展开——否则用户会以为自己没在「应用」这一段。 */}
+              {APP_NAV_GROUPS.map((group) => {
+                const currentGroup = group.items.some((item) => item.page === page);
+                return (
+                  <details
+                    key={group.label}
+                    className="ws-nav-details ws-nav-subgroup"
+                    open={currentGroup}
+                  >
+                    <summary
+                      className={"ws-nav-summary ws-subgroup-summary" + (currentGroup ? " is-current" : "")}
+                    >
+                      {group.label}
+                    </summary>
+                    {group.items.map((item) => (
+                      <NavRow
+                        key={item.page}
+                        icon={item.icon}
+                        label={item.label}
+                        current={page === item.page}
+                        onClick={() => navigate(item.page)}
+                      />
+                    ))}
+                  </details>
+                );
+              })}
             </details>
             {/* 温故复习是**高频入口**（每天都要用），不跟着「应用」一起折叠——
                 折叠起来用户就找不到每天要点开的那个按钮了。 */}

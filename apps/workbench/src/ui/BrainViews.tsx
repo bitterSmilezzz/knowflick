@@ -20,6 +20,7 @@ import { EmbeddingEngine } from "../domain/embeddingEngine";
 import type { AiSettings } from "../domain/settings";
 import { completionURL, requiresKey } from "../domain/ingest";
 import { Icon } from "./workspace/Icon";
+import { ActionMenu } from "./workspace/ActionMenu";
 import { userError } from "./workspace/userError";
 
 interface BriefingProps {
@@ -123,17 +124,23 @@ export function BriefingView({ cards, onOpenCard }: BriefingProps) {
             </p>
           </div>
           <div className="ws-editor-actions">
-            <button type="button" className="ws-bordered" onClick={handleRegenerate}>
-              <Icon name="brief" size={14} /> {regenerated ? "已按当前卡片重算" : "重新分析"}
-            </button>
-            <button
-              type="button"
-              className="ws-bordered"
-              disabled={savingArtifact}
-              onClick={() => void handleSaveArtifact()}
-            >
-              <Icon name="archive" size={14} /> {saveNotice || (savingArtifact ? "保存中…" : "存入产物库")}
-            </button>
+            {/* 第一层只留主操作「复制 Markdown」；重新分析 / 存入产物库收进「更多」。 */}
+            <span className="ws-action-status" role="status">
+              {regenerated ? "已按当前卡片重算" : saveNotice || (savingArtifact ? "正在存入产物库…" : "")}
+            </span>
+            <ActionMenu
+              label="简报操作"
+              menuLabel="简报操作菜单"
+              items={[
+                { key: "regenerate", label: "重新分析", icon: "brief", onSelect: handleRegenerate },
+                {
+                  key: "save-artifact",
+                  label: savingArtifact ? "正在存入产物库…" : "存入产物库",
+                  icon: "archive",
+                  onSelect: () => void handleSaveArtifact(),
+                },
+              ]}
+            />
             <button type="button" className="ws-primary" onClick={() => void handleCopyMarkdown()}>
               <Icon name="check" size={14} /> {copied ? "已复制" : "复制 Markdown"}
             </button>

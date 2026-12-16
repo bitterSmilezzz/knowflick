@@ -29,7 +29,7 @@
   background: var(--surface);
   color: var(--ink);
 }
-.mail-view input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--accent-solid); flex-shrink: 0; }
+.mail-view input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
 .mail-view :is(button, input, select, summary):focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .mail-view button:disabled, .mail-view fieldset:disabled { opacity: .55; }
 .mail-header, .mail-section-heading, .mail-library-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
