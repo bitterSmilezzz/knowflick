@@ -97,6 +97,24 @@ func TestRecordingChunkUploadValidation(t *testing.T) {
 			t.Fatalf("%s 应报错", name)
 		}
 	}
+	// 未完成上传的列表与丢弃。
+	if _, err := lib.UploadRecordingChunk(ctx, "pending-123456", "audio/ogg;codecs=opus", 0, []byte("partial")); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := lib.ListRecordingUploads(ctx)
+	if err != nil || len(pending) != 1 || pending[0].UploadID != "pending-123456" || pending[0].Chunks != 1 || pending[0].Mime != "audio/ogg" || pending[0].TotalBytes != 7 {
+		t.Fatalf("pending uploads: %+v err=%v", pending, err)
+	}
+	if err := lib.DiscardRecordingUpload(ctx, "pending-123456"); err != nil {
+		t.Fatalf("discard: %v", err)
+	}
+	pending, err = lib.ListRecordingUploads(ctx)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("pending after discard: %+v err=%v", pending, err)
+	}
+	if err := lib.DiscardRecordingUpload(ctx, "../escape-12345"); err == nil {
+		t.Fatal("invalid upload id discard should fail")
+	}
 	// 合并失败不能越权读到目录外文件。
 	if _, err := lib.UploadRecordingChunk(ctx, "upload-123456", "audio/webm", 0, []byte("x")); err != nil {
 		t.Fatal(err)

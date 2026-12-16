@@ -79,6 +79,8 @@ import {
   saveMedia,
   uploadRecordingChunk,
   finalizeRecordingUpload,
+  listRecordingUploads,
+  discardRecordingUpload,
   mediaStorageUsage,
   cleanupDerivedMedia,
   generateImageThumbnail,
@@ -130,7 +132,9 @@ import { IGNORED_REF_LIMIT } from "../../domain/referenceIgnore";
 import type { Goal } from "../../shell/store";
 import { encodeSettings, parseSettings, type SettingsFile } from "../../domain/settings";
 import { formatBytes } from "../../domain/media";
+import type { RecordingUploadInfo } from "../../domain/media";
 export type { Artifact } from "../../shell/store";
+export type { RecordingUploadInfo } from "../../domain/media";
 import { buildMockAnswerInputs, evaluateQuestionAnswer } from "../../domain/practice";
 
 interface BrowserData { materials: RawMaterial[]; cards: KnowledgeCard[]; settings: string | null }
@@ -1259,4 +1263,18 @@ export async function finalizeRecordingUploadAction(uploadId: string, mimeType: 
   const path = await finalizeRecordingUpload(uploadId, mimeType || "audio/webm", Math.round(totalChunks), dir);
   if (!path) throw new Error("录音合并没有返回保存路径");
   return path;
+}
+
+export async function loadPendingRecordings(dir?: string): Promise<RecordingUploadInfo[]> {
+  return listRecordingUploads(dir);
+}
+
+export async function resumeRecordingUploadAction(info: { uploadId: string; chunks: number; mime: string }, dir?: string): Promise<string> {
+  const path = await finalizeRecordingUploadAction(info.uploadId, info.mime || "audio/webm", info.chunks, dir);
+  return `已恢复录音：${path}`;
+}
+
+export async function discardRecordingUploadAction(uploadId: string, dir?: string): Promise<string> {
+  await discardRecordingUpload(uploadId, dir);
+  return "已丢弃未完成的录音上传";
 }

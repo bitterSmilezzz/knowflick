@@ -2,12 +2,14 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"knowflick.local/workbench-go/internal/media"
@@ -101,6 +103,10 @@ func (l *Library) UploadRecordingChunk(ctx context.Context, uploadID, mimeType s
 		_ = os.Remove(temp)
 		return 0, errors.New("无法保存录音分片")
 	}
+	contentType, _ := normalizeRecordingMime(mimeType)
+	if meta, marshalErr := json.Marshal(map[string]string{"mime": contentType}); marshalErr == nil {
+		_ = os.WriteFile(filepath.Join(dir, "meta.json"), meta, 0o644)
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return 0, errors.New("无法读取录音分片列表")
@@ -164,4 +170,94 @@ func (l *Library) FinalizeRecordingUpload(ctx context.Context, uploadID, mimeTyp
 	}
 	_ = os.RemoveAll(dir)
 	return relative, nil
+}
+
+// RecordingUploadInfo 是磁盘上未完成录音上传的摘要（应用重启后可恢复合并）。
+type RecordingUploadInfo struct {
+	UploadID   string `json:"uploadId"`
+	Chunks     int    `json:"chunks"`
+	TotalBytes int64  `json:"totalBytes"`
+	Mime       string `json:"mime"`
+	UpdatedAt  int64  `json:"updatedAt"`
+}
+
+// ListRecordingUploads 列出库内尚未合并的录音分片上传（按最近更新时间倒序）。
+func (l *Library) ListRecordingUploads(ctx context.Context) ([]RecordingUploadInfo, error) {
+	root, err := os.OpenRoot(l.dir)
+	if err != nil {
+		return nil, errors.New("无法打开资料库目录")
+	}
+	defer root.Close()
+	uploadsRoot := filepath.Join(l.dir, recordingUploadDirName)
+	entries, err := os.ReadDir(uploadsRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return []RecordingUploadInfo{}, nil
+	}
+	if err != nil {
+		return nil, errors.New("无法读取录音上传目录")
+	}
+	out := make([]RecordingUploadInfo, 0)
+	for _, entry := range entries {
+		if !entry.IsDir() || !validRecordingUploadID(entry.Name()) {
+			continue
+		}
+		dir := filepath.Join(uploadsRoot, entry.Name())
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		info := RecordingUploadInfo{UploadID: entry.Name(), Mime: "audio/webm"}
+		var newest int64
+		if metaData, metaErr := os.ReadFile(filepath.Join(dir, "meta.json")); metaErr == nil {
+			var meta struct {
+				Mime string `json:"mime"`
+			}
+			if json.Unmarshal(metaData, &meta) == nil && strings.TrimSpace(meta.Mime) != "" {
+				if normalized, mimeErr := normalizeRecordingMime(meta.Mime); mimeErr == nil {
+					info.Mime = normalized
+				}
+			}
+		}
+		for _, file := range files {
+			if file.IsDir() || !strings.HasSuffix(file.Name(), ".part") {
+				continue
+			}
+			fileInfo, statErr := file.Info()
+			if statErr != nil {
+				continue
+			}
+			info.Chunks++
+			info.TotalBytes += fileInfo.Size()
+			if modified := fileInfo.ModTime().UnixMilli(); modified > newest {
+				newest = modified
+			}
+		}
+		if info.Chunks == 0 {
+			continue
+		}
+		info.UpdatedAt = newest
+		out = append(out, info)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].UpdatedAt != out[j].UpdatedAt {
+			return out[i].UpdatedAt > out[j].UpdatedAt
+		}
+		return out[i].UploadID < out[j].UploadID
+	})
+	return out, nil
+}
+
+// DiscardRecordingUpload 丢弃未完成的录音分片上传（用户取消恢复时调用）。
+func (l *Library) DiscardRecordingUpload(ctx context.Context, uploadID string) error {
+	if !l.writable {
+		return ErrReadOnly
+	}
+	dir, err := l.recordingUploadPath(uploadID)
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return errors.New("无法删除未完成的录音上传")
+	}
+	return nil
 }

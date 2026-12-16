@@ -2,11 +2,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBridgeDispatcher, setBridgeGeneration } from "../../shell/bridge/invoke";
 import {
+  discardRecordingUploadAction,
   finalizeRecordingUploadAction,
   formatRecordingElapsed,
+  loadPendingRecordings,
   MeetingRecorder,
   MeetingRecorderPanel,
   pickRecorderMime,
+  resumeRecordingUploadAction,
   saveRecordedAudio,
   uploadRecordingChunkAction,
 } from "./MeetingRecorder";
@@ -17,8 +20,8 @@ afterEach(() => {
 });
 
 const baseProps = {
-  status: "idle" as const, elapsedMs: 0, savedPath: "", error: "", notice: "",
-  onStart: () => {}, onStop: () => {}, onPause: () => {}, onResume: () => {},
+  status: "idle" as const, elapsedMs: 0, savedPath: "", pendingUploads: [], error: "", notice: "",
+  onStart: () => {}, onStop: () => {}, onPause: () => {}, onResume: () => {}, onResumePending: () => {}, onDiscardPending: () => {},
 };
 
 describe("会议录音组件", () => {
@@ -41,6 +44,12 @@ describe("会议录音组件", () => {
     expect(saving).toContain("正在保存录音");
     expect(saving).toContain("media/audio/a.webm");
     expect(renderToStaticMarkup(<MeetingRecorder dir="/lib" />)).toContain("会议录音");
+    const withPending = renderToStaticMarkup(<MeetingRecorderPanel {...baseProps} pendingUploads={[{ uploadId: "rec-upload-12345", chunks: 3, totalBytes: 4096, mime: "audio/webm", updatedAt: 1 }]} />);
+    expect(withPending).toContain("未完成的录音上传");
+    expect(withPending).toContain("rec-upload-12345");
+    expect(withPending).toContain("3 个分片");
+    expect(withPending).toContain("恢复合并");
+    expect(withPending).toContain("丢弃");
   });
 
   it("时间格式化与 MIME 选择", () => {
@@ -70,5 +79,17 @@ describe("会议录音组件", () => {
     await expect(finalizeRecordingUploadAction("rec-upload-12345", "audio/webm", 0)).rejects.toThrow("分片数量无效");
     await expect(finalizeRecordingUploadAction("rec-upload-12345", "", 3, "/lib")).resolves.toBe("media/audio/rec-2.webm");
     expect(chunkDispatch).toHaveBeenCalledWith("main.PreviewService.FinalizeRecordingUpload", 12, "rec-upload-12345", "audio/webm", 3);
+    const pendingDispatch = vi.fn(async (name: string) => {
+      if (name.endsWith("ListRecordingUploads")) return [{ uploadId: "rec-upload-12345", chunks: 3, totalBytes: 10, mime: "audio/ogg", updatedAt: 1 }];
+      if (name.endsWith("FinalizeRecordingUpload")) return "media/audio/resumed.ogg";
+      return null;
+    });
+    setBridgeDispatcher(pendingDispatch);
+    await expect(loadPendingRecordings("/lib")).resolves.toHaveLength(1);
+    expect(pendingDispatch).toHaveBeenCalledWith("main.PreviewService.ListRecordingUploads", 12);
+    await expect(resumeRecordingUploadAction({ uploadId: "rec-upload-12345", chunks: 3, mime: "audio/ogg" }, "/lib")).resolves.toBe("已恢复录音：media/audio/resumed.ogg");
+    expect(pendingDispatch).toHaveBeenCalledWith("main.PreviewService.FinalizeRecordingUpload", 12, "rec-upload-12345", "audio/ogg", 3);
+    await expect(discardRecordingUploadAction("rec-upload-12345", "/lib")).resolves.toBe("已丢弃未完成的录音上传");
+    expect(pendingDispatch).toHaveBeenCalledWith("main.PreviewService.DiscardRecordingUpload", 12, "rec-upload-12345");
   });
 });

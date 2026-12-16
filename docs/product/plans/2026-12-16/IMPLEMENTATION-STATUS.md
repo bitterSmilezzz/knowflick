@@ -68,12 +68,16 @@
 
 | WP-06 | 信息流保留策略：按来源保留天数清理未收藏旧条目（saved 永不自动清理），接入运行时 5 分钟调度 | `apps/workbench-go/internal/feeds/retention.go`、`internal/library/feeds_api.go`、`task_runtime.go` | `internal/library/feeds_retention_test.go` |
 
+| WP-05 | 设置页分组导航/页内搜索/连接器状态：7 个 data-group 分组按钮直达、关键词显隐分组、AI/同步/MCP 状态标签 | `apps/workbench/src/ui/workspace/SettingsNav.tsx`、`WorkspaceSettings.tsx` | `SettingsNav.test.tsx` |
+| WP-07 | 未完成录音上传恢复 UI：后端列出/丢弃未完成分片上传（含 MIME 元数据），录音组件加载未完成上传并可「恢复合并/丢弃」 | `apps/workbench-go/internal/library/recording_upload.go`、`recording_service.go`；`apps/workbench/src/ui/workspace/MeetingRecorder.tsx`、`repository.ts` | `internal/library/recording_upload_test.go`、`MeetingRecorder.test.tsx` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
+- WP-05：统一收件箱界面（素材+碎片统一入口）、虚拟列表/bundle 预算门禁；
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、来源编辑/过滤规则 UI 细节与真实 X API 联调；
-- WP-07：真实 AI 端点联调上线；应用重启后的录续恢复 UI（后端分片已可续传/重试）；真实录音设备验收；
+- WP-07：真实 AI 端点联调上线；真实录音设备验收；
 - WP-08：覆盖来源选择器（当前手填来源 ID）；
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：专项基准/故障注入/安全与可访问性测试套件；

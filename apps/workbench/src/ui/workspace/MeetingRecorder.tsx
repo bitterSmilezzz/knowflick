@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { finalizeRecordingUploadAction, uploadRecordingChunkAction } from "./repository";
+import type { RecordingUploadInfo } from "./repository";
+import {
+  discardRecordingUploadAction,
+  finalizeRecordingUploadAction,
+  loadPendingRecordings,
+  resumeRecordingUploadAction,
+  uploadRecordingChunkAction,
+} from "./repository";
 
-export { finalizeRecordingUploadAction, saveRecordedAudio, uploadRecordingChunkAction } from "./repository";
+export {
+  discardRecordingUploadAction, finalizeRecordingUploadAction, loadPendingRecordings,
+  resumeRecordingUploadAction, saveRecordedAudio, uploadRecordingChunkAction,
+} from "./repository";
 
 export const RECORDER_MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
 
@@ -33,12 +43,15 @@ export interface MeetingRecorderPanelProps {
   status: RecorderStatus;
   elapsedMs: number;
   savedPath: string;
+  pendingUploads: RecordingUploadInfo[];
   error: string;
   notice: string;
   onStart: () => void;
   onStop: () => void;
   onPause: () => void;
   onResume: () => void;
+  onResumePending: (item: RecordingUploadInfo) => void;
+  onDiscardPending: (uploadId: string) => void;
 }
 
 export function MeetingRecorderPanel(props: MeetingRecorderPanelProps) {
@@ -61,7 +74,21 @@ export function MeetingRecorderPanel(props: MeetingRecorderPanelProps) {
         )}
       </div>
       {savedPath ? <p>已保存音频附件：{savedPath}（已填入下方音频路径，可直接开始转写）</p> : null}
-      <p>提示：长录音停止后一次性保存为库内音频附件；浏览器或桌面 WebView 需要麦克风权限。</p>
+      {props.pendingUploads.length > 0 ? (
+        <div aria-label="未完成录音">
+          <p>发现未完成的录音上传（应用重启后可恢复合并）：</p>
+          <ul>
+            {props.pendingUploads.map((item) => (
+              <li key={item.uploadId}>
+                {item.uploadId} · {item.chunks} 个分片 · {item.totalBytes} 字节
+                <button onClick={() => props.onResumePending(item)} disabled={busy}>恢复合并</button>
+                <button onClick={() => props.onDiscardPending(item.uploadId)} disabled={busy}>丢弃</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <p>提示：长录音每 5 秒分片上传，最多可录约 3 小时；浏览器或桌面 WebView 需要麦克风权限。</p>
     </section>
   );
 }
@@ -75,6 +102,7 @@ export function MeetingRecorder({ dir, onSaved, onNotice, onError }: {
   const [status, setStatus] = useState<RecorderStatus>("idle");
   const [elapsedMs, setElapsedMs] = useState(0);
   const [savedPath, setSavedPath] = useState("");
+  const [pendingUploads, setPendingUploads] = useState<RecordingUploadInfo[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -93,7 +121,17 @@ export function MeetingRecorder({ dir, onSaved, onNotice, onError }: {
     streamRef.current = null;
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
   };
-  useEffect(() => () => { stopTracks(); }, []);
+  const refreshPending = async () => {
+    try {
+      setPendingUploads(await loadPendingRecordings(dir));
+    } catch {
+      setPendingUploads([]);
+    }
+  };
+  useEffect(() => {
+    void refreshPending();
+    return () => { stopTracks(); };
+  }, [dir]);
   const reportError = (err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
     setError(message);
@@ -146,6 +184,7 @@ export function MeetingRecorder({ dir, onSaved, onNotice, onError }: {
             setElapsedMs(0);
             reportNotice(`录音已保存：${path}`);
             onSaved?.(path);
+            await refreshPending();
           } catch (err) {
             setStatus("idle");
             reportError(err);
@@ -187,10 +226,38 @@ export function MeetingRecorder({ dir, onSaved, onNotice, onError }: {
     pausedAtRef.current = 0;
     setStatus("recording");
   };
+  const resumePending = (item: RecordingUploadInfo) => {
+    void (async () => {
+      setStatus("saving");
+      try {
+        const message = await resumeRecordingUploadAction(item, dir);
+        const path = message.replace(/^已恢复录音：/, "");
+        setSavedPath(path);
+        setStatus("idle");
+        reportNotice(message);
+        onSaved?.(path);
+        await refreshPending();
+      } catch (err) {
+        setStatus("idle");
+        reportError(err);
+      }
+    })();
+  };
+  const discardPending = (uploadId: string) => {
+    void (async () => {
+      try {
+        reportNotice(await discardRecordingUploadAction(uploadId, dir));
+        await refreshPending();
+      } catch (err) {
+        reportError(err);
+      }
+    })();
+  };
   return (
     <MeetingRecorderPanel
-      status={status} elapsedMs={elapsedMs} savedPath={savedPath} error={error} notice={notice}
+      status={status} elapsedMs={elapsedMs} savedPath={savedPath} pendingUploads={pendingUploads} error={error} notice={notice}
       onStart={() => void start()} onStop={stop} onPause={pause} onResume={resume}
+      onResumePending={resumePending} onDiscardPending={discardPending}
     />
   );
 }

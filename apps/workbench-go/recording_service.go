@@ -84,3 +84,26 @@ func (s *PreviewService) FinalizeRecordingUpload(ctx context.Context, generation
 	}
 	return s.current.FinalizeRecordingUpload(ctx, uploadID, mimeType, totalChunks)
 }
+
+// ListRecordingUploads 列出未完成的录音分片上传（应用重启后可恢复合并）。
+func (s *PreviewService) ListRecordingUploads(ctx context.Context, generation int) ([]library.RecordingUploadInfo, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.ListRecordingUploads(ctx)
+}
+
+// DiscardRecordingUpload 丢弃指定未完成录音上传的分片。
+func (s *PreviewService) DiscardRecordingUpload(ctx context.Context, generation int, uploadID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.generation != generation {
+		return errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return errors.New("当前是只读模式，请先点「启用编辑」")
+	}
+	return s.current.DiscardRecordingUpload(ctx, uploadID)
+}

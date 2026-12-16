@@ -14,7 +14,7 @@ import type {
 } from "../domain/learning";
 import type { FeedItem, FeedItemCounts, FeedItemFilter, FeedItemState, FeedSource, FeedSourceInput } from "../domain/feeds";
 import type {
-  MediaBlobInfo, MediaCleanupResult, MediaUsageReport, MeetingPackExport, SyncRunV2Result,
+  MediaBlobInfo, MediaCleanupResult, MediaUsageReport, MeetingPackExport, RecordingUploadInfo, SyncRunV2Result,
 } from "../domain/media";
 
 // 形状定义在 domain/dto.ts（T11）：宿主从领域层取，domain 不再依赖宿主。
@@ -1667,7 +1667,7 @@ export type {
   Authority, AuthorityCandidate, StoredAuthorityCandidate, CandidateSearchInput, CandidateFilter,
 } from "../domain/learning";
 export type {
-  MediaKindUsage, MediaUsageReport, MediaCleanupResult, MediaBlobInfo, MeetingPackExport, SyncRunV2Result,
+  MediaKindUsage, MediaUsageReport, MediaCleanupResult, MediaBlobInfo, MeetingPackExport, RecordingUploadInfo, SyncRunV2Result,
 } from "../domain/media";
 
 export function listLearningGoals(includeArchived = false, dir?: string): Promise<LearningGoal[]> {
@@ -1888,4 +1888,12 @@ export async function uploadRecordingChunk(uploadId: string, mimeType: string, i
 
 export function finalizeRecordingUpload(uploadId: string, mimeType: string, totalChunks: number, dir?: string): Promise<string> {
   return invoke("recording_upload_finalize", { dir: dir ?? null, uploadID: uploadId, mimeType, totalChunks });
+}
+
+export function listRecordingUploads(dir?: string): Promise<RecordingUploadInfo[]> {
+  return invoke("recording_uploads_list", { dir: dir ?? null });
+}
+
+export function discardRecordingUpload(uploadId: string, dir?: string): Promise<void> {
+  return invoke("recording_upload_discard", { dir: dir ?? null, uploadID: uploadId });
 }

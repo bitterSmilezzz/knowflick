@@ -80,3 +80,11 @@ export function authorityKindLabel(kind: string): string {
     default: return kind || "其它";
   }
 }
+
+export interface RecordingUploadInfo {
+  uploadId: string;
+  chunks: number;
+  totalBytes: number;
+  mime: string;
+  updatedAt: number;
+}

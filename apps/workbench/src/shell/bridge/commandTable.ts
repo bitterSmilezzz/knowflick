@@ -248,6 +248,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "trigger_selection_assist": {"service": "PreviewService","method": "TriggerSelectionAssist","args": ["generation","input"]},
   "recording_chunk_upload": {"service": "PreviewService","method": "UploadRecordingChunk","args": ["generation","uploadID","mimeType","index","dataB64"]},
   "recording_upload_finalize": {"service": "PreviewService","method": "FinalizeRecordingUpload","args": ["generation","uploadID","mimeType","totalChunks"]},
+  "recording_uploads_list": {"service": "PreviewService","method": "ListRecordingUploads","args": ["generation"]},
+  "recording_upload_discard": {"service": "PreviewService","method": "DiscardRecordingUpload","args": ["generation","uploadID"]},
   "meeting_pack_export": {"service": "PreviewService","method": "ExportMeetingPack","args": ["generation","noteID"]},
   "media_storage_usage": {"service": "PreviewService","method": "MediaStorageUsage","args": ["generation","limitBytes"]},
   "media_thumbnail_generate": {"service": "PreviewService","method": "GenerateImageThumbnail","args": ["generation","sourceSHA","maxSide"]},

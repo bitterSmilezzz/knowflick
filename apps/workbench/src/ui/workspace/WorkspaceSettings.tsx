@@ -34,6 +34,7 @@ import { webdavBackupReceipt } from "./backupCollect";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_V11_FORMAT_GAP } from "../../domain/systemBackup";
 import { appVersion } from "../../shell/bridge/app";
 import { BusyLabel } from "./BusyLabel";
+import { connectorStatusLabels, filterSettingSections, SettingsNav } from "./SettingsNav";
 
 export interface WorkspaceSettingsProps {
   dir: string;
@@ -88,6 +89,7 @@ export function WorkspaceSettings({
   const [draftPlugins, setDraftPlugins] = useState(() =>
     readPluginSettings(file.raw)
   );
+  const [settingsQuery, setSettingsQuery] = useState("");
   // R3 WebDAV：非敏感配置存 settings.raw.sync，应用密码存独立凭据文件
   // （与 apiKey 同模式——不进 settings.json、不进任何导出格式）。
   const sync = (file.raw.sync ?? {}) as { webdavUrl?: string; webdavUser?: string };
@@ -443,6 +445,23 @@ export function WorkspaceSettings({
             </div>
           ) : null}
 
+          <SettingsNav
+            query={settingsQuery}
+            statuses={connectorStatusLabels({
+              aiReady: !!draftKey.trim(),
+              syncConfigured: !!webdavUrl.trim(),
+              mcpEnabled: !!mcpServerEnabled,
+            })}
+            onQueryChange={(value) => {
+              setSettingsQuery(value);
+              filterSettingSections(typeof document === "undefined" ? null : document, value);
+            }}
+            onJump={(groupId) => {
+              if (typeof document === "undefined") return;
+              const target = document.querySelector<HTMLElement>(`section[data-group="${groupId}"]`);
+              target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+            }}
+          />
           <form id="ws-settings-form" className="ws-settings-form" onSubmit={(e) => void handleSubmit(e)}>
             {/* 第一组：外观 */}
             <section data-group="appearance" className="ws-settings-card">
