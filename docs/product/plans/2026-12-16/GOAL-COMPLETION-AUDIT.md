@@ -25,6 +25,7 @@
 
 - `./tools/verify_workbench.sh go`：**通过**（Wails bindings 314 Methods；备份/恢复、WAL 崩溃、双开写入、回滚探针通过；此前一次 `TestPreviewMaterialFlowOnSeededLibrary` 偶发 SQLITE_BUSY，单测复跑 3/3 与全量复跑均通过）
 - `./tools/verify_workbench.sh web`：**通过**（前端单测 + 覆盖率基线 + tsc + ESLint error=0 + 全部静态守卫，含新增场景页面与 repository 数据入口边界）
+- 浏览器冒烟：**19/19 通过**。前 3 套（taste_usability_gate / workspace_ui_smoke / brain_ui_smoke）随完整门禁运行通过；其余 16 套（import_ui_smoke … desktop_interaction_smoke）单独启动 Vite 分批运行全部通过（完整门禁 all 分片在本机 10 分钟执行上限处被截停，非用例失败）
 - 文档守卫：`check_doc_paths.py`、`check_doc_ui_phrases.py`、`check_doc_consistency.py`、`check_doc_tool_paths.py`、`check_adr_status_claims.py` 均 exit=0
 - 注意：以上是**当前工作树**通过；所有改动**未提交**（git status 显示大量未跟踪/修改文件），无 PR。
 
