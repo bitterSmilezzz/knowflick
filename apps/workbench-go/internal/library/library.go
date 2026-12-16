@@ -48,6 +48,9 @@ type Library struct {
 	deviceOnce  sync.Once
 	localDevice string
 	deviceErr   error
+
+	chunkIndexMu sync.Mutex
+	chunkIndex   *chunkVectorCache
 }
 
 // Note 是笔记的完整 DTO，字段与顺序对齐 Rust 的 NoteDto / NOTE_COLUMNS。

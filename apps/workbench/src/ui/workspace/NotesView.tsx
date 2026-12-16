@@ -156,6 +156,8 @@ interface Props {
   onStateChange?: (state: NotesState) => void;
   /** T13/G01：外部（如全局搜索命中）要求打开的笔记 id。 */
   openNoteId?: string | null;
+  /** 外部新建/导入后递增，通知笔记页重新读取列表。 */
+  reloadToken?: number;
   /** 素材列表：引用可以指向素材（多来源引用），过期判定也要看素材正文。 */
   materials?: RawMaterial[];
   onOpenMaterial?: (id: string) => void;
@@ -167,7 +169,7 @@ interface Props {
   ocrEnabled?: boolean;
 }
 
-export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, materials = [], onOpenMaterial, onAddAttachment, listShown = true, onOpenEditor, ocrEnabled = false }: Props) {
+export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, reloadToken = 0, materials = [], onOpenMaterial, onAddAttachment, listShown = true, onOpenEditor, ocrEnabled = false }: Props) {
   const [state, setState] = useState<NotesState>(emptyNotesState);
   const [loaded, setLoaded] = useState(false);
   const [notesReadFor, setNotesReadFor] = useState<string | null>(null);
@@ -307,6 +309,12 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
   }, [onStateChange]);
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
+  const seenReloadToken = useRef(reloadToken);
+  useEffect(() => {
+    if (seenReloadToken.current === reloadToken) return;
+    seenReloadToken.current = reloadToken;
+    void refreshRef.current();
+  }, [reloadToken]);
 
   const currentSession = useCallback(
     () => (selectedIdRef.current ? sessionsRef.current.get(selectedIdRef.current) ?? null : null),
@@ -450,7 +458,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, mat
     if (!target) return;
     pendingOpenRef.current = null;
     openNote(target);
-  }, [loaded, state.notes, openNote]);
+  }, [openNoteId, loaded, state.notes, openNote]);
 
   /**
    * 新建笔记；给了模板就先摆好标题与骨架。

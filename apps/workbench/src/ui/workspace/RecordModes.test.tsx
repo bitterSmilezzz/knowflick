@@ -22,6 +22,7 @@ const base: RecordModesProps = {
   onVoice: () => {},
   onTranscribe: () => {},
   onPickNotesFile: () => {},
+  onFragment: () => {},
   explain: () => {},
 };
 

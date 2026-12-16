@@ -1,0 +1,69 @@
+# 实施进展看板（对四场景方案）
+
+更新：2026-12-16。仅记录已经落库并有测试证据的切片；`docs/product/plans/2026-12-16/` 中未列出的 WP 仍为未开始/进行中。
+
+## 已完成/已落地的地基切片
+
+| WP / PT | 内容 | 代码落点 | 证据 |
+| --- | --- | --- | --- |
+| WP-02 / P-02 | SQLite 持久化任务队列 + 并发 Runner（租约/心跳/退避/dead/取消/幂等/事务入队） | `apps/workbench-go/internal/taskqueue/`；`docs/adr/0045-local-task-queue.md` | `go test -race ./internal/taskqueue/...`；`POC-RESULTS.md` |
+| WP-02 接线 | `jobs` 表进入 library 迁移事务 | `apps/workbench-go/internal/library/schema.go` | `internal/library/taskqueue_schema_test.go` |
+| WP-01 | 碎片来源元数据（URL 规范化/意图/状态/去重查询）+ 捕获事务管线（笔记+碎片+抓取任务）+ Wails 服务入口 | `apps/workbench-go/internal/fragments/`、`apps/workbench-go/internal/library/capture_fragment.go`、`apps/workbench-go/capture_service.go` | `internal/fragments/url_test.go`、`internal/library/fragments_schema_test.go`、`internal/library/capture_fragment_test.go` |
+| WP-05 | 前端碎片捕获弹层、`capture_fragment` 桥接、`RecordModes` 入口、Workspace 接线、NotesView 重载/打开修复 | `apps/workbench/src/domain/fragment.ts`、`apps/workbench/src/ui/workspace/FragmentCaptureDialog.tsx`、`store.ts`、`commandTable.ts`、`Workspace.tsx`、`NotesView.tsx` | 新增/相关 4 个 Vitest 文件 11 passed；`tsc --noEmit`；eslint 0 errors |
+| WP-01 | 转写分段与运行记录（多版本/重转写不覆旧/级联删除） | `apps/workbench-go/internal/transcripts/` | `internal/library/transcripts_schema_test.go` |
+| WP-01 | 产物溯源元数据（template/model/based_on/status/generated_at，老库补列） | `apps/workbench-go/internal/artifacts/artifacts.go`、`internal/library/schema.go` | `internal/artifacts/artifacts_test.go` |
+| WP-01/WP-08 | 学习域：学习目标、大纲节点树（防成环）、覆盖映射与汇总 | `apps/workbench-go/internal/learning/` | `internal/library/learning_schema_test.go` |
+| WP-08 | 题库（单选/多选/判断/主观）+ 不可变作答事件 + 错题本派生查询 | `apps/workbench-go/internal/questions/` | `internal/library/questions_schema_test.go` |
+| WP-06 | 信息流来源配置（凭据引用/状态/游标）+ 轻量条目（GUID/URL 去重、保留阅读状态） | `apps/workbench-go/internal/feeds/` | `internal/library/feeds_schema_test.go` |
+| WP-03 | 内容寻址媒体 blob 存储（SHA-256 去重/引用计数/校验/清理） | `apps/workbench-go/internal/blobstore/` | `internal/library/blobstore_schema_test.go` |
+| WP-04 / P-01 | 向量检索 PoC（精确 / IVF k-means）并接入笔记分块检索（索引缓存+指纹重建）+ 服务入口 | `apps/workbench-go/internal/vectorindex/`、`internal/library/note_chunk_ivf.go`、`vector_service.go` | `internal/vectorindex/index_test.go`、`internal/library/note_chunk_ivf_test.go`；`POC-RESULTS.md` |
+| WP-04 | 前端分块向量检索接入索引版并修复 `note_search_chunks_vector` 桥接参数错位（精确版作回退） | `apps/workbench/src/ui/BrainViews.tsx`、`src/shell/store.ts`、`src/shell/bridge/commandTable.ts` | `src/shell/bridge/noteChunkVector.test.ts`（2 passed） |
+| WP-06 | RSS 2.0 / Atom 解析（HTML 清洗、相对链接、日期/哈希）+ `IngestFeed`；`feed.poll` 轮询处理器（HTTPFetcher、状态回写、401→unauthorized、队列 Runner 端到端） | `apps/workbench-go/internal/feeds/rss.go`、`internal/feeds/poller.go` | `internal/feeds/rss_test.go`、`internal/feeds/poller_test.go` |
+| WP-07 | 会议纪要：3 种模板 + 提示词构造（时间段/附件/防编造约束）+ `meeting.minutes` 任务处理器 + 产物溯源写回 + 跨来源最新转写查询 | `apps/workbench-go/internal/meeting/`、`internal/transcripts/transcripts.go` | `internal/meeting/meeting_test.go`、`internal/library/meeting_test.go`、`internal/library/meeting_handler_test.go` |
+| WP-07 | `meeting.transcribe` 任务处理器（注入转写实现 → 保存转写版本；单段 0..audioMs，时间戳分段待 ASR 层升级）与测试；`meeting` 补跨来源最新转写 | `apps/workbench-go/internal/meeting/transcribe.go`、`internal/transcripts/transcripts.go` | `internal/library/meeting_transcribe_test.go` |
+| WP-08 | 考试倒排学习计划：`BuildPlan`（基础/强化/冲刺阶段、每日学/练/复习、全覆盖自动扩容）、`SavePlan/GetPlan/SetTaskStatus/RecordAdjustment/ListAdjustments`、三张表并入迁移 | `apps/workbench-go/internal/learning/plan.go` | `internal/library/learning_plan_test.go` |
+| WP-03 | 媒体纯逻辑：长音频分段规划 `PlanAudioChunks`、FFmpeg Opus/AAC 参数构造 `FFmpegAudioArgs`、配额 `QuotaUsage`；转码执行封装 `TranscodeAudio`（可注入 runner） | `apps/workbench-go/internal/mediapipe/` | `internal/mediapipe/mediapipe_test.go` |
+| WP-05 | `capture.fetch` 处理器（HTML 元数据抽取包 `webmeta` + 抓取补全笔记标题/摘要与碎片站点/作者，保留用户标题） | `apps/workbench-go/internal/webmeta/`、`internal/library/capture_handler.go` | `internal/webmeta/webmeta_test.go`、`internal/library/capture_handler_test.go` |
+| WP-02/06/07 | 库级任务运行时接入 PreviewService 生命周期：注册 `capture.fetch`/`feed.poll`/`meeting.transcribe`/`meeting.minutes`，切换资料库优雅停止；会议模型/本地 Whisper 适配 | `apps/workbench-go/task_runtime.go`、`preview.go`、`meeting_wiring.go`、`meeting_service.go`、`feed_service.go` | `task_runtime_test.go`、`meeting_wiring_test.go`、`internal/library/feed_handler_test.go`、`meeting_enqueue_test.go` |
+| WP-08 | 学习计划生成/持久化/调整记录 + 学习域与题库服务层（Library 包装、PreviewService、camelCase JSON 标签）+ 前端领域类型与桥接封装 | `apps/workbench-go/internal/learning/plan.go`、`internal/library/learning_api.go`、`questions_api.go`、`learning_service.go`、`questions_service.go`；`apps/workbench/src/domain/learning.ts`、`feeds.ts`、`store.ts`、`commandTable.ts` | `internal/library/learning_plan_test.go`、`learning_api_test.go`、`questions_api_test.go`、`feeds_api_test.go`；`learningBridge.test.ts`、`feedsBridge.test.ts`、`serviceTriggers.test.ts` |
+| WP-06 | 信息流服务层（来源管理/条目列表/状态/计数）与前端桥接 | `apps/workbench-go/internal/library/feeds_api.go`、`feeds_service.go`；`apps/workbench/src/domain/feeds.ts` | `internal/library/feeds_api_test.go`、`src/shell/bridge/feedsBridge.test.ts` |
+| WP-06 | 收藏条目提升为碎片：`PromoteFeedItem`（走捕获事务管线、相同 URL 去重合并、条目状态置 saved）+ `feeds.GetItem` + 服务入口 + 前端桥接 | `apps/workbench-go/internal/library/feed_promote.go`、`feed_promote_service.go`、`internal/feeds/feeds.go`；`apps/workbench/src/shell/store.ts`、`commandTable.ts` | `internal/library/feed_promote_test.go`；`feedsBridge.test.ts` 更新 |
+| WP-06 | 到期订阅自动调度：`EnqueueDueFeedPolls`（按刷新间隔入队、跳过已有 queued/running 的源）+ 运行时 5 分钟定时器 | `apps/workbench-go/internal/library/feed_due.go`、`task_runtime.go`、`preview.go` | `internal/library/feed_due_test.go` |
+| WP-06 | 信息流摘要：每日/每周提示词构建 + `feed.digest` 处理器 + 摘要 artifact 溯源写回 + 服务入口/前端触发（运行时复用模型端点） | `apps/workbench-go/internal/feeds/digest.go`、`digest_handler.go`；`internal/library/feed_digest_handler.go`、`feed_digest_service.go` | `internal/library/feed_digest_test.go`、`feed_digest_handler_test.go`；`serviceTriggers.test.ts` |
+| WP-08 | 模考：组卷/提交/客观题自动判分/主观题自评/不可变作答事件/错题本更新 + 服务层 + 前端领域类型与桥接 | `apps/workbench-go/internal/questions/exam.go`、`internal/library/exam_api.go`、`exam_service.go`；`apps/workbench/src/domain/learning.ts` | `internal/library/mock_exam_test.go`、`exam_api_test.go`；`learningBridge.test.ts` |
+| WP-08 | AI 导师：提示词构建（问答/换方式解释/错题讲解）+ `learning.tutor` 处理器 + `tutor_answer` 产物 + 服务入口/前端触发 | `apps/workbench-go/internal/learning/tutor.go`、`tutor_handler.go`；`internal/library/learning_tutor_handler.go`、`learning_tutor_service.go` | `internal/learning/tutor_test.go`、`internal/library/tutor_test.go`、`learning_tutor_test.go`；`learningBridge.test.ts` |
+| WP-09 | 同步 v2 契约：批量分片 zip 打包/解包（manifest + SHA-256/大小/路径校验）与媒体 blob 清单（校验/去重/缺失计算） | `apps/workbench-go/internal/syncbatch/` | `internal/syncbatch/batch_test.go` |
+| WP-09 | 同步 v2 媒体 blob 分块：`SplitBlob` / `ReassembleBlob`（偏移/长度/SHA-256/连续性与总大小校验） | `apps/workbench-go/internal/syncbatch/blob.go` | `internal/syncbatch/batch_test.go` |
+| WP-08 | 权威内容候选发现：来源等级/标签/权重、候选校验与排序、候选提示词与 JSON 解析（最多 8 条、默认未确认） | `apps/workbench-go/internal/learning/authority.go` | `internal/learning/authority_test.go` |
+| WP-08 | 掌握度/就绪度估计：覆盖状态权重、按节点权重加权评分、薄弱节点排序与免责声明 + Library/PreviewService 入口 + 前端桥接 | `apps/workbench-go/internal/learning/progress.go`、`internal/library/learning_api.go`、`learning_service.go`；`apps/workbench/src/domain/learning.ts`、`store.ts`、`commandTable.ts` | `internal/learning/progress_test.go`、`learning_api_test.go`；`learningBridge.test.ts` |
+| WP-08 | 学习计划进度汇总：按任务状态与天数统计完成率（含跳过项）、Library/PreviewService 入口与前端桥接 | `apps/workbench-go/internal/learning/plan_progress.go`、`internal/library/learning_plan_progress.go`、`learning_service.go`；`apps/workbench/src/domain/learning.ts`、`store.ts`、`commandTable.ts` | `internal/learning/plan_progress_test.go`、`internal/library/learning_api_test.go`；`learningBridge.test.ts` |
+| WP-03 | `media.transcode` 任务处理器（库内相对路径约束/参数校验/输出目录）+ 服务入口/前端触发 + 运行时注册（真实 ffmpeg） | `apps/workbench-go/internal/library/media_transcode_handler.go`、`media_transcode_service.go`、`task_runtime.go` | `internal/library/media_transcode_test.go`；`serviceTriggers.test.ts` |
+| 质量 | 修复 `taskqueue/runner.go` 4 处 `%w` 违背全中文错误守卫；补覆盖率测试使前端覆盖率恢复基线；修正方案文档对 ADR-0044 状态的表述 | `internal/taskqueue/runner.go`、`docs/product/plans/2026-12-16/01-PRD-REQUIREMENTS.md`、`README.md`；`src/domain/subscription.extra.test.ts`、`coverageExtras.test.ts` | `./tools/verify_workbench.sh go` 与 `web` 均通过（覆盖率 52.89%→修复通过） |
+
+| WP-03 | 可断点分片转码：`PlanAudioChunks` / `ChunkFFmpegArgs` / `TranscodeAudioChunked`（逐片原子清单、失败续转、篡改重做、路径校验）；P-03 3h 真实 ffmpeg 实测归档 | `apps/workbench-go/internal/mediapipe/chunked.go`、`POC-RESULTS.md` | `internal/mediapipe/chunked_test.go`、`poc_test.go`（`KF_POC_MEDIA_DIR`） |
+| WP-03 | 图片缩略图（JPEG 面积平均缩放/像素上限）+ 媒体配额统计（原件/派生/可清理）+ 派生清理（仅未引用派生件）+ 服务入口 | `apps/workbench-go/internal/mediapipe/thumbnail.go`、`internal/library/media_api.go`、`media_storage_service.go` | `internal/mediapipe/thumbnail_test.go`、`internal/library/media_api_test.go` |
+| WP-04 | 10 万切片 × 1536 维全尺寸基准（建索引 81.68s、查询 p95 35.4ms、召回@10=1.000）归档 | `apps/workbench-go/internal/vectorindex/poc_test.go`、`POC-RESULTS.md` | `KF_POC_VECTOR=1 go test ./internal/vectorindex -run TestPocVectorIndex100k1536` |
+| WP-06 | X 官方 API v2 连接器（分页/since_id/限流重置/错误分类/令牌不泄漏）；轮询按来源分发、新增 `rate_limited`；信息流凭据保存服务入口 | `apps/workbench-go/internal/feeds/x.go`、`poller.go`、`feeds.go`、`feed_service.go` | `internal/feeds/x_test.go`、`poller_test.go` |
+| WP-06/07/08 | 前端场景页：信息流（订阅/凭据/拉取/摘要/条目状态/提升碎片）、备考计划（目标/计划/就绪度/权威候选确认导入）、会议（转写/纪要/导出会议包）；并接入工作台应用分组导航 | `apps/workbench/src/ui/workspace/FeedsView.tsx`、`ExamPrepView.tsx`、`MeetingView.tsx`、`Workspace.tsx` | `FeedsView.test.tsx`、`ExamPrepView.test.tsx`、`MeetingView.test.tsx`、`domain/scenes.test.ts` |
+| WP-07 | 会议附件聚合（正文引用附件→素材文本/附件索引→纪要提示词；无转写仅有附件也可生成）+ 会议笔记包导出（正文/转写/纪要/媒体附件/清单/README）+ 服务入口 | `apps/workbench-go/internal/meeting/attachments.go`、`handler.go`、`internal/library/meeting_export.go`、`meeting_pack_service.go` | `internal/meeting/attachments_test.go`、`internal/library/meeting_attachments_test.go`、`meeting_export_test.go` |
+| WP-08 | 权威候选持久化与任务处理器（提示词→解析→pending 入库；解析失败降级草稿产物保留原文）+ 确认导入笔记/忽略 + 服务入口与前端触发 | `apps/workbench-go/internal/learning/candidates.go`、`internal/library/learning_candidates_api.go`、`learning_candidates_service.go`；`task_runtime.go` 注册 | `internal/library/learning_candidates_test.go`、`learningBridge.test.ts` 扩展 |
+| WP-09 | 同步 v2 接入引擎：`PushV2`/`PullV2`（批量 zip、与旧散装分片兼容、重放幂等、篡改检测）+ 媒体 blob 分块通道 `PushMediaBlobs`/`PullMediaBlobs`（断点续传/损坏检出/不重复上传）+ 服务入口 `RunSyncV2` + WebDAV 往返测试 + 加密适配器兼容 | `apps/workbench-go/internal/library/sync_v2.go`、`sync_blob.go`、`sync_service.go` | `internal/library/sync_v2_test.go`、`sync_v2_service_test.go`；`POC-RESULTS.md` |
+| WP-03/06/07/08 前端桥接 | 新增同步 v2 / 信息流凭据 / 权威候选 / 会议包导出 / 媒体配额/缩略图/清理命令与 store 封装、领域类型与纯函数 | `apps/workbench/src/shell/bridge/commandTable.ts`、`store.ts`；`domain/learning.ts`、`media.ts`、`scenes.ts` | `shell/bridge/newFeaturesBridge.test.ts`、`domain/media.test.ts`、`domain/scenes.test.ts` |
+| WP-03/05 | 媒体存储页（配额/原件与派生统计/可清理项/清理派生/生成缩略图）+ 场景动作集中到 repository 领域组合层（界面不直接 import store） | `apps/workbench/src/ui/workspace/MediaStorageView.tsx`、`repository.ts`、`Workspace.tsx` | `MediaStorageView.test.tsx`、`check_data_entry.py` |
+
+## 尚未开始 / 仅部分完成（按方案顺序）
+
+- WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
+- WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
+- WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、信息流来源编辑/过滤规则 UI 细节与真实 X API 联调；
+- WP-07：录音采集 UI（麦克风/长录音）、真实 ASR 时间戳分段（当前单段 0..audioMs）、选区 AI、真实 AI 端点联调上线；
+- WP-08：大纲/覆盖/题库/作答/模考/AI 导师 的前端页面（备考计划页已接目标/计划/就绪度/权威候选；其余数据层、服务层与桥接已落，页面未接）；
+- WP-09：学习/题库/会议/新闻收藏实体纳入同步与冲突策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
+- WP-11：专项基准/故障注入/安全与可访问性测试套件；
+- WP-10：Android 对等（需 D-01 批准）；
+- WP-11/WP-12：全面硬化、基准、发布验收与外部真实服务验收。
+
+## 说明
+
+- 以上为 **R0/WP-01 地基切片**，目标模块多为基础数据模型与单元/集成测试；尚未完成业务 handler、前端完整页面与真实外部服务验收。
+- 所有新增测试均通过 `go test` / `go vet` / `gofmt`（Go）或 `vitest` / `tsc` / `eslint`（前端）；未改动的既有门禁未重跑全量套件。

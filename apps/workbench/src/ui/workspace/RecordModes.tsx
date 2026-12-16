@@ -24,12 +24,14 @@ export interface RecordModesProps {
   onTranscribe: () => void;
   /** 「笔记转卡」触发隐藏的 .md 文件选择框。 */
   onPickNotesFile: () => void;
+  /** 保存浏览碎片（链接/意图/截图等）到笔记与知识库。 */
+  onFragment: () => void;
   /** 把「为什么不可用 + 下一步」说给用户听。 */
   explain: (message: string) => void;
 }
 
 export function RecordModes({
-  loading, busy, asrEnabled, onInk, onVoice, onTranscribe, onPickNotesFile, explain,
+  loading, busy, asrEnabled, onInk, onVoice, onTranscribe, onPickNotesFile, onFragment, explain,
 }: RecordModesProps) {
   const blocked = loading || busy;
   return (
@@ -75,6 +77,16 @@ export function RecordModes({
         >
           {/* 可见文字必须带动作：写成「笔记」会与列表筛选页签重名（见文件头）。 */}
           <Icon name="card" size={14} /><span>笔记转卡</span>
+        </button>
+        <button
+          type="button"
+          className="ws-capture-mode"
+          aria-label="保存浏览碎片"
+          disabled={blocked}
+          title="把浏览时看到的内容存成碎片（带来源与保存意图）"
+          onClick={onFragment}
+        >
+          <Icon name="star" size={14} /><span>存碎片</span>
         </button>
       </div>
     </details>

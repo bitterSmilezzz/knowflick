@@ -5,6 +5,17 @@ import { invoke } from "./bridge/invoke";
 import { open } from "./bridge/dialog";
 import { base64ToBytes, bytesToBase64 } from "./base64";
 import type { KnowledgeCard } from "../domain/card";
+import type { CaptureFragmentInput, CaptureFragmentResult } from "../domain/fragment";
+import type {
+  LearningAdjustment, LearningCoverage, LearningGoal, LearningGoalInput, LearningPlan, PlanProgress, ReadinessReport,
+  MockAnswer, MockAnswerInput, MockExam, MockExamInput, TutorInput,
+  QuestionAttempt, QuestionAttemptInput, QuestionFilter, QuizQuestion, QuestionInput, SyllabusNode, SyllabusNodeInput,
+  CandidateFilter, CandidateSearchInput, StoredAuthorityCandidate,
+} from "../domain/learning";
+import type { FeedItem, FeedItemCounts, FeedItemFilter, FeedItemState, FeedSource, FeedSourceInput } from "../domain/feeds";
+import type {
+  MediaBlobInfo, MediaCleanupResult, MediaUsageReport, MeetingPackExport, SyncRunV2Result,
+} from "../domain/media";
 
 // 形状定义在 domain/dto.ts（T11）：宿主从领域层取，domain 不再依赖宿主。
 export type { RawMaterial } from "../domain/dto";
@@ -373,6 +384,77 @@ export function noteUpsert(note: object, baseRevision: number, dir?: string): Pr
 
 export function noteEnsureFromMaterial(materialId: string, dir?: string): Promise<NoteSaveOutcomeShell> {
   return invoke("note_ensure_from_material", { dir: dir ?? null, materialId });
+}
+
+export type { CaptureFragmentInput, CaptureFragmentResult } from "../domain/fragment";
+
+export function triggerFeedPoll(sourceId: string, dir?: string): Promise<string> {
+  return invoke("trigger_feed_poll", { dir: dir ?? null, sourceId });
+}
+
+export function triggerFeedDigest(period: "daily" | "weekly" = "daily", sourceIds: string[] = [], model = "", dir?: string): Promise<string> {
+  return invoke("trigger_feed_digest", { dir: dir ?? null, period, sourceIds, model });
+}
+
+export interface MediaTranscodeInput {
+  inputPath: string;
+  outputPath: string;
+  bitrateKbps?: number;
+  sampleRate?: number;
+  channels?: number;
+}
+
+export function triggerMediaTranscode(input: MediaTranscodeInput, dir?: string): Promise<string> {
+  return invoke("trigger_media_transcode", {
+    dir: dir ?? null,
+    inputPath: input.inputPath,
+    outputPath: input.outputPath,
+    bitrateKbps: input.bitrateKbps ?? 0,
+    sampleRate: input.sampleRate ?? 0,
+    channels: input.channels ?? 0,
+  });
+}
+
+export interface MeetingTranscribeInput {
+  noteId: string;
+  audioPath: string;
+  sourceRef?: string;
+  model?: string;
+}
+
+export function triggerMeetingTranscribe(input: MeetingTranscribeInput, dir?: string): Promise<string> {
+  return invoke("trigger_meeting_transcribe", {
+    dir: dir ?? null,
+    noteId: input.noteId,
+    audioPath: input.audioPath,
+    sourceRef: input.sourceRef ?? "",
+    model: input.model ?? "",
+  });
+}
+
+export interface MeetingMinutesInput {
+  noteId: string;
+  noteTitle?: string;
+  templateId: string;
+  model?: string;
+  sourceRef?: string;
+  transcriptRev?: number;
+}
+
+export function triggerMeetingMinutes(input: MeetingMinutesInput, dir?: string): Promise<string> {
+  return invoke("trigger_meeting_minutes", {
+    dir: dir ?? null,
+    noteId: input.noteId,
+    noteTitle: input.noteTitle ?? "",
+    templateId: input.templateId,
+    model: input.model ?? "",
+    sourceRef: input.sourceRef ?? "",
+    transcriptRev: input.transcriptRev ?? 0,
+  });
+}
+
+export function captureFragment(input: CaptureFragmentInput, dir?: string): Promise<CaptureFragmentResult> {
+  return invoke("capture_fragment", { dir: dir ?? null, input });
 }
 
 export interface BackupCopyResult {
@@ -779,6 +861,24 @@ export function noteSearchChunksVector(
     model: identity?.model ?? "",
     limit: limit ?? null,
     projectId: projectId ?? null,
+  });
+}
+
+/** 块级向量召回（IVF 索引版）；命中结构同精确版，调用方可用精确版做回退。 */
+export function noteSearchChunksVectorIndexed(
+  queryEmbedding: number[],
+  identity?: EmbeddingIdentity,
+  limit?: number,
+  nprobe?: number,
+  dir?: string,
+): Promise<NoteChunkVectorHitShell[]> {
+  return invoke("note_search_chunks_vector_indexed", {
+    dir: dir ?? null,
+    queryEmbedding,
+    provider: identity?.provider ?? "",
+    model: identity?.model ?? "",
+    limit: limit ?? null,
+    nprobe: nprobe ?? 8,
   });
 }
 
@@ -1556,4 +1656,215 @@ export function localEmbed(texts: string[], isQuery = false): Promise<number[][]
 
 export function dbListStaleEmbeddingCardIds(dim: number, identity?: EmbeddingIdentity, limit?: number, dir?: string): Promise<string[]> {
   return invoke("db_list_stale_embedding_card_ids", { dir: dir ?? null, dim, provider: identity?.provider ?? "", model: identity?.model ?? "", limit: limit ?? 100 });
+}
+
+// ---------- 学习域与题库（WP-08） ----------
+
+export type {
+  LearningAdjustment, LearningCoverage, LearningGoal, LearningGoalInput, LearningPlan, LearningPlanTask, PlanProgress, ReadinessReport,
+  MockAnswer, MockAnswerInput, MockExam, MockExamInput, TutorInput, TutorSource,
+  QuestionAttempt, QuestionAttemptInput, QuestionFilter, QuizQuestion, QuestionInput, SyllabusNode, SyllabusNodeInput,
+  Authority, AuthorityCandidate, StoredAuthorityCandidate, CandidateSearchInput, CandidateFilter,
+} from "../domain/learning";
+export type {
+  MediaKindUsage, MediaUsageReport, MediaCleanupResult, MediaBlobInfo, MeetingPackExport, SyncRunV2Result,
+} from "../domain/media";
+
+export function listLearningGoals(includeArchived = false, dir?: string): Promise<LearningGoal[]> {
+  return invoke("learning_goals", { dir: dir ?? null, includeArchived });
+}
+
+export function createLearningGoal(input: LearningGoalInput, dir?: string): Promise<LearningGoal> {
+  return invoke("learning_goal_create", { dir: dir ?? null, input });
+}
+
+export function archiveLearningGoal(id: string, dir?: string): Promise<boolean> {
+  return invoke("learning_goal_archive", { dir: dir ?? null, id });
+}
+
+export function listSyllabusNodes(goalId: string, dir?: string): Promise<SyllabusNode[]> {
+  return invoke("syllabus_nodes", { dir: dir ?? null, goalId });
+}
+
+export function saveSyllabusNode(input: SyllabusNodeInput, dir?: string): Promise<SyllabusNode> {
+  return invoke("syllabus_node_save", { dir: dir ?? null, input });
+}
+
+export function setLearningCoverage(nodeId: string, refKind: string, refId: string, state: string, dir?: string): Promise<void> {
+  return invoke("learning_coverage_set", { dir: dir ?? null, nodeId, refKind, refId, state });
+}
+
+export function learningCoverage(nodeId: string, dir?: string): Promise<LearningCoverage[]> {
+  return invoke("learning_coverage", { dir: dir ?? null, nodeId });
+}
+
+export function learningGoalCoverage(goalId: string, dir?: string): Promise<Record<string, Record<string, number>>> {
+  return invoke("learning_goal_coverage", { dir: dir ?? null, goalId });
+}
+
+export function generateStudyPlan(
+  goalId: string,
+  options: { fromMs?: number; learnPerDay?: number; practicePerDay?: number; reviewPerDay?: number } = {},
+  dir?: string,
+): Promise<LearningPlan> {
+  return invoke("study_plan_generate", {
+    dir: dir ?? null,
+    goalId,
+    fromMs: options.fromMs ?? 0,
+    learnPerDay: options.learnPerDay ?? 0,
+    practicePerDay: options.practicePerDay ?? 0,
+    reviewPerDay: options.reviewPerDay ?? 0,
+  });
+}
+
+export function getStudyPlan(planId: string, dir?: string): Promise<LearningPlan | null> {
+  return invoke("study_plan_get", { dir: dir ?? null, planId });
+}
+
+export function listStudyPlans(goalId: string, dir?: string): Promise<LearningPlan[]> {
+  return invoke("study_plan_list", { dir: dir ?? null, goalId });
+}
+
+export function setStudyTaskStatus(taskId: string, status: string, dir?: string): Promise<boolean> {
+  return invoke("study_task_status", { dir: dir ?? null, taskId, status });
+}
+
+export function recordStudyAdjustment(planId: string, reason: string, detailJson = "{}", dir?: string): Promise<void> {
+  return invoke("study_adjustment_record", { dir: dir ?? null, planId, reason, detailJson });
+}
+
+export function listStudyAdjustments(planId: string, dir?: string): Promise<LearningAdjustment[]> {
+  return invoke("study_adjustment_list", { dir: dir ?? null, planId });
+}
+
+export function listQuestions(filter: QuestionFilter = {}, dir?: string): Promise<QuizQuestion[]> {
+  return invoke("question_list", { dir: dir ?? null, filter });
+}
+
+export function getQuestion(id: string, dir?: string): Promise<QuizQuestion | null> {
+  return invoke("question_get", { dir: dir ?? null, id });
+}
+
+export function saveQuestion(input: QuestionInput, dir?: string): Promise<QuizQuestion> {
+  return invoke("question_save", { dir: dir ?? null, input });
+}
+
+export function saveQuestionAttempt(input: QuestionAttemptInput, dir?: string): Promise<QuestionAttempt> {
+  return invoke("question_attempt_save", { dir: dir ?? null, input });
+}
+
+export function listQuestionAttempts(questionId: string, limit = 50, dir?: string): Promise<QuestionAttempt[]> {
+  return invoke("question_attempts", { dir: dir ?? null, questionId, limit });
+}
+
+export function wrongQuestionIds(limit = 100, dir?: string): Promise<string[]> {
+  return invoke("wrong_question_ids", { dir: dir ?? null, limit });
+}
+
+// ---------- 信息流（WP-06） ----------
+
+export type {
+  FeedItem, FeedItemCounts, FeedItemFilter, FeedItemState, FeedSource, FeedSourceInput,
+} from "../domain/feeds";
+
+export function listFeedSources(includeDisabled = false, dir?: string): Promise<FeedSource[]> {
+  return invoke("feed_sources", { dir: dir ?? null, includeDisabled });
+}
+
+export function saveFeedSource(input: FeedSourceInput, dir?: string): Promise<FeedSource> {
+  return invoke("feed_source_save", { dir: dir ?? null, input });
+}
+
+export function listFeedItems(filter: FeedItemFilter = {}, dir?: string): Promise<FeedItem[]> {
+  return invoke("feed_items", { dir: dir ?? null, filter });
+}
+
+export function setFeedItemState(itemId: string, state: FeedItemState, dir?: string): Promise<boolean> {
+  return invoke("feed_item_state", { dir: dir ?? null, itemId, state });
+}
+
+export function feedItemCounts(sourceId = "", dir?: string): Promise<FeedItemCounts> {
+  return invoke("feed_item_counts", { dir: dir ?? null, sourceId });
+}
+
+export function promoteFeedItem(itemId: string, dir?: string): Promise<CaptureFragmentResult> {
+  return invoke("feed_item_promote", { dir: dir ?? null, itemId });
+}
+
+
+export function createMockExam(input: MockExamInput, dir?: string): Promise<MockExam> {
+  return invoke("mock_exam_create", { dir: dir ?? null, input });
+}
+
+export function getMockExam(examId: string, dir?: string): Promise<MockExam | null> {
+  return invoke("mock_exam_get", { dir: dir ?? null, examId });
+}
+
+export function listMockExams(limit = 50, dir?: string): Promise<MockExam[]> {
+  return invoke("mock_exam_list", { dir: dir ?? null, limit });
+}
+
+export function submitMockExam(examId: string, answers: MockAnswerInput[], dir?: string): Promise<MockAnswer[]> {
+  return invoke("mock_exam_submit", { dir: dir ?? null, examId, answers });
+}
+
+export function listMockAnswers(examId: string, dir?: string): Promise<MockAnswer[]> {
+  return invoke("mock_exam_answers", { dir: dir ?? null, examId });
+}
+
+
+export function triggerTutorAnswer(input: TutorInput, model = "", dir?: string): Promise<string> {
+  return invoke("trigger_tutor_answer", { dir: dir ?? null, input, model });
+}
+
+
+export function learningReadiness(goalId: string, dir?: string): Promise<ReadinessReport> {
+  return invoke("learning_readiness", { dir: dir ?? null, goalId });
+}
+
+
+export function studyPlanProgress(planId: string, dir?: string): Promise<PlanProgress> {
+  return invoke("study_plan_progress", { dir: dir ?? null, planId });
+}
+
+// ---------- 同步 v2 与媒体配额 / 会议包 / 权威候选（WP-03/06/07/08/09） ----------
+
+export function runSyncV2(backend: string, baseURL: string, username: string, secret: string, dir?: string): Promise<SyncRunV2Result> {
+  return invoke("sync_run_v2", { backend, baseURL, username, secret, dir: dir ?? null });
+}
+
+export function writeFeedCredential(name: string, value: string, dir?: string): Promise<void> {
+  return invoke("feed_credential_write", { dir: dir ?? null, name, value });
+}
+
+export function triggerAuthorityCandidates(input: CandidateSearchInput, model = "", dir?: string): Promise<string> {
+  return invoke("authority_candidates_trigger", { dir: dir ?? null, input, model });
+}
+
+export function listAuthorityCandidates(filter: CandidateFilter = {}, dir?: string): Promise<StoredAuthorityCandidate[]> {
+  return invoke("authority_candidates_list", { dir: dir ?? null, filter });
+}
+
+export function confirmAuthorityCandidate(id: string, dir?: string): Promise<CaptureFragmentResult> {
+  return invoke("authority_candidate_confirm", { dir: dir ?? null, id });
+}
+
+export function dismissAuthorityCandidate(id: string, dir?: string): Promise<StoredAuthorityCandidate> {
+  return invoke("authority_candidate_dismiss", { dir: dir ?? null, id });
+}
+
+export function exportMeetingPack(noteId: string, dir?: string): Promise<MeetingPackExport> {
+  return invoke("meeting_pack_export", { dir: dir ?? null, noteId });
+}
+
+export function mediaStorageUsage(limitBytes = 0, dir?: string): Promise<MediaUsageReport> {
+  return invoke("media_storage_usage", { dir: dir ?? null, limitBytes });
+}
+
+export function generateImageThumbnail(sourceSha: string, maxSide = 320, dir?: string): Promise<MediaBlobInfo> {
+  return invoke("media_thumbnail_generate", { dir: dir ?? null, sourceSHA: sourceSha, maxSide });
+}
+
+export function cleanupDerivedMedia(dir?: string): Promise<MediaCleanupResult> {
+  return invoke("media_derived_cleanup", { dir: dir ?? null });
 }

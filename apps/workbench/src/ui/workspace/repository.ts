@@ -35,6 +35,45 @@ import {
   type RawMaterial,
   type Artifact,
 } from "../../shell/store";
+import {
+  feedItemCounts,
+  listFeedItems,
+  listFeedSources,
+  promoteFeedItem,
+  saveFeedSource,
+  setFeedItemState,
+  triggerFeedDigest,
+  triggerFeedPoll,
+  writeFeedCredential,
+  listLearningGoals,
+  createLearningGoal,
+  learningReadiness,
+  listAuthorityCandidates,
+  listStudyPlans,
+  listSyllabusNodes,
+  triggerAuthorityCandidates,
+  confirmAuthorityCandidate,
+  dismissAuthorityCandidate,
+  generateStudyPlan,
+  triggerMeetingTranscribe,
+  triggerMeetingMinutes,
+  exportMeetingPack,
+  writeFileBytes,
+  mediaStorageUsage,
+  cleanupDerivedMedia,
+  generateImageThumbnail,
+  type MediaUsageReport,
+  type FeedItem,
+  type FeedItemCounts,
+  type FeedItemState,
+  type FeedSource,
+  type LearningGoal,
+  type LearningPlan,
+  type ReadinessReport,
+  type StoredAuthorityCandidate,
+  type SyllabusNode,
+} from "../../shell/store";
+import { save as saveDialog } from "../../shell/bridge/dialog";
 import { inShell } from "../../shell/platform";
 import { parseImportReport, serializeImportReport, type ImportReport } from "../../domain/importReport";
 import { IGNORED_DUE_LIMIT } from "../../domain/dueIgnore";
@@ -70,6 +109,7 @@ import { combineNotesForExport, exportBundleFileName } from "../../domain/noteEx
 import { IGNORED_REF_LIMIT } from "../../domain/referenceIgnore";
 import type { Goal } from "../../shell/store";
 import { encodeSettings, parseSettings, type SettingsFile } from "../../domain/settings";
+import { formatBytes } from "../../domain/media";
 
 interface BrowserData { materials: RawMaterial[]; cards: KnowledgeCard[]; settings: string | null }
 const browserKey = "knowflick.workspace.v1";
@@ -949,4 +989,146 @@ export async function restoreMembershipFromBackup(
   }
   if (mutated) browserNotesWrite(next);
   return results;
+}
+
+// ---------- 场景页面领域组合（信息流 / 备考计划 / 会议） ----------
+
+export async function loadFeedsData(dir?: string): Promise<{ sources: FeedSource[]; items: FeedItem[]; counts: FeedItemCounts }> {
+  const [sources, items, counts] = await Promise.all([
+    listFeedSources(true, dir), listFeedItems({ limit: 100 }, dir), feedItemCounts("", dir),
+  ]);
+  return { sources, items, counts };
+}
+
+export async function addFeedSourceFromForm(input: { url: string; title: string }, dir?: string): Promise<string> {
+  if (!input.url.trim()) throw new Error("请填写订阅地址或 X 账号");
+  const target = input.url.trim();
+  await saveFeedSource({ type: target.includes("x.com") || target.startsWith("@") ? "x" : "rss", title: input.title.trim() || target, targetUrl: target }, dir);
+  return "已添加订阅源";
+}
+
+export async function saveFeedCredentialFromForm(credentialRef: string, value: string, dir?: string): Promise<string> {
+  if (!credentialRef.trim()) throw new Error("请填写凭据引用名");
+  await writeFeedCredential(credentialRef.trim(), value.trim(), dir);
+  return "已保存信息流凭据";
+}
+
+export async function pollFeedSource(id: string, dir?: string): Promise<string> {
+  await triggerFeedPoll(id, dir);
+  return "已加入后台拉取任务";
+}
+
+export async function runFeedDigest(period: "daily" | "weekly", dir?: string): Promise<string> {
+  await triggerFeedDigest(period, [], "", dir);
+  return "已加入摘要任务";
+}
+
+export async function changeFeedItemState(id: string, state: FeedItemState, dir?: string): Promise<string> {
+  await setFeedItemState(id, state, dir);
+  return "条目状态已更新";
+}
+
+export async function promoteFeedItemWithNotice(id: string, dir?: string): Promise<string> {
+  const result = await promoteFeedItem(id, dir);
+  return `已提升为碎片（笔记 ${result.noteId}）`;
+}
+
+export async function loadLearningGoals(dir?: string): Promise<LearningGoal[]> {
+  return listLearningGoals(false, dir);
+}
+
+export async function loadExamGoalDetails(goalId: string, dir?: string): Promise<{
+  nodes: SyllabusNode[];
+  readiness: ReadinessReport;
+  plans: LearningPlan[];
+  candidates: StoredAuthorityCandidate[];
+}> {
+  const [nodes, readiness, plans, candidates] = await Promise.all([
+    listSyllabusNodes(goalId, dir), learningReadiness(goalId, dir), listStudyPlans(goalId, dir),
+    listAuthorityCandidates({ goalId, status: "pending" }, dir),
+  ]);
+  return { nodes, readiness, plans, candidates };
+}
+
+export async function createExamGoalFromForm(input: { examName: string; examDate: string }, dir?: string): Promise<{ goal: LearningGoal; message: string }> {
+  if (!input.examName.trim()) throw new Error("请填写考试名称");
+  const parsed = input.examDate ? Date.parse(input.examDate) : 0;
+  const goal = await createLearningGoal({ examName: input.examName.trim(), examDate: Number.isNaN(parsed) ? 0 : parsed, subjects: [] }, dir);
+  return { goal, message: `已创建学习目标：${goal.examName}` };
+}
+
+export async function generateExamPlanFor(goalId: string, dir?: string): Promise<string> {
+  if (!goalId) throw new Error("请先选择学习目标");
+  const plan = await generateStudyPlan(goalId, { fromMs: Date.now() }, dir);
+  return `学习计划已生成：${plan.tasks.length} 项任务`;
+}
+
+export async function findAuthorityCandidatesFor(input: { gap: string; goalId: string; goalName: string }, dir?: string): Promise<string> {
+  if (!input.gap.trim()) throw new Error("请填写学习缺口");
+  await triggerAuthorityCandidates({ gap: input.gap.trim(), goalId: input.goalId, goalName: input.goalName }, "", dir);
+  return "已加入权威候选检索任务，完成后点刷新查看";
+}
+
+export async function confirmAuthorityCandidateWithNotice(id: string, dir?: string): Promise<string> {
+  const result = await confirmAuthorityCandidate(id, dir);
+  return `已导入笔记：${result.noteId}`;
+}
+
+export async function dismissAuthorityCandidateWithNotice(id: string, dir?: string): Promise<string> {
+  await dismissAuthorityCandidate(id, dir);
+  return "已忽略候选";
+}
+
+export async function startMeetingTranscribeAction(
+  input: { noteId: string; audioPath: string; sourceRef?: string; model?: string }, dir?: string,
+): Promise<string> {
+  if (!input.noteId.trim() || !input.audioPath.trim()) throw new Error("转写需要会议笔记 ID 与音频路径");
+  await triggerMeetingTranscribe({
+    noteId: input.noteId.trim(), audioPath: input.audioPath.trim(),
+    sourceRef: input.sourceRef?.trim() ?? "", model: input.model?.trim() ?? "",
+  }, dir);
+  return "转写任务已加入后台队列";
+}
+
+export async function startMeetingMinutesAction(
+  input: { noteId: string; templateId: string; sourceRef?: string; model?: string }, dir?: string,
+): Promise<string> {
+  if (!input.noteId.trim()) throw new Error("生成纪要需要会议笔记 ID");
+  await triggerMeetingMinutes({
+    noteId: input.noteId.trim(), templateId: input.templateId,
+    model: input.model?.trim() ?? "", sourceRef: input.sourceRef?.trim() ?? "",
+  }, dir);
+  return `纪要任务已加入后台队列（${input.templateId === "minutes.decisions_todos" ? "决策与待办" : input.templateId === "minutes.segment_digest" ? "逐段精要" : "结构化摘要"}）`;
+}
+
+export async function exportMeetingPackAction(
+  noteId: string,
+  dir?: string,
+  deps: { save?: typeof saveDialog; write?: (dest: string, data: Uint8Array) => Promise<string> } = {},
+): Promise<string> {
+  if (!noteId.trim()) throw new Error("导出会议包需要会议笔记 ID");
+  const pack = await exportMeetingPack(noteId.trim(), dir);
+  const savePath = deps.save ?? saveDialog;
+  const write = deps.write ?? writeFileBytes;
+  const dest = await savePath({ defaultPath: pack.fileName, title: "保存会议笔记包", filters: [{ name: "会议笔记包", extensions: ["zip"] }] });
+  if (!dest) return "已取消保存会议包";
+  const bytes = Uint8Array.from(atob(pack.dataBase64), (char) => char.charCodeAt(0));
+  await write(dest, bytes);
+  return `已导出会议包：${pack.fileName}（纪要 ${pack.minutes}，转写 ${pack.transcripts}，附件 ${pack.attachments.length}，跳过 ${pack.skipped?.length ?? 0}）`;
+}
+
+export async function loadMediaUsage(limitBytes: number, dir?: string): Promise<MediaUsageReport> {
+  return mediaStorageUsage(limitBytes, dir);
+}
+
+export async function cleanupDerivedMediaWithNotice(dir?: string): Promise<string> {
+  const result = await cleanupDerivedMedia(dir);
+  return `已清理 ${result.removed} 项派生媒体，释放 ${formatBytes(result.freedBytes)}`;
+}
+
+export async function generateImageThumbnailWithNotice(sha: string, maxSide: number, dir?: string): Promise<string> {
+  if (!sha.trim()) throw new Error("请填写原图 SHA-256");
+  const side = Number.isFinite(maxSide) && maxSide > 0 ? Math.round(maxSide) : 320;
+  const blob = await generateImageThumbnail(sha.trim(), side, dir);
+  return `已生成缩略图（${formatBytes(blob.sizeBytes)}）`;
 }

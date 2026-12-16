@@ -3,7 +3,14 @@ package library
 import (
 	"context"
 	"database/sql"
+	"knowflick.local/workbench-go/internal/blobstore"
 	"knowflick.local/workbench-go/internal/errtext"
+	"knowflick.local/workbench-go/internal/feeds"
+	"knowflick.local/workbench-go/internal/fragments"
+	"knowflick.local/workbench-go/internal/learning"
+	"knowflick.local/workbench-go/internal/questions"
+	"knowflick.local/workbench-go/internal/taskqueue"
+	"knowflick.local/workbench-go/internal/transcripts"
 	"os"
 	"path/filepath"
 	"time"
@@ -212,6 +219,11 @@ const SchemaSQL = `
             source_note_ids     TEXT NOT NULL DEFAULT '[]',
             date_scope_start    INTEGER,
             date_scope_end      INTEGER,
+            template            TEXT NOT NULL DEFAULT '',
+            model               TEXT NOT NULL DEFAULT '',
+            based_on            TEXT NOT NULL DEFAULT '',
+            status              TEXT NOT NULL DEFAULT 'ready',
+            generated_at        INTEGER NOT NULL DEFAULT 0,
             created_at          INTEGER NOT NULL,
             updated_at          INTEGER NOT NULL,
             is_deleted          INTEGER NOT NULL DEFAULT 0
@@ -705,6 +717,34 @@ func migrateSchema(ctx context.Context, db execQuerier) error {
 	if _, err := db.ExecContext(ctx, SchemaSQL); err != nil {
 		return err
 	}
+	// 任务队列表与资料库同库同事务创建（ADR-0045）；单条 SchemaSQL 保持唯一来源。
+	if _, err := db.ExecContext(ctx, taskqueue.SchemaSQL); err != nil {
+		return err
+	}
+	// 碎片来源元数据（WP-01）：同样随资料库迁移事务创建，单表随 notes 级联删除。
+	if _, err := db.ExecContext(ctx, fragments.SchemaSQL); err != nil {
+		return err
+	}
+	// 转写分段与运行记录（WP-01 派生层）：随 notes 级联删除。
+	if _, err := db.ExecContext(ctx, transcripts.SchemaSQL); err != nil {
+		return err
+	}
+	// 学习域（WP-01/WP-08）：学习目标 → 大纲节点 → 资料覆盖映射。
+	if _, err := db.ExecContext(ctx, learning.SchemaSQL); err != nil {
+		return err
+	}
+	// 题库与作答（WP-01/WP-08）：题目不可变契约 + 作答事件（错题本为派生视图）。
+	if _, err := db.ExecContext(ctx, questions.SchemaSQL); err != nil {
+		return err
+	}
+	// 信息流（WP-01/WP-06）：来源配置（凭据仅存引用）+ 轻量条目与阅读状态。
+	if _, err := db.ExecContext(ctx, feeds.SchemaSQL); err != nil {
+		return err
+	}
+	// 媒体内容寻址元数据（WP-03）：blob 文件在 blobs/<sha前两位>/<sha256>，与库同事务建表。
+	if _, err := db.ExecContext(ctx, blobstore.SchemaSQL); err != nil {
+		return err
+	}
 	// 笔记级个人画像排除（D05）：老库默认不排除；升级失败必须中止，不能丢掉隐私设置。
 	if err := ensureColumn(ctx, db, "notes", "exclude_from_profile",
 		"ALTER TABLE notes ADD COLUMN exclude_from_profile INTEGER NOT NULL DEFAULT 0"); err != nil {
@@ -762,6 +802,18 @@ func migrateSchema(ctx context.Context, db execQuerier) error {
 	if err := ensureColumn(ctx, db, "artifacts", "source_note_ids",
 		"ALTER TABLE artifacts ADD COLUMN source_note_ids TEXT NOT NULL DEFAULT '[]'"); err != nil {
 		return err
+	}
+	// 派生层溯源元数据（WP-01）：模板/模型/依据版本/状态/生成时间；老库平滑补列。
+	for _, col := range []struct{ name, ddl string }{
+		{"template", "ALTER TABLE artifacts ADD COLUMN template TEXT NOT NULL DEFAULT ''"},
+		{"model", "ALTER TABLE artifacts ADD COLUMN model TEXT NOT NULL DEFAULT ''"},
+		{"based_on", "ALTER TABLE artifacts ADD COLUMN based_on TEXT NOT NULL DEFAULT ''"},
+		{"status", "ALTER TABLE artifacts ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'"},
+		{"generated_at", "ALTER TABLE artifacts ADD COLUMN generated_at INTEGER NOT NULL DEFAULT 0"},
+	} {
+		if err := ensureColumn(ctx, db, "artifacts", col.name, col.ddl); err != nil {
+			return err
+		}
 	}
 	// 旧版未核对修订号的分块向量可能与当前正文不符，只重建派生索引。
 	var verified bool

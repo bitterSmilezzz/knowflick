@@ -1,0 +1,34 @@
+package library
+
+import (
+	"context"
+	"strings"
+
+	"knowflick.local/workbench-go/internal/feeds"
+)
+
+func (l *Library) ListFeedSources(ctx context.Context, includeDisabled bool) ([]feeds.Source, error) {
+	return feeds.ListSources(ctx, l.db, includeDisabled)
+}
+
+func (l *Library) SaveFeedSource(ctx context.Context, in feeds.SourceInput, now int64) (feeds.Source, error) {
+	if !l.writable {
+		return feeds.Source{}, ErrReadOnly
+	}
+	return feeds.SaveSource(ctx, l.db, in, now)
+}
+
+func (l *Library) ListFeedItems(ctx context.Context, filter feeds.ItemFilter) ([]feeds.Item, error) {
+	return feeds.ListItems(ctx, l.db, filter)
+}
+
+func (l *Library) SetFeedItemState(ctx context.Context, itemID, state string, now int64) (bool, error) {
+	if !l.writable {
+		return false, ErrReadOnly
+	}
+	return feeds.SetItemState(ctx, l.db, strings.TrimSpace(itemID), state, now)
+}
+
+func (l *Library) FeedItemCounts(ctx context.Context, sourceID string) (map[string]int, error) {
+	return feeds.CountsByState(ctx, l.db, strings.TrimSpace(sourceID))
+}

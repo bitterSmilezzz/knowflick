@@ -9,6 +9,7 @@ import {
   dbListArtifacts,
   dbSearchCardsHybrid,
   noteSearchChunksVector,
+  noteSearchChunksVectorIndexed,
   profileClaimsForAnswer,
   type Project,
   type ProfileClaim,
@@ -534,7 +535,13 @@ export function BrainAssistantDrawer({
         // R2 向量化分块：笔记原文的块级语义召回。只搜卡片的话，长文笔记里
         // 的结论等于没进上下文——块命中带原文偏移，直接作为参考段落。
         try {
-          const chunkHits = await noteSearchChunksVector(queryVec, engine.identity(), 3, selectedProject?.id, dir);
+          let chunkHits: Awaited<ReturnType<typeof noteSearchChunksVector>> = [];
+          try {
+            chunkHits = await noteSearchChunksVectorIndexed(queryVec, engine.identity(), 3, 8, dir);
+          } catch (indexedErr) {
+            console.warn("索引版分块向量检索不可用，回退精确检索:", indexedErr);
+            chunkHits = await noteSearchChunksVector(queryVec, engine.identity(), 3, selectedProject?.id, dir);
+          }
           if (chunkHits.length > 0) {
             matchedChunkTexts = chunkHits.filter((hit) => !scopedNoteIds || scopedNoteIds.has(hit.noteId));
           }

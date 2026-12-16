@@ -41,6 +41,7 @@ import {
   projectMemberIndex,
   importDocument,
   loadStore,
+  captureFragment,
   SEARCH_HISTORY_STORAGE_KEY,
   saveMedia,
   pickImageFile,
@@ -86,6 +87,7 @@ import { backupArchiveArgs, backupReceipt, collectBackupSnapshot, readCurrentSet
 import { Icon, useSystemAppearance } from "./Icon";
 import { EntryInspector } from "./EntryInspector";
 import { CaptureDialog } from "./CaptureDialog";
+import { FragmentCaptureDialog } from "./FragmentCaptureDialog";
 import { SettingsPage } from "./SettingsPage";
 import { pickAttachmentMedia, saveMailDigest } from "./readerCallbacks";
 import { usePaneLayout } from "./usePaneLayout";
@@ -168,13 +170,17 @@ const Briefing = lazy(() => import("../BrainViews").then((m) => ({ default: m.Br
 const ReviewFactsView = lazy(() => import("./ReviewFactsView").then((m) => ({ default: m.ReviewFactsView })));
 const ProfileGovernanceView = lazy(() => import("./ProfileGovernanceView").then((m) => ({ default: m.ProfileGovernanceView })));
 const GoalsView = lazy(() => import("./GoalsView").then((m) => ({ default: m.GoalsView })));
+const FeedsView = lazy(() => import("./FeedsView").then((m) => ({ default: m.FeedsView })));
+const ExamPrepView = lazy(() => import("./ExamPrepView").then((m) => ({ default: m.ExamPrepView })));
+const MeetingView = lazy(() => import("./MeetingView").then((m) => ({ default: m.MeetingView })));
+const MediaStorageView = lazy(() => import("./MediaStorageView").then((m) => ({ default: m.MediaStorageView })));
 const ProjectsView = lazy(() => import("./ProjectsView").then((m) => ({ default: m.ProjectsView })));
 const CreativeView = lazy(() => import("./CreativeView").then((m) => ({ default: m.CreativeView })));
 const Assistant = lazy(() => import("../BrainViews").then((m) => ({ default: m.BrainAssistantDrawer })));
 const Quiz = lazy(() => import("../StudyViews").then((m) => ({ default: m.QuizView })));
 const ReviewOverviewPanel = lazy(() => import("../StudyViews").then((m) => ({ default: m.ReviewOverviewPanel })));
 
-type Page = Collection | "settings" | "notes" | "briefing" | "review-facts" | "profile" | "goals" | "projects" | "creative" | "brain" | "review" | "quiz" | "subscriptions" | "mail" | "artifacts" | "stats";
+type Page = Collection | "settings" | "notes" | "briefing" | "review-facts" | "profile" | "goals" | "projects" | "creative" | "brain" | "review" | "quiz" | "subscriptions" | "mail" | "artifacts" | "stats" | "feeds" | "exam" | "meeting" | "media";
 
 /** 应用段的第一层（2026-12-16 第一层减法）：10 个功能收进四组，组内才是具体页面。 */
 const APP_NAV_GROUPS: ReadonlyArray<{
@@ -186,6 +192,7 @@ const APP_NAV_GROUPS: ReadonlyArray<{
     items: [
       { page: "brain", icon: "ask", label: "知识问答" },
       { page: "quiz", icon: "ask", label: "知识测验" },
+      { page: "exam", icon: "star", label: "备考计划" },
     ],
   },
   {
@@ -194,6 +201,7 @@ const APP_NAV_GROUPS: ReadonlyArray<{
       { page: "briefing", icon: "brief", label: "认知简报" },
       { page: "review-facts", icon: "archive", label: "复盘" },
       { page: "stats", icon: "brief", label: "统计" },
+      { page: "feeds", icon: "brief", label: "信息流" },
     ],
   },
   {
@@ -209,6 +217,8 @@ const APP_NAV_GROUPS: ReadonlyArray<{
     items: [
       { page: "artifacts", icon: "layers", label: "产物库" },
       { page: "creative", icon: "edit", label: "创作台" },
+      { page: "meeting", icon: "edit", label: "会议" },
+      { page: "media", icon: "archive", label: "媒体存储" },
     ],
   },
 ];
@@ -227,6 +237,10 @@ const PAGE_TITLES: Record<string, string> = {
   review: "温故复习",
   subscriptions: "订阅源",
   mail: "邮箱",
+  feeds: "信息流",
+  exam: "备考计划",
+  meeting: "会议",
+  media: "媒体存储",
 };
 
 export function Workspace() {
@@ -248,6 +262,8 @@ export function Workspace() {
   const [tag, setTag] = useState("");
   const [source, setSource] = useState("all");
   const [capture, setCapture] = useState(false);
+  const [fragmentCapture, setFragmentCapture] = useState(false);
+  const [notesReloadToken, setNotesReloadToken] = useState(0);
   const [notePad, setNotePad] = useState<"ink" | "voice" | null>(null);
   const [notesState, setNotesState] = useState<NotesState>({ notes: [], knowledgeBases: [], membership: {} });
   const [notesLoaded, setNotesLoaded] = useState(false);
@@ -1934,6 +1950,7 @@ export function Workspace() {
             onVoice={() => setNotePad("voice")}
             onTranscribe={() => void transcribeAudio()}
             onPickNotesFile={() => notesRef.current?.click()}
+            onFragment={() => { closeNavigation(); setFragmentCapture(true); }}
             explain={(message) => setNotice(message)}
           />
 
@@ -2346,6 +2363,7 @@ export function Workspace() {
               {page === "notes" ? (
                 <NotesView
                   dir={dir}
+                  reloadToken={notesReloadToken}
                   ocrEnabled={ocrEnabled}
                   listShown={layout.listShown}
                   onAddAttachment={inShell() ? () =>
@@ -2481,6 +2499,18 @@ export function Workspace() {
                   cards={cards}
                 />
               ) : null}
+              {page === "feeds" ? (
+                <FeedsView dir={dir} onNotice={setNotice} onError={setError} />
+              ) : null}
+              {page === "exam" ? (
+                <ExamPrepView dir={dir} onNotice={setNotice} onError={setError} />
+              ) : null}
+              {page === "meeting" ? (
+                <MeetingView dir={dir} onNotice={setNotice} onError={setError} />
+              ) : null}
+              {page === "media" ? (
+                <MediaStorageView dir={dir} onNotice={setNotice} onError={setError} />
+              ) : null}
               {page === "review" && reviewEnabled ? (
                 <div className="ws-review-page-scroll">
                   <ReviewOverviewPanel cards={cards} />
@@ -2553,6 +2583,20 @@ export function Workspace() {
             navigate("inbox");
             setSelectedId(m.id);
             setNotice("已存入收件箱");
+          }}
+        />
+      ) : null}
+
+      {fragmentCapture ? (
+        <FragmentCaptureDialog
+          onClose={() => setFragmentCapture(false)}
+          onSave={async (input) => {
+            if (!inShell()) throw new Error("碎片捕获需要桌面端运行");
+            const result = await captureFragment(input, dir);
+            setNotesReloadToken((value) => value + 1);
+            openNoteById(result.noteId);
+            setNotice(result.dedupeHit ? "相同链接已在笔记中，已合并保存意图" : "已保存为碎片，正在后台补全内容");
+            return result;
           }}
         />
       ) : null}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"knowflick.local/workbench-go/internal/errtext"
+	"log"
 	"mime"
 	"os"
 	"path/filepath"
@@ -36,6 +37,7 @@ type PreviewService struct {
 	cancelMail      context.CancelFunc
 	onMailChanged   func(int)
 	notifier        systemNotificationCenter
+	taskRuntime     libraryTaskRuntime
 
 	asrMu        sync.Mutex
 	asrDownloads map[string]*AsrDownloadState
@@ -100,6 +102,7 @@ func (s *PreviewService) open(ctx context.Context, path string, writable bool) (
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.taskRuntime.stop()
 	if s.current != nil {
 		s.current.Close()
 	}
@@ -108,6 +111,18 @@ func (s *PreviewService) open(ctx context.Context, path string, writable bool) (
 	s.writable = writable
 	s.generation++
 	s.resetMailContext(writable)
+	if writable {
+		if err := s.taskRuntime.start(next, libraryTaskOptions{
+			Logf:             log.Printf,
+			PollInterval:     250 * time.Millisecond,
+			Concurrency:      1,
+			Complete:         meetingCompleteFunc(filepath.Dir(path)),
+			Transcribe:       meetingTranscribeFunc(),
+			FeedPollInterval: 5 * time.Minute,
+		}); err != nil {
+			log.Printf("启动后台任务运行器失败：%v", err)
+		}
+	}
 	return &LibraryView{Name: filepath.Base(filepath.Dir(path)) + " / " + filepath.Base(path), Path: path, Writable: writable, Generation: s.generation, Page: page}, nil
 }
 

@@ -59,6 +59,16 @@ func (s *PreviewService) SearchNoteChunksVector(ctx context.Context, generation 
 	return s.current.SearchNoteChunksVector(ctx, query, provider, model, limit)
 }
 
+// SearchNoteChunksVectorIndexed 块级向量召回（IVF 索引缓存版本）。
+func (s *PreviewService) SearchNoteChunksVectorIndexed(ctx context.Context, generation int, query []float32, provider, model string, limit, nprobe int) ([]library.ChunkHit, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.SearchNoteChunksVectorIndexed(ctx, query, provider, model, limit, nprobe)
+}
+
 // ReplaceCards 用传入列表替换活跃卡片全集（db_replace_cards）。
 func (s *PreviewService) ReplaceCards(ctx context.Context, generation int, list []cards.Card) error {
 	s.mu.Lock()

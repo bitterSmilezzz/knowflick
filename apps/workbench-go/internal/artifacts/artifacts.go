@@ -19,13 +19,25 @@ type Artifact struct {
 	SourceNoteIDs   []string `json:"sourceNoteIds"`
 	DateScopeStart  *int64   `json:"dateScopeStart"`
 	DateScopeEnd    *int64   `json:"dateScopeEnd"`
+	Template        string   `json:"template,omitempty"`
+	Model           string   `json:"model,omitempty"`
+	BasedOn         string   `json:"basedOn,omitempty"`
+	Status          string   `json:"status,omitempty"`
+	GeneratedAt     int64    `json:"generatedAt,omitempty"`
 	CreatedAt       int64    `json:"createdAt"`
 	UpdatedAt       int64    `json:"updatedAt"`
 	IsDeleted       bool     `json:"isDeleted"`
 }
 
+const (
+	StatusDraft      = "draft"
+	StatusReady      = "ready"
+	StatusSuperseded = "superseded"
+	StatusFailed     = "failed"
+)
+
 const columns = "id,artifact_type,title,content_markdown,source_card_ids,source_note_ids," +
-	"date_scope_start,date_scope_end,created_at,updated_at,is_deleted"
+	"date_scope_start,date_scope_end,template,model,based_on,status,generated_at,created_at,updated_at,is_deleted"
 
 // List 列出未删除产物，按创建时间倒序（与桌面端 db_list_artifacts 同序）。
 func List(ctx context.Context, db *sql.DB, limit, offset int) ([]Artifact, error) {
@@ -53,6 +65,23 @@ func Save(ctx context.Context, db *sql.DB, artifact Artifact) error {
 	if !utf8.ValidString(artifact.ContentMarkdown) || hasControl(artifact.ContentMarkdown) {
 		return errors.New("产物正文不能包含控制字符")
 	}
+	artifact.Template = strings.TrimSpace(artifact.Template)
+	artifact.Model = strings.TrimSpace(artifact.Model)
+	artifact.BasedOn = strings.TrimSpace(artifact.BasedOn)
+	artifact.Status = strings.TrimSpace(artifact.Status)
+	if artifact.Status == "" {
+		artifact.Status = StatusReady
+	}
+	switch artifact.Status {
+	case StatusDraft, StatusReady, StatusSuperseded, StatusFailed:
+	default:
+		return errors.New("产物状态无效")
+	}
+	for _, field := range []string{artifact.Template, artifact.Model, artifact.BasedOn} {
+		if hasControl(field) || len([]rune(field)) > 200 {
+			return errors.New("产物溯源信息无效")
+		}
+	}
 	sourceCards, err := encodeIDs(artifact.SourceCardIDs)
 	if err != nil {
 		return err
@@ -66,8 +95,9 @@ func Save(ctx context.Context, db *sql.DB, artifact Artifact) error {
 	}
 	_, err = db.ExecContext(ctx, "INSERT INTO artifacts "+
 		"(id, artifact_type, title, content_markdown, source_card_ids, "+
-		"date_scope_start, date_scope_end, created_at, updated_at, is_deleted, source_note_ids) "+
-		"VALUES (?,?,?,?,?,?,?,?,?,0,?) "+
+		"date_scope_start, date_scope_end, template, model, based_on, status, generated_at, "+
+		"created_at, updated_at, is_deleted, source_note_ids) "+
+		"VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?) "+
 		"ON CONFLICT(id) DO UPDATE SET "+
 		"artifact_type = excluded.artifact_type, "+
 		"title = excluded.title, "+
@@ -76,10 +106,16 @@ func Save(ctx context.Context, db *sql.DB, artifact Artifact) error {
 		"source_note_ids = excluded.source_note_ids, "+
 		"date_scope_start = excluded.date_scope_start, "+
 		"date_scope_end = excluded.date_scope_end, "+
+		"template = excluded.template, "+
+		"model = excluded.model, "+
+		"based_on = excluded.based_on, "+
+		"status = excluded.status, "+
+		"generated_at = excluded.generated_at, "+
 		"updated_at = excluded.updated_at, "+
 		"is_deleted = 0",
 		artifact.ID, artifact.ArtifactType, artifact.Title, artifact.ContentMarkdown,
 		sourceCards, artifact.DateScopeStart, artifact.DateScopeEnd,
+		artifact.Template, artifact.Model, artifact.BasedOn, artifact.Status, artifact.GeneratedAt,
 		artifact.CreatedAt, artifact.UpdatedAt, sourceNotes)
 	return err
 }
@@ -129,6 +165,7 @@ func read(ctx context.Context, db *sql.DB, query string, args ...any) ([]Artifac
 		var deleted int64
 		if err := rows.Scan(&item.ID, &item.ArtifactType, &item.Title, &item.ContentMarkdown,
 			&sourceCards, &sourceNotes, &item.DateScopeStart, &item.DateScopeEnd,
+			&item.Template, &item.Model, &item.BasedOn, &item.Status, &item.GeneratedAt,
 			&item.CreatedAt, &item.UpdatedAt, &deleted); err != nil {
 			return nil, err
 		}
@@ -151,6 +188,9 @@ func decodeIDs(raw string) []string {
 
 func hasControl(value string) bool {
 	for _, r := range value {
+		if r == '\n' || r == '\r' || r == '\t' {
+			continue
+		}
 		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
 			return true
 		}

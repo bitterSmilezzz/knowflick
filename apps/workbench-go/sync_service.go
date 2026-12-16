@@ -308,3 +308,77 @@ func (s *PreviewService) RepushAllEncrypted(ctx context.Context, generation int,
 	// 包了 ShardSealer 后 Download 会自动解密，永远看不出未加密的对象。
 	return library.RepushRemote(ctx, adapter, passphrase)
 }
+
+// SyncRunV2Result 是同步协议 v2（批量打包分片 + 媒体 blob 分块通道）的回执。
+type SyncRunV2Result struct {
+	Pulled      library.SyncPullV2Result `json:"pulled"`
+	Pushed      library.SyncPushV2Result `json:"pushed"`
+	BlobsPulled library.BlobPullResult   `json:"blobsPulled"`
+	BlobsPushed library.BlobPushResult   `json:"blobsPushed"`
+	Backfilled  int                      `json:"backfilled"`
+	PlainShards int                      `json:"plainShards"`
+}
+
+// RunSyncV2 与 RunSync 同样的顺序与安全约束（只读拒绝、先拉后推、加密口令绝不静默降级），
+// 区别是分片按批量 zip 上传/合并拉取，并额外同步内容寻址的媒体 blob 分块。
+func (s *PreviewService) RunSyncV2(ctx context.Context, generation int, backend, baseURL, username, secret string) (SyncRunV2Result, error) {
+	var result SyncRunV2Result
+	s.mu.RLock()
+	lib := s.current
+	gen := s.generation
+	writable := s.writable
+	s.mu.RUnlock()
+	if lib == nil || gen != generation {
+		return result, errors.New("请重新打开资料库")
+	}
+	if !writable {
+		return result, errors.New("同步需要可写资料库，请先启用编辑")
+	}
+	if baseURL == "" && backend != "s3-presigned" {
+		return result, errors.New("请先填写同步服务器地址")
+	}
+	adapter, err := syncAdapterFor(backend, baseURL, username, secret)
+	if err != nil {
+		return result, err
+	}
+	passphrase, credErr := creds.Read(filepath.Dir(s.path), library.SyncPassphraseCredential)
+	if credErr != nil {
+		return result, errtext.Wrap("读取同步加密口令失败（不会以明文继续）", credErr)
+	}
+	var sealer library.ShardsSealerCounter
+	if passphrase != "" {
+		sealed, counter := library.SealAdapterWithCounter(adapter, passphrase)
+		adapter = sealed
+		sealer = counter
+	}
+	now := time.Now().UnixMilli()
+	backfilled, err := lib.BackfillSyncState(ctx, now)
+	if err != nil {
+		return result, err
+	}
+	result.Backfilled = backfilled
+	s.mu.Lock()
+	pulled, pullErr := lib.PullV2(ctx, adapter, now)
+	if pullErr == nil {
+		result.BlobsPulled, pullErr = lib.PullMediaBlobs(ctx, adapter, now)
+	}
+	s.mu.Unlock()
+	if pullErr != nil {
+		return result, pullErr
+	}
+	result.Pulled = pulled
+	if sealer != nil {
+		result.PlainShards = sealer.PlainShards()
+	}
+	s.mu.Lock()
+	pushed, pushErr := lib.PushV2(ctx, adapter, pulledCursor(lib, ctx), now)
+	if pushErr == nil {
+		result.BlobsPushed, pushErr = lib.PushMediaBlobs(ctx, adapter, 0, now)
+	}
+	s.mu.Unlock()
+	if pushErr != nil {
+		return result, pushErr
+	}
+	result.Pushed = pushed
+	return result, nil
+}
