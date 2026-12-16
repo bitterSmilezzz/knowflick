@@ -2,11 +2,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBridgeDispatcher, setBridgeGeneration } from "../../shell/bridge/invoke";
 import {
+  finalizeRecordingUploadAction,
   formatRecordingElapsed,
   MeetingRecorder,
   MeetingRecorderPanel,
   pickRecorderMime,
   saveRecordedAudio,
+  uploadRecordingChunkAction,
 } from "./MeetingRecorder";
 
 afterEach(() => {
@@ -59,5 +61,14 @@ describe("会议录音组件", () => {
     await expect(saveRecordedAudio(new Uint8Array(), "audio/webm")).rejects.toThrow("录音内容为空");
     await expect(saveRecordedAudio(new Uint8Array([1, 2, 3]), "", "/lib")).resolves.toBe("media/audio/rec-1.webm");
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SaveMediaCapture", 12, "audio", "audio/webm", "AQID");
+    const chunkDispatch = vi.fn(async (name: string) => name.endsWith("UploadRecordingChunk") ? 1 : "media/audio/rec-2.webm");
+    setBridgeDispatcher(chunkDispatch);
+    await expect(uploadRecordingChunkAction("", "audio/webm", 0, new Uint8Array([1]))).rejects.toThrow("上传标识");
+    await expect(uploadRecordingChunkAction("rec-upload-12345", "audio/webm", 0, new Uint8Array())).rejects.toThrow("分片内容为空");
+    await expect(uploadRecordingChunkAction("rec-upload-12345", "audio/webm", 0, new Uint8Array([1, 2]))).resolves.toBe(1);
+    expect(chunkDispatch).toHaveBeenCalledWith("main.PreviewService.UploadRecordingChunk", 12, "rec-upload-12345", "audio/webm", 0, "AQI=");
+    await expect(finalizeRecordingUploadAction("rec-upload-12345", "audio/webm", 0)).rejects.toThrow("分片数量无效");
+    await expect(finalizeRecordingUploadAction("rec-upload-12345", "", 3, "/lib")).resolves.toBe("media/audio/rec-2.webm");
+    expect(chunkDispatch).toHaveBeenCalledWith("main.PreviewService.FinalizeRecordingUpload", 12, "rec-upload-12345", "audio/webm", 3);
   });
 });

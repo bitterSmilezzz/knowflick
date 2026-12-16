@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { saveRecordedAudio } from "./repository";
+import { finalizeRecordingUploadAction, uploadRecordingChunkAction } from "./repository";
 
-export { saveRecordedAudio } from "./repository";
+export { finalizeRecordingUploadAction, saveRecordedAudio, uploadRecordingChunkAction } from "./repository";
 
 export const RECORDER_MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
 
@@ -79,7 +79,10 @@ export function MeetingRecorder({ dir, onSaved, onNotice, onError }: {
   const [notice, setNotice] = useState("");
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const uploadIdRef = useRef("");
+  const chunkCountRef = useRef(0);
+  const uploadChainRef = useRef<Promise<void>>(Promise.resolve());
+  const uploadErrorRef = useRef("");
   const startedAtRef = useRef(0);
   const pausedTotalRef = useRef(0);
   const pausedAtRef = useRef(0);
@@ -104,17 +107,40 @@ export function MeetingRecorder({ dir, onSaved, onNotice, onError }: {
       }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mime = pickRecorderMime((type) => MediaRecorder.isTypeSupported(type));
-      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-      chunksRef.current = [];
-      recorder.ondataavailable = (event) => { if (event.data && event.data.size > 0) chunksRef.current.push(event.data); };
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 32000 });
+      } catch {
+        recorder = new MediaRecorder(stream);
+      }
+      const uploadId = (globalThis.crypto?.randomUUID?.() ?? `rec-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+        .replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+      uploadIdRef.current = uploadId;
+      chunkCountRef.current = 0;
+      uploadChainRef.current = Promise.resolve();
+      uploadErrorRef.current = "";
+      recorder.ondataavailable = (event) => {
+        if (!event.data || event.data.size <= 0) return;
+        const index = chunkCountRef.current++;
+        const chunkType = event.data.type || recorder.mimeType || mime || "audio/webm";
+        uploadChainRef.current = uploadChainRef.current.then(async () => {
+          if (uploadErrorRef.current) return;
+          const bytes = new Uint8Array(await event.data.arrayBuffer());
+          await uploadRecordingChunkAction(uploadId, chunkType, index, bytes, dir);
+        }).catch((err) => {
+          uploadErrorRef.current = err instanceof Error ? err.message : String(err);
+        });
+      };
       recorder.onstop = () => {
-        stopTracks();
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || mime || "audio/webm" });
-        chunksRef.current = [];
         void (async () => {
+          await uploadChainRef.current;
+          stopTracks();
+          setStatus("saving");
           try {
-            const bytes = new Uint8Array(await blob.arrayBuffer());
-            const path = await saveRecordedAudio(bytes, blob.type, dir);
+            if (uploadErrorRef.current) throw new Error(`录音分片上传失败：${uploadErrorRef.current}`);
+            const totalChunks = chunkCountRef.current;
+            if (totalChunks <= 0) throw new Error("录音没有收到任何分片，请重新录制");
+            const path = await finalizeRecordingUploadAction(uploadId, recorder.mimeType || mime || "audio/webm", totalChunks, dir);
             setSavedPath(path);
             setStatus("idle");
             setElapsedMs(0);

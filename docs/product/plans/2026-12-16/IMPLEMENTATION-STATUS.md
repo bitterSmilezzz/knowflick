@@ -64,12 +64,14 @@
 
 | WP-08 | 学习覆盖写入 UI：选择节点/来源类型（笔记/素材/卡片）/来源 ID/覆盖状态并记录，刷新覆盖统计 | `apps/workbench/src/ui/workspace/ExamPrepView.tsx`、`repository.ts` | `ExamPrepView.test.tsx` |
 
+| WP-07 | 长录音分片上传/合并：后端按 uploadID+序号幂等落盘分片、缺片明确失败保留分片、最终合并为媒体附件并清理分片目录（64MB/分片 8MB 校验）；录音组件按 5s 分片串行上传并在停止时合并（32 kbps 控制 3h 体积） | `apps/workbench-go/internal/library/recording_upload.go`、`recording_service.go`；`apps/workbench/src/ui/workspace/MeetingRecorder.tsx`、`repository.ts` | `internal/library/recording_upload_test.go`、`MeetingRecorder.test.tsx` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消 UI；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、信息流来源编辑/过滤规则 UI 细节与真实 X API 联调；
-- WP-07：真实 AI 端点联调上线；长录音分块上传/断点恢复（当前停止后一次性保存）；真实录音设备验收；
+- WP-07：真实 AI 端点联调上线；应用重启后的录续恢复 UI（后端分片已可续传/重试）；真实录音设备验收；
 - WP-08：覆盖来源选择器（当前手填来源 ID）；
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：专项基准/故障注入/安全与可访问性测试套件；

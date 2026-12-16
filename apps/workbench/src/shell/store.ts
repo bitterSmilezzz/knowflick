@@ -1881,3 +1881,11 @@ export interface SelectionAssistInput {
 export function triggerSelectionAssist(input: SelectionAssistInput, dir?: string): Promise<string> {
   return invoke("trigger_selection_assist", { dir: dir ?? null, input });
 }
+
+export async function uploadRecordingChunk(uploadId: string, mimeType: string, index: number, data: Uint8Array, dir?: string): Promise<number> {
+  return invoke("recording_chunk_upload", { dir: dir ?? null, uploadID: uploadId, mimeType, index, dataB64: await bytesToBase64(data) });
+}
+
+export function finalizeRecordingUpload(uploadId: string, mimeType: string, totalChunks: number, dir?: string): Promise<string> {
+  return invoke("recording_upload_finalize", { dir: dir ?? null, uploadID: uploadId, mimeType, totalChunks });
+}

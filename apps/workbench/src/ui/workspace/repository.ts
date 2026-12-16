@@ -77,6 +77,8 @@ import {
   exportMeetingPack,
   writeFileBytes,
   saveMedia,
+  uploadRecordingChunk,
+  finalizeRecordingUpload,
   mediaStorageUsage,
   cleanupDerivedMedia,
   generateImageThumbnail,
@@ -1243,4 +1245,18 @@ export async function setLearningCoverageAction(nodeId: string, refKind: string,
   if (!refId.trim()) throw new Error("覆盖来源标识不能为空");
   await setLearningCoverage(nodeId, refKind, refId.trim(), state, dir);
   return `已记录学习覆盖：${refKind} ${refId.trim()} → ${state}`;
+}
+
+export async function uploadRecordingChunkAction(uploadId: string, mimeType: string, index: number, data: Uint8Array, dir?: string): Promise<number> {
+  if (!uploadId) throw new Error("录音分片缺少上传标识");
+  if (data.length === 0) throw new Error("录音分片内容为空");
+  return uploadRecordingChunk(uploadId, mimeType || "audio/webm", index, data, dir);
+}
+
+export async function finalizeRecordingUploadAction(uploadId: string, mimeType: string, totalChunks: number, dir?: string): Promise<string> {
+  if (!uploadId) throw new Error("录音缺少上传标识");
+  if (!Number.isFinite(totalChunks) || totalChunks <= 0) throw new Error("录音分片数量无效");
+  const path = await finalizeRecordingUpload(uploadId, mimeType || "audio/webm", Math.round(totalChunks), dir);
+  if (!path) throw new Error("录音合并没有返回保存路径");
+  return path;
 }
