@@ -203,9 +203,18 @@ func TestRunnerConcurrencyLimit(t *testing.T) {
 	if maxActive.Load() < 2 {
 		t.Fatalf("max concurrency=%d, want 2 (parallelism not used)", maxActive.Load())
 	}
-	counts, err := q.Counts(ctx)
-	if err != nil || counts[StateSucceeded] != total {
-		t.Fatalf("counts=%v err=%v", counts, err)
+	// handler 的 handled.Add(1) 先于 runner 把状态写回 succeeded；直接查一次 Counts 会读到
+	// 「handler 已返回、状态仍为 running」的瞬时态（本机 -count=30 复现）。轮询到全部落定再断言。
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		counts, err := q.Counts(ctx)
+		if err == nil && counts[StateSucceeded] == total {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("counts=%v err=%v", counts, err)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
