@@ -97,6 +97,8 @@
 
 | WP-12 | 自动发布产物验收：`tools/package_workbench_go.sh --out .scratch/release-auto` 本地构建 macOS arm64 DMG（14 MB，ad-hoc 签名校验通过、`hdiutil verify` VALID，SHA-256 归档） | `tools/package_workbench_go.sh`（产物在 `.scratch/` 不入库） | 本地构建日志与 hdiutil verify |
 
+| WP-10（D-01 第二阶段） | Android 练习判分领域逻辑：单选/多选/判断自动判分 + 主观题参考作答与 0-1 自评（≥0.6 掌握），与桌面题库口径一致，JVM 测试 | `apps/android/domain/src/commonMain/kotlin/com/knowflick/app/domain/QuestionGrader.kt` | `apps/android/domain/src/jvmTest/kotlin/com/knowflick/app/domain/QuestionGraderTest.kt` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
