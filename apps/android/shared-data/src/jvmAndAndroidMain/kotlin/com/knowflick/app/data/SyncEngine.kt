@@ -145,6 +145,7 @@ class SyncEngine(
         notes: List<NoteView>,
         now: Long = System.currentTimeMillis(),
         questions: List<PracticeQuestion> = emptyList(),
+        attempts: List<PracticeStore.Attempt> = emptyList(),
     ): Result<PushResult> {
         val snapshot = state.load().getOrElse { return Result.failure(it) }
         val remote = adapter.list().getOrElse { return Result.failure(it) }
@@ -254,6 +255,41 @@ class SyncEngine(
                 payload,
             )?.let { return Result.failure(it) }
         }
+        // 本机作答也推给桌面（FR-SYN-04）：作答是不可变事件，远端 id 由「设备 + 题目 + 作答时间」稳定派生，
+        // 重复推送算出同一个分片名，远端不会多出一份。题目必须在本机题库里（否则是悬空作答）。
+        if (device.isNotBlank()) {
+            val known = questions.map { it.id }.toSet()
+            for (attempt in attempts) {
+                if (attempt.questionId !in known) continue
+                val remoteQuestionId = remoteQuestionIdFor(device, attempt.questionId)
+                val remoteId = remoteAttemptId(device, attempt.questionId, attempt.answeredAt)
+                val entity = snapshot.entities[SyncStateStore.keyOf(KIND_ATTEMPT, remoteId)]
+                if (entity != null && !entity.localDirty) {
+                    skipped++
+                    continue
+                }
+                val payload = SyncShardProtocol.encodeAttempt(
+                    SyncShardProtocol.AttemptEntity(
+                        id = remoteId,
+                        questionId = remoteQuestionId,
+                        mode = "drill",
+                        startedAt = attempt.answeredAt,
+                        durationMs = 0,
+                        responseJson = attempt.responseJson,
+                        correct = attempt.correct,
+                        createdAt = attempt.answeredAt,
+                    ),
+                )
+                enqueue(
+                    KIND_ATTEMPT,
+                    remoteId,
+                    entity?.revision ?: 1L,
+                    entity?.deletedAt,
+                    entity?.baseFingerprint ?: "",
+                    payload,
+                )?.let { return Result.failure(it) }
+            }
+        }
         flush()?.let { return Result.failure(it) }
         return Result.success(PushResult(uploaded, skipped, shards, batches))
     }
@@ -360,6 +396,12 @@ class SyncEngine(
             // 本端只把笔记写进权威库，扩展实体进入只读缓存（未提供缓存时安全跳过），
             // 绝不能把它们的 payload 当笔记写入。
             if (body.kind != "note") {
+                if (body.kind == KIND_ATTEMPT && body.id.startsWith("android-$device-")) {
+                    // 本端推上去的作答：只记回执（桌面侧负责落库），不进只读缓存。
+                    state.rememberShard(name).getOrElse { return Result.failure(it) }
+                    skipped++
+                    continue
+                }
                 if (body.kind == SyncExtrasStore.KIND_QUESTION && isOwnRemoteQuestionId(body.id, device)) {
                     // 本端推上去的题目：只有「本端已对齐过这一版」才跳过；
                     // 桌面后来改过（修订更高或内容不同）时照常进只读缓存，不能把别端的改动悄悄丢掉。
@@ -656,6 +698,21 @@ class SyncEngine(
 
         /** 本机题目推送到桌面时使用的远端 id：带设备前缀，避免与桌面自己的题目 id 撞车。 */
         fun remoteQuestionId(device: String, localId: String): String = "android-$device-$localId"
+
+        /** 作答分片的实体类型（与桌面 SyncKindAttempt 同名）。 */
+        const val KIND_ATTEMPT = "question_attempt"
+
+        /** 本机题目 id → 远端题目 id：从桌面同步回来的题目用桌面原 id，本机自建的带设备前缀。 */
+        fun remoteQuestionIdFor(device: String, localQuestionId: String): String =
+            if (localQuestionId.startsWith(SYNCED_QUESTION_PREFIX)) {
+                localQuestionId.removePrefix(SYNCED_QUESTION_PREFIX)
+            } else {
+                remoteQuestionId(device, localQuestionId)
+            }
+
+        /** 本机作答 → 远端作答 id：由设备、题目与作答时间稳定派生（作答不可变，重推不产生新对象）。 */
+        fun remoteAttemptId(device: String, localQuestionId: String, answeredAt: Long): String =
+            "android-$device-$localQuestionId-$answeredAt"
 
         /** 远端 id 反解回本机题目 id；不是本机推上去的返回 null。 */
         fun localQuestionId(remoteId: String, device: String): String? {
