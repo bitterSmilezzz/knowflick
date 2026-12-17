@@ -22,7 +22,7 @@ const goal = { id: "g1", examName: "中级会计", examDate: 1800000000000, targ
 const baseProps = {
   goals: [] as typeof goal[], selectedGoalId: "", nodes: [], readiness: null, plans: [], candidates: [],
   coverage: {} as Record<string, Record<string, number>>, nodeTitle: "", nodeSubject: "", nodeWeight: "3",
-  coverageNodeId: "", coverageRefKind: "note", coverageRefId: "", coverageState: "learned",
+  coverageNodeId: "", coverageRefKind: "note", coverageRefId: "", coverageState: "learned", refOptions: [] as { id: string; title: string; kind: "note" | "material" | "card" }[],
   examName: "", examDate: "", gap: "", busy: false, error: "", notice: "",
   onSelectGoal: () => {}, onExamNameChange: () => {}, onExamDateChange: () => {}, onGapChange: () => {},
   onCreateGoal: () => {}, onGeneratePlan: () => {}, onFindCandidates: () => {}, onRefresh: () => {},
@@ -70,6 +70,21 @@ describe("备考计划页面", () => {
     expect(html).toContain("确认导入");
     expect(html).toContain("忽略");
     expect(html).toContain("记录学习覆盖");
+    const withOptions = renderToStaticMarkup(
+      <ExamPrepPanel
+        {...baseProps}
+        goals={[goal]}
+        selectedGoalId="g1"
+        nodes={[{ id: "n1", goalId: "g1", parentId: null, subject: "会计", title: "总论", weight: 3, required: true, sourceRef: "", sourceKind: "user", sortOrder: 0, createdAt: 1, updatedAt: 2 }]}
+        refOptions={[
+          { id: "note-1", title: "笔记 · 总论笔记", kind: "note" },
+          { id: "mat-1", title: "素材 · 教材", kind: "material" },
+        ]}
+      />,
+    );
+    expect(withOptions).toContain("选择来源");
+    expect(withOptions).toContain("笔记 · 总论笔记");
+    expect(withOptions).not.toContain("素材 · 教材");
   });
 
   it("动作函数校验并调用桥接", async () => {

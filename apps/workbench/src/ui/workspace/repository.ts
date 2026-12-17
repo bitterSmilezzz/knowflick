@@ -1310,3 +1310,27 @@ export async function toggleFeedSourceAction(source: { id: string; type: string;
   }, dir);
   return next ? `已启用订阅源：${source.title || source.targetUrl}` : `已停用订阅源：${source.title || source.targetUrl}`;
 }
+
+export interface CoverageRefOption {
+  id: string;
+  title: string;
+  kind: "note" | "material" | "card";
+}
+
+export async function loadCoverageRefs(dir?: string): Promise<CoverageRefOption[]> {
+  const target = dir ?? "";
+  const [notesState, materials, cards] = await Promise.all([
+    readNotes(target), dbListMaterials(false, dir, 10000), dbLoadCards(dir, 200),
+  ]);
+  const options: CoverageRefOption[] = [];
+  for (const note of notesState.notes) {
+    if (!note.isDeleted) options.push({ id: note.id, title: `笔记 · ${note.title || "未命名"}`, kind: "note" });
+  }
+  for (const material of materials) {
+    options.push({ id: material.id, title: `素材 · ${material.title || "未命名"}`, kind: "material" });
+  }
+  for (const card of cards) {
+    options.push({ id: card.id, title: `卡片 · ${card.headline || "未命名"}`, kind: "card" });
+  }
+  return options;
+}
