@@ -19,7 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 class SyncEngine(
     private val adapter: WebDavSyncAdapter,
-    private val state: SyncStateStore,
+    private val state: SyncStateSink,
     private val device: String,
     /** 落盘用；应用远端内容时写进本机的权威副本。 */
     private val storage: NoteStorage? = null,
