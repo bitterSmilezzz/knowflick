@@ -14,7 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * 与桌面「应用密码存独立凭据文件」同一口径。这个文件里只有地址与用户名，
  * 丢了可以重填，泄露了也不会直接给出密码。
  */
-class SyncConfigStore(private val baseDir: File) {
+class SyncConfigStore(private val baseDir: File) : SyncConfigSink {
 
     init {
         baseDir.mkdirs()
@@ -34,7 +34,7 @@ class SyncConfigStore(private val baseDir: File) {
     private val file: File get() = File(baseDir, FILE_NAME)
 
     /** 读配置；文件损坏返回失败而不是空配置（空配置会让界面显示「未配置」）。 */
-    fun load(): Result<Config> {
+    override fun load(): Result<Config> {
         if (!file.exists()) return Result.success(Config())
         return try {
             val root = Json.parseToJsonElement(file.readText()) as? JsonObject
@@ -50,7 +50,7 @@ class SyncConfigStore(private val baseDir: File) {
     }
 
     /** 写配置。写失败要报错——「配置没存上」却显示「已保存」比不保存更糟。 */
-    fun save(config: Config): Result<Unit> {
+    override fun save(config: Config): Result<Unit> {
         val payload = buildJsonObject {
             put("baseUrl", JsonPrimitive(config.baseUrl))
             put("username", JsonPrimitive(config.username))
