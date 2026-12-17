@@ -1,7 +1,7 @@
 # 目标完成度审计（对照 2026-12-16 完整方案）
 
 审计时间：2026-12-17（持续更新）· 审计对象：`docs/product/plans/2026-12-16/` 方案的全部 WP
-结论：**未达成全部规划**——D-01..D-08 已由所有者批准（ADR-0046，2026-12-17，全权委托自动化执行）；R0/WP-01 地基、WP-03/04/05/06/07/08/09 的核心闭环（含前端页面、门禁与基准）已落地并推送至 `workbench/plan-2026-12-16`；四场景本地夹具自动验收与 PR #106 已合入 main（main CI 全绿）；WP-10 Android 分阶段恢复已完成契约对齐、判分逻辑、练习界面/持久化与原生会议录音（含本机 APK 构建与 JVM 测试），剩余后续阶段为 SQLite 迁移、系统分享、学习/信息流界面、录音转写接入与同步 v2/E2EE 客户端对等；WP-11/WP-12 专项硬化与最终发布验收仍待推进。未调用 `UpdateGoal complete`。
+结论：**未达成全部规划**——D-01..D-08 已由所有者批准（ADR-0046，2026-12-17，全权委托自动化执行）；R0/WP-01 地基、WP-03/04/05/06/07/08/09 的核心闭环已落地；四场景本地夹具自动验收及阶段性 PR #107–#111 已合入 main（最终 `e11cb7a5`）。WP-10 Android 分阶段恢复已完成契约对齐、判分逻辑、练习界面/持久化、原生会议录音与同步 v2 批量客户端（本机 APK 构建与共享模块 JVM 测试 487 项通过）；WP-11 已完成逐路由无障碍审计、媒体存储故障注入与全量基准入口实测（`KF_FULL_BENCH=1`）。剩余：WP-10 后续阶段（SQLite 存储迁移、系统分享、学习/信息流界面、录音转写接入、同步 E2EE 客户端对等）、WP-11 断电/磁盘满级系统注入、WP-12 真实凭据/真机 Beta 可选验收与正式发布流程，以及次要增强（转写分段跨端策略、真实 AI 输出质量评测集）。未调用 `UpdateGoal complete`。
 
 ## 1. 逐 WP 对照
 
@@ -19,7 +19,7 @@
 | WP-09 同步 v2 | 批量打包/媒体 blob/两端 E2EE | `internal/syncbatch` 契约 + `PushV2/PullV2`（批量打包、兼容旧散装分片、幂等、篡改检测）+ `PushMediaBlobs/PullMediaBlobs`（内容寻址分块、断点续传、损坏检出、不重复上传）+ `RunSyncV2` 服务与 WebDAV 往返测试 + ShardSealer 加密适配器兼容测试 + 学习目标/题库题目/笔记碎片/信息流收藏/产物纳入同步与回填 + 断网重试故障注入测试已落；转写分段跨端策略、Android 对等未做（ADR-0044 暂缓） | 大部分（Go 侧） |
 | WP-10 Android | 录音/分享/练习/同步 v2 | D-01 已批准分阶段恢复；第一阶段完成 Kotlin 同步 v2 批量分片/媒体 blob 契约与 JVM 测试（`SyncBatchProtocol.kt`/`SyncBatchProtocolTest.kt`）；第二阶段完成判分领域逻辑（`QuestionGrader`）、练习本机持久化（`PracticeStore`，损坏失败不覆盖）、共享练习界面 `PracticeScreen`（全部/错题本、作答判分、新建判断题）与 Deck 菜单/ViewModel 接线；第三阶段完成原生会议录音（`RecordingController` MediaRecorder AAC/m4a 开始/暂停/继续/停止与短录音丢弃/退出清理、`RecordingScreen` 权限申请与录音列表/删除、`RECORD_AUDIO` 权限、Deck 菜单「会议录音…」）；第四阶段完成同步 v2 客户端对齐（`batchObjectName`/`isBatchName`/`protocol-v2.json`、`pushV2` 批量打包幂等上传、`pull` 兼容批量包与旧散装分片、`KnowFlickViewModel` 切 `pushV2`、`SyncEngineV2Test` 4 例）；本机 SDK 下 `:app:assembleDebug`、`:app:testDebugUnitTest` 与共享模块 JVM 测试通过；SQLite 存储迁移、系统分享、学习/信息流界面、录音转写接入与同步 E2EE 客户端仍未做 | 部分（第四阶段） |
 | WP-11 性能/稳定性/安全硬化 | 基准门禁/故障注入/安全/可访问性 | 跟随仓库既有门禁；新增同步 v2/媒体分块断网故障注入与重试幂等测试、提示词防编造/令牌不泄漏/路径校验安全测试、媒体存储写入/重命名/元数据失败注入测试（元数据插入失败回收孤儿文件）；可访问性逐路由自动审计（`tools/a11y_audit.js` 并入 taste gate，覆盖 26 条路由）；全量基准入口 `KF_FULL_BENCH=1` 与向量 p95 断言；WAL 写入强杀/双开与回滚探针由 go 门禁覆盖；断电/磁盘满级系统注入未做 | 部分 |
-| WP-12 发布/文档/验收 | 发布清单/文档同步/Beta 验收 | IMPLEMENTATION-STATUS/POC-RESULTS/GOAL-AUDIT/AUTOMATED-ACCEPTANCE 已建；本地自动构建 macOS arm64 DMG（14 MB，ad-hoc 签名、hdiutil verify VALID）；真实外部凭据/真机 Beta 与正式 PR 合入/发布未做 | 部分 |
+| WP-12 发布/文档/验收 | 发布清单/文档同步/Beta 验收 | IMPLEMENTATION-STATUS/POC-RESULTS/GOAL-AUDIT/AUTOMATED-ACCEPTANCE 已建；阶段性 PR #106–#111 已合入 main（线性历史，最终 `e11cb7a5`）；本地自动构建 macOS arm64 DMG（14 MB，ad-hoc 签名、hdiutil verify VALID）；真实外部凭据/真机 Beta、版本号/发布说明与正式发布流程未做 | 部分 |
 
 ## 2. 已实际执行并通过的门禁
 
@@ -29,21 +29,21 @@
 - 无障碍审计：`taste_usability_gate.mjs` 新增 `tools/a11y_audit.js` 逐路由检查（26 条路由全部通过）；本地已修复 2 处缺口并复跑通过
 - 媒体存储故障注入：`go test -race ./internal/blobstore` 通过；元数据写入失败时回收孤儿文件
 - 文档守卫：`check_doc_paths.py`、`check_doc_ui_phrases.py`、`check_doc_consistency.py`、`check_doc_tool_paths.py`、`check_adr_status_claims.py` 均 exit=0
-- PR #106 已合入 main（`ea0d2347`），main CI 的 Workbench/Android/Desktop/文档一致性全部通过（Android 首次 Maven 429 后重跑通过）；未跟踪的 `.qoder/repowiki/` 与 `spark-output/` 是工作区外工具产物，未纳入提交。
-- Android 本机（D-01 第二阶段，分支 `android/stage2-practice`）：`JAVA_HOME=/opt/homebrew/opt/openjdk@17`、`ANDROID_HOME=/Users/fangshoufanji/Library/Android/sdk` 下 `:app:compileDebugKotlin` 通过；`./gradlew :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test` 通过（新增 `PracticeStoreTest`、`PracticeScreenTest`）。
-- Android 本机（D-01 第三阶段，分支 `android/stage3-recording`）：同环境 `:app:assembleDebug`、`:app:testDebugUnitTest` 与 `:domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test` 通过（新增原生录音控制器/屏幕）。
+- 阶段性 PR 已全部合入 main：`#106`（四场景自动验收/基础闭环）、`#107`（Android 判分+练习界面/持久化）、`#108`（无障碍逐路由审计+两处标签修复）、`#109`（媒体存储故障注入+孤儿文件清理+全量基准入口/向量 p95 断言）、`#110`（Android 原生会议录音）、`#111`（Android 同步 v2 批量客户端）；各 PR 必需门禁（Android build / 文档 / Workbench / 浏览器冒烟）通过（个别 Android CI 的 Robolectric/Maven 制品拉取瞬态失败经重跑通过）。未跟踪的 `.qoder/repowiki/` 与 `spark-output/` 是工作区外工具产物，未纳入提交。
+- Android 本机（JDK 17 `/opt/homebrew/opt/openjdk@17` + SDK `/Users/fangshoufanji/Library/Android/sdk`）：`:app:assembleDebug`、`:app:testDebugUnitTest` 与共享四模块 `jvmTest` **487 项**通过（新增 `QuestionGraderTest`、`PracticeStoreTest`、`PracticeScreenTest`、`SyncEngineV2Test`）。
+- 全量基准入口：`KF_FULL_BENCH=1 ./tools/run_benchmarks.sh` 实测通过（FTS 1 万笔记/10 万切片 p95 37ms/20.6ms；向量 10 万×1536 建索引 46.76s、查询 p95 18.13ms、召回@10=1.000；阈值断言生效），详见 `POC-RESULTS.md`。
 
 ## 3. 仍缺的显式需求（按优先级）
 
 1. **外部验收自动化（按所有者委托改造）**：已新增四场景本地夹具自动验收 `TestFourScenarioAutomatedAcceptance` 与 `AUTOMATED-ACCEPTANCE.md`；真实凭据/真机保留为可选项。
 2. **WP-10 Android 分阶段恢复（D-01 已批准）**：契约 parity、练习界面/持久化、原生会议录音、同步 v2 批量客户端已落；剩余 SQLite 迁移、系统分享、学习/信息流界面、录音转写接入与同步 E2EE 对等。
-3. **WP-11 专项硬化**：可访问性逐路由自动审计（26 条路由）、媒体存储写失败故障注入、全量基准入口（`KF_FULL_BENCH=1`，含 FTS/向量阈值断言）已落；断电/磁盘满级系统注入仍待补。
-4. **WP-12 发布验收**：PR 审查与合入、自动 Beta 清单、发布说明与安装包自动构建验收。
+3. **WP-11 专项硬化**：可访问性逐路由自动审计（26 条路由）、媒体存储写失败故障注入、全量基准入口（`KF_FULL_BENCH=1`，已实测通过，含 FTS/向量阈值断言）已落；断电/磁盘满级系统注入与真实嵌入分布校准仍待补。
+4. **WP-12 发布验收**：阶段性 PR 已合入 main；剩余真实凭据/真机 Beta 可选验收、版本号/发布说明与正式发布流程、安装包最终构建校验。
 5. 次要增强：转写分段跨端同步策略、真实 AI 输出质量评测集（本地可复跑）。
 
 ## 4. 建议的下一轮顺序
 
-1. 为四场景补一组本地夹具驱动的端到端自动验收（httptest 模型端点/X API/WebDAV、合成 3h 音频）；
-2. 按 D-01 推进 Android 分阶段恢复（契约 parity → 只读/练习 → 录音/同步）；
-3. 推进 WP-11/WP-12 自动化硬化与发布验收（PR、CI、安装包构建）；
-4. 完成后跑完整门禁（含 19 套浏览器冒烟）与提交/推送。
+1. WP-10 后续阶段：Android 本地存储迁 SQLite、系统分享/学习/信息流界面、录音转写接入、同步 E2EE 客户端对等；
+2. WP-11：断电/磁盘满级系统故障注入（VM/可注入文件系统）与真实嵌入分布下向量/FTS 基准校准；
+3. WP-12：真实凭据/真机可选验收、版本号/发布说明与最终安装包构建校验；
+4. 完成后跑完整门禁（含 19 套浏览器冒烟）并核对 main CI 全绿后再评估目标完成。

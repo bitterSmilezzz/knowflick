@@ -91,6 +91,7 @@
 
 1. D-01..D-08 已由所有者批准（[ADR-0046](../../../adr/0046-four-scenario-decisions.md)），需要人工的条件尽量改为自动测试/本地夹具。
 2. R0 的 PoC 与基准已归档到 [POC-RESULTS.md](POC-RESULTS.md)；实施进展见 [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md)，剩余阻塞见 [GOAL-COMPLETION-AUDIT.md](GOAL-COMPLETION-AUDIT.md)。
+3. 2026-12-17 已合入 main（PR #106–#111）：四场景本地自动验收、Android 契约/练习/原生录音/同步 v2 批量客户端、逐路由无障碍审计、媒体存储故障注入与全量基准入口（`KF_FULL_BENCH=1`）；仍缺项见 [GOAL-COMPLETION-AUDIT.md](GOAL-COMPLETION-AUDIT.md) §3。
 
 ## 9. 变更记录
 
