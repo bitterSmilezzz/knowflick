@@ -15,7 +15,7 @@ import kotlinx.serialization.json.buildJsonObject
  * 由桌面同步推送后，在这里保留一份用于只读查看。只存最新修订（同 kind+id 高修订覆盖低修订），
  * 文件损坏返回失败而不是当成空列表。
  */
-class SyncExtrasStore(private val baseDir: File) {
+class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
 
     data class Item(
         val kind: String,
@@ -30,7 +30,7 @@ class SyncExtrasStore(private val baseDir: File) {
     private val file: File get() = File(baseDir, FILE_NAME)
 
     @Synchronized
-    fun load(): Result<List<Item>> {
+    override fun load(): Result<List<Item>> {
         if (!file.exists()) return Result.success(emptyList())
         return try {
             val root = Json.parseToJsonElement(file.readText()) as? JsonObject
@@ -94,13 +94,13 @@ class SyncExtrasStore(private val baseDir: File) {
 
     /** 写入/更新一条扩展实体；低修订不覆盖高修订。返回更新后的列表。 */
     @Synchronized
-    fun upsert(kind: String, id: String, rawJson: String, revision: Long, updatedAt: Long): Result<List<Item>> {
+    override fun upsert(kind: String, id: String, rawJson: String, revision: Long, updatedAt: Long): Result<List<Item>> {
         val current = load().getOrElse { return Result.failure(it) }
         val existing = current.firstOrNull { it.kind == kind && it.id == id }
         if (existing != null && existing.revision > revision) {
             return Result.success(current)
         }
-        val display = displayOf(kind, rawJson)
+        val display = describe(kind, rawJson)
         val updated = current.filterNot { it.kind == kind && it.id == id } + Item(
             kind = kind,
             id = id,
@@ -118,17 +118,18 @@ class SyncExtrasStore(private val baseDir: File) {
     private fun text(obj: JsonObject, key: String): String? =
         (obj[key] as? JsonPrimitive)?.content
 
-    private fun field(rawJson: String, key: String): String {
-        val obj = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return ""
-        return text(obj, key) ?: ""
-    }
+    companion object {
+        private fun field(rawJson: String, key: String): String {
+            val obj = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return ""
+            return (obj[key] as? JsonPrimitive)?.content ?: ""
+        }
 
-    private fun preview(value: String, limit: Int = 120): String {
+        private fun preview(value: String, limit: Int = 120): String {
         val single = value.replace(Regex("\\s+"), " ").trim()
         return if (single.length > limit) single.take(limit) + "…" else single
     }
 
-    private fun displayOf(kind: String, rawJson: String): Pair<String, String> = when (kind) {
+        fun describe(kind: String, rawJson: String): Pair<String, String> = when (kind) {
         KIND_QUESTION -> {
             val stem = field(rawJson, "stem").ifBlank { "题目" }
             val type = field(rawJson, "type")
@@ -166,7 +167,7 @@ class SyncExtrasStore(private val baseDir: File) {
         else -> "扩展内容" to ""
     }
 
-    private fun typeLabel(type: String): String = when (type) {
+        private fun typeLabel(type: String): String = when (type) {
         "single" -> "单选题"
         "multi" -> "多选题"
         "judge" -> "判断题"
@@ -174,7 +175,6 @@ class SyncExtrasStore(private val baseDir: File) {
         else -> type
     }
 
-    companion object {
     /** 展开详情文本（只读展示用）：按实体类型从 payload 中提取有用字段。 */
     fun detailText(kind: String, rawJson: String): String {
         val obj = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
