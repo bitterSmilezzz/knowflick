@@ -779,7 +779,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
      * 合进 cards.json 会让两边的写入互相牵制。
      */
     private val noteStorage = com.knowflick.app.data.NoteStorage(File(application.filesDir, "store"))
-    private val noteOfflineOutbox = com.knowflick.app.data.NoteOfflineOutbox(File(application.filesDir, "store"))
+    private val noteOfflineOutbox = com.knowflick.app.data.SqliteNoteOfflineOutbox(application, File(application.filesDir, "store"))
     var noteReachability: NoteReachability = NoteReachability.AlwaysOnline
 
     /** 同步配置（WebDAV 地址与账号）；密码进凭据存储，不进这里。 */

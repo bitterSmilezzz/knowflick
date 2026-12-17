@@ -16,7 +16,7 @@ import kotlinx.serialization.json.buildJsonArray
  * 若把它们都当成「0 篇待回传」，用户会以为改动已经回传完毕——
  * 这正是 [NoteStorage] 那条「损坏只报错不写入」的同一口径。
  */
-class NoteOfflineOutbox(private val baseDir: File) {
+class NoteOfflineOutbox(private val baseDir: File) : NoteOutboxSink {
 
     init {
         baseDir.mkdirs()
@@ -26,7 +26,7 @@ class NoteOfflineOutbox(private val baseDir: File) {
 
     /** 读失败（损坏、无权限）时返回错误；空集合只代表「确实没有待回传」。 */
     @Synchronized
-    fun pendingIds(): Result<List<String>> {
+    override fun pendingIds(): Result<List<String>> {
         if (!file.exists()) return Result.success(emptyList())
         return try {
             val parsed = Json.parseToJsonElement(file.readText())
@@ -45,18 +45,18 @@ class NoteOfflineOutbox(private val baseDir: File) {
 
     /** 计数；读不出来时返回 -1，界面据此显示错误而不是「0」。 */
     @Synchronized
-    fun countOrError(): Int = pendingIds().fold(onSuccess = { it.size }, onFailure = { -1 })
+    override fun countOrError(): Int = pendingIds().fold(onSuccess = { it.size }, onFailure = { -1 })
 
     /** 标记一篇笔记待回传。返回是否真的落盘（写失败要让保存路径知道）。 */
     @Synchronized
-    fun markDirty(noteId: String): Boolean {
+    override fun markDirty(noteId: String): Boolean {
         if (noteId.isBlank()) return true
         val existing = pendingIds().getOrNull() ?: return false
         return writeIds(existing.toSet() + noteId)
     }
 
     @Synchronized
-    fun clear(): Boolean {
+    override fun clear(): Boolean {
         if (!file.exists()) return true
         return file.delete()
     }
