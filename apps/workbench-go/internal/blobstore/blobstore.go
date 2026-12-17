@@ -136,6 +136,10 @@ func (s *Store) Put(ctx context.Context, kind, mime string, data []byte, now int
 		`INSERT INTO media_blobs (sha256, size_bytes, mime, kind, ref_count, created_at, last_verified_at)
 		 VALUES (?,?,?,?,0,?,0)`,
 		sha, int64(len(data)), strings.TrimSpace(mime), strings.TrimSpace(kind), now); err != nil {
+		// 元数据写入失败时回收刚落盘的字节，避免留下无主媒体文件占空间。
+		if path, pathErr := s.Path(sha); pathErr == nil {
+			_ = os.Remove(path)
+		}
 		return Blob{}, false, err
 	}
 	return Blob{

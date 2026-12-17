@@ -12,6 +12,7 @@
 | 四场景本地闭环 | `cd apps/workbench-go && go test ./internal/library -run TestFourScenarioAutomatedAcceptance -v` | httptest 模拟 OpenAI 兼容端点与 RSS 源，跑通会议纪要/选区 AI、权威候选确认导入、信息流过滤→收藏→提升碎片、同步 v2 往返 |
 | 同步 v2/媒体 blob/加密/故障注入 | `cd apps/workbench-go && go test ./internal/library -run 'TestSyncV2|TestRunSyncV2' -v` | 真实本地 WebDAV httptest、批量打包、断点续传、断网重试幂等、ShardSealer 加密 |
 | X API 连接器夹具 | `cd apps/workbench-go && go test ./internal/feeds -v` | 分页/增量/限流/错误分类/令牌不泄漏（官方响应夹具，无需真实 token） |
+| 媒体存储原子性故障注入 | `cd apps/workbench-go && go test ./internal/blobstore -v` | 临时路径不可写/目标被占导致 rename 失败/元数据写入失败时不留孤儿文件与元数据；元数据存在但文件缺失时补写自愈且不改创建时间 |
 | 3h 音频分片转码实测 | 见 `POC-RESULTS.md` P-03：`KF_POC_MEDIA_DIR=<生成的源目录> go test ./internal/mediapipe -run TestPocMedia -v` | ffmpeg 合成 3h 音频→18 片→ffprobe 校验总时长；不依赖真实麦克风 |
 | 10 万切片×1536 维向量基准 | `KF_POC_VECTOR=1 go test ./internal/vectorindex -run TestPocVectorIndex100k1536 -v` | 建索引耗时/查询 p95/召回@10 |
 | 1 万笔记×10 万切片 FTS 基准 | `KF_POC_FTS=1 go test ./internal/library -run TestPocFullTextSearch10kNotes100kChunks -v` | 笔记搜索与分块搜索 p95（目标 ≤300ms） |
