@@ -60,6 +60,7 @@
 | WP-08 | 备考计划页增加大纲节点列表/覆盖统计/添加节点；题库练习页增加导师回答展示（读产物库 tutor_answer） | `apps/workbench/src/ui/workspace/ExamPrepView.tsx`、`PracticeView.tsx`、`repository.ts` | `ExamPrepView.test.tsx`、`PracticeView.test.tsx` |
 | WP-11 | 同步 v2 断网故障注入测试：批量上传失败不确认、重试幂等且不重复对象；媒体分块中断后断点续传并完整可拉取 | `apps/workbench-go/internal/library/sync_v2_failure_test.go` | `TestSyncV2PushRetryAfterUploadFailureIsIdempotent` |
 | WP-11 | 媒体存储故障注入与孤儿文件清理：写入/重命名/元数据失败注入测试；元数据插入失败时回收刚落盘字节，避免无主媒体文件占空间；缺文件时同内容补写自愈且保留元数据 | `apps/workbench-go/internal/blobstore/blobstore.go`、`blobstore_test.go` | `go test ./internal/blobstore -v` |
+| WP-11 | 磁盘满故障注入：SQLite `PRAGMA max_page_count` 注入真实 `SQLITE_FULL`（写入失败回滚、已有数据保留、quick_check 通过、解除上限后可继续写并重开正常）；备份包写入器中途 ENOSPC 时错误传播（不吞不 panic） | `apps/workbench-go/internal/library/disk_full_test.go`、`internal/archive/disk_full_test.go` | `go test ./internal/library -run TestSQLiteFullKeepsLibraryConsistent`、`go test ./internal/archive -run TestWriteSystemBackupV4PropagatesDiskFull` |
 | WP-11 | 全尺寸基准入口与阈值断言：`run_benchmarks.sh` 新增 `KF_FULL_BENCH=1` 追加 FTS 1 万笔记/10 万切片与向量 10 万×1536 维场景基准；向量基准补 NFR-PERF-05 p95 ≤300ms 断言 | `tools/run_benchmarks.sh`、`apps/workbench-go/internal/vectorindex/poc_test.go` | `KF_FULL_BENCH=1 ./tools/run_benchmarks.sh` |
 
 | WP-08 | 模考逐题作答与主观题自评：进入模考、逐题输入、客观题生成判分 JSON、主观题 0-1 自评、提交回执得分；纯函数构造提交契约 | `apps/workbench/src/domain/practice.ts`、`ui/workspace/PracticeView.tsx`、`repository.ts` | `domain/practice.test.ts`、`PracticeView.test.tsx` |
