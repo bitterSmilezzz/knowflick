@@ -1431,6 +1431,80 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         applyStudyScope(com.knowflick.app.domain.StudyScope.None)
     }
 
+    private val practiceStore = com.knowflick.app.data.PracticeStore(File(application.filesDir, "store"))
+    var practiceSnapshot by mutableStateOf(com.knowflick.app.data.PracticeStore.Snapshot())
+        private set
+    var practiceNotice by mutableStateOf<String?>(null)
+        private set
+    private var practiceLoaded = false
+    private var practiceLoadFailed = false
+
+    /** 进入题库练习时读一次本机题库；损坏文件只报错，不用空表覆盖。 */
+    fun loadPractice() {
+        if (practiceLoaded) return
+        practiceLoaded = true
+        practiceStore.load().fold(
+            onSuccess = {
+                practiceSnapshot = it
+                practiceLoadFailed = false
+                practiceNotice = null
+            },
+            onFailure = {
+                practiceLoadFailed = true
+                practiceNotice = it.message ?: com.knowflick.app.data.PracticeStore.CORRUPT_MESSAGE
+            },
+        )
+    }
+
+    fun createJudgeQuestion(stem: String, correct: Boolean): Boolean {
+        loadPractice()
+        if (practiceLoadFailed) return false
+        val result = practiceStore.addQuestion(
+            snapshot = practiceSnapshot,
+            type = com.knowflick.app.domain.QuestionType.JUDGE,
+            stem = stem,
+            answer = com.knowflick.app.domain.PracticeAnswer(bool = correct),
+        )
+        return result.fold(
+            onSuccess = { (updated, _) ->
+                practiceSnapshot = updated
+                practiceNotice = null
+                true
+            },
+            onFailure = { error ->
+                practiceNotice = error.message ?: com.knowflick.app.data.PracticeStore.WRITE_MESSAGE
+                false
+            },
+        )
+    }
+
+    fun submitPracticeAnswer(
+        question: com.knowflick.app.domain.PracticeQuestion,
+        raw: String,
+        selfScore: Double?,
+    ): com.knowflick.app.domain.GradeResult? {
+        loadPractice()
+        if (practiceLoadFailed) return null
+        val result = practiceStore.recordAttempt(
+            snapshot = practiceSnapshot,
+            questionId = question.id,
+            raw = raw,
+            selfScore = selfScore,
+            answeredAt = System.currentTimeMillis(),
+        )
+        return result.fold(
+            onSuccess = { (updated, graded) ->
+                practiceSnapshot = updated
+                practiceNotice = null
+                graded
+            },
+            onFailure = { error ->
+                practiceNotice = error.message ?: com.knowflick.app.data.PracticeStore.WRITE_MESSAGE
+                null
+            },
+        )
+    }
+
     /** 仅触发重组（用于播放状态等非持久化状态变化） */
     fun bump() {
         version++

@@ -1,0 +1,162 @@
+package com.knowflick.app.data
+
+import com.knowflick.app.domain.PracticeAnswer
+import com.knowflick.app.domain.QuestionType
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PracticeStoreTest {
+
+    private fun tempDir(): File = File.createTempFile("practice-store", "").apply { delete(); mkdirs() }
+
+    @Test
+    fun emptyStoreLoadsEmptySnapshot() {
+        val store = PracticeStore(tempDir())
+        val snapshot = store.load().getOrThrow()
+        assertTrue(snapshot.questions.isEmpty())
+        assertTrue(snapshot.attempts.isEmpty())
+        assertTrue(snapshot.wrongIds.isEmpty())
+    }
+
+    @Test
+    fun addQuestionAssignsIdsAndPersistsAllTypes() {
+        val dir = tempDir()
+        val store = PracticeStore(dir)
+        val base = PracticeStore.Snapshot()
+
+        val (s1, judge) = store.addQuestion(
+            base, QuestionType.JUDGE, " 水的沸点是 100℃ ",
+            answer = PracticeAnswer(bool = true),
+        ).getOrThrow()
+        assertEquals("q-1", judge.id)
+        assertEquals("水的沸点是 100℃", judge.stem)
+        assertEquals(true, judge.answer.bool)
+
+        val (s2, single) = store.addQuestion(
+            s1, QuestionType.SINGLE, "单选",
+            options = listOf("A. 甲", "B. 乙"),
+            answer = PracticeAnswer(keys = listOf("b")),
+        ).getOrThrow()
+        assertEquals("q-2", single.id)
+        assertEquals(listOf("B"), single.answer.keys)
+
+        val (s3, multi) = store.addQuestion(
+            s2, QuestionType.MULTI, "多选",
+            options = listOf("A. 甲", "B. 乙", "C. 丙"),
+            answer = PracticeAnswer(keys = listOf("c", "a")),
+        ).getOrThrow()
+        assertEquals("q-3", multi.id)
+
+        val (s4, case) = store.addQuestion(
+            s3, QuestionType.CASE, "主观题",
+            answer = PracticeAnswer(reference = " 采分点 "),
+        ).getOrThrow()
+        assertEquals("q-4", case.id)
+        assertEquals("采分点", case.answer.reference)
+
+        val reloaded = PracticeStore(dir).load().getOrThrow()
+        assertEquals(listOf("q-1", "q-2", "q-3", "q-4"), reloaded.questions.map { it.id })
+        assertEquals(QuestionType.MULTI, reloaded.questions[2].type)
+        assertEquals(s4.questions, reloaded.questions)
+    }
+
+    @Test
+    fun addQuestionRejectsInvalidInput() {
+        val store = PracticeStore(tempDir())
+        assertTrue(store.addQuestion(PracticeStore.Snapshot(), QuestionType.JUDGE, "  ").isFailure)
+        assertTrue(store.addQuestion(PracticeStore.Snapshot(), QuestionType.JUDGE, "判断").isFailure)
+        assertTrue(
+            store.addQuestion(
+                PracticeStore.Snapshot(), QuestionType.SINGLE, "单选",
+                options = listOf("A. 甲"),
+                answer = PracticeAnswer(keys = listOf("A")),
+            ).isFailure,
+        )
+        assertTrue(
+            store.addQuestion(
+                PracticeStore.Snapshot(), QuestionType.SINGLE, "单选",
+                options = listOf("A. 甲", "B. 乙"),
+                answer = PracticeAnswer(),
+            ).isFailure,
+        )
+        assertTrue(store.load().getOrThrow().questions.isEmpty())
+    }
+
+    @Test
+    fun recordAttemptGradesAndTracksWrongBook() {
+        val dir = tempDir()
+        val store = PracticeStore(dir)
+        val (s1, judge) = store.addQuestion(
+            PracticeStore.Snapshot(), QuestionType.JUDGE, "判断",
+            answer = PracticeAnswer(bool = true),
+        ).getOrThrow()
+
+        val (s2, wrong) = store.recordAttempt(s1, judge.id, "错", answeredAt = 100L).getOrThrow()
+        assertFalse(wrong.correct)
+        assertEquals(setOf(judge.id), s2.wrongIds)
+        assertEquals(1, s2.attemptsFor(judge.id))
+        assertEquals(0, s2.correctCountFor(judge.id))
+
+        val (s3, right) = store.recordAttempt(s2, judge.id, "正确", answeredAt = 200L).getOrThrow()
+        assertTrue(right.correct)
+        assertEquals("最近一次答对后应移出错题本", emptySet<String>(), s3.wrongIds)
+        assertEquals(2, s3.attemptsFor(judge.id))
+        assertEquals(1, s3.correctCountFor(judge.id))
+
+        val (s4, _) = store.recordAttempt(s3, judge.id, "错", answeredAt = 300L).getOrThrow()
+        assertEquals(setOf(judge.id), s4.wrongIds)
+
+        val reloaded = PracticeStore(dir).load().getOrThrow()
+        assertEquals(3, reloaded.attempts.size)
+        assertEquals(setOf(judge.id), reloaded.wrongIds)
+        assertEquals(300L, reloaded.attempts.last().answeredAt)
+    }
+
+    @Test
+    fun recordAttemptStoresSelfScoreAndRejectsUnknownQuestion() {
+        val store = PracticeStore(tempDir())
+        val (s1, case) = store.addQuestion(
+            PracticeStore.Snapshot(), QuestionType.CASE, "主观题",
+            answer = PracticeAnswer(reference = "要点"),
+        ).getOrThrow()
+        val (s2, graded) = store.recordAttempt(s1, case.id, "我的回答", selfScore = 1.5, answeredAt = 9L).getOrThrow()
+        assertTrue(graded.correct)
+        assertEquals(1.0, s2.attempts.last().selfScore)
+        assertTrue(s2.attempts.last().correct)
+
+        assertTrue(store.recordAttempt(s2, "q-999", "x", answeredAt = 10L).isFailure)
+    }
+
+    @Test
+    fun corruptFileFailsInsteadOfLookingEmpty() {
+        val dir = tempDir()
+        File(dir, PracticeStore.FILE_NAME).writeText("{not-json")
+        val result = PracticeStore(dir).load()
+        assertTrue(result.isFailure)
+        assertEquals(PracticeStore.CORRUPT_MESSAGE, result.exceptionOrNull()?.message)
+
+        val badType = File(dir, PracticeStore.FILE_NAME)
+        badType.writeText("{\"questions\":[{\"id\":\"q-1\",\"type\":\"essay\",\"stem\":\"x\"}]}")
+        assertTrue(PracticeStore(dir).load().isFailure)
+    }
+
+    @Test
+    fun saveOverwritesExistingFileAtomically() {
+        val dir = tempDir()
+        val store = PracticeStore(dir)
+        val (s1, _) = store.addQuestion(
+            PracticeStore.Snapshot(), QuestionType.JUDGE, "第一版",
+            answer = PracticeAnswer(bool = false),
+        ).getOrThrow()
+        val (s2, _) = store.addQuestion(s1, QuestionType.JUDGE, "第二版", answer = PracticeAnswer(bool = true)).getOrThrow()
+        store.save(s2).getOrThrow()
+        val reloaded = PracticeStore(dir).load().getOrThrow()
+        assertEquals(2, reloaded.questions.size)
+        assertEquals("第二版", reloaded.questions.last().stem)
+        assertEquals(false, reloaded.questions.first().answer.bool)
+        assertFalse(File(dir, PracticeStore.FILE_NAME + ".tmp").exists())
+    }
+}
