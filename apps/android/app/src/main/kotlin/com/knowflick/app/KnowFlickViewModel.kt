@@ -783,7 +783,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     var noteReachability: NoteReachability = NoteReachability.AlwaysOnline
 
     /** 同步配置（WebDAV 地址与账号）；密码进凭据存储，不进这里。 */
-    private val syncConfigStore = com.knowflick.app.data.SyncConfigStore(File(application.filesDir, "store"))
+    private val syncConfigStore = com.knowflick.app.data.SqliteSyncConfigStore(application, File(application.filesDir, "store"))
     private val syncStateStore = com.knowflick.app.data.SqliteSyncStateStore(application, File(application.filesDir, "store"))
     private val syncExtrasStore = com.knowflick.app.data.SqliteSyncExtrasStore(application, File(application.filesDir, "store"))
 
