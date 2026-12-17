@@ -153,6 +153,14 @@ class RecordingController(private val context: Context) {
             ?: emptyList()
     }
 
+    fun readRecording(name: String): ByteArray? {
+        if (name.contains('/') || name.contains('\\') || !name.endsWith(".m4a")) return null
+        val dir = File(context.filesDir, DIR_NAME)
+        val target = File(dir, name)
+        if (!target.isFile) return null
+        return runCatching { target.readBytes() }.getOrNull()
+    }
+
     fun deleteRecording(name: String): Boolean {
         if (name.contains('/') || name.contains('\\') || !name.endsWith(".m4a")) return false
         val dir = File(context.filesDir, DIR_NAME)
