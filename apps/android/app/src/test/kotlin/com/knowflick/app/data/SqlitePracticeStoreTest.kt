@@ -74,10 +74,16 @@ class SqlitePracticeStoreTest {
             assertEquals(1, updated.attemptsFor("sync-q-9"))
             assertTrue(store.updateQuestion(remote.copy(id = "sync-q-404")).isFailure)
 
+            // 外部（同步）作答：不可变事件，同题同时刻不重复追加。
+            val synced = PracticeStore.Attempt("sync-q-9", "{\"bool\":true}", true, null, 900)
+            assertEquals(2, store.importAttempt(synced).getOrThrow().attemptsFor("sync-q-9"))
+            assertEquals(2, store.importAttempt(synced).getOrThrow().attemptsFor("sync-q-9"))
+            assertTrue(store.importAttempt(synced.copy(questionId = " ")).isFailure)
+
             // 重新打开实例共享同一 SQLite 文件。
             val reopened = SqlitePracticeStore(context, File(context.cacheDir, "empty-legacy")).load().getOrThrow()
             assertEquals(3, reopened.questions.size)
-            assertEquals(4, reopened.attempts.size)
+            assertEquals(5, reopened.attempts.size)
         } finally {
             context.deleteDatabase(SqlitePracticeStore.DB_NAME)
         }

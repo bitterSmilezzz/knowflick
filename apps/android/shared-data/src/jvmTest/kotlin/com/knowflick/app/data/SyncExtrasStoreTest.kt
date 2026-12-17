@@ -51,6 +51,39 @@ class SyncExtrasStoreTest {
     }
 
     @Test
+    fun attemptItemsParseIntoLocalAttempts() {
+        val store = SyncExtrasStore(tempDir())
+        store.upsert(
+            SyncExtrasStore.KIND_ATTEMPT,
+            "android-device-a-q-1-1234",
+            "{\"id\":\"android-device-a-q-1-1234\",\"questionId\":\"android-device-a-q-1\",\"mode\":\"drill\"," +
+                "\"startedAt\":1234,\"durationMs\":0,\"responseJson\":\"{\\\"bool\\\":true}\",\"correct\":true,\"createdAt\":1234}",
+            revision = 1,
+            updatedAt = 1234,
+        ).getOrThrow()
+        val item = store.load().getOrThrow().single()
+        assertTrue(SyncExtrasStore.isSupported(SyncExtrasStore.KIND_ATTEMPT))
+        assertEquals("作答记录", SyncExtrasStore.kindLabel(SyncExtrasStore.KIND_ATTEMPT))
+        assertEquals("作答 · android-device-a-q-1", item.title)
+        assertEquals("答对", item.summary)
+        assertTrue(SyncExtrasStore.detailText(item.kind, item.rawJson).contains("结果：答对"))
+
+        val attempt = SyncExtrasStore.toPracticeAttempt(item)!!
+        assertEquals("android-device-a-q-1", attempt.questionId)
+        assertEquals(1234L, attempt.answeredAt)
+        assertTrue(attempt.correct)
+        assertEquals("{\"bool\":true}", attempt.responseJson)
+
+        // 非作答、缺题目标识、无效时间都不给。
+        assertEquals(null, SyncExtrasStore.toPracticeAttempt(item.copy(kind = SyncExtrasStore.KIND_QUESTION)))
+        assertEquals(null, SyncExtrasStore.toPracticeAttempt(item.copy(rawJson = "{\"id\":\"a\"}")))
+        assertEquals(
+            null,
+            SyncExtrasStore.toPracticeAttempt(item.copy(rawJson = "{\"questionId\":\"q\",\"createdAt\":0}")),
+        )
+    }
+
+    @Test
     fun olderRevisionDoesNotOverwriteNewerOne() {
         val dir = tempDir()
         val store = SyncExtrasStore(dir)

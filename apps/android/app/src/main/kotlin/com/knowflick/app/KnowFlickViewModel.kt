@@ -1532,6 +1532,20 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         if (practiceLoadFailed) return
         loadSyncExtras()
         val imported = syncExtras.filter { it.kind == com.knowflick.app.data.SyncExtrasStore.KIND_QUESTION }
+        // 桌面推来的作答：题目标识按来源还原后并入本机作答记录（不可变事件，重复导入不追加）。
+        val attemptItems = syncExtras.filter { it.kind == com.knowflick.app.data.SyncExtrasStore.KIND_ATTEMPT }
+        for (item in attemptItems) {
+            val attempt = com.knowflick.app.data.SyncExtrasStore.toPracticeAttempt(item) ?: continue
+            val localQuestionId = com.knowflick.app.data.SyncEngine.localQuestionId(attempt.questionId, syncConfig.deviceId)
+                ?: ("sync-" + attempt.questionId)
+            if (practiceSnapshot.questions.none { it.id == localQuestionId }) continue
+            practiceStore.importAttempt(attempt.copy(questionId = localQuestionId)).fold(
+                onSuccess = { practiceSnapshot = it },
+                onFailure = { error ->
+                    practiceNotice = error.message ?: com.knowflick.app.data.PracticeStore.WRITE_MESSAGE
+                },
+            )
+        }
         for (item in imported) {
             val question = com.knowflick.app.data.SyncExtrasStore.toPracticeQuestion(item) ?: continue
             // 本机推上去、又被桌面改过的题目：映射回本地 id 覆盖内容（作答记录保留），

@@ -26,4 +26,6 @@ interface PracticeSink {
     fun importQuestion(question: PracticeQuestion): Result<PracticeStore.Snapshot>
     /** 覆盖已有题目的内容（id 必须已存在）；作答记录原样保留。 */
     fun updateQuestion(question: PracticeQuestion): Result<PracticeStore.Snapshot>
+    /** 导入外部（如桌面同步）作答：不可变事件，同题同时刻的作答视为同一条，不重复追加。 */
+    fun importAttempt(attempt: PracticeStore.Attempt): Result<PracticeStore.Snapshot>
 }

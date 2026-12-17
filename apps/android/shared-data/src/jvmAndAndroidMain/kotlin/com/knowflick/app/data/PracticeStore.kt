@@ -238,6 +238,21 @@ class PracticeStore(private val baseDir: File) : PracticeSink {
         return Result.success(updated)
     }
 
+    @Synchronized
+    override fun importAttempt(attempt: Attempt): Result<Snapshot> {
+        if (attempt.questionId.isBlank()) {
+            return Result.failure(IllegalArgumentException("作答缺少题目标识"))
+        }
+        val snapshot = load().getOrElse { return Result.failure(it) }
+        if (snapshot.attempts.any { it.questionId == attempt.questionId && it.answeredAt == attempt.answeredAt }) {
+            return Result.success(snapshot)
+        }
+        val updated = snapshot.copy(attempts = snapshot.attempts + attempt)
+        val saved = save(updated)
+        if (saved.isFailure) return Result.failure(saved.exceptionOrNull() ?: IllegalStateException(WRITE_MESSAGE))
+        return Result.success(updated)
+    }
+
     private fun longOf(element: JsonElement?): Long? {
         val primitive = element as? JsonPrimitive ?: return null
         return primitive.content.toLongOrNull()

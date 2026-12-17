@@ -123,6 +123,27 @@ class PracticeStoreTest {
     }
 
     @Test
+    fun importAttemptIsImmutableAndSkipsDuplicates() {
+        val store = PracticeStore(tempDir())
+        val (withQuestion, question) = store.addQuestion(
+            PracticeStore.Snapshot(), QuestionType.JUDGE, "判断题",
+            answer = PracticeAnswer(bool = true),
+        ).getOrThrow()
+        val remote = PracticeStore.Attempt(question.id, "{\"bool\":true}", true, null, 1234)
+        val imported = store.importAttempt(remote).getOrThrow()
+        assertEquals(1, imported.attempts.size)
+        // 同题同时刻视为同一条事件，不重复追加。
+        val again = store.importAttempt(remote).getOrThrow()
+        assertEquals(1, again.attempts.size)
+        // 不同时刻是另一条事件。
+        val second = store.importAttempt(remote.copy(answeredAt = 5678, correct = false)).getOrThrow()
+        assertEquals(2, second.attempts.size)
+        assertEquals(setOf(question.id), second.wrongIds)
+        assertTrue(store.importAttempt(remote.copy(questionId = " ")).isFailure)
+        assertEquals(2, store.load().getOrThrow().attempts.size)
+    }
+
+    @Test
     fun addQuestionRejectsInvalidInput() {
         val store = PracticeStore(tempDir())
         assertTrue(store.addQuestion(PracticeStore.Snapshot(), QuestionType.JUDGE, "  ").isFailure)
