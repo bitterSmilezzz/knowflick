@@ -291,6 +291,11 @@ func (l *Library) PullV2(ctx context.Context, adapter syncback.Adapter, now int6
 			return result, fmt.Errorf("同步分片 %s 的内容与文件名不一致", shard.name)
 		}
 		applied, conflict, applyErr := l.applyShard(ctx, shard.name, body, now, ensureSnapshot)
+		if errors.Is(applyErr, errShardDeferred) {
+			// 依赖未到齐：跳过这一份，等依赖同步过来后的下一轮再应用。
+			result.Skipped++
+			continue
+		}
 		if applyErr != nil {
 			return result, applyErr
 		}

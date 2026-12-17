@@ -33,7 +33,15 @@ func (l *Library) SaveQuestionAttempt(ctx context.Context, in questions.AttemptI
 	if !l.writable {
 		return questions.Attempt{}, ErrReadOnly
 	}
-	return questions.SaveAttempt(ctx, l.db, in, now)
+	saved, err := questions.SaveAttempt(ctx, l.db, in, now)
+	if err != nil {
+		return saved, err
+	}
+	// 作答是学习数据的一部分（FR-SYN-04）：推同步状态，否则另一端永远看不到这次作答。
+	if _, syncErr := l.TouchSyncState(ctx, SyncKindAttempt, saved.ID, now); syncErr != nil {
+		return saved, syncErr
+	}
+	return saved, nil
 }
 
 func (l *Library) ListQuestionAttempts(ctx context.Context, questionID string, limit int) ([]questions.Attempt, error) {

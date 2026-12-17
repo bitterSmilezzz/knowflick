@@ -101,6 +101,7 @@
 
 | WP-12 | 四场景自动化验收：本地 httptest 模型端点 + RSS 源驱动会议（转写→纪要→选区 AI）、学习（权威候选→确认导入）、信息流（过滤→收藏→提升碎片）、同步 v2 往返闭环；自动验收入口文档 | `apps/workbench-go/internal/library/scenario_acceptance_test.go`、`AUTOMATED-ACCEPTANCE.md` | `go test ./internal/library -run TestFourScenarioAutomatedAcceptance -v` |
 
+| WP-09 | 作答事件跨端同步（FR-SYN-04）：新增 `SyncKindAttempt`（`question_attempt`）实体，作答写入推进同步状态、回填纳入 `BackfillSyncState`、apply 侧不可变追加（同 id 跳过）；题目尚未同步到时返回 `errShardDeferred`（不写库、不记回执、不让整批拉取失败），下一轮题目到齐后再落库；v1/v2 拉取都跳过延后分片 | `apps/workbench-go/internal/library/sync_new_entities.go`、`sync_engine.go`、`sync_shard_state.go`、`sync_v2.go`、`questions_api.go` | `TestSyncV2CarriesQuestionAttempts`、`TestPullV2DefersAttemptUntilQuestionArrives` |
 | WP-10（D-01 第一阶段） | Android 跨端契约对齐：Kotlin 实现同步 v2 批量分片（zip + manifest 校验）与媒体 blob 清单/分块重组（与 Go 同字段格式与校验口径），JVM 单元测试覆盖往返/篡改/非法路径 | `apps/android/shared-data/src/jvmAndAndroidMain/kotlin/com/knowflick/app/data/SyncBatchProtocol.kt` | `apps/android/shared-data/src/jvmTest/kotlin/com/knowflick/app/data/SyncBatchProtocolTest.kt` |
 
 | WP-12 | 自动发布产物验收：`tools/package_workbench_go.sh --out .scratch/release-auto` 本地构建 macOS arm64 DMG（14 MB，ad-hoc 签名校验通过、`hdiutil verify` VALID，SHA-256 归档） | `tools/package_workbench_go.sh`（产物在 `.scratch/` 不入库） | 本地构建日志与 hdiutil verify |
