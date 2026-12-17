@@ -146,9 +146,21 @@ jobs:
               ./gradlew --console=plain $TASKS
             fi
           }
+          # Robolectric 在测试运行期从 Maven Central 取 android-all-instrumented；共享 runner
+          # 偶发拉取失败（Failed to fetch maven artifact...），并非代码问题。日志命中该瞬态
+          # 错误时清掉本轮测试结果并重试一次；真实失败不重试。
           if run_tasks 2>&1 | tee "$LOG"; then
             rm -f "$LOG"
             exit 0
+          fi
+          if grep -q "Failed to fetch maven artifact" "$LOG"; then
+            echo "::warning::Robolectric 制品拉取瞬态失败，清测试结果后重试一次" >&2
+            rm -rf app/build/test-results/testDebugUnitTest
+            : > "$LOG"
+            if run_tasks 2>&1 | tee "$LOG"; then
+              rm -f "$LOG"
+              exit 0
+            fi
           fi
           echo "::error::Android 单元测试或 Lint 失败；最后 20 行如下" >&2
           tail -20 "$LOG" | while IFS= read -r line; do
