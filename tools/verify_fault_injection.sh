@@ -7,6 +7,6 @@ cd "${ROOT}/apps/workbench-go"
 echo "== 媒体存储写失败 / 重命名失败 / 元数据失败 / 缺文件自愈 =="
 go test ./internal/blobstore -run '^TestPut' -v
 echo "== SQLite SQLITE_FULL（max_page_count）与同步 v2 故障重试 =="
-go test ./internal/library -run 'TestSQLiteFullKeepsLibraryConsistent|TestSyncV2' -v
+go test ./internal/library -run 'TestSQLiteFullKeepsLibraryConsistent|TestRejectsMissingAndUnrelatedLibraries|TestSyncV2' -v
 echo "== 备份包写入 ENOSPC 错误传播 =="
 go test ./internal/archive -run TestWriteSystemBackupV4PropagatesDiskFull -v
