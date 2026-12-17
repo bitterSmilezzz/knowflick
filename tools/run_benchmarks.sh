@@ -7,6 +7,8 @@
 #
 # 用法：tools/run_benchmarks.sh
 #   BENCHTIME 可选，默认 200x（固定轮数，不是自适应；跨机器比较要写清轮数）
+#   KF_FULL_BENCH=1 可选，追加全尺寸场景基准（NFR-PERF-04 1 万笔记/10 万切片 FTS
+#   与 NFR-PERF-05 10 万切片×1536 维向量索引；约 1–2 分钟、峰值约 1 GB 内存）
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,3 +20,12 @@ go test -run XXX -bench "BenchmarkUpsertNote|BenchmarkFilterNotes|BenchmarkSearc
 
 echo
 echo "规模：每项先造 1,000 篇笔记（benchNoteCount）；数字超过基线 2 倍要先查原因再下结论。"
+
+if [ "${KF_FULL_BENCH:-0}" = "1" ]; then
+  echo
+  echo "== 全尺寸场景基准：FTS 1 万笔记 / 10 万切片（NFR-PERF-04） =="
+  KF_POC_FTS=1 go test -count=1 -timeout 10m ./internal/library/ -run '^TestPocFullTextSearch10kNotes100kChunks$' -v
+  echo
+  echo "== 全尺寸场景基准：向量 10 万切片 × 1536 维（NFR-PERF-05） =="
+  KF_POC_VECTOR=1 go test -count=1 -timeout 10m ./internal/vectorindex/ -run '^TestPocVectorIndex100k1536$' -v
+fi

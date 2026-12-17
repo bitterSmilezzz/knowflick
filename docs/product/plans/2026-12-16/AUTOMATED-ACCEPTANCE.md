@@ -14,8 +14,9 @@
 | X API 连接器夹具 | `cd apps/workbench-go && go test ./internal/feeds -v` | 分页/增量/限流/错误分类/令牌不泄漏（官方响应夹具，无需真实 token） |
 | 媒体存储原子性故障注入 | `cd apps/workbench-go && go test ./internal/blobstore -v` | 临时路径不可写/目标被占导致 rename 失败/元数据写入失败时不留孤儿文件与元数据；元数据存在但文件缺失时补写自愈且不改创建时间 |
 | 3h 音频分片转码实测 | 见 `POC-RESULTS.md` P-03：`KF_POC_MEDIA_DIR=<生成的源目录> go test ./internal/mediapipe -run TestPocMedia -v` | ffmpeg 合成 3h 音频→18 片→ffprobe 校验总时长；不依赖真实麦克风 |
-| 10 万切片×1536 维向量基准 | `KF_POC_VECTOR=1 go test ./internal/vectorindex -run TestPocVectorIndex100k1536 -v` | 建索引耗时/查询 p95/召回@10 |
+| 10 万切片×1536 维向量基准 | `KF_POC_VECTOR=1 go test ./internal/vectorindex -run TestPocVectorIndex100k1536 -v` | 建索引耗时/查询 p95（断言 ≤300ms）/召回@10（断言 ≥0.9） |
 | 1 万笔记×10 万切片 FTS 基准 | `KF_POC_FTS=1 go test ./internal/library -run TestPocFullTextSearch10kNotes100kChunks -v` | 笔记搜索与分块搜索 p95（目标 ≤300ms） |
+| 全尺寸基准一键入口 | `KF_FULL_BENCH=1 ./tools/run_benchmarks.sh` | 数据层基准 + 上述 FTS 与向量全尺寸场景（断言 NFR-PERF-04/05 阈值） |
 | 浏览器 19 套冒烟 | `./tools/verify_workbench.sh`（本机 all 分片）或单独启动 Vite 后逐一运行 `tools/*_smoke.mjs` | 真实浏览器交互（Playwright/agent-browser 本机） |
 | 无障碍逐路由自动审计 | 启动 Vite 后运行 `node tools/taste_usability_gate.mjs`（内含 `tools/a11y_audit.js`） | 逐条侧栏路由检查可访问名称/表单标签/图片 alt/重复 id/正 tabindex/aria-hidden 可聚焦/role=button 可键盘聚焦；覆盖 26 条路由 |
 | macOS arm64 安装包自动构建 | `./tools/package_workbench_go.sh --out .scratch/release-auto` + `hdiutil verify <dmg>` | 自动构建 DMG（ad-hoc 签名+codesign 校验）、校验 DMG 校验和；产物 14 MB |
