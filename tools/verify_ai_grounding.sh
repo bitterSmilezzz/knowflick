@@ -5,4 +5,4 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT}/apps/workbench-go"
 go test ./internal/learning -run TestUnsupportedTutorCitationsEvalSet -v
-go test ./internal/library -run TestGenerateTutorAnswerBlocksFabricatedCitations -v
+go test ./internal/library -run 'TestGenerateTutorAnswerBlocksFabricatedCitations|TestGenerateTutorAnswerPersistsArtifact' -v

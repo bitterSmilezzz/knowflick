@@ -1,7 +1,7 @@
 # 目标完成度审计（对照 2026-12-16 完整方案）
 
 审计时间：2026-12-17（持续更新）· 审计对象：`docs/product/plans/2026-12-16/` 方案的全部 WP
-结论：**未达成全部规划**——D-01..D-08 已由所有者批准（ADR-0046，2026-12-17，全权委托自动化执行）；R0/WP-01 地基、WP-03/04/05/06/07/08/09 的核心闭环已落地；阶段性 PR #106–#116 已合入 main（`7fd97a94`）。WP-10 Android 分阶段恢复已完成契约对齐、判分逻辑、练习界面/持久化、原生会议录音/分享/转写接入、同步 v2 批量客户端与同步 E2EE（共享模块 JVM 测试 496 项通过、`:app:assembleDebug` 通过）；WP-11 已完成逐路由无障碍审计、媒体存储/备份/数据库磁盘写失败故障注入与全量基准入口实测（`KF_FULL_BENCH=1`）；WP-12 已补发布验收清单与自动安装包/DMG 校验。剩余：WP-10 后续阶段（Android SQLite 存储迁移、学习/信息流界面）、WP-11 真实整机断电/文件系统损坏级注入与真实嵌入分布校准、WP-12 真实凭据/真机 Beta 可选验收、版本号/发布说明与正式发布流程，以及次要增强（真实 AI 输出质量评测集的真实模型可选验收；引用依据评测夹具已落）。未调用 `UpdateGoal complete`。
+结论：**未达成全部规划**——D-01..D-08 已由所有者批准（ADR-0046，2026-12-17，全权委托自动化执行）；R0/WP-01 地基、WP-03/04/05/06/07/08/09 的核心闭环已落地；阶段性 PR #106–#120 已合入 main（`9048c14e`）。WP-10 Android 分阶段恢复已完成契约对齐、判分逻辑、练习界面/持久化、原生会议录音/分享/转写接入、同步 v2 批量客户端（含 E2EE 容器、非 note 扩展实体安全跳过，共享模块 JVM 测试 496 项通过、`:app:assembleDebug` 通过）；WP-11 已完成逐路由无障碍审计、媒体存储/备份/数据库磁盘写失败故障注入（含一键回归）与全量基准入口实测（`KF_FULL_BENCH=1`）；WP-12 已补发布验收清单与自动安装包/DMG 校验；WP-09 已补转写分段跨端同步（最新 rev 按 note+sourceRef）；WP-08 已补导师引用依据校验与本地评测夹具。剩余：WP-10 后续阶段（Android SQLite 存储迁移、学习/信息流界面）、WP-11 真实整机断电/文件系统损坏级注入与真实嵌入分布校准、WP-12 真实凭据/真机 Beta 可选验收、版本号/发布说明与正式发布流程，以及真实 AI 输出质量评测集的真实模型可选验收（引用依据夹具已本地可复跑）。未调用 `UpdateGoal complete`。
 
 ## 1. 逐 WP 对照
 
@@ -29,7 +29,7 @@
 - 无障碍审计：`taste_usability_gate.mjs` 新增 `tools/a11y_audit.js` 逐路由检查（26 条路由全部通过）；本地已修复 2 处缺口并复跑通过
 - 媒体存储故障注入：`go test -race ./internal/blobstore` 通过；元数据写入失败时回收孤儿文件
 - 文档守卫：`check_doc_paths.py`、`check_doc_ui_phrases.py`、`check_doc_consistency.py`、`check_doc_tool_paths.py`、`check_adr_status_claims.py` 均 exit=0
-- 阶段性 PR 已全部合入 main：`#106`（四场景自动验收/基础闭环）、`#107`（Android 判分+练习界面/持久化）、`#108`（无障碍逐路由审计+两处标签修复）、`#109`（媒体存储故障注入+孤儿文件清理+全量基准入口/向量 p95 断言）、`#110`（Android 原生会议录音）、`#111`（Android 同步 v2 批量客户端）、`#112`（审计/基准文档刷新）、`#113`（Android 同步 E2EE 客户端）、`#114`（Android 录音系统分享）、`#115`（Android 录音转写接入）、`#116`（SQLite FULL/备份 ENOSPC 故障注入与一键回归脚本）；各 PR 必需门禁（Android build / 文档 / Workbench / 浏览器冒烟）通过（个别 Android CI 的 Robolectric/Maven 制品拉取瞬态失败经重跑通过）。未跟踪的 `.qoder/repowiki/` 与 `spark-output/` 是工作区外工具产物，未纳入提交。
+- 阶段性 PR 已全部合入 main：`#106`（四场景自动验收/基础闭环）、`#107`（Android 判分+练习界面/持久化）、`#108`（无障碍逐路由审计+两处标签修复）、`#109`（媒体存储故障注入+孤儿文件清理+全量基准入口/向量 p95 断言）、`#110`（Android 原生会议录音）、`#111`（Android 同步 v2 批量客户端）、`#112`（审计/基准文档刷新）、`#113`（Android 同步 E2EE 客户端）、`#114`（Android 录音系统分享）、`#115`（Android 录音转写接入）、`#116`（SQLite FULL/备份 ENOSPC 故障注入与一键回归脚本）、`#117`（关闭同步加密入口+发布验收清单与审计刷新）、`#118`（转写分段跨端同步策略与同步契约回归脚本）、`#119`（Android 拉取安全跳过非 note 扩展实体+文档刷新）、`#120`（导师引用依据校验与本地评测夹具）；各 PR 必需门禁（Android build / 文档 / Workbench / 浏览器冒烟）通过（个别 Android CI 的 Robolectric/Maven 制品拉取瞬态失败经重跑通过）。未跟踪的 `.qoder/repowiki/` 与 `spark-output/` 是工作区外工具产物，未纳入提交。
 - Android 本机（JDK 17 `/opt/homebrew/opt/openjdk@17` + SDK `/Users/fangshoufanji/Library/Android/sdk`）：`:app:assembleDebug`、`:app:testDebugUnitTest` 与共享四模块 `jvmTest` **496 项**通过（新增 `QuestionGraderTest`、`PracticeStoreTest`、`PracticeScreenTest`、`SyncEngineV2Test`、`SyncE2eeTest`、`AiServiceTranscribeTest`）。
 - 故障注入一键回归：`./tools/verify_fault_injection.sh` 通过（媒体存储写失败、SQLite SQLITE_FULL、备份 ENOSPC、同步 v2 断网重试）。
 - 全量基准入口：`KF_FULL_BENCH=1 ./tools/run_benchmarks.sh` 实测通过（FTS 1 万笔记/10 万切片 p95 37ms/20.6ms；向量 10 万×1536 建索引 46.76s、查询 p95 18.13ms、召回@10=1.000；阈值断言生效），详见 `POC-RESULTS.md`。
