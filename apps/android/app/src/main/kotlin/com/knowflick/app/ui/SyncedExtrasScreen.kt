@@ -27,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +53,13 @@ fun SyncedExtrasScreen(
 ) {
     PlatformBackHandler { onExit() }
     var expandedKey by remember { mutableStateOf<String?>(null) }
+    var filterKind by rememberSaveable { mutableStateOf<String?>(null) }
+    val kindsPresent = remember(items) {
+        items.map { it.kind }.distinct().sortedBy { kindOrder(it) }
+    }
+    val filtered = remember(items, filterKind) {
+        if (filterKind == null) items else items.filter { it.kind == filterKind }
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -113,12 +122,37 @@ fun SyncedExtrasScreen(
                     )
                 }
             } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChipBadge("全部 ${items.size}", selected = filterKind == null) {
+                        filterKind = null
+                        expandedKey = null
+                    }
+                    for (kind in kindsPresent) {
+                        val count = items.count { it.kind == kind }
+                        FilterChipBadge("${SyncExtrasStore.kindLabel(kind)} $count", selected = filterKind == kind) {
+                            filterKind = if (filterKind == kind) null else kind
+                            expandedKey = null
+                        }
+                    }
+                }
                 Text(
-                    "共 ${items.size} 条 · 按最新修订显示",
+                    "共 ${filtered.size} 条 · 按最新修订显示",
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
                     fontSize = 11.sp,
                 )
-                for (item in items.sortedWith(compareByDescending<SyncExtrasStore.Item> { it.updatedAt }.thenBy { it.kind }.thenBy { it.id })) {
+                if (filtered.isEmpty()) {
+                    Text(
+                        "该类型暂无内容",
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+                for (item in filtered.sortedWith(compareByDescending<SyncExtrasStore.Item> { it.updatedAt }.thenBy { it.kind }.thenBy { it.id })) {
                     val rowKey = item.kind + "/" + item.id
                     val expanded = expandedKey == rowKey
                     Column(
@@ -197,5 +231,37 @@ fun SyncedExtrasScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+
+private fun kindOrder(kind: String): Int = when (kind) {
+    SyncExtrasStore.KIND_QUESTION -> 0
+    SyncExtrasStore.KIND_FEED_SAVED -> 1
+    SyncExtrasStore.KIND_LEARNING_GOAL -> 2
+    SyncExtrasStore.KIND_ARTIFACT -> 3
+    SyncExtrasStore.KIND_NOTE_FRAGMENT -> 4
+    SyncExtrasStore.KIND_TRANSCRIPT -> 5
+    else -> 9
+}
+
+@Composable
+private fun FilterChipBadge(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.onBackground
+                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    ) {
+        Text(
+            label,
+            color = if (selected) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        )
     }
 }
