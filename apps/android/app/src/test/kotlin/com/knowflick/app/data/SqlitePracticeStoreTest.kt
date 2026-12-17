@@ -52,10 +52,26 @@ class SqlitePracticeStoreTest {
             // 不存在的题目失败。
             assertTrue(store.recordAttempt(withQuestion, "q-999", "x", answeredAt = 40).isFailure)
 
+            // 外部（同步）题目按给定 id 导入，重复导入跳过且不覆盖已有作答。
+            val remote = com.knowflick.app.domain.PracticeQuestion(
+                id = "sync-q-9",
+                type = QuestionType.JUDGE,
+                stem = "同步判断题",
+                answer = PracticeAnswer(bool = false),
+            )
+            val imported = store.importQuestion(remote).getOrThrow()
+            assertEquals(3, imported.questions.size)
+            assertEquals("同步判断题", imported.questions.last().stem)
+            assertTrue(store.importQuestion(remote).getOrThrow().questions.size == 3)
+            val (_, wrongOnRemote) = store.recordAttempt(imported, "sync-q-9", "对", answeredAt = 35).getOrThrow()
+            assertFalse(wrongOnRemote.correct)
+            store.importQuestion(remote).getOrThrow()
+            assertEquals(1, store.load().getOrThrow().attemptsFor("sync-q-9"))
+
             // 重新打开实例共享同一 SQLite 文件。
             val reopened = SqlitePracticeStore(context, File(context.cacheDir, "empty-legacy")).load().getOrThrow()
-            assertEquals(2, reopened.questions.size)
-            assertEquals(3, reopened.attempts.size)
+            assertEquals(3, reopened.questions.size)
+            assertEquals(4, reopened.attempts.size)
         } finally {
             context.deleteDatabase(SqlitePracticeStore.DB_NAME)
         }

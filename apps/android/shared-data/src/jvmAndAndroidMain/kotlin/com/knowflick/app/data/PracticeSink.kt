@@ -22,4 +22,6 @@ interface PracticeSink {
         selfScore: Double? = null,
         answeredAt: Long,
     ): Result<Pair<PracticeStore.Snapshot, GradeResult>>
+    /** 导入外部（如桌面同步）题目：保留给定 id，已存在则跳过；不覆盖已有作答记录。 */
+    fun importQuestion(question: PracticeQuestion): Result<PracticeStore.Snapshot>
 }
