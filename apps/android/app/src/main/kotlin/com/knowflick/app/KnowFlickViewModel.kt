@@ -1018,6 +1018,22 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
+     * 把一段录音发往用户自配的 OpenAI 兼容端点转写（`/audio/transcriptions`）。
+     * 返回转写文本；失败原因按中文提示交给界面展示。
+     */
+    suspend fun transcribeRecording(name: String, audio: ByteArray): Result<String> {
+        val current = settings
+        if (!current.isConfigured) {
+            return Result.failure(IllegalStateException("请先在 AI 服务设置里配置端点与模型"))
+        }
+        return try {
+            Result.success(aiService.transcribeAudio(current, currentApiKey(), name, audio))
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException(error.message ?: "录音转写失败"))
+        }
+    }
+
+    /**
      * 重读待处理冲突。
      *
      * 读失败时把原因带出去而不是留空列表：空列表会被界面显示成「没有冲突」，

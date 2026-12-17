@@ -15,6 +15,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -66,6 +67,60 @@ class AiService internal constructor(
             if (!response.isSuccessful) {
                 throw AiError.HttpStatus(response.code, errorMessage(response.body?.string().orEmpty()))
             }
+        }
+    }
+
+    /**
+     * 会议录音转写（OpenAI 兼容 `/audio/transcriptions`，仅发往用户自配端点）。
+     *
+     * 返回服务端 JSON 的 `text` 字段（去首尾空白）；响应缺字段或为空时明确报错，不返回空串冒充成功。
+     */
+    suspend fun transcribeAudio(
+        settings: AiSettings,
+        apiKey: String,
+        fileName: String,
+        audio: ByteArray,
+        model: String = DEFAULT_TRANSCRIPTION_MODEL,
+    ): String {
+        val key = apiKey.trim()
+        val needsKey = requiresKey(settings.baseURL)
+        if (needsKey && key.isEmpty()) throw AiError.MissingKey()
+        if (settings.baseURL.isBlank()) throw AiError.BadRequest("baseURL 为空")
+        if (audio.isEmpty()) throw AiError.BadRequest("录音内容为空")
+        if (model.isBlank()) throw AiError.BadRequest("转写模型为空")
+        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "recording.m4a" }
+        val mediaType = when (safeName.substringAfterLast('.', "").lowercase()) {
+            "mp3" -> "audio/mpeg"
+            "wav" -> "audio/wav"
+            "m4a", "mp4" -> "audio/mp4"
+            "ogg", "opus" -> "audio/ogg"
+            "webm" -> "audio/webm"
+            else -> "application/octet-stream"
+        }.toMediaTypeOrNull()
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", safeName, audio.toRequestBody(mediaType))
+            .addFormDataPart("model", model)
+            .addFormDataPart("response_format", "json")
+            .build()
+        val request = Request.Builder()
+            .url(transcriptionURL(settings.baseURL))
+            .post(body)
+            .header("User-Agent", userAgent())
+            .apply { if (needsKey && key.isNotEmpty()) header("Authorization", "Bearer $key") }
+            .build()
+        return client.executeCancellable(request) { response ->
+            if (!response.isSuccessful) {
+                throw AiError.HttpStatus(response.code, errorMessage(response.body?.string().orEmpty()))
+            }
+            val raw = response.body?.string().orEmpty()
+            val text = runCatching {
+                val obj = Json.parseToJsonElement(raw).jsonObjectSafe()
+                obj["text"]?.primitiveContent()
+            }.getOrNull()?.trim()
+                ?: throw AiError.Parse("转写响应缺少 text 字段")
+            if (text.isEmpty()) throw AiError.Parse("转写结果为空")
+            text
         }
     }
 
@@ -440,6 +495,9 @@ class AiService internal constructor(
         /** 仅用于连通性探测的兜底模型（生成路径不使用） */
         private const val PROBE_MODEL = "gpt-4o-mini"
 
+        /** 录音转写的默认模型（OpenAI 兼容端点）；调用方也可显式传其它模型名。 */
+        const val DEFAULT_TRANSCRIPTION_MODEL = "whisper-1"
+
         /** 保留服务商自定义 API 前缀，只有裸域名才补 /v1（与 macOS 口径一致） */
         fun completionURL(baseURL: String): URL {
             val raw = baseURL.trim()
@@ -450,6 +508,21 @@ class AiService internal constructor(
             while (path.endsWith("/")) path = path.dropLast(1)
             if (!path.endsWith("/chat/completions")) {
                 path += if (path.isEmpty()) "/v1/chat/completions" else "/chat/completions"
+            }
+            return URL(url.protocol, url.host, url.port, path)
+        }
+
+        /** 转写接口 URL：保留服务商自定义前缀，裸域名补 /v1；容忍误填的 chat/completions 后缀。 */
+        fun transcriptionURL(baseURL: String): URL {
+            val raw = baseURL.trim()
+            val url = runCatching { URL(raw) }.getOrNull()
+                ?: throw AiError.BadRequest("请输入有效的 HTTP(S) API Base URL")
+            if (url.protocol !in listOf("https", "http")) throw AiError.BadRequest("请输入有效的 HTTP(S) API Base URL")
+            var path = url.path ?: ""
+            while (path.endsWith("/")) path = path.dropLast(1)
+            if (path.endsWith("/chat/completions")) path = path.removeSuffix("/chat/completions")
+            if (!path.endsWith("/audio/transcriptions")) {
+                path += if (path.isEmpty()) "/v1/audio/transcriptions" else "/audio/transcriptions"
             }
             return URL(url.protocol, url.host, url.port, path)
         }
