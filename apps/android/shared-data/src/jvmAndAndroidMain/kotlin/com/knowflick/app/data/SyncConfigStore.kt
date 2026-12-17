@@ -77,5 +77,8 @@ class SyncConfigStore(private val baseDir: File) {
 
         /** 密码在凭据存储里的账号名。与桌面 WebDAV 凭据分开，不与别的凭据混用。 */
         const val PASSWORD_ACCOUNT = "sync-webdav-password"
+
+        /** 同步加密口令在凭据存储里的账号名（独立保存，不落配置、不进导出）。 */
+        const val PASSPHRASE_ACCOUNT = "sync-e2ee-passphrase"
     }
 }

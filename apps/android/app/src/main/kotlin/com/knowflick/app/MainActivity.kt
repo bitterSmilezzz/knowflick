@@ -707,9 +707,10 @@ class MainActivity : ComponentActivity() {
                                     username = viewModel.syncConfig.username,
                                     notice = viewModel.syncNotice,
                                     busy = viewModel.syncBusy,
-                                    onSaveConfig = { url, user, password ->
+                                    encryptionEnabled = viewModel.syncEncryptionEnabled,
+                                    onSaveConfig = { url, user, password, passphrase ->
                                         lifecycleScope.launch {
-                                            viewModel.saveSyncConfig(url, user, password)?.let {
+                                            viewModel.saveSyncConfig(url, user, password, passphrase)?.let {
                                                 viewModel.recordSyncFailure(it)
                                             }
                                         }

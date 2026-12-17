@@ -47,7 +47,7 @@
 
 - 实现：`apps/workbench-go/internal/library/sync_v2.go`（`PushV2` 把多个分片确定性打包为 `batch-<摘要>.zip` 上传、远端已有分片跳过、协议标记 `protocol-v2.json`；`PullV2` 同时兼容旧散装分片与批量包，逐条做摘要/结构/冲突校验；重放幂等）、`sync_blob.go`（`PushMediaBlobs` 内容寻址分块上传、已有块跳过、全部块就绪后最后上传清单；`PullMediaBlobs` 按清单分块下载、重组校验后写入 blobstore；缺块/篡改/总大小不符明确失败）、服务入口 `RunSyncV2`（真实 WebDAV 往返测试）。
 - 验证：`go test ./internal/library -run TestSyncV2` 与 `go test . -run TestRunSyncV2` 全部通过；覆盖批量包重放幂等、旧客户端仍可读散装分片、损坏包/篡改/错误口令报错、断点续传只补缺块、重复推送零重传、加密适配器（ShardSealer）下批量包与媒体分块都不含明文。
-- 未做：Android/Kotlin 侧 E2EE 与同步 v2 客户端对等（ADR-0044 暂缓，需 D-01）；真实外部对象存储验收。
+- Android/Kotlin 侧对等（D-01）：已完成同步 v2 批量分片推送/拉取与 E2EE 容器（Argon2id+AES-256-GCM，跨端夹具由 Go `TestDecryptAndroidE2EEVector` 与 Kotlin `SyncE2eeTest` 双向验证）；真实外部对象存储验收仍未做。
 
 ## P-05 外部连接器
 

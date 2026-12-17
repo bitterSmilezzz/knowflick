@@ -108,6 +108,8 @@
 
 | WP-10（D-01 第四阶段·同步 v2 客户端） | Android 同步 v2 客户端对齐：`SyncBatchProtocol` 新增 `protocol-v2.json` 标记、`batchObjectName`/`isBatchName`（与 Go 同公式，黄金向量钉住）；`SyncEngine.pushV2` 把脏分片打成 `batch-<digest>.zip` 上传（幂等重试、无脏不推、确认基线）；`pull` 兼容解包批量包与旧散装分片（无效条目/损坏包明确失败、重复分片去重）；`KnowFlickViewModel` 同步切到 `pushV2`；新增 `SyncEngineV2Test` 4 例；本机共享模块 JVM 测试与 `:app:compileDebugKotlin` 通过；端到端加密（E2EE）客户端对等未做 | `apps/android/shared-data/.../SyncBatchProtocol.kt`、`SyncEngine.kt`、`app/.../KnowFlickViewModel.kt` | `SyncEngineV2Test.kt`、`SyncEngineTest.kt` |
 
+| WP-10（D-01 第五阶段·同步 E2EE 客户端） | Android 同步 E2EE 对等：`SyncE2ee` 实现与 Go `internal/e2ee` 同容器格式（`KFENC` 头、Argon2id t=3/m=64MiB/p=4、AES-256-GCM、v1 历史解密兼容、会话级 Sealer/Decrypter 缓存与 v2 限制）；`SyncEngine` 增加 `passphrase`，上传前加密、下载解密、非容器旧明文透传；`SyncConfigStore`/`KnowFlickViewModel`/`NoteSyncPanel` 增加加密口令凭据（独立 Keystore 账号、不落配置）与界面状态提示；跨端夹具 `sync-e2ee-vectors.json`（Go/Kotlin/legacy 三方向）与 Go `TestDecryptAndroidE2EEVector` 互验；新增 `SyncE2eeTest` 与加密同步测试；`:app:assembleDebug`、共享模块 JVM 测试通过 | `apps/android/shared-data/.../SyncE2ee.kt`、`SyncEngine.kt`、`shared-ui/.../NoteSyncPanel.kt`、`app/.../KnowFlickViewModel.kt`、`apps/workbench-go/internal/e2ee/e2ee_android_parity_test.go` | `SyncE2eeTest.kt`、`SyncEngineV2Test.kt`、`TestDecryptAndroidE2EEVector` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
@@ -118,7 +120,7 @@
 
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：系统级故障注入与全量基准门禁（逐路由无障碍自动审计已落）；
-- WP-10：Android 后续阶段——SQLite 存储迁移、系统分享/学习/信息流界面、录音转写接入与同步 E2EE 客户端对等；
+- WP-10：Android 后续阶段——SQLite 存储迁移、系统分享/学习/信息流界面、录音转写接入；
 - WP-11/WP-12：全面硬化、基准、发布验收与外部真实服务验收。
 
 ## 说明

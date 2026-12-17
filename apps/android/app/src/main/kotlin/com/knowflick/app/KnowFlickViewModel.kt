@@ -809,6 +809,10 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     var syncConfig by mutableStateOf(com.knowflick.app.data.SyncConfigStore.Config())
         private set
 
+    /** 是否已保存同步加密口令（界面据此显示「通道已开启端到端加密」）。 */
+    var syncEncryptionEnabled by mutableStateOf(false)
+        private set
+
     /** 同步回执：上一次同步做了什么。null = 还没同步过。 */
     var syncNotice by mutableStateOf<String?>(null)
         private set
@@ -927,6 +931,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
             onSuccess = { syncConfig = it },
             onFailure = { syncNotice = it.message ?: "读取同步配置失败" },
         )
+        syncEncryptionEnabled = credentials.read(com.knowflick.app.data.SyncConfigStore.PASSPHRASE_ACCOUNT)?.isNotEmpty() == true
     }
 
     /**
@@ -934,7 +939,12 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
      *
      * 返回 null 表示成功，否则是可展示的失败原因。
      */
-    suspend fun saveSyncConfig(baseUrl: String, username: String, password: String): String? {
+    suspend fun saveSyncConfig(
+        baseUrl: String,
+        username: String,
+        password: String,
+        passphrase: String = "",
+    ): String? {
         if (baseUrl.isBlank()) return "请填写同步地址"
         val saved = syncConfigStore.save(
             com.knowflick.app.data.SyncConfigStore.Config(
@@ -948,6 +958,11 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         if (password.isNotEmpty()) {
             val ok = credentials.save(password, com.knowflick.app.data.SyncConfigStore.PASSWORD_ACCOUNT)
             if (!ok) return "同步密码保存失败；请重试一次。"
+        }
+        // 加密口令同样留空表示不改；独立凭据保存，不进配置或导出。
+        if (passphrase.isNotEmpty()) {
+            val ok = credentials.save(passphrase, com.knowflick.app.data.SyncConfigStore.PASSPHRASE_ACCOUNT)
+            if (!ok) return "同步加密口令保存失败；请重试一次（口令不会以明文落配置）。"
         }
         loadSyncConfig()
         return null
@@ -971,12 +986,14 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         syncBusy = true
         try {
             val adapter = com.knowflick.app.data.WebDavSyncAdapter(config.baseUrl, config.username, password)
+            val passphrase = credentials.read(com.knowflick.app.data.SyncConfigStore.PASSPHRASE_ACCOUNT).orEmpty()
             val engine = com.knowflick.app.data.SyncEngine(
                 adapter = adapter,
                 state = syncStateStore,
                 device = config.deviceId.ifBlank { generateDeviceId() },
                 storage = noteStorage,
                 conflictStore = syncConflictStore,
+                passphrase = passphrase,
             )
             val notes = noteStorage.snapshot().notes
             val pushResult = engine.pushV2(notes)
@@ -991,6 +1008,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
             val push = pushResult.getOrThrow()
             val pull = pullResult.getOrThrow()
             syncNotice = "同步完成：推出 ${push.uploaded} 份，拉回 ${pull.applied} 份" +
+                (if (passphrase.isNotEmpty()) "（端到端加密）" else "（明文通道）") +
                 (if (pull.conflicts > 0) "，${pull.conflicts} 条冲突待人工合并。" else "。")
             refreshSyncConflicts()
             return null
