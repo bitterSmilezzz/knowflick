@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"knowflick.local/workbench-go/internal/questions"
 )
 
 // 分片协议黄金向量导出器（跨端分片字节对拍）。
@@ -52,9 +54,30 @@ type noteEntityVector struct {
 	ExpectedPayload []byte `json:"expectedPayload"`
 }
 
+// questionEntityVector 是题目实体级向量：安卓要能从自己的题库题目编出与桌面
+// `json.Marshal(syncedQuestion)` 逐字节相同的 payload，否则两端算出的分片名不同、互相看不见。
+type questionEntityVector struct {
+	Name            string             `json:"name"`
+	ID              string             `json:"id"`
+	Type            string             `json:"type"`
+	Stem            string             `json:"stem"`
+	Options         []questions.Option `json:"options"`
+	Answer          questions.Answer   `json:"answer"`
+	Explanation     string             `json:"explanation"`
+	Difficulty      int                `json:"difficulty"`
+	NodeIDs         []string           `json:"nodeIds"`
+	SourceKind      string             `json:"sourceKind"`
+	SourceRef       string             `json:"sourceRef"`
+	Verified        bool               `json:"verified"`
+	CreatedAt       int64              `json:"createdAt"`
+	UpdatedAt       int64              `json:"updatedAt"`
+	ExpectedPayload []byte             `json:"expectedPayload"`
+}
+
 type shardGoldenFile struct {
-	Shards []shardVector      `json:"shards"`
-	Notes  []noteEntityVector `json:"notes"`
+	Shards    []shardVector          `json:"shards"`
+	Notes     []noteEntityVector     `json:"notes"`
+	Questions []questionEntityVector `json:"questions"`
 }
 
 func TestGenerateShardProtocolVectors(t *testing.T) {
@@ -172,7 +195,47 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 		})
 	}
 
-	file := shardGoldenFile{Shards: vectors, Notes: noteVectors}
+	questionCases := []struct {
+		name string
+		item syncedQuestion
+	}{
+		{
+			name: "判断题",
+			item: syncedQuestion{ID: "q-1", Type: questions.TypeJudge, Stem: "水的沸点是 100℃",
+				Options: []questions.Option{}, Answer: questions.Answer{Bool: boolPtr(true)},
+				NodeIDs: []string{}, SourceKind: questions.SourceUser, CreatedAt: 100, UpdatedAt: 200},
+		},
+		{
+			name: "单选题（含 HTML 字符与换行）",
+			item: syncedQuestion{ID: "q-2", Type: questions.TypeSingle, Stem: "a<b>&c\"d\n行2",
+				Options: []questions.Option{{Key: "A", Text: "甲 <x>"}, {Key: "B", Text: "乙 & 丙"}},
+				Answer:  questions.Answer{Keys: []string{"A"}},
+				NodeIDs: []string{}, SourceKind: questions.SourceUser, CreatedAt: 100, UpdatedAt: 300},
+		},
+		{
+			name: "主观题（参考答案）",
+			item: syncedQuestion{ID: "q-3", Type: questions.TypeCase, Stem: "简述",
+				Options: []questions.Option{}, Answer: questions.Answer{Reference: "采分点 1\n采分点 2"},
+				NodeIDs: []string{}, SourceKind: questions.SourceUser, CreatedAt: 100, UpdatedAt: 400},
+		},
+	}
+	questionVectors := make([]questionEntityVector, 0, len(questionCases))
+	for _, item := range questionCases {
+		encoded, err := json.Marshal(item.item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		questionVectors = append(questionVectors, questionEntityVector{
+			Name: item.name, ID: item.item.ID, Type: item.item.Type, Stem: item.item.Stem,
+			Options: item.item.Options, Answer: item.item.Answer, Explanation: item.item.Explanation,
+			Difficulty: item.item.Difficulty, NodeIDs: item.item.NodeIDs, SourceKind: item.item.SourceKind,
+			SourceRef: item.item.SourceRef, Verified: item.item.Verified,
+			CreatedAt: item.item.CreatedAt, UpdatedAt: item.item.UpdatedAt,
+			ExpectedPayload: encoded,
+		})
+	}
+
+	file := shardGoldenFile{Shards: vectors, Notes: noteVectors, Questions: questionVectors}
 	out, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -183,5 +246,5 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 	if err := os.WriteFile(shardGoldenPath, out, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("已写出 %d 条分片向量 + %d 条实体向量到 %s", len(vectors), len(noteVectors), shardGoldenPath)
+	t.Logf("已写出 %d 条分片向量 + %d 条笔记向量 + %d 条题目向量到 %s", len(vectors), len(noteVectors), len(questionVectors), shardGoldenPath)
 }

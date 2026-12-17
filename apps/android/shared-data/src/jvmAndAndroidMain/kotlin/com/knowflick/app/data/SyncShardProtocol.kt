@@ -237,6 +237,70 @@ object SyncShardProtocol {
         return out.toString().toByteArray(Charsets.UTF_8)
     }
 
+    /**
+     * 题目实体（与桌面 `syncedQuestion` 字段一一对应）。
+     *
+     * 选项按桌面的 `{key,text}` 形状给；安卓练习页里的选项是整串文本，键由调用方按位置给。
+     */
+    data class QuestionEntity(
+        val id: String,
+        val type: String,
+        val stem: String,
+        val options: List<Pair<String, String>> = emptyList(),
+        val answerKeys: List<String> = emptyList(),
+        val answerBool: Boolean? = null,
+        val answerReference: String = "",
+        val explanation: String = "",
+        val difficulty: Int = 0,
+        val nodeIds: List<String> = emptyList(),
+        val sourceKind: String = "user",
+        val sourceRef: String = "",
+        val verified: Boolean = false,
+        val createdAt: Long = 0,
+        val updatedAt: Long = 0,
+    )
+
+    /**
+     * 把题目实体编成 payload 字节，**字段顺序与转义规则与桌面一致**。
+     *
+     * 顺序照 `syncedQuestion` 的声明顺序：id, type, stem, options, answer, explanation,
+     * difficulty, nodeIds, sourceKind, sourceRef, verified, createdAt, updatedAt。
+     * answer 的三个字段都带 omitempty：空键列表、null 布尔、空参考答案都不写出来。
+     */
+    fun encodeQuestion(entity: QuestionEntity): ByteArray {
+        val out = StringBuilder()
+        out.append("{")
+        out.append("\"id\":").append(goJsonString(entity.id))
+        out.append(",\"type\":").append(goJsonString(entity.type))
+        out.append(",\"stem\":").append(goJsonString(entity.stem))
+        out.append(",\"options\":[")
+        out.append(entity.options.joinToString(",") { (key, text) ->
+            "{\"key\":" + goJsonString(key) + ",\"text\":" + goJsonString(text) + "}"
+        })
+        out.append("]")
+        out.append(",\"answer\":{")
+        val answerParts = mutableListOf<String>()
+        if (entity.answerKeys.isNotEmpty()) {
+            answerParts.add("\"keys\":[" + entity.answerKeys.joinToString(",") { goJsonString(it) } + "]")
+        }
+        entity.answerBool?.let { answerParts.add("\"bool\":" + it) }
+        if (entity.answerReference.isNotEmpty()) {
+            answerParts.add("\"reference\":" + goJsonString(entity.answerReference))
+        }
+        out.append(answerParts.joinToString(","))
+        out.append("}")
+        out.append(",\"explanation\":").append(goJsonString(entity.explanation))
+        out.append(",\"difficulty\":").append(entity.difficulty)
+        out.append(",\"nodeIds\":[").append(entity.nodeIds.joinToString(",") { goJsonString(it) }).append("]")
+        out.append(",\"sourceKind\":").append(goJsonString(entity.sourceKind))
+        out.append(",\"sourceRef\":").append(goJsonString(entity.sourceRef))
+        out.append(",\"verified\":").append(entity.verified)
+        out.append(",\"createdAt\":").append(entity.createdAt)
+        out.append(",\"updatedAt\":").append(entity.updatedAt)
+        out.append("}")
+        return out.toString().toByteArray(Charsets.UTF_8)
+    }
+
     private fun nullableString(value: String?): String =
         if (value == null) "null" else goJsonString(value)
 
@@ -340,6 +404,48 @@ object SyncShardProtocol {
                     // 删除态也进 payload 字节：墓碑向量缺了这两项就测不到删除的编码。
                     isDeleted = obj["isDeleted"]?.jsonPrimitive?.content?.toBoolean() ?: false,
                     deletedAt = obj["deletedAt"].longOrNull(),
+                ),
+                expectedPayload = Base64.getDecoder().decode(obj["expectedPayload"]!!.jsonPrimitive.content),
+            )
+        }
+    }
+
+    /** 一条题目实体级向量：给原始字段，核对安卓能否编出同一串 payload 字节。 */
+    data class QuestionVector(
+        val name: String,
+        val entity: QuestionEntity,
+        val expectedPayload: ByteArray,
+    )
+
+    /** 解析题目实体级向量。 */
+    fun parseQuestionVectors(json: String): List<QuestionVector> {
+        val root = Json.parseToJsonElement(json).jsonObject
+        val list = (root["questions"] as? JsonArray) ?: return emptyList()
+        return list.map { element ->
+            val obj = element.jsonObject
+            val options = (obj["options"] as? JsonArray)?.map { option ->
+                val item = option.jsonObject
+                (item["key"]?.jsonPrimitive?.content ?: "") to (item["text"]?.jsonPrimitive?.content ?: "")
+            } ?: emptyList()
+            val answer = obj["answer"]?.jsonObject
+            QuestionVector(
+                name = obj["name"]!!.jsonPrimitive.content,
+                entity = QuestionEntity(
+                    id = obj["id"]!!.jsonPrimitive.content,
+                    type = obj["type"]!!.jsonPrimitive.content,
+                    stem = obj["stem"]!!.jsonPrimitive.content,
+                    options = options,
+                    answerKeys = (answer?.get("keys") as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
+                    answerBool = answer?.get("bool")?.jsonPrimitive?.content?.toBoolean(),
+                    answerReference = answer?.get("reference")?.jsonPrimitive?.content ?: "",
+                    explanation = obj["explanation"]?.jsonPrimitive?.content ?: "",
+                    difficulty = obj["difficulty"]?.jsonPrimitive?.content?.toInt() ?: 0,
+                    nodeIds = (obj["nodeIds"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
+                    sourceKind = obj["sourceKind"]?.jsonPrimitive?.content ?: "",
+                    sourceRef = obj["sourceRef"]?.jsonPrimitive?.content ?: "",
+                    verified = obj["verified"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                    createdAt = obj["createdAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
+                    updatedAt = obj["updatedAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
                 ),
                 expectedPayload = Base64.getDecoder().decode(obj["expectedPayload"]!!.jsonPrimitive.content),
             )

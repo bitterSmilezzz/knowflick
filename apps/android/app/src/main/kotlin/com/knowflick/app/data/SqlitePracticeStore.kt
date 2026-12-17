@@ -233,6 +233,30 @@ class SqlitePracticeStore(
         }
     }
 
+    @Synchronized
+    override fun updateQuestion(question: PracticeQuestion): Result<PracticeStore.Snapshot> {
+        if (question.id.isBlank() || question.stem.isBlank()) {
+            return Result.failure(IllegalArgumentException("导入题目缺少标识或题干"))
+        }
+        return try {
+            val db = helper.writableDatabase
+            val values = ContentValues().apply {
+                put("type", question.type.wire)
+                put("stem", question.stem)
+                put("options_json", encodeArray(question.options))
+                put("answer_keys_json", encodeArray(question.answer.keys))
+                val answerBool = question.answer.bool
+                if (answerBool == null) putNull("answer_bool") else put("answer_bool", if (answerBool) 1 else 0)
+                put("answer_reference", question.answer.reference)
+            }
+            val rows = db.update("practice_questions", values, "id = ?", arrayOf(question.id))
+            if (rows == 0) return Result.failure(IllegalArgumentException("题目不存在：${question.id}"))
+            load()
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException("题库 SQLite 写入失败：${error.message ?: "未知错误"}"))
+        }
+    }
+
     companion object {
         const val DB_NAME = "practice.db"
         const val DB_VERSION = 1

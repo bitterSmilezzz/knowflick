@@ -69,6 +69,25 @@ class SyncShardProtocolParityTest {
         }
     }
 
+    private fun questionVectors(): List<SyncShardProtocol.QuestionVector> {
+        val parsed = SyncShardProtocol.parseQuestionVectors(raw())
+        assertTrue("题目向量不应为空", parsed.isNotEmpty())
+        return parsed
+    }
+
+    /** 安卓自己编题目 payload：这是「能不能把本机题目推给桌面」的核心。 */
+    @Test
+    fun questionEntityPayloadsMatchDesktop() {
+        for (vector in questionVectors()) {
+            val actual = SyncShardProtocol.encodeQuestion(vector.entity)
+            assertEquals(
+                "题目向量「${vector.name}」编出的 payload 与桌面不一致",
+                String(vector.expectedPayload, Charsets.UTF_8),
+                String(actual, Charsets.UTF_8),
+            )
+        }
+    }
+
     @Test
     fun parseShardNameRoundTrips() {
         for (vector in shardVectors()) {
