@@ -486,6 +486,7 @@ class MainActivity : ComponentActivity() {
                         Screen.RECORDING -> {
                             com.knowflick.app.ui.RecordingScreen(
                                 onExit = { screen = Screen.DECK },
+                                onTranscribe = { name, bytes -> viewModel.transcribeRecording(name, bytes) },
                             )
                         }
                         Screen.PRACTICE -> {

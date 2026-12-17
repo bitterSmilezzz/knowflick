@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,15 +53,22 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 原生会议录音（D-01 第三阶段）：申请麦克风权限、开始/暂停/继续/停止保存，列出本机已存录音。
  * 本屏只做采集与本地保存；转写、纪要与同步由后续阶段接入。
  */
 @Composable
-fun RecordingScreen(onExit: () -> Unit) {
+fun RecordingScreen(
+    onExit: () -> Unit,
+    onTranscribe: suspend (name: String, audio: ByteArray) -> Result<String> = { _, _ ->
+        Result.failure(IllegalStateException("当前端暂不支持录音转写"))
+    },
+) {
     val context = LocalContext.current
     val controller = remember { RecordingController(context.applicationContext) }
+    val scope = rememberCoroutineScope()
     var hasPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -73,6 +81,9 @@ fun RecordingScreen(onExit: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var recordings by remember { mutableStateOf(controller.listRecordings()) }
+    var transcribingName by remember { mutableStateOf<String?>(null) }
+    var transcriptName by remember { mutableStateOf<String?>(null) }
+    var transcriptText by remember { mutableStateOf<String?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -317,6 +328,38 @@ fun RecordingScreen(onExit: () -> Unit) {
                             )
                         }
                         TextButton(
+                            enabled = transcribingName == null,
+                            onClick = {
+                                val bytes = controller.readRecording(item.name)
+                                if (bytes == null) {
+                                    error = "录音文件不存在或无法读取"
+                                } else {
+                                    transcribingName = item.name
+                                    error = null
+                                    notice = "正在转写 ${item.name}…"
+                                    scope.launch {
+                                        val result = onTranscribe(item.name, bytes)
+                                        transcribingName = null
+                                        result.fold(
+                                            onSuccess = { text ->
+                                                val saved = controller.saveTranscript(item.name, text)
+                                                transcriptName = item.name
+                                                transcriptText = text
+                                                notice = if (saved) "转写完成并已保存文本" else "转写完成，但文本保存失败"
+                                                error = null
+                                            },
+                                            onFailure = { failure ->
+                                                error = failure.message ?: "录音转写失败"
+                                                notice = null
+                                            },
+                                        )
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(if (transcribingName == item.name) "转写中…" else "转写", fontSize = 12.sp)
+                        }
+                        TextButton(
                             onClick = {
                                 val bytes = controller.readRecording(item.name)
                                 if (bytes == null) {
@@ -349,6 +392,35 @@ fun RecordingScreen(onExit: () -> Unit) {
                             Text("删除", fontSize = 12.sp)
                         }
                     }
+                }
+            }
+            transcriptText?.let { text ->
+                Spacer(Modifier.height(14.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f),
+                            RoundedCornerShape(12.dp),
+                        )
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        "转写结果 · ${transcriptName.orEmpty()}",
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
                 }
             }
             Spacer(Modifier.height(24.dp))

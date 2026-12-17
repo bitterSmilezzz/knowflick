@@ -112,6 +112,8 @@
 
 | WP-10（D-01 录音分享增强） | Android 录音系统分享：`RecordingController.readRecording` 校验文件名并读取录音；`RecordingScreen` 录音列表新增「分享」按钮，复用 `ArchiveExportManager.createShareIntent`（FileProvider + Sharesheet，audio/mp4）并给失败提示；本机 `:app:compileDebugKotlin` 通过 | `apps/android/app/.../RecordingController.kt`、`ui/RecordingScreen.kt` | `:app:compileDebugKotlin` |
 
+| WP-10（D-01 录音转写接入） | Android 录音转写：`AiService.transcribeAudio` 走用户自配 OpenAI 兼容端点 `/audio/transcriptions`（multipart file+model+response_format，鉴权沿用既有免密/本地口径，缺 text/空音频/HTTP 错误明确分类，URL 容忍 chat/completions 后缀），`transcriptionURL` 单测；`RecordingController.saveTranscript/readTranscript` 原子落盘同名 `.txt`；`RecordingScreen` 录音列表新增「转写」按钮、转写中状态与结果展示，`KnowFlickViewModel.transcribeRecording` 接线；新增 `AiServiceTranscribeTest` 3 例；本机共享测试 495 项与 `:app:compileDebugKotlin` 通过 | `apps/android/domain/.../ai/AiService.kt`、`app/.../RecordingController.kt`、`ui/RecordingScreen.kt`、`KnowFlickViewModel.kt`、`MainActivity.kt` | `AiServiceTranscribeTest.kt` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
@@ -122,7 +124,7 @@
 
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：系统级故障注入与全量基准门禁（逐路由无障碍自动审计已落）；
-- WP-10：Android 后续阶段——SQLite 存储迁移、学习/信息流界面、录音转写接入；
+- WP-10：Android 后续阶段——SQLite 存储迁移、学习/信息流界面；
 - WP-11/WP-12：全面硬化、基准、发布验收与外部真实服务验收。
 
 ## 说明
