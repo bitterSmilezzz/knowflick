@@ -270,13 +270,28 @@ func (q *Queue) Claim(ctx context.Context, workerID string) (*Job, error) {
 	if workerID == "" {
 		return nil, errors.New("领取任务需要 worker 标识")
 	}
+	now := q.nowMillis()
+	// 空闲时不要开写事务：后台 Runner 每 250ms 领取一次，若空队列也执行
+	// UPDATE/BEGIN 会周期性拿写锁，与其他读后写事务（同步/保存）在 SQLite 上
+	// 形成升级竞争并立即返回 SQLITE_BUSY。先用只读查询确认有可领取任务或过期租约。
+	var hasWork bool
+	if err := q.db.QueryRowContext(ctx,
+		`SELECT EXISTS(
+			SELECT 1 FROM jobs WHERE state = 'running' AND lease_until <= ?
+			UNION ALL
+			SELECT 1 FROM jobs WHERE state = 'queued' AND next_run_at <= ?
+		)`, now, now).Scan(&hasWork); err != nil {
+		return nil, err
+	}
+	if !hasWork {
+		return nil, nil
+	}
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 
-	now := q.nowMillis()
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE jobs
 		 SET state = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'queued' END,
