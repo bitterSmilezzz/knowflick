@@ -318,6 +318,30 @@ fun RecordingScreen(onExit: () -> Unit) {
                         }
                         TextButton(
                             onClick = {
+                                val bytes = controller.readRecording(item.name)
+                                if (bytes == null) {
+                                    error = "录音文件不存在或无法读取"
+                                } else {
+                                    com.knowflick.app.export.ArchiveExportManager.createShareIntent(
+                                        context = context,
+                                        filename = item.name,
+                                        mimeType = "audio/mp4",
+                                        bytes = bytes,
+                                        chooserTitle = "分享录音",
+                                    ).fold(
+                                        onSuccess = { intent ->
+                                            runCatching { context.startActivity(intent) }
+                                                .onFailure { error = "没有可用的应用接收分享" }
+                                        },
+                                        onFailure = { error = it.message ?: "分享失败" },
+                                    )
+                                }
+                            },
+                        ) {
+                            Text("分享", fontSize = 12.sp)
+                        }
+                        TextButton(
+                            onClick = {
                                 controller.deleteRecording(item.name)
                                 recordings = controller.listRecordings()
                             },
