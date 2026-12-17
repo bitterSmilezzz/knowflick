@@ -257,6 +257,33 @@ class SqlitePracticeStore(
         }
     }
 
+    @Synchronized
+    override fun importAttempt(attempt: PracticeStore.Attempt): Result<PracticeStore.Snapshot> {
+        if (attempt.questionId.isBlank()) {
+            return Result.failure(IllegalArgumentException("作答缺少题目标识"))
+        }
+        return try {
+            val db = helper.writableDatabase
+            val exists = db.rawQuery(
+                "SELECT 1 FROM practice_attempts WHERE question_id = ? AND answered_at = ? LIMIT 1",
+                arrayOf(attempt.questionId, attempt.answeredAt.toString()),
+            ).use { cursor -> cursor.moveToFirst() }
+            if (!exists) {
+                val values = ContentValues().apply {
+                    put("question_id", attempt.questionId)
+                    put("response_json", attempt.responseJson)
+                    put("correct", if (attempt.correct) 1 else 0)
+                    attempt.selfScore?.let { put("self_score", it) }
+                    put("answered_at", attempt.answeredAt)
+                }
+                db.insertOrThrow("practice_attempts", null, values)
+            }
+            load()
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException("题库 SQLite 写入失败：${error.message ?: "未知错误"}"))
+        }
+    }
+
     companion object {
         const val DB_NAME = "practice.db"
         const val DB_VERSION = 1

@@ -166,6 +166,30 @@ class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
             )
         }
 
+        /**
+         * 把同步缓存里的作答 payload 解析成本机作答记录；非作答、缺题目标识或作答时间无效时返回 null。
+         *
+         * 远端 id 形如 `android-<设备>-<题目>-<作答时间>`，本地题库 id 需要调用方按来源还原
+         * （本机推上去的用设备前缀映射回来，桌面自己的直接用远端 id）。
+         */
+        fun toPracticeAttempt(item: Item): PracticeStore.Attempt? {
+            if (item.kind != KIND_ATTEMPT) return null
+            val obj = runCatching { Json.parseToJsonElement(item.rawJson) as? JsonObject }.getOrNull() ?: return null
+            val questionId = (obj["questionId"] as? JsonPrimitive)?.content?.trim().orEmpty()
+            if (questionId.isEmpty()) return null
+            val answeredAt = (obj["createdAt"] as? JsonPrimitive)?.content?.toLongOrNull()
+                ?: (obj["startedAt"] as? JsonPrimitive)?.content?.toLongOrNull()
+                ?: return null
+            if (answeredAt <= 0L) return null
+            return PracticeStore.Attempt(
+                questionId = questionId,
+                responseJson = (obj["responseJson"] as? JsonPrimitive)?.content ?: "",
+                correct = (obj["correct"] as? JsonPrimitive)?.content?.toBoolean() ?: false,
+                selfScore = null,
+                answeredAt = answeredAt,
+            )
+        }
+
         private fun field(rawJson: String, key: String): String {
             val obj = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return ""
             return (obj[key] as? JsonPrimitive)?.content ?: ""
@@ -203,6 +227,11 @@ class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
         KIND_NOTE_FRAGMENT -> {
             val site = field(rawJson, "site").ifBlank { "笔记碎片" }
             site to preview(field(rawJson, "sourceUrl").ifBlank { field(rawJson, "intent") })
+        }
+        KIND_ATTEMPT -> {
+            val questionId = field(rawJson, "questionId").ifBlank { "题目" }
+            val correct = field(rawJson, "correct") == "true"
+            "作答 · $questionId" to preview(if (correct) "答对" else "答错")
         }
         KIND_TRANSCRIPT -> {
             val noteId = field(rawJson, "noteId").ifBlank { "笔记" }
@@ -273,6 +302,14 @@ class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
                 lines.joinToString("\n")
             }
             KIND_ARTIFACT -> text("contentMarkdown").ifBlank { text("title") }
+            KIND_ATTEMPT -> {
+                val lines = ArrayList<String>()
+                lines.add(if (text("correct") == "true") "结果：答对" else "结果：答错")
+                text("questionId").takeIf { it.isNotBlank() }?.let { lines.add("题目：$it") }
+                text("responseJson").takeIf { it.isNotBlank() }?.let { lines.add("作答：$it") }
+                text("mode").takeIf { it.isNotBlank() }?.let { lines.add("模式：$it") }
+                lines.joinToString("\n")
+            }
             KIND_NOTE_FRAGMENT -> listOf(
                 text("sourceUrl").takeIf { it.isNotBlank() }?.let { "链接：$it" } ?: "",
                 text("intent").takeIf { it.isNotBlank() }?.let { "意图：$it" } ?: "",
@@ -313,10 +350,11 @@ class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
         const val KIND_ARTIFACT = "artifact"
         const val KIND_NOTE_FRAGMENT = "note_fragment"
         const val KIND_TRANSCRIPT = "transcript"
+        const val KIND_ATTEMPT = "question_attempt"
 
         private val supported = setOf(
             KIND_QUESTION, KIND_FEED_SAVED, KIND_LEARNING_GOAL,
-            KIND_ARTIFACT, KIND_NOTE_FRAGMENT, KIND_TRANSCRIPT,
+            KIND_ARTIFACT, KIND_NOTE_FRAGMENT, KIND_TRANSCRIPT, KIND_ATTEMPT,
         )
 
         fun isSupported(kind: String): Boolean = kind in supported
@@ -328,6 +366,7 @@ class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
             KIND_ARTIFACT -> "产物"
             KIND_NOTE_FRAGMENT -> "笔记碎片"
             KIND_TRANSCRIPT -> "转写"
+            KIND_ATTEMPT -> "作答记录"
             else -> kind
         }
     }
