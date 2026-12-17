@@ -19,7 +19,7 @@
 
 ## 2. 仍为可选的真实条件验收（不阻塞自动化门禁，发布前需人工确认）
 
-- **真实外部凭据**：X API Bearer Token、真实模型服务（OpenAI 兼容端点/音频转写）、真实 WebDAV/S3 账号；现有验证使用本地 httptest 夹具，凭据不落配置/导出/日志。
+- **真实外部凭据**：X API Bearer Token、真实模型服务（OpenAI 兼容端点/音频转写）、真实 WebDAV/S3 账号；现有验证使用本地 httptest 夹具，凭据不落配置/导出/日志。 AI 引用依据已有本地评测夹具（`tools/verify_ai_grounding.sh`），真实模型输出质量评测集仍可选。
 - **真实设备录音**：Android 真机麦克风开始/暂停/继续/停止、长录音与 Sharesheet 分享、真实端点转写；macOS 真机 3h 会议录音。
 - **整机断电 / 文件系统损坏**：已有进程强杀（WAL SIGKILL）、双开、回滚探针与 SQLite `SQLITE_FULL`/备份 ENOSPC 注入；物理掉电与文件系统损坏仍需 VM 快照或可断电介质级验收。
 - **Beta 安装与手感**：macOS arm64 DMG 首次打开放行（[安装指南](../../../INSTALL_UNSIGNED.md)）、Android 真机安装包与升级路径冒烟。

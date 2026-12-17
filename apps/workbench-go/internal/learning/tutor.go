@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -118,6 +119,32 @@ func BuildTutorPrompt(in TutorInput) (TutorPrompt, error) {
 	return TutorPrompt{System: system, User: strings.TrimSpace(builder.String())}, nil
 }
 
+var tutorCitationPattern = regexp.MustCompile(`\[来源：([^\]]+)\]`)
+
+// UnsupportedTutorCitations 返回回答里引用了但没有出现在参考资料中的来源标题。
+// 空标题资料与 BuildTutorPrompt 同口径记为「未命名资料」；用于阻断编造引用落产物。
+func UnsupportedTutorCitations(answer string, sources []TutorSource) []string {
+	allowed := make(map[string]bool, len(sources))
+	for _, src := range sources {
+		title := strings.TrimSpace(src.Title)
+		if title == "" {
+			title = "未命名资料"
+		}
+		allowed[title] = true
+	}
+	seen := map[string]bool{}
+	var unsupported []string
+	for _, match := range tutorCitationPattern.FindAllStringSubmatch(answer, -1) {
+		cited := strings.TrimSpace(match[1])
+		if allowed[cited] || seen[cited] {
+			continue
+		}
+		seen[cited] = true
+		unsupported = append(unsupported, cited)
+	}
+	return unsupported
+}
+
 func truncateRunes(value string, limit int) string {
 	runes := []rune(value)
 	if len(runes) <= limit {
@@ -153,6 +180,9 @@ func GenerateTutorAnswer(ctx context.Context, db *sql.DB, in TutorGenerateInput)
 	content = strings.TrimSpace(content)
 	if content == "" {
 		return artifacts.Artifact{}, errors.New("模型没有返回回答内容")
+	}
+	if unsupported := UnsupportedTutorCitations(content, in.Sources); len(unsupported) > 0 {
+		return artifacts.Artifact{}, fmt.Errorf("导师回答引用了未提供的资料：%s", strings.Join(unsupported, "、"))
 	}
 	now := in.Now
 	if now <= 0 {
