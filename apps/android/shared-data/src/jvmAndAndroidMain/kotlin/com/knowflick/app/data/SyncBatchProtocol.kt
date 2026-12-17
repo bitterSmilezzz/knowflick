@@ -63,6 +63,38 @@ object SyncBatchProtocol {
 
     private fun shaHex(data: ByteArray): String = SyncShardProtocol.digest(data)
 
+    private fun hexOf(bytes: ByteArray): String {
+        val out = StringBuilder(bytes.size * 2)
+        for (b in bytes) {
+            val value = b.toInt() and 0xff
+            out.append("0123456789abcdef"[value ushr 4])
+            out.append("0123456789abcdef"[value and 0x0f])
+        }
+        return out.toString()
+    }
+
+    /** 远端同步协议 v2 标记对象（与 Go SyncProtocolV2Marker 同名同内容）。 */
+    const val PROTOCOL_V2_MARKER = "protocol-v2.json"
+    const val PROTOCOL_V2_CONTENT = "{\"version\":2}"
+
+    /** 批量对象名：batch-<sha256(排序后的 name:digest\n 列表)>.zip，与 Go batchObjectName 一致。 */
+    fun batchObjectName(entries: List<Entry>): String {
+        if (entries.isEmpty()) throw IllegalArgumentException("批量分片不能为空")
+        val sorted = entries.sortedBy { it.name }
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        for (entry in sorted) {
+            hash.update((entry.name + ":" + shaHex(entry.data) + "\n").toByteArray(Charsets.UTF_8))
+        }
+        return "batch-" + hexOf(hash.digest()) + ".zip"
+    }
+
+    /** 判断远端对象名是否是批量包（batch-<64位十六进制>.zip）。 */
+    fun isBatchName(name: String): Boolean {
+        if (!name.startsWith("batch-") || !name.endsWith(".zip")) return false
+        val digest = name.removePrefix("batch-").removeSuffix(".zip")
+        return digest.length == 64 && validSha(digest)
+    }
+
     fun manifestJson(manifest: Manifest): String {
         val out = StringBuilder()
         out.append("{\"version\":").append(manifest.version)

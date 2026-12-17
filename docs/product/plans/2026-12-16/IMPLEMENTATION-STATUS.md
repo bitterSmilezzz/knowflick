@@ -106,6 +106,8 @@
 
 | WP-10（D-01 第三阶段·原生录音） | Android 原生会议录音：`RecordingController`（MediaRecorder AAC/m4a，前台开始/暂停/继续/停止保存，短录音丢弃、退出清理半成品，应用私有 `recordings/` 列表/删除）+ `RecordingScreen`（运行时麦克风权限申请、计时、错误/保存提示、录音列表）+ `RECORD_AUDIO` 清单权限 + Deck 菜单「会议录音…」与 `MainActivity` 路由；本机 SDK 下 `:app:assembleDebug`、`:app:testDebugUnitTest` 与共享模块 JVM 测试通过；真机麦克风录音验收仍为可选项 | `apps/android/app/.../RecordingController.kt`、`ui/RecordingScreen.kt`、`AndroidManifest.xml`、`MainActivity.kt`、`DeckScreen.kt` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test`（本机 SDK/JDK17） |
 
+| WP-10（D-01 第四阶段·同步 v2 客户端） | Android 同步 v2 客户端对齐：`SyncBatchProtocol` 新增 `protocol-v2.json` 标记、`batchObjectName`/`isBatchName`（与 Go 同公式，黄金向量钉住）；`SyncEngine.pushV2` 把脏分片打成 `batch-<digest>.zip` 上传（幂等重试、无脏不推、确认基线）；`pull` 兼容解包批量包与旧散装分片（无效条目/损坏包明确失败、重复分片去重）；`KnowFlickViewModel` 同步切到 `pushV2`；新增 `SyncEngineV2Test` 4 例；本机共享模块 JVM 测试与 `:app:compileDebugKotlin` 通过；端到端加密（E2EE）客户端对等未做 | `apps/android/shared-data/.../SyncBatchProtocol.kt`、`SyncEngine.kt`、`app/.../KnowFlickViewModel.kt` | `SyncEngineV2Test.kt`、`SyncEngineTest.kt` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
@@ -116,7 +118,7 @@
 
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：系统级故障注入与全量基准门禁（逐路由无障碍自动审计已落）；
-- WP-10：Android 后续阶段——SQLite 存储迁移、系统分享/学习/信息流界面、录音转写接入与同步 v2/E2EE 客户端对等；
+- WP-10：Android 后续阶段——SQLite 存储迁移、系统分享/学习/信息流界面、录音转写接入与同步 E2EE 客户端对等；
 - WP-11/WP-12：全面硬化、基准、发布验收与外部真实服务验收。
 
 ## 说明

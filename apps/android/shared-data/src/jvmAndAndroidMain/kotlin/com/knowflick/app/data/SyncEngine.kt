@@ -32,6 +32,7 @@ class SyncEngine(
         val uploaded: Int = 0,
         val skipped: Int = 0,
         val shards: List<String> = emptyList(),
+        val batches: List<String> = emptyList(),
     )
 
     /** 一次拉取的回执。 */
@@ -40,6 +41,7 @@ class SyncEngine(
         val conflicts: Int = 0,
         val skipped: Int = 0,
         val shards: List<String> = emptyList(),
+        val batches: Int = 0,
     )
 
     /**
@@ -93,6 +95,105 @@ class SyncEngine(
         return Result.success(PushResult(uploaded, skipped, shards))
     }
 
+    private data class PendingShard(
+        val shardName: String,
+        val noteId: String,
+        val revision: Long,
+        val payloadDigest: String,
+    )
+
+    /**
+     * 同步协议 v2 推送（对齐桌面 `PushV2`）：把脏分片打成 `batch-<digest>.zip` 上传，
+     * 并写入 `protocol-v2.json` 标记；批量对象名由分片集合确定，重试幂等。
+     * 远端已有同名分片/批量包时跳过上传，但仍确认基线（与 v1 push 一致）。
+     */
+    fun pushV2(notes: List<NoteView>, now: Long = System.currentTimeMillis()): Result<PushResult> {
+        val snapshot = state.load().getOrElse { return Result.failure(it) }
+        val remote = adapter.list().getOrElse { return Result.failure(it) }
+        val existing = remote.objects.map { it.name }.toMutableSet()
+        if (!existing.contains(SyncBatchProtocol.PROTOCOL_V2_MARKER)) {
+            adapter.upload(
+                WebDavSyncAdapter.ObjectRef(SyncBatchProtocol.PROTOCOL_V2_MARKER),
+                SyncBatchProtocol.PROTOCOL_V2_CONTENT.toByteArray(Charsets.UTF_8),
+            ).getOrElse { return Result.failure(it) }
+            existing.add(SyncBatchProtocol.PROTOCOL_V2_MARKER)
+        }
+        var uploaded = 0
+        var skipped = 0
+        val shards = mutableListOf<String>()
+        val batches = mutableListOf<String>()
+        val pending = mutableListOf<SyncBatchProtocol.Entry>()
+        val pendingMeta = mutableListOf<PendingShard>()
+        var pendingBytes = 0
+        fun flush(): Throwable? {
+            if (pending.isEmpty()) return null
+            val packed = try {
+                SyncBatchProtocol.pack(pending, now)
+            } catch (error: Exception) {
+                return error
+            }
+            val batchName = SyncBatchProtocol.batchObjectName(pending)
+            var batchUploaded = false
+            if (!existing.contains(batchName)) {
+                val upload = adapter.upload(WebDavSyncAdapter.ObjectRef(batchName), packed.data)
+                if (upload.isFailure) {
+                    return upload.exceptionOrNull() ?: IllegalStateException("上传批量分片失败")
+                }
+                existing.add(batchName)
+                batchUploaded = true
+            }
+            for (meta in pendingMeta) {
+                state.acknowledge(
+                    "note", meta.noteId, meta.revision, meta.payloadDigest, SyncStateStore.TombstoneUpdate.KEEP,
+                ).getOrElse { return it }
+                uploaded++
+                shards.add(meta.shardName)
+            }
+            if (batchUploaded) batches.add(batchName)
+            pending.clear()
+            pendingMeta.clear()
+            pendingBytes = 0
+            return null
+        }
+        for (note in notes) {
+            val entity = snapshot.entities[SyncStateStore.keyOf("note", note.id)] ?: continue
+            if (!entity.localDirty) {
+                skipped++
+                continue
+            }
+            val payload = SyncShardProtocol.encodeNote(note.toShardEntity())
+            val body = SyncShardProtocol.ShardBody(
+                kind = "note",
+                id = note.id,
+                revision = entity.revision,
+                deletedAt = entity.deletedAt,
+                originDevice = device,
+                base = entity.baseFingerprint,
+                payload = payload,
+            )
+            val bytes = SyncShardProtocol.encode(body)
+            val name = SyncShardProtocol.shardName(body, bytes)
+            val payloadDigest = SyncShardProtocol.digest(payload)
+            if (existing.contains(name)) {
+                skipped++
+                state.acknowledge(
+                    "note", note.id, entity.revision, payloadDigest, SyncStateStore.TombstoneUpdate.KEEP,
+                ).getOrElse { return Result.failure(it) }
+                continue
+            }
+            if (pending.size >= SyncBatchProtocol.MAX_ENTRIES ||
+                (pendingBytes + bytes.size > SyncBatchProtocol.MAX_UNCOMPRESSED && pending.isNotEmpty())
+            ) {
+                flush()?.let { return Result.failure(it) }
+            }
+            pending.add(SyncBatchProtocol.Entry(name, bytes))
+            pendingMeta.add(PendingShard(name, note.id, entity.revision, payloadDigest))
+            pendingBytes += bytes.size
+        }
+        flush()?.let { return Result.failure(it) }
+        return Result.success(PushResult(uploaded, skipped, shards, batches))
+    }
+
     /**
      * 拉取并应用远端分片。
      *
@@ -102,10 +203,40 @@ class SyncEngine(
      */
     fun pull(localNotes: List<NoteView>, now: Long = System.currentTimeMillis()): Result<PullResult> {
         val page = adapter.list().getOrElse { return Result.failure(it) }
-        // 顺序规则在 [ShardOrdering]（纯函数，由黄金向量钉住与桌面一致）。
-        // 这里只负责把名字映射回 ObjectRef。
         val byName = page.objects.associateBy { it.name }
-        val ordered = ShardOrdering.order(page.objects.map { it.name }).mapNotNull { byName[it] }
+        var skipped = 0
+        // 同步 v2 批量包：先解包出内嵌分片（旧散装分片仍然兼容）。
+        val batched = HashMap<String, ByteArray>()
+        var batchCount = 0
+        for (ref in page.objects) {
+            if (!SyncBatchProtocol.isBatchName(ref.name)) continue
+            val downloaded = adapter.download(ref)
+            if (downloaded.isFailure) {
+                val error = downloaded.exceptionOrNull()!!
+                if (error is WebDavSyncAdapter.Companion.NotFoundException) {
+                    skipped++
+                    continue
+                }
+                return Result.failure(error)
+            }
+            val entries = try {
+                SyncBatchProtocol.unpack(downloaded.getOrThrow())
+            } catch (error: Exception) {
+                return Result.failure(IllegalStateException("解包同步批量分片失败：${error.message ?: ref.name}"))
+            }
+            var added = false
+            for (entry in entries) {
+                if (SyncShardProtocol.parseShardName(entry.name) == null) {
+                    return Result.failure(IllegalStateException("批量分片 ${ref.name} 包含无效条目 ${entry.name}"))
+                }
+                if (batched.containsKey(entry.name)) continue
+                batched[entry.name] = entry.data
+                added = true
+            }
+            if (added) batchCount++
+        }
+        // 顺序规则在 [ShardOrdering]（纯函数，由黄金向量钉住与桌面一致）。
+        val ordered = ShardOrdering.order((page.objects.map { it.name } + batched.keys).distinct())
         var applied = 0
         // 回退点**懒写**：只有真的要覆盖本机笔记时才写。
         // 分片是内容寻址的、远端永不删除，若按「有对象就写」会在每次同步
@@ -118,29 +249,39 @@ class SyncEngine(
             snapshotTaken = true
         }
         var conflictCount = 0
-        var skipped = 0
         val shards = mutableListOf<String>()
-        for (ref in ordered) {
-            val parsed = SyncShardProtocol.parseShardName(ref.name)
+        for (name in ordered) {
+            val parsed = SyncShardProtocol.parseShardName(name)
             if (parsed == null) {
                 skipped++
                 continue
             }
-            if (state.hasSeenShard(ref.name).getOrElse { false }) {
+            if (state.hasSeenShard(name).getOrElse { false }) {
                 skipped++
                 continue
             }
-            // 列举与下载之间被删掉是正常竞态（跳过）；其它错误要报出来。
-            val downloaded = adapter.download(ref)
-            if (downloaded.isFailure) {
-                val error = downloaded.exceptionOrNull()!!
-                if (error is WebDavSyncAdapter.Companion.NotFoundException) {
+            val bytes: ByteArray
+            val preloaded = batched[name]
+            if (preloaded != null) {
+                bytes = preloaded
+            } else {
+                val ref = byName[name]
+                if (ref == null) {
                     skipped++
                     continue
                 }
-                return Result.failure(error)
+                // 列举与下载之间被删掉是正常竞态（跳过）；其它错误要报出来。
+                val downloaded = adapter.download(ref)
+                if (downloaded.isFailure) {
+                    val error = downloaded.exceptionOrNull()!!
+                    if (error is WebDavSyncAdapter.Companion.NotFoundException) {
+                        skipped++
+                        continue
+                    }
+                    return Result.failure(error)
+                }
+                bytes = downloaded.getOrThrow()
             }
-            val bytes = downloaded.getOrThrow()
             val body = parseShardBody(bytes)
             if (body == null) {
                 // 解析不出来就跳过：远端可能有别的工具放的杂项文件，不该让它们改坏本机。
@@ -149,7 +290,7 @@ class SyncEngine(
             }
             // 校验：内容与文件名必须一致。
             if (body.kind != parsed.kind || body.id.isEmpty() || body.revision != parsed.revision) {
-                return Result.failure(IllegalStateException("同步分片 ${ref.name} 的内容与文件名不一致"))
+                return Result.failure(IllegalStateException("同步分片 ${name} 的内容与文件名不一致"))
             }
             // 本端内容**每片重读**：入参是本机笔记列表，但它可能比盘上旧
             // （同步过程中别的路径改过库）。判据拿过期内容比对会把
@@ -231,7 +372,7 @@ class SyncEngine(
                                         remotePreview = remoteNote?.bodyMd?.let { SyncConflictStore.preview(it) } ?: "",
                                     ),
                                 )?.getOrElse { return Result.failure(it) }
-                                state.rememberShard(ref.name).getOrElse { return Result.failure(it) }
+                                state.rememberShard(name).getOrElse { return Result.failure(it) }
                                 continue
                             }
                             is NoteStorage.NoteSyncOutcome.Failed -> {
@@ -240,7 +381,7 @@ class SyncEngine(
                         }
                     }
                     applied++
-                    shards.add(ref.name)
+                    shards.add(name)
                     // 应用之后必须写回同步状态：基线、已对齐版本、删除态都要落。
                     // 不写的话本端仍然算「脏的」，下一轮又把这份内容判一次。
                     state.acknowledge(
@@ -264,9 +405,9 @@ class SyncEngine(
                 }
                 else -> skipped++
             }
-            state.rememberShard(ref.name).getOrElse { return Result.failure(it) }
+            state.rememberShard(name).getOrElse { return Result.failure(it) }
         }
-        return Result.success(PullResult(applied, conflictCount, skipped, shards))
+        return Result.success(PullResult(applied, conflictCount, skipped, shards, batchCount))
     }
 
     /**
