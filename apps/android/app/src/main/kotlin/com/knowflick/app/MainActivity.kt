@@ -717,6 +717,13 @@ class MainActivity : ComponentActivity() {
                                         }
                                         null
                                     },
+                                    onDisableEncryption = {
+                                        lifecycleScope.launch {
+                                            viewModel.clearSyncEncryption()?.let {
+                                                viewModel.recordSyncFailure(it)
+                                            }
+                                        }
+                                    },
                                     onSync = {
                                         lifecycleScope.launch {
                                             viewModel.runNoteSync()?.let { viewModel.recordSyncFailure(it) }

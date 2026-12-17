@@ -44,6 +44,8 @@ fun NoteSyncPanel(
     encryptionEnabled: Boolean = false,
     /** 保存配置；返回 null 表示成功，否则是可展示的失败原因。 */
     onSaveConfig: (baseUrl: String, username: String, password: String, passphrase: String) -> String?,
+    /** 关闭同步通道加密（删除本机保存的加密口令）。 */
+    onDisableEncryption: () -> Unit = {},
     /** 触发一次同步；返回 null 表示成功，否则是可展示的失败原因。 */
     onSync: () -> String?,
     /** 可用的同步回退点（文件名，从新到旧）；空列表表示没有可回退的。 */
@@ -114,6 +116,15 @@ fun NoteSyncPanel(
                 onClick = { localError = onSync() },
                 enabled = !busy && url.isNotBlank(),
             ) { Text(if (busy) "同步中…" else "立即同步") }
+        }
+        if (encryptionEnabled) {
+            OutlinedButton(
+                onClick = {
+                    localError = null
+                    onDisableEncryption()
+                },
+                enabled = !busy,
+            ) { Text("关闭通道加密") }
         }
         // 回退点：同步是唯一会改坏已有数据的功能，这里给用户一条回来的路。
         if (snapshots.isNotEmpty()) {
