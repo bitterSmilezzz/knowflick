@@ -2,6 +2,7 @@ package com.knowflick.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +50,7 @@ fun SyncedExtrasScreen(
     onExit: () -> Unit,
 ) {
     PlatformBackHandler { onExit() }
+    var expandedKey by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier
             .fillMaxSize()
@@ -113,16 +119,20 @@ fun SyncedExtrasScreen(
                     fontSize = 11.sp,
                 )
                 for (item in items.sortedWith(compareByDescending<SyncExtrasStore.Item> { it.updatedAt }.thenBy { it.kind }.thenBy { it.id })) {
+                    val rowKey = item.kind + "/" + item.id
+                    val expanded = expandedKey == rowKey
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = if (expanded) 0.07f else 0.04f))
                             .border(
                                 1.dp,
-                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f),
+                                if (expanded) EditorialColor.aiAmber.copy(alpha = 0.35f)
+                                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f),
                                 RoundedCornerShape(12.dp),
                             )
+                            .clickable { expandedKey = if (expanded) null else rowKey }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,6 +171,25 @@ fun SyncedExtrasScreen(
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f),
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
+                            )
+                        }
+                        if (expanded) {
+                            val detail = SyncExtrasStore.detailText(item.kind, item.rawJson)
+                            if (detail.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    detail,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "点按展开详情",
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.35f),
+                                fontSize = 10.sp,
                             )
                         }
                     }
