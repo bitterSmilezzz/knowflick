@@ -53,6 +53,7 @@ function pass(label) {
 // 运行时读进来当字符串在页面里求值。
 const NATIVE_CTRL_AUDIT_JS = (await readFile(new URL("./native_control_audit.js", import.meta.url), "utf8")).trim();
 const SCROLLBAR_AUDIT_JS = (await readFile(new URL("./scrollbar_audit.js", import.meta.url), "utf8")).trim();
+const A11Y_AUDIT_JS = (await readFile(new URL("./a11y_audit.js", import.meta.url), "utf8")).trim();
 
 /**
  * 跑一遍原生控件审计：当前页 + 笔记页都过一遍。
@@ -550,6 +551,42 @@ try {
   const overflow = await evaluate("document.documentElement.scrollWidth - window.innerWidth");
   assert.ok(overflow <= 0, `出现横向溢出 ${overflow}px`);
   pass("没有横向溢出");
+
+  // ---- 无障碍自动审计（WP-11）：逐条侧栏路由检查可访问名称 / 表单标签 / 图片 alt / 重复 id / 正 tabindex / aria-hidden 可聚焦 ----
+  // 不靠肉眼：每个路由的每个可见可交互控件都要有名称或标签；新页面也必须过这一关。
+  const a11yNav = await evaluate(`[...document.querySelectorAll('.ws-nav-row, .ws-nav-action')].map(e => e.textContent.trim())`);
+  assert.ok(a11yNav.includes("知识问答") && a11yNav.includes("设置"), `无障碍审计找不到关键路由：${a11yNav.join("、")}`);
+  const a11yProblems = [];
+  let a11yAudited = 0;
+  for (const label of a11yNav) {
+    const clicked = await evaluate(`(() => {
+      const el = [...document.querySelectorAll('.ws-nav-row, .ws-nav-action')].find(e => e.textContent.trim() === ${JSON.stringify(label)});
+      if (!el) return false;
+      el.click();
+      return true;
+    })()`);
+    if (!clicked) {
+      a11yProblems.push(`${label}：路由入口找不到`);
+      continue;
+    }
+    await sleep(350);
+    const res = await evaluate(A11Y_AUDIT_JS);
+    a11yAudited++;
+    const problems = [];
+    if (res.unnamedCount > 0) problems.push(`无名称控件 ${res.unnamedCount}（${res.unnamed.join(" | ")}）`);
+    if (res.placeholderCount > 0) problems.push(`输入仅有 placeholder ${res.placeholderCount}（${res.placeholderOnly.join(" | ")}）`);
+    if (res.imageCount > 0) problems.push(`图片缺 alt ${res.imageCount}（${res.imagesWithoutAlt.join(" | ")}）`);
+    if (res.duplicateIds.length > 0) problems.push(`重复 id（${res.duplicateIds.join("、")}）`);
+    if (res.positiveTabindex.length > 0) problems.push(`正 tabindex（${res.positiveTabindex.join(" | ")}）`);
+    if (res.hiddenFocusable.length > 0) problems.push(`aria-hidden 内可聚焦（${res.hiddenFocusable.join(" | ")}）`);
+    if (res.roleButtonNotFocusable.length > 0) problems.push(`role=button 不可键盘聚焦（${res.roleButtonNotFocusable.join(" | ")}）`);
+    if (problems.length > 0) {
+      a11yProblems.push(`${label} — ${problems.join("；")}`);
+    }
+  }
+  assert.ok(a11yAudited >= 20, `无障碍审计实际只覆盖 ${a11yAudited} 条路由，少于 20 条`);
+  assert.equal(a11yProblems.length, 0, `无障碍审计未通过：\n${a11yProblems.join("\n")}`);
+  pass(`无障碍审计：${a11yAudited} 条路由全部通过（可访问名称/表单标签/图片 alt/重复 id/tabindex/aria-hidden/role=button）`);
 
   console.log("\nTaste & usability gate complete.");
 } finally {

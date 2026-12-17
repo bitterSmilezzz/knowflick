@@ -502,6 +502,8 @@ export function WorkspaceSettings({
                   {/* Keep select in DOM for automation & accessibility */}
                   <select
                     className="ws-hidden-select"
+                    aria-label="主题外观"
+                    tabIndex={-1}
                     value={currentTheme}
                     onChange={(e) =>
                       setDraftSettings((prev) => ({ ...prev, paperTheme: e.target.value }))
