@@ -16,6 +16,7 @@ import { SnapshotUsagePanel } from "./SnapshotUsagePanel";
 import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { AsrModelPanel } from "./AsrModelPanel";
 import { LocalEmbedPanel } from "./LocalEmbedPanel";
+import { VectorIndexPanel } from "./VectorIndexPanel";
 import { readSyncPassphrase, readWebdavCredential, syncRepushAll, writeSyncPassphrase, type RawMaterial } from "../../shell/store";
 import { inShell } from "../../shell/platform";
 import type { KnowledgeCard } from "../../domain/card";
@@ -1104,6 +1105,8 @@ export function WorkspaceSettings({
             <NoteFilterPanel />
 
             <LocalEmbedPanel />
+
+            <VectorIndexPanel dir={dir} providerId={file.settings.providerId} baseURL={file.settings.baseURL} apiKey={apiKey} />
 
             {/* 第五组：MCP 外部 Agent 接入 (PLUGIN_SPECIFICATION.md §6) */}
             <section data-group="mcp" className="ws-settings-card">

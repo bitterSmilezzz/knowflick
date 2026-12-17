@@ -339,14 +339,25 @@ export async function syncCardEmbeddings(
  */
 export async function syncNoteChunkEmbeddings(
   engine: EmbeddingEngine,
-  options: { batchSize?: number; dir?: string; signal?: AbortSignal } = {}
-): Promise<{ indexedCount: number }> {
-  if (!inShell()) return { indexedCount: 0 };
+  options: {
+    batchSize?: number;
+    dir?: string;
+    signal?: AbortSignal;
+    /** 每批写完报告一次进度；total 未知时给 0。 */
+    onProgress?: (indexed: number, total: number) => void;
+    /** 手动重建时不限轮数：后台静默任务才用 50 轮上限。 */
+    unlimited?: boolean;
+  } = {}
+): Promise<{ indexedCount: number; cancelled: boolean; failed: boolean }> {
+  if (!inShell()) return { indexedCount: 0, cancelled: false, failed: false };
   const batchSize = options.batchSize ?? 16;
+  const maxRounds = options.unlimited ? Number.MAX_SAFE_INTEGER : 50;
   let indexedCount = 0;
+  let cancelled = false;
+  let failed = false;
   try {
     let identity = await engine.preferredIdentity();
-    for (let round = 0; round < 50 && !options.signal?.aborted; round++) {
+    for (let round = 0; round < maxRounds && !options.signal?.aborted; round++) {
       const chunks = await noteListChunkTexts(batchSize, identity, options.dir);
       if (!chunks.length || options.signal?.aborted) break;
       const embeddings = await engine.embedTexts(chunks.map((c) => c.content));
@@ -357,11 +368,14 @@ export async function syncNoteChunkEmbeddings(
         actual, options.dir,
       );
       indexedCount += saved;
+      options.onProgress?.(indexedCount, 0);
       if (actual.provider === identity.provider && actual.model === identity.model && !saved) break;
       identity = actual;
     }
+    cancelled = !!options.signal?.aborted;
   } catch (err) {
+    failed = true;
     console.warn("[EmbeddingEngine] 分块向量同步失败（下次再试）:", err);
   }
-  return { indexedCount };
+  return { indexedCount, cancelled, failed };
 }

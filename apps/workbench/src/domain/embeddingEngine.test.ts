@@ -173,7 +173,8 @@ describe("向量嵌入引擎 (EmbeddingEngine)", () => {
           throw new Error(`意外命令：${command}`);
         };
         vi.stubGlobal("window", { __TAURI_INTERNALS__: { invoke } });
-        expect(await syncNoteChunkEmbeddings(new EmbeddingEngine(), { dir, batchSize: 1 })).toEqual({ indexedCount: 2 });
+        expect(await syncNoteChunkEmbeddings(new EmbeddingEngine(), { dir, batchSize: 1 }))
+          .toEqual({ indexedCount: 2, cancelled: false, failed: false });
         expect(written).toMatchObject([
           { items: [{ note_id: "a", chunk_index: 0, content_revision: 2, embedding: localSemanticHashEmbedding("alpha") }] },
           { items: [{ note_id: "b", chunk_index: 0, content_revision: 4, embedding: localSemanticHashEmbedding("beta") }] },
