@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"knowflick.local/workbench-go/internal/errtext"
@@ -20,6 +21,7 @@ const (
 	SyncKindQuestion     = "question"
 	SyncKindFeedSaved    = "feedsaved"
 	SyncKindArtifact     = "artifact"
+	SyncKindTranscript   = "transcript"
 )
 
 type syncedFragment struct {
@@ -104,6 +106,38 @@ type syncedArtifact struct {
 	CreatedAt       int64    `json:"createdAt"`
 	UpdatedAt       int64    `json:"updatedAt"`
 	IsDeleted       bool     `json:"isDeleted"`
+}
+
+// 转写分段跨端同步策略（WP-09）：按 note 聚合，每个 (note, sourceRef) 只同步**最新 rev**
+// 的 run 与分段；历史版本保留本机不搬运，删除随笔记墓碑级联（不单独发转写墓碑）。
+type syncedTranscriptSegment struct {
+	ID        string `json:"id"`
+	SourceRef string `json:"sourceRef"`
+	Rev       int64  `json:"rev"`
+	StartMs   int64  `json:"startMs"`
+	EndMs     int64  `json:"endMs"`
+	Text      string `json:"text"`
+	Lang      string `json:"lang"`
+	Speaker   string `json:"speaker"`
+	Model     string `json:"model"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+type syncedTranscriptRun struct {
+	SourceRef    string `json:"sourceRef"`
+	Rev          int64  `json:"rev"`
+	Model        string `json:"model"`
+	Lang         string `json:"lang"`
+	SegmentCount int    `json:"segmentCount"`
+	AudioMs      int64  `json:"audioMs"`
+	CreatedAt    int64  `json:"createdAt"`
+}
+
+type syncedTranscript struct {
+	NoteID   string                    `json:"noteId"`
+	Runs     []syncedTranscriptRun     `json:"runs"`
+	Segments []syncedTranscriptSegment `json:"segments"`
 }
 
 func syncedShardPayload(ctx context.Context, tx *sql.Tx, kind, id string) (json.RawMessage, bool, error) {
@@ -235,6 +269,65 @@ func syncedShardPayload(ctx context.Context, tx *sql.Tx, kind, id string) (json.
 		item.SourceTitle = sourceTitle.String
 		item.SourceType = sourceType.String
 		item.SourceTarget = sourceTarget.String
+		data, err := json.Marshal(item)
+		return data, true, err
+	case SyncKindTranscript:
+		runRows, err := tx.QueryContext(ctx,
+			`SELECT source_ref, rev, model, lang, segment_count, audio_ms, created_at
+			 FROM transcript_runs r
+			 WHERE note_id = ? AND rev = (
+			   SELECT MAX(rev) FROM transcript_runs r2 WHERE r2.note_id = r.note_id AND r2.source_ref = r.source_ref
+			 )
+			 ORDER BY source_ref`, id)
+		if err != nil {
+			return nil, true, err
+		}
+		item := syncedTranscript{NoteID: id, Runs: []syncedTranscriptRun{}, Segments: []syncedTranscriptSegment{}}
+		type runKey struct {
+			sourceRef string
+			rev       int64
+		}
+		keys := make([]runKey, 0)
+		for runRows.Next() {
+			var run syncedTranscriptRun
+			if err := runRows.Scan(&run.SourceRef, &run.Rev, &run.Model, &run.Lang, &run.SegmentCount, &run.AudioMs, &run.CreatedAt); err != nil {
+				runRows.Close()
+				return nil, true, err
+			}
+			item.Runs = append(item.Runs, run)
+			keys = append(keys, runKey{run.SourceRef, run.Rev})
+		}
+		if err := runRows.Err(); err != nil {
+			runRows.Close()
+			return nil, true, err
+		}
+		runRows.Close()
+		if len(item.Runs) == 0 {
+			return nil, true, nil
+		}
+		for _, key := range keys {
+			segRows, err := tx.QueryContext(ctx,
+				`SELECT id, source_ref, rev, start_ms, end_ms, text, lang, speaker, model, created_at, updated_at
+				 FROM transcript_segments WHERE note_id = ? AND source_ref = ? AND rev = ? ORDER BY start_ms, id`,
+				id, key.sourceRef, key.rev)
+			if err != nil {
+				return nil, true, err
+			}
+			for segRows.Next() {
+				var seg syncedTranscriptSegment
+				if err := segRows.Scan(&seg.ID, &seg.SourceRef, &seg.Rev, &seg.StartMs, &seg.EndMs, &seg.Text,
+					&seg.Lang, &seg.Speaker, &seg.Model, &seg.CreatedAt, &seg.UpdatedAt); err != nil {
+					segRows.Close()
+					return nil, true, err
+				}
+				item.Segments = append(item.Segments, seg)
+			}
+			if err := segRows.Err(); err != nil {
+				segRows.Close()
+				return nil, true, err
+			}
+			segRows.Close()
+		}
 		data, err := json.Marshal(item)
 		return data, true, err
 	default:
@@ -414,6 +507,60 @@ func applySyncedShardPayload(ctx context.Context, tx *sql.Tx, body syncShardBody
 			item.ID, item.SourceID, item.GUID, item.URL, item.NormalizedURL, item.Title, item.Summary, item.Author,
 			item.PublishedAt, item.FetchedAt, item.ContentHash, item.State, item.SnapshotRef, item.CreatedAt, item.UpdatedAt)
 		return true, err
+	case SyncKindTranscript:
+		var item syncedTranscript
+		if err := json.Unmarshal(body.Payload, &item); err != nil {
+			return true, errtext.Wrap("解析远端转写分段失败", err)
+		}
+		if item.NoteID != body.ID {
+			return true, errors.New("远端转写标识与分片不一致")
+		}
+		var noteExists int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM notes WHERE id = ?", item.NoteID).Scan(&noteExists); err != nil {
+			return true, err
+		}
+		if noteExists == 0 {
+			return true, errors.New("远端转写对应的笔记尚未同步")
+		}
+		allowed := make(map[string]bool, len(item.Runs))
+		for _, run := range item.Runs {
+			allowed[fmt.Sprintf("%s\x00%d", run.SourceRef, run.Rev)] = true
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO transcript_runs (note_id, source_ref, rev, model, lang, segment_count, audio_ms, created_at)
+				 VALUES (?,?,?,?,?,?,?,?)
+				 ON CONFLICT(note_id, source_ref, rev) DO UPDATE SET
+				   model = excluded.model, lang = excluded.lang, segment_count = excluded.segment_count,
+				   audio_ms = excluded.audio_ms, created_at = excluded.created_at`,
+				item.NoteID, run.SourceRef, run.Rev, run.Model, run.Lang, run.SegmentCount, run.AudioMs, run.CreatedAt); err != nil {
+				return true, err
+			}
+			if _, err := tx.ExecContext(ctx,
+				"DELETE FROM transcript_segments WHERE note_id = ? AND source_ref = ? AND rev = ?",
+				item.NoteID, run.SourceRef, run.Rev); err != nil {
+				return true, err
+			}
+		}
+		for _, seg := range item.Segments {
+			if !allowed[fmt.Sprintf("%s\x00%d", seg.SourceRef, seg.Rev)] {
+				return true, errors.New("远端转写分段引用了清单之外的运行版本")
+			}
+			if seg.ID == "" {
+				return true, errors.New("远端转写分段缺少标识")
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO transcript_segments (id, note_id, source_ref, rev, start_ms, end_ms, text, lang, speaker, model, created_at, updated_at)
+				 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+				 ON CONFLICT(id) DO UPDATE SET
+				   note_id = excluded.note_id, source_ref = excluded.source_ref, rev = excluded.rev,
+				   start_ms = excluded.start_ms, end_ms = excluded.end_ms, text = excluded.text,
+				   lang = excluded.lang, speaker = excluded.speaker, model = excluded.model,
+				   created_at = excluded.created_at, updated_at = excluded.updated_at`,
+				seg.ID, item.NoteID, seg.SourceRef, seg.Rev, seg.StartMs, seg.EndMs, seg.Text,
+				seg.Lang, seg.Speaker, seg.Model, seg.CreatedAt, seg.UpdatedAt); err != nil {
+				return true, err
+			}
+		}
+		return true, nil
 	default:
 		return false, nil
 	}

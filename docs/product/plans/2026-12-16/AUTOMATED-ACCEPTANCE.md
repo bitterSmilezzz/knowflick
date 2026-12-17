@@ -11,6 +11,7 @@
 | 全量 Go 门禁 | `./tools/verify_workbench.sh go` | go vet/build/test/race、Wails bindings、包体预算、懒加载守卫 |
 | 四场景本地闭环 | `cd apps/workbench-go && go test ./internal/library -run TestFourScenarioAutomatedAcceptance -v` | httptest 模拟 OpenAI 兼容端点与 RSS 源，跑通会议纪要/选区 AI、权威候选确认导入、信息流过滤→收藏→提升碎片、同步 v2 往返 |
 | 同步 v2/媒体 blob/加密/故障注入 | `cd apps/workbench-go && go test ./internal/library -run 'TestSyncV2|TestRunSyncV2' -v` | 真实本地 WebDAV httptest、批量打包、断点续传、断网重试幂等、ShardSealer 加密 |
+| 同步契约一键回归 | `./tools/verify_sync_contracts.sh` | syncbatch 批量/媒体 blob 契约 + WebDAV 往返/加密/转写分段同步测试 |
 | X API 连接器夹具 | `cd apps/workbench-go && go test ./internal/feeds -v` | 分页/增量/限流/错误分类/令牌不泄漏（官方响应夹具，无需真实 token） |
 | 媒体存储原子性故障注入 | `cd apps/workbench-go && go test ./internal/blobstore -v` | 临时路径不可写/目标被占导致 rename 失败/元数据写入失败时不留孤儿文件与元数据；元数据存在但文件缺失时补写自愈且不改创建时间 |
 | 磁盘满故障注入 | `cd apps/workbench-go && go test ./internal/library -run TestSQLiteFullKeepsLibraryConsistent -v && go test ./internal/archive -run TestWriteSystemBackupV4PropagatesDiskFull -v` | SQLite `max_page_count` 注入 SQLITE_FULL：写入失败后 quick_check ok、已有笔记保留、解除上限可写；备份写入器 ENOSPC 错误传播 |
