@@ -1,0 +1,36 @@
+import { retryTask, taskQueueSummary, type TaskQueueJobInfo, type TaskQueueSummaryInfo } from "../shell/store";
+
+export type { TaskQueueJobInfo, TaskQueueSummaryInfo };
+
+/** 任务队列各状态的展示顺序与中文标签（诊断面板用）。 */
+export const TASK_STATE_LABELS: Array<[string, string]> = [
+  ["queued", "排队中"],
+  ["running", "运行中"],
+  ["succeeded", "已完成"],
+  ["dead", "失败待重试"],
+  ["canceled", "已取消"],
+];
+
+/** 把一条失败任务的任务类型转成中文名；未知类型原样返回。 */
+export function taskKindLabel(kind: string): string {
+  switch (kind) {
+    case "capture.fetch": return "网页抓取";
+    case "feed.poll": return "订阅拉取";
+    case "feed.digest": return "信息流摘要";
+    case "media.transcode": return "媒体转码";
+    case "meeting.transcribe": return "会议转写";
+    case "meeting.minutes": return "会议纪要";
+    case "meeting.selection_assist": return "选区 AI";
+    case "learning.tutor": return "学习导师";
+    case "learning.authority_candidates": return "权威候选";
+    default: return kind;
+  }
+}
+
+export function loadTaskQueueSummary(dir?: string): Promise<TaskQueueSummaryInfo> {
+  return taskQueueSummary(dir);
+}
+
+export function retryDeadTask(id: string, dir?: string): Promise<boolean> {
+  return retryTask(id, dir);
+}

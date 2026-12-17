@@ -411,6 +411,26 @@ func (q *Queue) Fail(ctx context.Context, id, workerID, message string) (Job, er
 	return updated, nil
 }
 
+// Retry 把一条 dead（失败到上限）的任务重新放回队列，用于诊断面板的「重试」入口。
+// 次数清零、退避归零、错误摘要清空：重试是一次全新的执行，不继承上一次的失败计数。
+// 只允许 dead：queued/running 本来就在队列里，succeeded 不该重跑。返回是否真的发生了变化。
+func (q *Queue) Retry(ctx context.Context, id string) (bool, error) {
+	now := q.nowMillis()
+	res, err := q.db.ExecContext(ctx,
+		`UPDATE jobs SET state = 'queued', attempts = 0, next_run_at = 0, last_error = '',
+		 lease_owner = '', lease_until = 0, progress = 0, progress_message = '', finished_at = NULL, updated_at = ?
+		 WHERE id = ? AND state = 'dead'`,
+		now, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 // Cancel 取消 queued 或 running 的任务；返回是否真的发生了状态变化。
 // 正在运行的 worker 之后的 Complete/Fail/Heartbeat 会得到 ErrLeaseLost。
 func (q *Queue) Cancel(ctx context.Context, id string) (bool, error) {

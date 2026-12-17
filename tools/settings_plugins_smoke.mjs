@@ -174,6 +174,17 @@ try {
     "浏览器模式不展示不可用的重建按钮"
   );
 
+  // 后台任务面板：浏览器模式说明只在桌面运行，且不展示失败清单
+  await check('!!document.querySelector(\'[data-panel="task-queue"]\')', "后台任务面板渲染");
+  await check(
+    'document.querySelector(\'[data-panel="task-queue"]\').textContent.includes("只在桌面客户端运行")',
+    "浏览器模式下后台任务面板说明限制"
+  );
+  await check(
+    '!document.querySelector(\'[data-panel="task-queue"] [data-task-counts]\')',
+    "浏览器模式不展示后台任务计数"
+  );
+
   // MCP 面板
   await check('!!document.querySelector(\'[data-group="mcp"]\')', "MCP 授权面板渲染");
   await check('!document.querySelector("[data-mcp-snippet]")', "浏览器模式不展示不可用的连接配置");
