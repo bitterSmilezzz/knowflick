@@ -17,7 +17,8 @@
 | 媒体存储原子性故障注入 | `cd apps/workbench-go && go test ./internal/blobstore -v` | 临时路径不可写/目标被占导致 rename 失败/元数据写入失败时不留孤儿文件与元数据；元数据存在但文件缺失时补写自愈且不改创建时间 |
 | 磁盘满故障注入 | `cd apps/workbench-go && go test ./internal/library -run TestSQLiteFullKeepsLibraryConsistent -v && go test ./internal/archive -run TestWriteSystemBackupV4PropagatesDiskFull -v` | SQLite `max_page_count` 注入 SQLITE_FULL：写入失败后 quick_check ok、已有笔记保留、解除上限可写；备份写入器 ENOSPC 错误传播 |
 | 写入强杀崩溃恢复 | `cd apps/workbench-go && go test ./internal/library -run TestSQLiteCrashRecoveryKeepsCommittedWrite -v` | 子进程写大笔记中途被强杀：重开 quick_check ok、已提交记录完整无半截、种子笔记保留 |
-| 故障注入一键回归（WP-11） | `./tools/verify_fault_injection.sh` | 聚合媒体存储写失败、SQLite 磁盘满与写入强杀恢复、备份 ENOSPC、同步 v2 断网重试测试 |
+| 数据库文件损坏检出与备份恢复 | `cd apps/workbench-go && go test ./internal/library -run TestCorruptedDatabaseFileIsDetectedAndRecoverableFromBackup -v` | 截断/中间页清零/页头写垃圾三种损坏都被检出，损坏前备份可恢复全部笔记，篡改备份被拒绝 |
+| 故障注入一键回归（WP-11） | `./tools/verify_fault_injection.sh` | 聚合媒体存储写失败、SQLite 磁盘满与写入强杀恢复、数据库文件损坏检出与备份恢复、备份 ENOSPC、同步 v2 断网重试测试 |
 | 3h 音频分片转码实测 | 见 `POC-RESULTS.md` P-03：`KF_POC_MEDIA_DIR=<生成的源目录> go test ./internal/mediapipe -run TestPocMedia -v` | ffmpeg 合成 3h 音频→18 片→ffprobe 校验总时长；不依赖真实麦克风 |
 | 10 万切片×1536 维向量基准 | `KF_POC_VECTOR=1 go test ./internal/vectorindex -run TestPocVectorIndex100k1536 -v` | 建索引耗时/查询 p95（断言 ≤300ms）/召回@10（断言 ≥0.9） |
 | 1 万笔记×10 万切片 FTS 基准 | `KF_POC_FTS=1 go test ./internal/library -run TestPocFullTextSearch10kNotes100kChunks -v` | 笔记搜索与分块搜索 p95（目标 ≤300ms） |
