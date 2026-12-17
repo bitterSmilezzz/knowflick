@@ -156,4 +156,59 @@ class SyncEngineV2Test {
             server.stop()
         }
     }
+
+    @Test
+    fun e2eeSealsMarkerAndBatchAndWrongPassphraseFails() {
+        val server = MiniWebDavServer()
+        try {
+            val adapterA = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            val stateA = SyncStateStore(tempDir())
+            stateA.touch("note", "n1").getOrThrow()
+            val engineA = SyncEngine(adapterA, stateA, "device-a", passphrase = "同步口令")
+            val pushed = engineA.pushV2(listOf(note("n1", "密文标题", "密文正文"))).getOrThrow()
+            assertEquals(1, pushed.uploaded)
+            val names = server.objectNames()
+            assertTrue(names.contains(SyncBatchProtocol.PROTOCOL_V2_MARKER))
+            for (name in names) {
+                val bytes = server.objectBytes(name)!!
+                assertTrue("远端对象必须为 KFENC 容器：$name", SyncE2ee.isEnvelope(bytes))
+                assertFalse("远端不应出现明文 zip 头", bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte())
+            }
+
+            val stateB = SyncStateStore(tempDir())
+            val engineB = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateB, "device-b", passphrase = "同步口令")
+            val pulled = engineB.pull(emptyList()).getOrThrow()
+            assertEquals(1, pulled.applied)
+            assertEquals(1, pulled.batches)
+
+            val wrongEngine = SyncEngine(
+                WebDavSyncAdapter(server.baseUrl, "u", "p"), SyncStateStore(tempDir()), "device-c", passphrase = "错误口令",
+            )
+            val failed = wrongEngine.pull(emptyList())
+            assertTrue(failed.isFailure)
+            assertTrue(failed.exceptionOrNull()?.message.orEmpty().contains("无法解密远端同步分片"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun e2eePullStillAcceptsLegacyPlaintextShards() {
+        val server = MiniWebDavServer()
+        try {
+            // 旧客户端上传明文散装分片；开启口令的新客户端仍应能拉取（透传而非整次失败）。
+            val plainState = SyncStateStore(tempDir())
+            plainState.touch("note", "legacy").getOrThrow()
+            val plainEngine = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), plainState, "device-a")
+            plainEngine.pushV2(listOf(note("legacy", "旧明文", "正文"))).getOrThrow()
+
+            val encryptedEngine = SyncEngine(
+                WebDavSyncAdapter(server.baseUrl, "u", "p"), SyncStateStore(tempDir()), "device-b", passphrase = "新口令",
+            )
+            val pulled = encryptedEngine.pull(emptyList()).getOrThrow()
+            assertEquals(1, pulled.applied)
+        } finally {
+            server.stop()
+        }
+    }
 }

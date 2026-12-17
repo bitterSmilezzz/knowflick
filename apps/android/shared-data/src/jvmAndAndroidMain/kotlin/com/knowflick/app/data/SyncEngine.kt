@@ -25,7 +25,37 @@ class SyncEngine(
     private val storage: NoteStorage? = null,
     /** 冲突副本的落盘处；没有它时冲突只计数不留内容。 */
     private val conflictStore: SyncConflictStore? = null,
+    /** 非空表示同步通道启用端到端加密（与桌面 ShardSealer 同容器格式）。 */
+    passphrase: String = "",
 ) {
+    private val sealer: SyncE2ee.Sealer? = if (passphrase.isNotEmpty()) SyncE2ee.Sealer(passphrase) else null
+    private val decrypter: SyncE2ee.Decrypter? = if (passphrase.isNotEmpty()) SyncE2ee.Decrypter(passphrase) else null
+
+    private fun uploadObject(ref: WebDavSyncAdapter.ObjectRef, bytes: ByteArray): Result<Unit> {
+        val activeSealer = sealer ?: return adapter.upload(ref, bytes)
+        val sealed = try {
+            activeSealer.seal(bytes)
+        } catch (error: Exception) {
+            return Result.failure(IllegalStateException("加密同步分片失败：${error.message ?: "未知错误"}"))
+        }
+        return adapter.upload(ref, sealed)
+    }
+
+    private fun downloadObject(ref: WebDavSyncAdapter.ObjectRef): Result<ByteArray> {
+        val downloaded = adapter.download(ref)
+        if (downloaded.isFailure) return downloaded
+        val raw = downloaded.getOrThrow()
+        val activeDecrypter = decrypter ?: return Result.success(raw)
+        // 与桌面 ShardSealer 同口径：非加密容器的旧明文分片透传（调用方不会静默丢数据）。
+        if (!SyncE2ee.isEnvelope(raw)) return Result.success(raw)
+        return try {
+            Result.success(activeDecrypter.open(raw))
+        } catch (_: Exception) {
+            Result.failure(
+                IllegalStateException("无法解密远端同步分片：口令可能与此前不一致，或该分片是用别的口令上传的"),
+            )
+        }
+    }
 
     /** 一次推送的回执。 */
     data class PushResult(
@@ -79,7 +109,7 @@ class SyncEngine(
             if (existing.contains(name)) {
                 skipped++
             } else {
-                adapter.upload(WebDavSyncAdapter.ObjectRef(name), bytes)
+                uploadObject(WebDavSyncAdapter.ObjectRef(name), bytes)
                     .getOrElse { return Result.failure(it) }
                 uploaded++
                 shards.add(name)
@@ -112,7 +142,7 @@ class SyncEngine(
         val remote = adapter.list().getOrElse { return Result.failure(it) }
         val existing = remote.objects.map { it.name }.toMutableSet()
         if (!existing.contains(SyncBatchProtocol.PROTOCOL_V2_MARKER)) {
-            adapter.upload(
+            uploadObject(
                 WebDavSyncAdapter.ObjectRef(SyncBatchProtocol.PROTOCOL_V2_MARKER),
                 SyncBatchProtocol.PROTOCOL_V2_CONTENT.toByteArray(Charsets.UTF_8),
             ).getOrElse { return Result.failure(it) }
@@ -135,7 +165,7 @@ class SyncEngine(
             val batchName = SyncBatchProtocol.batchObjectName(pending)
             var batchUploaded = false
             if (!existing.contains(batchName)) {
-                val upload = adapter.upload(WebDavSyncAdapter.ObjectRef(batchName), packed.data)
+                val upload = uploadObject(WebDavSyncAdapter.ObjectRef(batchName), packed.data)
                 if (upload.isFailure) {
                     return upload.exceptionOrNull() ?: IllegalStateException("上传批量分片失败")
                 }
@@ -210,7 +240,7 @@ class SyncEngine(
         var batchCount = 0
         for (ref in page.objects) {
             if (!SyncBatchProtocol.isBatchName(ref.name)) continue
-            val downloaded = adapter.download(ref)
+            val downloaded = downloadObject(ref)
             if (downloaded.isFailure) {
                 val error = downloaded.exceptionOrNull()!!
                 if (error is WebDavSyncAdapter.Companion.NotFoundException) {
@@ -271,7 +301,7 @@ class SyncEngine(
                     continue
                 }
                 // 列举与下载之间被删掉是正常竞态（跳过）；其它错误要报出来。
-                val downloaded = adapter.download(ref)
+                val downloaded = downloadObject(ref)
                 if (downloaded.isFailure) {
                     val error = downloaded.exceptionOrNull()!!
                     if (error is WebDavSyncAdapter.Companion.NotFoundException) {

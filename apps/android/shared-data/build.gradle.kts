@@ -49,6 +49,8 @@ kotlin {
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
                 // WebClipFetcher 与 :domain 的 AiService 用同一份 OkHttp
                 implementation("com.squareup.okhttp3:okhttp:4.12.0")
+                // 同步 E2EE 的 Argon2id 密钥派生（与 Go x/crypto/argon2 同参数）
+                implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
             }
         }
         val commonTest by getting {

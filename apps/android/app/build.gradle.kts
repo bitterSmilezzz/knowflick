@@ -63,6 +63,9 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // BouncyCastle（同步 E2EE 的 Argon2id）与 jspecify 都带这份 OSGI 清单；
+        // 运行时不需要它，排除避免 APK 合并资源冲突。
+        resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     }
     testOptions {
         unitTests {

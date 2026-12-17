@@ -27,7 +27,8 @@ import androidx.compose.ui.unit.dp
  * 配置与触发由宿主注入（[onSaveConfig] / [onSync]），本组件只管输入与展示——
  * `shared-ui` 不能依赖 `:app`（宿主才有凭据存储与网络可达性）。
  *
- * **明文同步这件事必须说在界面上**：笔记分片会以**明文**上传到用户自己填的服务器。
+ * **是否加密这件事必须说在界面上**：未填加密口令时笔记分片以**明文**上传到用户自己填的服务器；
+ * 填了口令后使用与桌面一致的 AES-256-GCM 端到端加密（口令只在本机凭据存储，忘记无法找回）。
  * 用户不看见这句就等于被默认同意了一件隐私上不该默认的事。
  */
 @Composable
@@ -39,8 +40,10 @@ fun NoteSyncPanel(
     notice: String?,
     /** 正在同步（宿主在跑网络请求）。 */
     busy: Boolean,
+    /** 是否已保存同步加密口令（只显示状态，不回显口令）。 */
+    encryptionEnabled: Boolean = false,
     /** 保存配置；返回 null 表示成功，否则是可展示的失败原因。 */
-    onSaveConfig: (baseUrl: String, username: String, password: String) -> String?,
+    onSaveConfig: (baseUrl: String, username: String, password: String, passphrase: String) -> String?,
     /** 触发一次同步；返回 null 表示成功，否则是可展示的失败原因。 */
     onSync: () -> String?,
     /** 可用的同步回退点（文件名，从新到旧）；空列表表示没有可回退的。 */
@@ -52,12 +55,17 @@ fun NoteSyncPanel(
     var url by rememberSaveable(baseUrl) { mutableStateOf(baseUrl) }
     var user by rememberSaveable(username) { mutableStateOf(username) }
     var password by rememberSaveable { mutableStateOf("") }
+    var passphrase by rememberSaveable { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("与桌面同步", style = MaterialTheme.typography.titleSmall)
         Text(
-            "笔记以明文上传到你填的 WebDAV 地址（Nextcloud 等）。请只填自己的服务器。",
+            if (encryptionEnabled) {
+                "同步通道已开启端到端加密（AES-256-GCM）；口令只保存在本机凭据存储，忘记无法找回。"
+            } else {
+                "当前以明文上传到你填的 WebDAV 地址（Nextcloud 等）；填写下方加密口令后改为端到端加密上传（口令忘记无法找回）。请只填自己的服务器。"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -83,11 +91,22 @@ fun NoteSyncPanel(
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedTextField(
+            value = passphrase,
+            onValueChange = { passphrase = it },
+            label = { Text("同步加密口令（可选，留空表示不改）") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
-                    localError = onSaveConfig(url, user, password)
-                    if (localError == null) password = ""
+                    localError = onSaveConfig(url, user, password, passphrase)
+                    if (localError == null) {
+                        password = ""
+                        passphrase = ""
+                    }
                 },
                 enabled = !busy,
             ) { Text("保存配置") }
