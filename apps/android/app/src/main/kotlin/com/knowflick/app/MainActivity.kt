@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalComposeUiApi::class)
 class MainActivity : ComponentActivity() {
 
-    private enum class Screen { DECK, DETAIL, STATS, SETTINGS, LIBRARY, QUIZ, GRAPH, MAP, PRACTICE, RECORDING }
+    private enum class Screen { DECK, DETAIL, STATS, SETTINGS, LIBRARY, QUIZ, GRAPH, MAP, PRACTICE, RECORDING, SYNC_EXTRAS }
 
     private val viewModel: KnowFlickViewModel by viewModels()
 
@@ -278,6 +278,10 @@ class MainActivity : ComponentActivity() {
                                     screen = Screen.PRACTICE
                                 },
                                 onOpenRecording = { screen = Screen.RECORDING },
+                                onOpenSyncedExtras = {
+                                    viewModel.loadSyncExtras()
+                                    screen = Screen.SYNC_EXTRAS
+                                },
                                 isAmbientMode = viewModel.speech.isAmbientMode,
                                 onToggleAmbient = {
                                     viewModel.speech.toggleAmbient(viewModel.model.store.topCard)
@@ -482,6 +486,14 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                             }
+                        }
+                        Screen.SYNC_EXTRAS -> {
+                            com.knowflick.app.ui.SyncedExtrasScreen(
+                                items = viewModel.syncExtras,
+                                error = viewModel.syncExtrasError,
+                                onRefresh = { viewModel.loadSyncExtras() },
+                                onExit = { screen = Screen.DECK },
+                            )
                         }
                         Screen.RECORDING -> {
                             com.knowflick.app.ui.RecordingScreen(
