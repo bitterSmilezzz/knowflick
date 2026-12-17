@@ -24,7 +24,7 @@ import kotlinx.serialization.json.jsonPrimitive
 class SyncConflictResolver(
     private val conflicts: SyncConflictStore,
     private val storage: NoteStorage,
-    private val state: SyncStateStore,
+    private val state: SyncStateSink,
 ) {
 
     /** 三种处理方式。 */

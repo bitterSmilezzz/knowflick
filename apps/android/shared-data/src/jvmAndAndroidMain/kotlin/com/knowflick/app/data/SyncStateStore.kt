@@ -23,7 +23,7 @@ import kotlinx.serialization.json.longOrNull
  *  - **版本只增不减**：修订号不是时间戳，回退会让历史与基线全部错位；
  *  - **确认同步时同时写基线**：只清脏不记基线，下次拉取认不出已越过的旧版本。
  */
-class SyncStateStore(private val baseDir: File) {
+class SyncStateStore(private val baseDir: File) : SyncStateSink {
 
     init {
         baseDir.mkdirs()
@@ -55,7 +55,7 @@ class SyncStateStore(private val baseDir: File) {
      * 读全部状态。文件损坏返回失败而不是空表——
      * 空表会让同步以为什么都没改过，进而漏推全部本地内容。
      */
-    fun load(): Result<Snapshot> {
+    override fun load(): Result<Snapshot> {
         if (!file.exists()) return Result.success(Snapshot())
         return try {
             val root = Json.parseToJsonElement(file.readText()) as? JsonObject
@@ -94,7 +94,7 @@ class SyncStateStore(private val baseDir: File) {
      * 首次出现从 1 开始，与桌面 ensureSyncState「无行即 rev=1」一致。
      */
     @Synchronized
-    fun touch(kind: String, id: String, tombstone: TombstoneUpdate = TombstoneUpdate.KEEP): Result<Long> {
+    override fun touch(kind: String, id: String, tombstone: TombstoneUpdate): Result<Long> {
         val snapshot = load().getOrElse { return Result.failure(it) }
         val key = keyOf(kind, id)
         val existing = snapshot.entities[key]
@@ -125,7 +125,7 @@ class SyncStateStore(private val baseDir: File) {
      * 桌面写入的也是 excluded.deleted_at，语义一致。
      */
     @Synchronized
-    fun acknowledge(
+    override fun acknowledge(
         kind: String,
         id: String,
         syncedRevision: Long,
@@ -138,7 +138,7 @@ class SyncStateStore(private val baseDir: File) {
          *  - `SET(null)`：明确写入「没有墓碑」（拉到远端的恢复时用——另一端恢复了，本机也得跟着恢复）。
          * 所以这里不用裸 null，而是用一个显式类型。
          */
-        deletedAt: TombstoneUpdate = TombstoneUpdate.KEEP,
+        deletedAt: TombstoneUpdate,
     ): Result<Entity> {
         val snapshot = load().getOrElse { return Result.failure(it) }
         val key = keyOf(kind, id)
@@ -217,7 +217,7 @@ class SyncStateStore(private val baseDir: File) {
 
     /** 回执：这份分片本端处理过（重放保护）。 */
     @Synchronized
-    fun rememberShard(name: String): Result<Unit> {
+    override fun rememberShard(name: String): Result<Unit> {
         if (name.isBlank()) return Result.success(Unit)
         val snapshot = load().getOrElse { return Result.failure(it) }
         val seen = snapshot.seenShards.toMutableSet()
@@ -233,7 +233,7 @@ class SyncStateStore(private val baseDir: File) {
 
     /** 这份分片是否处理过。 */
     @Synchronized
-    fun hasSeenShard(name: String): Result<Boolean> = load().map { it.seenShards.contains(name) }
+    override fun hasSeenShard(name: String): Result<Boolean> = load().map { it.seenShards.contains(name) }
 
     private fun write(entities: Map<String, Entity>, seen: List<String>): Boolean {
         val payload = buildJsonObject {
