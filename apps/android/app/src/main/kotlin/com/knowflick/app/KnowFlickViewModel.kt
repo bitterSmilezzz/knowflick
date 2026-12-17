@@ -979,7 +979,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
                 conflictStore = syncConflictStore,
             )
             val notes = noteStorage.snapshot().notes
-            val pushResult = engine.push(notes)
+            val pushResult = engine.pushV2(notes)
             val pushError = pushResult.exceptionOrNull()?.message
             if (pushError != null) return "推送失败：$pushError"
             val pullResult = engine.pull(notes)

@@ -17,7 +17,7 @@
 | WP-07 会议录音/转写/纪要 | 3h 录音/分段转写/纪要模板/附件/选区 AI/导出/UI | 转写分段多版本、3 模板提示词、`meeting.minutes`/`meeting.transcribe` 处理器、本地 Whisper `-oj` 时间戳分段与回退、模型端点适配、任务入队/运行时注册、前端触发桥接、附件聚合入纪要提示词、会议笔记包导出（正文/转写/纪要/附件）与服务入口、选区 AI（4 模式/处理器/产物）、会议前端页与录音采集组件（开始/暂停/继续/停止保存）、长录音 5s 分片上传/幂等续传/合并/清理、未完成录音上传的恢复合并/丢弃 UI 已落并有测试；真实外部端点与真机录音验收未做 | 大部分 |
 | WP-08 学习/备考 | 目标/大纲/覆盖/题库/作答/计划/模考/导师/权威候选/界面 | 目标/大纲/覆盖、题库与作答、计划生成/调整/进度、模考（判分/错题本）、AI 导师、权威候选提示/解析/排序/入库/确认导入/忽略、就绪度估计，以及 Library/PreviewService 与全部前端桥接、备考计划页（目标/大纲节点/覆盖统计与写入/计划/就绪度/候选确认）、题库练习页（作答判分/错题本/新建判断题/创建模考/模考逐题作答与主观题自评/导师提问与回答展示）、覆盖来源选择器（笔记/素材/卡片可选）均有测试 | 大部分 |
 | WP-09 同步 v2 | 批量打包/媒体 blob/两端 E2EE | `internal/syncbatch` 契约 + `PushV2/PullV2`（批量打包、兼容旧散装分片、幂等、篡改检测）+ `PushMediaBlobs/PullMediaBlobs`（内容寻址分块、断点续传、损坏检出、不重复上传）+ `RunSyncV2` 服务与 WebDAV 往返测试 + ShardSealer 加密适配器兼容测试 + 学习目标/题库题目/笔记碎片/信息流收藏/产物纳入同步与回填 + 断网重试故障注入测试已落；转写分段跨端策略、Android 对等未做（ADR-0044 暂缓） | 大部分（Go 侧） |
-| WP-10 Android | 录音/分享/练习/同步 v2 | D-01 已批准分阶段恢复；第一阶段完成 Kotlin 同步 v2 批量分片/媒体 blob 契约与 JVM 测试（`SyncBatchProtocol.kt`/`SyncBatchProtocolTest.kt`）；第二阶段完成判分领域逻辑（`QuestionGrader`）、练习本机持久化（`PracticeStore`，损坏失败不覆盖）、共享练习界面 `PracticeScreen`（全部/错题本、作答判分、新建判断题）与 Deck 菜单/ViewModel 接线；第三阶段完成原生会议录音（`RecordingController` MediaRecorder AAC/m4a 开始/暂停/继续/停止与短录音丢弃/退出清理、`RecordingScreen` 权限申请与录音列表/删除、`RECORD_AUDIO` 权限、Deck 菜单「会议录音…」）；本机 SDK 下 `:app:assembleDebug`、`:app:testDebugUnitTest` 与共享模块 JVM 测试通过；SQLite 存储迁移、系统分享、学习/信息流界面、录音转写接入与同步 v2/E2EE 客户端仍未做 | 部分（第三阶段） |
+| WP-10 Android | 录音/分享/练习/同步 v2 | D-01 已批准分阶段恢复；第一阶段完成 Kotlin 同步 v2 批量分片/媒体 blob 契约与 JVM 测试（`SyncBatchProtocol.kt`/`SyncBatchProtocolTest.kt`）；第二阶段完成判分领域逻辑（`QuestionGrader`）、练习本机持久化（`PracticeStore`，损坏失败不覆盖）、共享练习界面 `PracticeScreen`（全部/错题本、作答判分、新建判断题）与 Deck 菜单/ViewModel 接线；第三阶段完成原生会议录音（`RecordingController` MediaRecorder AAC/m4a 开始/暂停/继续/停止与短录音丢弃/退出清理、`RecordingScreen` 权限申请与录音列表/删除、`RECORD_AUDIO` 权限、Deck 菜单「会议录音…」）；第四阶段完成同步 v2 客户端对齐（`batchObjectName`/`isBatchName`/`protocol-v2.json`、`pushV2` 批量打包幂等上传、`pull` 兼容批量包与旧散装分片、`KnowFlickViewModel` 切 `pushV2`、`SyncEngineV2Test` 4 例）；本机 SDK 下 `:app:assembleDebug`、`:app:testDebugUnitTest` 与共享模块 JVM 测试通过；SQLite 存储迁移、系统分享、学习/信息流界面、录音转写接入与同步 E2EE 客户端仍未做 | 部分（第四阶段） |
 | WP-11 性能/稳定性/安全硬化 | 基准门禁/故障注入/安全/可访问性 | 跟随仓库既有门禁；新增同步 v2/媒体分块断网故障注入与重试幂等测试、提示词防编造/令牌不泄漏/路径校验安全测试、媒体存储写入/重命名/元数据失败注入测试（元数据插入失败回收孤儿文件）；可访问性逐路由自动审计（`tools/a11y_audit.js` 并入 taste gate，覆盖 26 条路由）；全量基准入口 `KF_FULL_BENCH=1` 与向量 p95 断言；WAL 写入强杀/双开与回滚探针由 go 门禁覆盖；断电/磁盘满级系统注入未做 | 部分 |
 | WP-12 发布/文档/验收 | 发布清单/文档同步/Beta 验收 | IMPLEMENTATION-STATUS/POC-RESULTS/GOAL-AUDIT/AUTOMATED-ACCEPTANCE 已建；本地自动构建 macOS arm64 DMG（14 MB，ad-hoc 签名、hdiutil verify VALID）；真实外部凭据/真机 Beta 与正式 PR 合入/发布未做 | 部分 |
 
@@ -36,7 +36,7 @@
 ## 3. 仍缺的显式需求（按优先级）
 
 1. **外部验收自动化（按所有者委托改造）**：已新增四场景本地夹具自动验收 `TestFourScenarioAutomatedAcceptance` 与 `AUTOMATED-ACCEPTANCE.md`；真实凭据/真机保留为可选项。
-2. **WP-10 Android 分阶段恢复（D-01 已批准）**：契约 parity、练习界面/持久化、原生会议录音已落；剩余 SQLite 迁移、系统分享、学习/信息流界面、录音转写接入与同步 v2/E2EE 对等。
+2. **WP-10 Android 分阶段恢复（D-01 已批准）**：契约 parity、练习界面/持久化、原生会议录音、同步 v2 批量客户端已落；剩余 SQLite 迁移、系统分享、学习/信息流界面、录音转写接入与同步 E2EE 对等。
 3. **WP-11 专项硬化**：可访问性逐路由自动审计（26 条路由）、媒体存储写失败故障注入、全量基准入口（`KF_FULL_BENCH=1`，含 FTS/向量阈值断言）已落；断电/磁盘满级系统注入仍待补。
 4. **WP-12 发布验收**：PR 审查与合入、自动 Beta 清单、发布说明与安装包自动构建验收。
 5. 次要增强：转写分段跨端同步策略、真实 AI 输出质量评测集（本地可复跑）。

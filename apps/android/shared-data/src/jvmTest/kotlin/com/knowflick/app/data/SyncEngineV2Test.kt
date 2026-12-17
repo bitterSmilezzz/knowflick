@@ -1,0 +1,159 @@
+package com.knowflick.app.data
+
+import com.knowflick.app.domain.NoteView
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** 同步协议 v2：Android 批量推送/批量拉取与桌面契约对齐。 */
+class SyncEngineV2Test {
+
+    private fun tempDir(): File = File.createTempFile("sync-engine-v2", "").apply { delete(); mkdirs() }
+
+    private fun note(id: String, title: String, body: String, revision: Long = 1): NoteView = NoteView(
+        id = id,
+        title = title,
+        bodyMd = body,
+        currentRevision = revision,
+        updatedAt = 100,
+        createdAt = 50,
+    )
+
+    @Test
+    fun batchObjectNameMatchesDesktopFormula() {
+        // 黄金向量：sha256("a:" + sha256("hello") + "\n" + "b:" + sha256("world") + "\n")
+        val entries = listOf(
+            SyncBatchProtocol.Entry("b", "world".toByteArray()),
+            SyncBatchProtocol.Entry("a", "hello".toByteArray()),
+        )
+        val expected = "batch-56f86f23f5ac30a34dd971882fad9f699a61ffb12541a713d14486bbfcc38000.zip"
+        assertEquals(expected, SyncBatchProtocol.batchObjectName(entries))
+        assertTrue(SyncBatchProtocol.isBatchName(expected))
+        assertFalse(SyncBatchProtocol.isBatchName("protocol-v2.json"))
+        assertFalse(SyncBatchProtocol.isBatchName("batch-short.zip"))
+        assertFalse(SyncBatchProtocol.isBatchName("batch-" + "g".repeat(64) + ".zip"))
+    }
+
+    @Test
+    fun pushV2UploadsBatchAndMarkerThenPullApplies() {
+        val server = MiniWebDavServer()
+        try {
+            val dirA = tempDir()
+            val stateA = SyncStateStore(dirA)
+            stateA.touch("note", "n1").getOrThrow()
+            val adapterA = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            val engineA = SyncEngine(adapterA, stateA, "device-a")
+            val pushed = engineA.pushV2(listOf(note("n1", "标题", "正文"))).getOrThrow()
+            assertEquals(1, pushed.uploaded)
+            assertEquals(1, pushed.batches.size)
+            assertEquals(1, pushed.shards.size)
+            assertTrue(pushed.shards.single().startsWith("note-n1-r1."))
+            val names = server.objectNames()
+            assertTrue("应写入协议标记：$names", names.contains(SyncBatchProtocol.PROTOCOL_V2_MARKER))
+            assertTrue("应上传批量包：$names", SyncBatchProtocol.isBatchName(pushed.batches.single()))
+            assertFalse("v2 不再上传散装分片：$names", names.contains(pushed.shards.single()))
+            val entity = stateA.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+            assertFalse(entity.localDirty)
+            assertTrue(entity.baseFingerprint.isNotEmpty())
+
+            // 重试：同名批量包已在远端，不再上传也不再新增对象。
+            val again = engineA.pushV2(listOf(note("n1", "标题", "正文"))).getOrThrow()
+            assertEquals(0, again.uploaded)
+            assertEquals(0, again.batches.size)
+            assertEquals(names, server.objectNames())
+
+            // 另一台设备拉取批量包并应用。
+            val stateB = SyncStateStore(tempDir())
+            val engineB = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateB, "device-b")
+            val pulled = engineB.pull(emptyList()).getOrThrow()
+            assertEquals(1, pulled.applied)
+            assertEquals(0, pulled.conflicts)
+            assertEquals(1, pulled.batches)
+            assertEquals(1, pulled.shards.size)
+            val acked = stateB.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n1"))
+            assertEquals(1L, acked.syncedRevision)
+
+            // 重放：批量包内分片已记回执，不再重复应用。
+            val replay = engineB.pull(emptyList()).getOrThrow()
+            assertEquals(0, replay.applied)
+            assertTrue(replay.skipped >= 1)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun pullReadsBatchWithoutScatteredShards() {
+        val server = MiniWebDavServer()
+        try {
+            val payload = SyncShardProtocol.encodeNote(
+                SyncShardProtocol.NoteEntity(
+                    id = "n2",
+                    title = "远端批量笔记",
+                    bodyMd = "批量正文",
+                    currentRevision = 1,
+                    createdAt = 10,
+                    updatedAt = 20,
+                ),
+            )
+            val body = SyncShardProtocol.ShardBody(
+                kind = "note",
+                id = "n2",
+                revision = 1,
+                deletedAt = null,
+                originDevice = "device-a",
+                base = "",
+                payload = payload,
+            )
+            val bytes = SyncShardProtocol.encode(body)
+            val shardName = SyncShardProtocol.shardName(body, bytes)
+            val entries = listOf(SyncBatchProtocol.Entry(shardName, bytes))
+            val packed = SyncBatchProtocol.pack(entries, 123L)
+            val adapter = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            adapter.upload(
+                WebDavSyncAdapter.ObjectRef(SyncBatchProtocol.batchObjectName(entries)),
+                packed.data,
+            ).getOrThrow()
+            server.putObject("notes.txt", "ignored".toByteArray())
+
+            val state = SyncStateStore(tempDir())
+            val engine = SyncEngine(adapter, state, "device-b")
+            val result = engine.pull(emptyList()).getOrThrow()
+            assertEquals(1, result.applied)
+            assertEquals(1, result.batches)
+            assertEquals(listOf(shardName), result.shards)
+            assertEquals(1L, state.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "n2")).syncedRevision)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun corruptOrInvalidBatchFailsPull() {
+        val server = MiniWebDavServer()
+        try {
+            val adapter = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            val bogus = "batch-" + "a".repeat(64) + ".zip"
+            adapter.upload(WebDavSyncAdapter.ObjectRef(bogus), "not a zip".toByteArray()).getOrThrow()
+            val engine = SyncEngine(adapter, SyncStateStore(tempDir()), "device-b")
+            val corrupt = engine.pull(emptyList())
+            assertTrue(corrupt.isFailure)
+            assertTrue(
+                corrupt.exceptionOrNull()?.message.orEmpty().contains("解包同步批量分片失败"),
+            )
+
+            // 批量包结构合法但条目不是分片名 → 明确失败，不静默跳过。
+            val entries = listOf(SyncBatchProtocol.Entry("not-a-shard", "x".toByteArray()))
+            val packed = SyncBatchProtocol.pack(entries, 1L)
+            val invalidName = SyncBatchProtocol.batchObjectName(entries)
+            adapter.upload(WebDavSyncAdapter.ObjectRef(invalidName), packed.data).getOrThrow()
+            val invalid = engine.pull(emptyList())
+            assertTrue(invalid.isFailure)
+            assertTrue(invalid.exceptionOrNull()?.message.orEmpty().contains("包含无效条目"))
+        } finally {
+            server.stop()
+        }
+    }
+}
