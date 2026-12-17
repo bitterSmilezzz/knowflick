@@ -175,6 +175,86 @@ class SyncExtrasStore(private val baseDir: File) {
     }
 
     companion object {
+    /** 展开详情文本（只读展示用）：按实体类型从 payload 中提取有用字段。 */
+    fun detailText(kind: String, rawJson: String): String {
+        val obj = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+            ?: return "内容无法解析"
+        fun text(key: String): String = (obj[key] as? JsonPrimitive)?.content ?: ""
+        return when (kind) {
+            KIND_QUESTION -> {
+                val lines = ArrayList<String>()
+                val options = obj["options"] as? JsonArray
+                if (options != null) {
+                    for (item in options) {
+                        val option = item as? JsonObject ?: continue
+                        val key = (option["key"] as? JsonPrimitive)?.content ?: ""
+                        val label = (option["text"] as? JsonPrimitive)?.content ?: ""
+                        if (label.isNotBlank()) lines.add("$key. $label")
+                    }
+                }
+                val answer = obj["answer"] as? JsonObject
+                if (answer != null) {
+                    val keys = (answer["keys"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+                    val bool = (answer["bool"] as? JsonPrimitive)?.content
+                    val reference = (answer["reference"] as? JsonPrimitive)?.content ?: ""
+                    val rendered = when {
+                        keys.isNotEmpty() -> keys.joinToString(", ")
+                        bool != null -> if (bool == "true") "对" else "错"
+                        reference.isNotBlank() -> reference
+                        else -> ""
+                    }
+                    if (rendered.isNotBlank()) lines.add("答案：$rendered")
+                }
+                val explanation = text("explanation")
+                if (explanation.isNotBlank()) lines.add("解析：$explanation")
+                lines.joinToString("\n").ifBlank { text("stem") }
+            }
+            KIND_FEED_SAVED -> {
+                val lines = ArrayList<String>()
+                text("summary").takeIf { it.isNotBlank() }?.let { lines.add(it) }
+                val source = listOf(text("sourceTitle"), text("author")).filter { it.isNotBlank() }.joinToString(" · ")
+                if (source.isNotBlank()) lines.add("来源：$source")
+                text("url").takeIf { it.isNotBlank() }?.let { lines.add("链接：$it") }
+                lines.joinToString("\n")
+            }
+            KIND_LEARNING_GOAL -> {
+                val lines = ArrayList<String>()
+                text("target").takeIf { it.isNotBlank() }?.let { lines.add("目标：$it") }
+                val subjects = (obj["subjects"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+                if (subjects.isNotEmpty()) lines.add("科目：${subjects.joinToString("、")}")
+                text("syllabusSource").takeIf { it.isNotBlank() }?.let { lines.add("大纲来源：$it") }
+                lines.joinToString("\n")
+            }
+            KIND_ARTIFACT -> text("contentMarkdown").ifBlank { text("title") }
+            KIND_NOTE_FRAGMENT -> listOf(
+                text("sourceUrl").takeIf { it.isNotBlank() }?.let { "链接：$it" } ?: "",
+                text("intent").takeIf { it.isNotBlank() }?.let { "意图：$it" } ?: "",
+                text("author").takeIf { it.isNotBlank() }?.let { "作者：$it" } ?: "",
+            ).filter { it.isNotBlank() }.joinToString("\n")
+            KIND_TRANSCRIPT -> {
+                val runs = obj["runs"] as? JsonArray ?: JsonArray(emptyList())
+                val segments = obj["segments"] as? JsonArray ?: JsonArray(emptyList())
+                val lines = ArrayList<String>()
+                lines.add("${runs.size} 个版本 · ${segments.size} 段")
+                for (item in segments.take(20)) {
+                    val seg = item as? JsonObject ?: continue
+                    val start = ((seg["startMs"] as? JsonPrimitive)?.content ?: "0").toLongOrNull() ?: 0L
+                    val text = (seg["text"] as? JsonPrimitive)?.content ?: ""
+                    if (text.isNotBlank()) lines.add("[${formatStamp(start)}] $text")
+                }
+                if (segments.size > 20) lines.add("…… 还有 ${segments.size - 20} 段，完整内容在桌面端查看")
+                lines.joinToString("\n")
+            }
+            else -> ""
+        }
+    }
+
+    private fun formatStamp(ms: Long): String {
+        val total = (ms / 1000).coerceAtLeast(0L)
+        return "%02d:%02d".format(total / 60, total % 60)
+    }
+
+
         const val FILE_NAME = "sync-extras.json"
         const val FILE_VERSION = 1
         const val CORRUPT_MESSAGE = "同步扩展内容缓存损坏；请重新同步以刷新。"

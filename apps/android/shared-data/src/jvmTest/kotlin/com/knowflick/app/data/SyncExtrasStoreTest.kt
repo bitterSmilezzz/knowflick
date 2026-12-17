@@ -75,4 +75,25 @@ class SyncExtrasStoreTest {
         assertTrue(SyncExtrasStore.isSupported(SyncExtrasStore.KIND_TRANSCRIPT))
         assertTrue(!SyncExtrasStore.isSupported("mystery"))
     }
+
+    @Test
+    fun detailTextExpandsSupportedEntities() {
+        val question = SyncExtrasStore.detailText(
+            SyncExtrasStore.KIND_QUESTION,
+            "{\"stem\":\"单选题\",\"options\":[{\"key\":\"A\",\"text\":\"甲\"},{\"key\":\"B\",\"text\":\"乙\"}],\"answer\":{\"keys\":[\"B\"]},\"explanation\":\"因为乙\"}",
+        )
+        assertTrue(question.contains("A. 甲") && question.contains("B. 乙"))
+        assertTrue(question.contains("答案：B") && question.contains("解析：因为乙"))
+        val feed = SyncExtrasStore.detailText(
+            SyncExtrasStore.KIND_FEED_SAVED,
+            "{\"summary\":\"摘要\",\"sourceTitle\":\"来源\",\"author\":\"作者\",\"url\":\"https://example.com/a\"}",
+        )
+        assertTrue(feed.contains("摘要") && feed.contains("来源：来源 · 作者") && feed.contains("链接：https://example.com/a"))
+        val transcript = SyncExtrasStore.detailText(
+            SyncExtrasStore.KIND_TRANSCRIPT,
+            "{\"noteId\":\"n1\",\"runs\":[{\"sourceRef\":\"a\",\"rev\":1}],\"segments\":[{\"startMs\":65000,\"text\":\"会议内容\"}]}",
+        )
+        assertTrue(transcript.contains("1 个版本 · 1 段") && transcript.contains("[01:05] 会议内容"))
+        assertTrue(SyncExtrasStore.detailText(SyncExtrasStore.KIND_QUESTION, "{broken").contains("无法解析"))
+    }
 }
