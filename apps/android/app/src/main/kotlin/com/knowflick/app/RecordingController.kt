@@ -168,6 +168,33 @@ class RecordingController(private val context: Context) {
         return target.isFile && target.delete()
     }
 
+    /** 转写结果落盘为与录音同名的 .txt（同目录，UTF-8，原子替换）。 */
+    fun saveTranscript(name: String, text: String): Boolean {
+        if (name.contains('/') || name.contains('\\') || !name.endsWith(".m4a")) return false
+        val dir = recordingsDir()
+        val target = File(dir, name.removeSuffix(".m4a") + ".txt")
+        val temp = File(dir, "." + target.name + ".tmp")
+        return try {
+            temp.writeText(text, Charsets.UTF_8)
+            java.nio.file.Files.move(
+                temp.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+            true
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
+    fun readTranscript(name: String): String? {
+        if (name.contains('/') || name.contains('\\') || !name.endsWith(".m4a")) return null
+        val target = File(File(context.filesDir, DIR_NAME), name.removeSuffix(".m4a") + ".txt")
+        if (!target.isFile) return null
+        return runCatching { target.readText(Charsets.UTF_8) }.getOrNull()
+    }
+
     companion object {
         const val DIR_NAME = "recordings"
     }
