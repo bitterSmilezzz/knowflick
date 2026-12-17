@@ -58,7 +58,7 @@ export function VectorIndexPanel({ dir, providerId, baseURL, apiKey }: Props) {
   };
 
   return (
-    <section className="ws-settings-card" data-group="embedding">
+    <section className="ws-settings-card" data-group="embedding" data-panel="vector-index">
       <div className="ws-settings-card-head">
         <div>
           <h2>笔记语义索引</h2>
