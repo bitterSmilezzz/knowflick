@@ -356,6 +356,45 @@ class SyncEngineV2Test {
     }
 
     @Test
+    fun pullCachesDesktopPushedAttempts() {
+        val server = MiniWebDavServer()
+        try {
+            val payload = SyncShardProtocol.encodeAttempt(
+                SyncShardProtocol.AttemptEntity(
+                    id = "9b1f-desktop-attempt", questionId = "desk-q-1", mode = "drill",
+                    startedAt = 500, durationMs = 0, responseJson = "{\"bool\":true}", correct = true, createdAt = 500,
+                ),
+            )
+            val body = SyncShardProtocol.ShardBody(
+                kind = SyncExtrasStore.KIND_ATTEMPT, id = "9b1f-desktop-attempt", revision = 1, deletedAt = null,
+                originDevice = "desktop", base = "", payload = payload,
+            )
+            val bytes = SyncShardProtocol.encode(body)
+            val name = SyncShardProtocol.shardName(body, bytes)
+            val entries = listOf(SyncBatchProtocol.Entry(name, bytes))
+            val packed = SyncBatchProtocol.pack(entries, 100L)
+            val adapter = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            adapter.upload(
+                WebDavSyncAdapter.ObjectRef(SyncBatchProtocol.batchObjectName(entries)),
+                packed.data,
+            ).getOrThrow()
+
+            val extras = SyncExtrasStore(tempDir())
+            val engine = SyncEngine(adapter, SyncStateStore(tempDir()), "device-b", extrasStore = extras)
+            engine.pull(emptyList()).getOrThrow()
+            val item = extras.load().getOrThrow().single()
+            assertEquals(SyncExtrasStore.KIND_ATTEMPT, item.kind)
+            assertEquals("9b1f-desktop-attempt", item.id)
+            val parsed = SyncExtrasStore.toPracticeAttempt(item)!!
+            assertEquals("desk-q-1", parsed.questionId)
+            assertEquals(500L, parsed.answeredAt)
+            assertTrue(parsed.correct)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
     fun pullKeepsDesktopEditsOfOwnPushedQuestion() {
         val server = MiniWebDavServer()
         try {
