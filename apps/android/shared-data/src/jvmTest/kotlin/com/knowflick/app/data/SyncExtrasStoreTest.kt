@@ -117,4 +117,19 @@ class SyncExtrasStoreTest {
         assertTrue(SyncExtrasStore.toPracticeQuestion(item.copy(kind = SyncExtrasStore.KIND_FEED_SAVED)) == null)
         assertTrue(SyncExtrasStore.toPracticeQuestion(item.copy(rawJson = "{}")) == null)
     }
+
+    @Test
+    fun toOpenUrlOnlyAllowsHttpLinksOnFeedAndFragmentItems() {
+        val feed = SyncExtrasStore.Item(
+            kind = SyncExtrasStore.KIND_FEED_SAVED, id = "f-1", revision = 1, title = "收藏", summary = "",
+            updatedAt = 1, rawJson = "{\"url\":\"https://example.com/news\"}",
+        )
+        assertEquals("https://example.com/news", SyncExtrasStore.toOpenUrl(feed))
+        val fragment = feed.copy(kind = SyncExtrasStore.KIND_NOTE_FRAGMENT, rawJson = "{\"sourceUrl\":\"http://example.com/a\"}")
+        assertEquals("http://example.com/a", SyncExtrasStore.toOpenUrl(fragment))
+        assertTrue(SyncExtrasStore.toOpenUrl(feed.copy(rawJson = "{\"url\":\"javascript:alert(1)\"}")) == null)
+        assertTrue(SyncExtrasStore.toOpenUrl(feed.copy(rawJson = "{\"url\":\"file:///etc/passwd\"}")) == null)
+        assertTrue(SyncExtrasStore.toOpenUrl(feed.copy(rawJson = "{}")) == null)
+        assertTrue(SyncExtrasStore.toOpenUrl(feed.copy(kind = SyncExtrasStore.KIND_QUESTION)) == null)
+    }
 }
