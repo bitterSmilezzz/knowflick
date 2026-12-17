@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
                                     screen = Screen.QUIZ
                                 },
                                 onOpenPractice = {
-                                    viewModel.loadPractice()
+                                    viewModel.importSyncedQuestionsToPractice()
                                     screen = Screen.PRACTICE
                                 },
                                 onOpenRecording = { screen = Screen.RECORDING },

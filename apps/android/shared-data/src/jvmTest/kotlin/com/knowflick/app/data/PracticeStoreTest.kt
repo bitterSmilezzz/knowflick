@@ -1,6 +1,7 @@
 package com.knowflick.app.data
 
 import com.knowflick.app.domain.PracticeAnswer
+import com.knowflick.app.domain.PracticeQuestion
 import com.knowflick.app.domain.QuestionType
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -61,6 +62,40 @@ class PracticeStoreTest {
         assertEquals(listOf("q-1", "q-2", "q-3", "q-4"), reloaded.questions.map { it.id })
         assertEquals(QuestionType.MULTI, reloaded.questions[2].type)
         assertEquals(s4.questions, reloaded.questions)
+    }
+
+    @Test
+    fun importQuestionPreservesIdSkipsDuplicatesAndKeepsAttempts() {
+        val dir = tempDir()
+        val store = PracticeStore(dir)
+        val remote = PracticeQuestion(
+            id = "sync-q-1",
+            type = QuestionType.SINGLE,
+            stem = "同步来的题目",
+            options = listOf("A. 甲", "B. 乙"),
+            answer = PracticeAnswer(keys = listOf("A")),
+        )
+        val imported = store.importQuestion(remote).getOrThrow()
+        assertEquals(listOf("sync-q-1"), imported.questions.map { it.id })
+        assertEquals("同步来的题目", imported.questions.single().stem)
+
+        // 重复导入幂等；本地新题 id 也不与同步前缀冲突。
+        val again = store.importQuestion(remote).getOrThrow()
+        assertEquals(1, again.questions.size)
+        val (withLocal, local) = store.addQuestion(again, QuestionType.JUDGE, "本地判断", answer = PracticeAnswer(bool = true)).getOrThrow()
+        assertEquals("q-1", local.id)
+
+        val (graded, result) = store.recordAttempt(withLocal, "sync-q-1", "B", answeredAt = 5).getOrThrow()
+        assertFalse(result.correct)
+        assertEquals(setOf("sync-q-1"), graded.wrongIds)
+
+        // 再次导入不覆盖已有作答。
+        val afterReimport = store.importQuestion(remote).getOrThrow()
+        assertEquals(1, afterReimport.attemptsFor("sync-q-1"))
+        assertEquals(setOf("sync-q-1"), store.load().getOrThrow().wrongIds)
+
+        assertTrue(store.importQuestion(remote.copy(id = " ")).isFailure)
+        assertTrue(store.importQuestion(remote.copy(id = "sync-q-2", stem = " ")).isFailure)
     }
 
     @Test

@@ -1523,6 +1523,25 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    /** 把同步缓存里的题目导入本地题库（id 前缀 sync-，幂等），使其可在练习页/错题本中使用。 */
+    fun importSyncedQuestionsToPractice() {
+        loadPractice()
+        if (practiceLoadFailed) return
+        loadSyncExtras()
+        val imported = syncExtras.filter { it.kind == com.knowflick.app.data.SyncExtrasStore.KIND_QUESTION }
+        for (item in imported) {
+            val question = com.knowflick.app.data.SyncExtrasStore.toPracticeQuestion(item) ?: continue
+            val remoteQuestion = question.copy(id = "sync-" + item.id)
+            if (practiceSnapshot.questions.any { it.id == remoteQuestion.id }) continue
+            practiceStore.importQuestion(remoteQuestion).fold(
+                onSuccess = { practiceSnapshot = it },
+                onFailure = { error ->
+                    practiceNotice = error.message ?: com.knowflick.app.data.PracticeStore.WRITE_MESSAGE
+                },
+            )
+        }
+    }
+
     fun createJudgeQuestion(stem: String, correct: Boolean): Boolean {
         loadPractice()
         if (practiceLoadFailed) return false

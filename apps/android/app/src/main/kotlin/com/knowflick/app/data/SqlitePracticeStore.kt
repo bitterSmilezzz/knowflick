@@ -215,6 +215,24 @@ class SqlitePracticeStore(
         }
     }
 
+    @Synchronized
+    override fun importQuestion(question: PracticeQuestion): Result<PracticeStore.Snapshot> {
+        if (question.id.isBlank() || question.stem.isBlank()) {
+            return Result.failure(IllegalArgumentException("导入题目缺少标识或题干"))
+        }
+        return try {
+            val exists = helper.readableDatabase.rawQuery(
+                "SELECT 1 FROM practice_questions WHERE id = ? LIMIT 1", arrayOf(question.id),
+            ).use { cursor -> cursor.moveToFirst() }
+            if (!exists) {
+                insertQuestion(helper.writableDatabase, question)
+            }
+            load()
+        } catch (error: Exception) {
+            Result.failure(IllegalStateException("题库 SQLite 写入失败：${error.message ?: "未知错误"}"))
+        }
+    }
+
     companion object {
         const val DB_NAME = "practice.db"
         const val DB_VERSION = 1

@@ -208,6 +208,19 @@ class PracticeStore(private val baseDir: File) : PracticeSink {
     }
 
 
+    @Synchronized
+    override fun importQuestion(question: PracticeQuestion): Result<Snapshot> {
+        if (question.id.isBlank() || question.stem.isBlank()) {
+            return Result.failure(IllegalArgumentException("导入题目缺少标识或题干"))
+        }
+        val snapshot = load().getOrElse { return Result.failure(it) }
+        if (snapshot.questions.any { it.id == question.id }) return Result.success(snapshot)
+        val updated = snapshot.copy(questions = snapshot.questions + question)
+        val saved = save(updated)
+        if (saved.isFailure) return Result.failure(saved.exceptionOrNull() ?: IllegalStateException(WRITE_MESSAGE))
+        return Result.success(updated)
+    }
+
     private fun longOf(element: JsonElement?): Long? {
         val primitive = element as? JsonPrimitive ?: return null
         return primitive.content.toLongOrNull()
