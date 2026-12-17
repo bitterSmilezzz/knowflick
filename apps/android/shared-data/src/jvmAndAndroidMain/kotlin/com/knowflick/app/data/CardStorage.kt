@@ -21,7 +21,7 @@ sealed class CardSaveResult {
  * 本地 JSON 存储：cards.json（原子写）+ cards.backup.json（上一版字节轮转）+ settings.json。
  * 目录可注入以便 JVM 测试；默认目录为应用私有 files 目录（Android 无外部存储依赖）。
  */
-class CardStorage(private val baseDir: File) {
+class CardStorage(private val baseDir: File, private val backend: CardStorageBackend? = null) {
 
     init {
         baseDir.mkdirs()
@@ -44,8 +44,8 @@ class CardStorage(private val baseDir: File) {
         const val TOMBSTONE_CAP = 1000
 
         /** 按目录取进程级共享实例；应用与微件的整库读写都应经此入口 */
-        fun shared(baseDir: File): CardStorage =
-            sharedInstances.computeIfAbsent(baseDir.absolutePath) { CardStorage(baseDir) }
+        fun shared(baseDir: File, backendFactory: (() -> CardStorageBackend)? = null): CardStorage =
+            sharedInstances.computeIfAbsent(baseDir.absolutePath) { CardStorage(baseDir, backendFactory?.invoke()) }
     }
 
     /**
@@ -60,6 +60,7 @@ class CardStorage(private val baseDir: File) {
     /** 保存卡片：主文件原子写，旧主文件字节轮转进备份 */
     @Synchronized
     fun saveCards(cards: List<KnowledgeCard>): CardSaveResult {
+        backend?.let { return it.saveCards(cards) }
         val data = try {
             CardFileIO.encodeList(cards).toByteArray(Charsets.UTF_8)
         } catch (e: Exception) {
@@ -107,6 +108,7 @@ class CardStorage(private val baseDir: File) {
 
     /** 加载卡片：主文件 → 备份（并重建主文件）→ 二代备份 → 空（种子合并由调用方负责） */
     fun loadCards(): List<KnowledgeCard> {
+        backend?.let { return it.loadCards() }
         val main = readFileSafe(cardsFile)
         val mainCards = main?.let { bytes ->
             runCatching { CardFileIO.decodeList(bytes.decodeToString()) }.getOrNull()
@@ -140,17 +142,19 @@ class CardStorage(private val baseDir: File) {
 
     /** 设置（AI 配置等）原样 JSON 字符串存取；编解码由 SettingsStore 负责 */
     fun loadSettingsJson(): String? =
-        readFileSafe(File(baseDir, "settings.json"))?.decodeToString()
+        backend?.loadSettingsJson() ?: readFileSafe(File(baseDir, "settings.json"))?.decodeToString()
 
     fun saveSettingsJson(json: String): Boolean =
-        atomicWrite(File(baseDir, "settings.json"), json.toByteArray(Charsets.UTF_8)) == null
+        backend?.saveSettingsJson(json)
+            ?: (atomicWrite(File(baseDir, "settings.json"), json.toByteArray(Charsets.UTF_8)) == null)
 
     /** 语音配置单独落盘（settings.json 之外，密钥仍走 CredentialStore） */
     fun loadSpeechJson(): String? =
-        readFileSafe(File(baseDir, "speech.json"))?.decodeToString()
+        backend?.loadSpeechJson() ?: readFileSafe(File(baseDir, "speech.json"))?.decodeToString()
 
     fun saveSpeechJson(json: String): Boolean =
-        atomicWrite(File(baseDir, "speech.json"), json.toByteArray(Charsets.UTF_8)) == null
+        backend?.saveSpeechJson(json)
+            ?: (atomicWrite(File(baseDir, "speech.json"), json.toByteArray(Charsets.UTF_8)) == null)
 
     // ---------- 墓碑表（SYNC_PROTOCOL.md §4：与卡片库同目录的独立小文件，上限 1000 裁最老） ----------
 
@@ -159,6 +163,7 @@ class CardStorage(private val baseDir: File) {
 
     /** 加载墓碑表：文件损坏时隔离（返回空表），不得让坏字节拖垮同步与卡库 */
     fun loadTombstones(): List<com.knowflick.app.domain.Tombstone> {
+        backend?.let { return it.loadTombstones() }
         val bytes = readFileSafe(tombstoneFile) ?: return emptyList()
         return try {
             jsonSerializer.decodeFromString(tombstoneSerializer, bytes.decodeToString())
@@ -169,6 +174,7 @@ class CardStorage(private val baseDir: File) {
 
     /** 原子写墓碑表；超出上限（1000）按 deletedAt 裁最老，落盘保持时间升序 */
     fun saveTombstones(tombstones: List<com.knowflick.app.domain.Tombstone>): Boolean {
+        backend?.let { return it.saveTombstones(tombstones) }
         val capped = if (tombstones.size <= TOMBSTONE_CAP) tombstones else {
             tombstones.sortedBy { it.deletedAt }.takeLast(TOMBSTONE_CAP)
         }
@@ -187,6 +193,7 @@ class CardStorage(private val baseDir: File) {
 
     /** 加载最近搜索历史（上限 8 条，LRU 顺序） */
     fun loadSearchHistory(): List<String> {
+        backend?.let { return it.loadSearchHistory() }
         val bytes = readFileSafe(File(baseDir, "search_history.json")) ?: return emptyList()
         return try {
             jsonSerializer.decodeFromString(stringListSerializer, bytes.decodeToString())
@@ -197,6 +204,7 @@ class CardStorage(private val baseDir: File) {
 
     /** 保存搜索历史 */
     fun saveSearchHistory(history: List<String>): Boolean {
+        backend?.let { return it.saveSearchHistory(history) }
         val raw = try {
             jsonSerializer.encodeToString(stringListSerializer, history)
         } catch (_: Throwable) {

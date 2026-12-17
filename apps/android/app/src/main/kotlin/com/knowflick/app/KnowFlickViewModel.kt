@@ -52,7 +52,9 @@ private data class SettingsSaveResult(
 class KnowFlickViewModel(application: Application) : AndroidViewModel(application) {
     val model: AppModel = AppModel(
         // 目录级共享实例：与桌面微件的写回汇入同一把 CardStorage 实例锁（A5 竞态收口）
-        storage = CardStorage.shared(File(application.filesDir, "store")),
+        storage = CardStorage.shared(File(application.filesDir, "store")) {
+            com.knowflick.app.data.SqliteCardBackend(application, File(application.filesDir, "store"))
+        },
     )
 
     private val credentials: CredentialStore = com.knowflick.app.data.SystemCredentialStore(application)
