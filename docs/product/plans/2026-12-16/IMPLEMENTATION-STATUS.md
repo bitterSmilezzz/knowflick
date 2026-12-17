@@ -102,6 +102,8 @@
 | WP-10（D-01 第二阶段续） | Android 题库练习界面与本机持久化：`PracticeStore`（`store/practice.json` 原子写入、损坏返回失败、题目/作答校验、错题本按最近一次作答判定）+ 共享 `PracticeScreen`（全部/错题本筛选、判断/选择/多选/主观题作答与判分反馈、新建判断题、逐题导航）+ Deck 菜单「题库练习与错题本」入口 + ViewModel 接线；本机 SDK 下 `:app:compileDebugKotlin` 通过，共享模块 JVM 测试通过 | `apps/android/shared-data/.../PracticeStore.kt`、`shared-ui/.../PracticeScreen.kt`、`app/.../MainActivity.kt`、`KnowFlickViewModel.kt`、`DeckScreen.kt` | `PracticeStoreTest.kt`、`PracticeScreenTest.kt`、`QuestionGraderTest.kt` |
 | WP-11 | 无障碍逐路由自动审计：新增 `tools/a11y_audit.js` 并在 `taste_usability_gate.mjs` 末尾遍历侧栏全部 26 条路由，检查可访问名称/表单标签/图片 alt/重复 id/正 tabindex/aria-hidden 内可聚焦/role=button 可键盘聚焦；修复知识问答输入框缺少 aria-label、设置页隐藏主题下拉缺少可访问名称并移出 tab 顺序；本地门禁通过 | `tools/taste_usability_gate.mjs`、`tools/a11y_audit.js`、`apps/workbench/src/ui/BrainViews.tsx`、`WorkspaceSettings.tsx` | `node tools/taste_usability_gate.mjs`（26 条路由全通过） |
 
+| WP-10（D-01 第三阶段·原生录音） | Android 原生会议录音：`RecordingController`（MediaRecorder AAC/m4a，前台开始/暂停/继续/停止保存，短录音丢弃、退出清理半成品，应用私有 `recordings/` 列表/删除）+ `RecordingScreen`（运行时麦克风权限申请、计时、错误/保存提示、录音列表）+ `RECORD_AUDIO` 清单权限 + Deck 菜单「会议录音…」与 `MainActivity` 路由；本机 SDK 下 `:app:assembleDebug`、`:app:testDebugUnitTest` 与共享模块 JVM 测试通过；真机麦克风录音验收仍为可选项 | `apps/android/app/.../RecordingController.kt`、`ui/RecordingScreen.kt`、`AndroidManifest.xml`、`MainActivity.kt`、`DeckScreen.kt` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test`（本机 SDK/JDK17） |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
@@ -112,7 +114,7 @@
 
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：系统级故障注入与全量基准门禁（逐路由无障碍自动审计已落）；
-- WP-10：Android 后续阶段——SQLite 存储迁移、原生录音/分享、学习/信息流界面与同步 v2/E2EE 客户端对等；
+- WP-10：Android 后续阶段——SQLite 存储迁移、系统分享/学习/信息流界面、录音转写接入与同步 v2/E2EE 客户端对等；
 - WP-11/WP-12：全面硬化、基准、发布验收与外部真实服务验收。
 
 ## 说明

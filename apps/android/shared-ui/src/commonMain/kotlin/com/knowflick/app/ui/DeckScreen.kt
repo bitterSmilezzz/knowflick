@@ -145,6 +145,7 @@ fun DeckScreen(
     onOpenHelp: () -> Unit = {},
     onOpenQuiz: () -> Unit = {},
     onOpenPractice: () -> Unit = {},
+    onOpenRecording: () -> Unit = {},
     onGenerateRequest: () -> Unit = {},
     isGenerating: Boolean = false,
     notice: String? = null,
@@ -422,6 +423,10 @@ fun DeckScreen(
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("题库练习与错题本", fontSize = 13.sp) },
                                 onClick = { showMore = false; onOpenPractice() },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("会议录音…", fontSize = 13.sp) },
+                                onClick = { showMore = false; onOpenRecording() },
                             )
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("搜索与筛选…", fontSize = 13.sp) },
