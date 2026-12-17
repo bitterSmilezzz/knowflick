@@ -123,6 +123,22 @@ class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
         (obj[key] as? JsonPrimitive)?.content
 
     companion object {
+        /** 提取可安全打开的 http(s) 链接（信息流收藏 / 笔记碎片）；其它类型或无链接返回 null。 */
+        fun toOpenUrl(item: Item): String? {
+            if (item.kind != KIND_FEED_SAVED && item.kind != KIND_NOTE_FRAGMENT) return null
+            val obj = runCatching { Json.parseToJsonElement(item.rawJson) as? JsonObject }.getOrNull() ?: return null
+            val raw = when (item.kind) {
+                KIND_FEED_SAVED -> (obj["url"] as? JsonPrimitive)?.content
+                else -> (obj["sourceUrl"] as? JsonPrimitive)?.content
+            }?.trim().orEmpty()
+            if (raw.isEmpty()) return null
+            val url = runCatching { java.net.URI(raw) }.getOrNull() ?: return null
+            val scheme = url.scheme?.lowercase() ?: return null
+            if (scheme != "http" && scheme != "https") return null
+            if (url.host.isNullOrBlank()) return null
+            return raw
+        }
+
         /** 把同步缓存里的题目 payload 解析成可本地判分的 PracticeQuestion；非题目或字段无效返回 null。 */
         fun toPracticeQuestion(item: Item): PracticeQuestion? {
             if (item.kind != KIND_QUESTION) return null
