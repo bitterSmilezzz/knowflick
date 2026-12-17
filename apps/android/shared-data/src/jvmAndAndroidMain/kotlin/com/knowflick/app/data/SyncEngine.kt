@@ -27,6 +27,8 @@ class SyncEngine(
     private val conflictStore: SyncConflictStore? = null,
     /** 非空表示同步通道启用端到端加密（与桌面 ShardSealer 同容器格式）。 */
     passphrase: String = "",
+    /** 扩展实体只读缓存；提供时题目/信息流收藏/目标/产物/碎片/转写会被保存供只读查看。 */
+    private val extrasStore: SyncExtrasStore? = null,
 ) {
     private val sealer: SyncE2ee.Sealer? = if (passphrase.isNotEmpty()) SyncE2ee.Sealer(passphrase) else null
     private val decrypter: SyncE2ee.Decrypter? = if (passphrase.isNotEmpty()) SyncE2ee.Decrypter(passphrase) else null
@@ -322,10 +324,25 @@ class SyncEngine(
             if (body.kind != parsed.kind || body.id.isEmpty() || body.revision != parsed.revision) {
                 return Result.failure(IllegalStateException("同步分片 ${name} 的内容与文件名不一致"))
             }
-            // 桌面同步 v2 还会推送题目/学习目标/信息流收藏/产物/转写等扩展实体；
-            // 本端当前只落笔记，非 note 分片必须安全跳过——不能把它们的 payload 当笔记写入，
-            // 也不能记为已处理（以后支持该类型时还要能重新拉取）。
+            // 桌面同步 v2 还会推送题目/学习目标/信息流收藏/产物/碎片/转写等扩展实体；
+            // 本端只把笔记写进权威库，扩展实体进入只读缓存（未提供缓存时安全跳过），
+            // 绝不能把它们的 payload 当笔记写入。
             if (body.kind != "note") {
+                if (extrasStore != null && SyncExtrasStore.isSupported(body.kind)) {
+                    val saved = extrasStore.upsert(
+                        kind = body.kind,
+                        id = body.id,
+                        rawJson = String(body.payload, Charsets.UTF_8),
+                        revision = body.revision,
+                        updatedAt = now,
+                    )
+                    if (saved.isFailure) {
+                        return Result.failure(
+                            IllegalStateException("保存远端扩展实体失败：${saved.exceptionOrNull()?.message ?: body.kind}"),
+                        )
+                    }
+                    state.rememberShard(name).getOrElse { return Result.failure(it) }
+                }
                 skipped++
                 continue
             }

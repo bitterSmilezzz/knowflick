@@ -227,8 +227,13 @@ class SyncEngineV2Test {
             val noteBytes = SyncShardProtocol.encode(noteBody)
             val noteName = SyncShardProtocol.shardName(noteBody, noteBytes)
             // 题目扩展实体：payload 里带 id 但没有 title/body，若被当笔记解析会插入空笔记。
-            val questionBytes = "{\"id\":\"q-1\",\"type\":\"judge\",\"stem\":\"题干\",\"answer\":{\"bool\":true}}".toByteArray()
-            val questionName = "question-q-1-r1." + SyncShardProtocol.digest(questionBytes)
+            val questionPayload = "{\"id\":\"q-1\",\"type\":\"judge\",\"stem\":\"题干\",\"answer\":{\"bool\":true}}".toByteArray()
+            val questionBody = SyncShardProtocol.ShardBody(
+                kind = "question", id = "q-1", revision = 1, deletedAt = null,
+                originDevice = "desktop", base = "", payload = questionPayload,
+            )
+            val questionBytes = SyncShardProtocol.encode(questionBody)
+            val questionName = SyncShardProtocol.shardName(questionBody, questionBytes)
             val entries = listOf(
                 SyncBatchProtocol.Entry(noteName, noteBytes),
                 SyncBatchProtocol.Entry(questionName, questionBytes),
@@ -249,6 +254,67 @@ class SyncEngineV2Test {
             // 非 note 分片不应被记为已处理，未来支持扩展实体后还能重新拉取。
             assertFalse(state.hasSeenShard(questionName).getOrThrow())
             assertEquals(1L, state.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "note-1")).syncedRevision)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun pullCachesExtendedEntitiesWhenExtrasStoreProvided() {
+        val server = MiniWebDavServer()
+        try {
+            val payload = SyncShardProtocol.encodeNote(
+                SyncShardProtocol.NoteEntity(
+                    id = "note-1", title = "正常笔记", bodyMd = "正文", currentRevision = 1, createdAt = 10, updatedAt = 20,
+                ),
+            )
+            val noteBody = SyncShardProtocol.ShardBody(
+                kind = "note", id = "note-1", revision = 1, deletedAt = null, originDevice = "desktop", base = "", payload = payload,
+            )
+            val noteBytes = SyncShardProtocol.encode(noteBody)
+            val noteName = SyncShardProtocol.shardName(noteBody, noteBytes)
+            val questionPayload = "{\"id\":\"q-1\",\"type\":\"judge\",\"stem\":\"判断题干\",\"answer\":{\"bool\":true}}".toByteArray()
+            val questionBody = SyncShardProtocol.ShardBody(
+                kind = "question", id = "q-1", revision = 1, deletedAt = null,
+                originDevice = "desktop", base = "", payload = questionPayload,
+            )
+            val questionBytes = SyncShardProtocol.encode(questionBody)
+            val questionName = SyncShardProtocol.shardName(questionBody, questionBytes)
+            val feedPayload = "{\"id\":\"f-1\",\"title\":\"收藏条目\",\"summary\":\"摘要\",\"sourceTitle\":\"来源\"}".toByteArray()
+            val feedBody = SyncShardProtocol.ShardBody(
+                kind = "feedsaved", id = "f-1", revision = 1, deletedAt = null,
+                originDevice = "desktop", base = "", payload = feedPayload,
+            )
+            val feedBytes = SyncShardProtocol.encode(feedBody)
+            val feedName = SyncShardProtocol.shardName(feedBody, feedBytes)
+            val entries = listOf(
+                SyncBatchProtocol.Entry(noteName, noteBytes),
+                SyncBatchProtocol.Entry(questionName, questionBytes),
+                SyncBatchProtocol.Entry(feedName, feedBytes),
+            )
+            val packed = SyncBatchProtocol.pack(entries, 100L)
+            val adapter = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            adapter.upload(
+                WebDavSyncAdapter.ObjectRef(SyncBatchProtocol.batchObjectName(entries)),
+                packed.data,
+            ).getOrThrow()
+
+            val state = SyncStateStore(tempDir())
+            val extras = SyncExtrasStore(tempDir())
+            val engine = SyncEngine(adapter, state, "android", extrasStore = extras)
+            val result = engine.pull(emptyList()).getOrThrow()
+            assertEquals(1, result.applied)
+            assertEquals(listOf(noteName), result.shards)
+            val items = extras.load().getOrThrow()
+            assertEquals(2, items.size)
+            assertEquals("判断题干", items.first { it.kind == SyncExtrasStore.KIND_QUESTION }.title)
+            assertEquals("收藏条目", items.first { it.kind == SyncExtrasStore.KIND_FEED_SAVED }.title)
+            assertTrue(state.hasSeenShard(questionName).getOrThrow())
+            // 重放不再重复写入。
+            val caught = extras.load().getOrThrow().associate { it.kind + "/" + it.id to it.revision }
+            val replay = engine.pull(emptyList()).getOrThrow()
+            assertEquals(0, replay.applied)
+            assertEquals(caught, extras.load().getOrThrow().associate { it.kind + "/" + it.id to it.revision })
         } finally {
             server.stop()
         }

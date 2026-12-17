@@ -785,12 +785,29 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     /** 同步配置（WebDAV 地址与账号）；密码进凭据存储，不进这里。 */
     private val syncConfigStore = com.knowflick.app.data.SyncConfigStore(File(application.filesDir, "store"))
     private val syncStateStore = com.knowflick.app.data.SyncStateStore(File(application.filesDir, "store"))
+    private val syncExtrasStore = com.knowflick.app.data.SyncExtrasStore(File(application.filesDir, "store"))
 
     /** 冲突副本：拉取时判定为冲突的远端内容落在这里，等人处理。 */
     private val syncConflictStore = com.knowflick.app.data.SyncConflictStore(File(application.filesDir, "store"))
     /** 冲突处理：三种方式都要真的改内容，不能只标记（见 SyncConflictResolver）。 */
     private val syncConflictResolver by lazy {
         com.knowflick.app.data.SyncConflictResolver(syncConflictStore, noteStorage, syncStateStore)
+    }
+
+    /** 从桌面同步来的扩展实体只读缓存（题目/信息流收藏/目标/产物/碎片/转写）。 */
+    var syncExtras by mutableStateOf<List<com.knowflick.app.data.SyncExtrasStore.Item>>(emptyList())
+        private set
+    var syncExtrasError by mutableStateOf<String?>(null)
+        private set
+
+    fun loadSyncExtras() {
+        syncExtrasStore.load().fold(
+            onSuccess = {
+                syncExtras = it
+                syncExtrasError = null
+            },
+            onFailure = { syncExtrasError = it.message ?: com.knowflick.app.data.SyncExtrasStore.CORRUPT_MESSAGE },
+        )
     }
 
     /** 可用的同步回退点（文件名，从新到旧）；界面据此给用户「回到同步前」的入口。 */
@@ -1003,6 +1020,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
                 storage = noteStorage,
                 conflictStore = syncConflictStore,
                 passphrase = passphrase,
+                extrasStore = syncExtrasStore,
             )
             val notes = noteStorage.snapshot().notes
             val pushResult = engine.pushV2(notes)
@@ -1020,6 +1038,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
                 (if (passphrase.isNotEmpty()) "（端到端加密）" else "（明文通道）") +
                 (if (pull.conflicts > 0) "，${pull.conflicts} 条冲突待人工合并。" else "。")
             refreshSyncConflicts()
+            loadSyncExtras()
             return null
         } finally {
             syncBusy = false

@@ -1,0 +1,207 @@
+package com.knowflick.app.data
+
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+
+/**
+ * 桌面同步 v2 扩展实体的只读缓存（D-01 学习/信息流界面第一步）。
+ *
+ * Android 当前只把笔记落进权威库；题目、学习目标、信息流收藏、产物、碎片、转写等实体
+ * 由桌面同步推送后，在这里保留一份用于只读查看。只存最新修订（同 kind+id 高修订覆盖低修订），
+ * 文件损坏返回失败而不是当成空列表。
+ */
+class SyncExtrasStore(private val baseDir: File) {
+
+    data class Item(
+        val kind: String,
+        val id: String,
+        val revision: Long,
+        val title: String,
+        val summary: String,
+        val updatedAt: Long,
+        val rawJson: String,
+    )
+
+    private val file: File get() = File(baseDir, FILE_NAME)
+
+    @Synchronized
+    fun load(): Result<List<Item>> {
+        if (!file.exists()) return Result.success(emptyList())
+        return try {
+            val root = Json.parseToJsonElement(file.readText()) as? JsonObject
+                ?: return Result.failure(IllegalStateException(CORRUPT_MESSAGE))
+            val array = root["items"] as? JsonArray ?: JsonArray(emptyList())
+            val items = ArrayList<Item>(array.size)
+            for (element in array) {
+                val obj = element as? JsonObject
+                    ?: return Result.failure(IllegalStateException(CORRUPT_MESSAGE))
+                val kind = text(obj, "kind") ?: return Result.failure(IllegalStateException(CORRUPT_MESSAGE))
+                val id = text(obj, "id") ?: return Result.failure(IllegalStateException(CORRUPT_MESSAGE))
+                items.add(
+                    Item(
+                        kind = kind,
+                        id = id,
+                        revision = text(obj, "revision")?.toLongOrNull() ?: 0L,
+                        title = text(obj, "title") ?: "",
+                        summary = text(obj, "summary") ?: "",
+                        updatedAt = text(obj, "updatedAt")?.toLongOrNull() ?: 0L,
+                        rawJson = text(obj, "rawJson") ?: "",
+                    ),
+                )
+            }
+            Result.success(items)
+        } catch (_: Exception) {
+            Result.failure(IllegalStateException(CORRUPT_MESSAGE))
+        }
+    }
+
+    @Synchronized
+    fun save(items: List<Item>): Result<Unit> {
+        val payload = buildJsonObject {
+            put("version", JsonPrimitive(FILE_VERSION))
+            put("items", buildJsonArray {
+                for (item in items) {
+                    add(buildJsonObject {
+                        put("kind", JsonPrimitive(item.kind))
+                        put("id", JsonPrimitive(item.id))
+                        put("revision", JsonPrimitive(item.revision))
+                        put("title", JsonPrimitive(item.title))
+                        put("summary", JsonPrimitive(item.summary))
+                        put("updatedAt", JsonPrimitive(item.updatedAt))
+                        put("rawJson", JsonPrimitive(item.rawJson))
+                    })
+                }
+            })
+        }
+        val temp = File(baseDir, FILE_NAME + ".tmp")
+        return try {
+            temp.writeText(payload.toString())
+            if (AtomicFiles.replace(temp, file)) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException(WRITE_MESSAGE))
+            }
+        } catch (_: Exception) {
+            temp.delete()
+            Result.failure(IllegalStateException(WRITE_MESSAGE))
+        }
+    }
+
+    /** 写入/更新一条扩展实体；低修订不覆盖高修订。返回更新后的列表。 */
+    @Synchronized
+    fun upsert(kind: String, id: String, rawJson: String, revision: Long, updatedAt: Long): Result<List<Item>> {
+        val current = load().getOrElse { return Result.failure(it) }
+        val existing = current.firstOrNull { it.kind == kind && it.id == id }
+        if (existing != null && existing.revision > revision) {
+            return Result.success(current)
+        }
+        val display = displayOf(kind, rawJson)
+        val updated = current.filterNot { it.kind == kind && it.id == id } + Item(
+            kind = kind,
+            id = id,
+            revision = revision,
+            title = display.first,
+            summary = display.second,
+            updatedAt = updatedAt,
+            rawJson = rawJson,
+        )
+        val saved = save(updated)
+        if (saved.isFailure) return Result.failure(saved.exceptionOrNull() ?: IllegalStateException(WRITE_MESSAGE))
+        return Result.success(updated)
+    }
+
+    private fun text(obj: JsonObject, key: String): String? =
+        (obj[key] as? JsonPrimitive)?.content
+
+    private fun field(rawJson: String, key: String): String {
+        val obj = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return ""
+        return text(obj, key) ?: ""
+    }
+
+    private fun preview(value: String, limit: Int = 120): String {
+        val single = value.replace(Regex("\\s+"), " ").trim()
+        return if (single.length > limit) single.take(limit) + "…" else single
+    }
+
+    private fun displayOf(kind: String, rawJson: String): Pair<String, String> = when (kind) {
+        KIND_QUESTION -> {
+            val stem = field(rawJson, "stem").ifBlank { "题目" }
+            val type = field(rawJson, "type")
+            val explanation = field(rawJson, "explanation")
+            stem to preview(listOf(typeLabel(type), explanation).filter { it.isNotBlank() }.joinToString(" · "))
+        }
+        KIND_FEED_SAVED -> {
+            val title = field(rawJson, "title").ifBlank { "收藏条目" }
+            val source = field(rawJson, "sourceTitle")
+            val summary = field(rawJson, "summary").ifBlank { field(rawJson, "url") }
+            title to preview(listOf(source, summary).filter { it.isNotBlank() }.joinToString(" · "))
+        }
+        KIND_LEARNING_GOAL -> {
+            val name = field(rawJson, "examName").ifBlank { "学习目标" }
+            val target = field(rawJson, "target").ifBlank { field(rawJson, "syllabusSource") }
+            name to preview(target)
+        }
+        KIND_ARTIFACT -> {
+            val title = field(rawJson, "title").ifBlank { "产物" }
+            val type = field(rawJson, "artifactType")
+            val content = field(rawJson, "contentMarkdown")
+            title to preview(listOf(type, content).filter { it.isNotBlank() }.joinToString(" · "))
+        }
+        KIND_NOTE_FRAGMENT -> {
+            val site = field(rawJson, "site").ifBlank { "笔记碎片" }
+            site to preview(field(rawJson, "sourceUrl").ifBlank { field(rawJson, "intent") })
+        }
+        KIND_TRANSCRIPT -> {
+            val noteId = field(rawJson, "noteId").ifBlank { "笔记" }
+            val obj = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+            val segments = (obj?.get("segments") as? JsonArray)?.size ?: 0
+            val runs = (obj?.get("runs") as? JsonArray)?.size ?: 0
+            "转写 · $noteId" to "$runs 个版本 · $segments 段"
+        }
+        else -> "扩展内容" to ""
+    }
+
+    private fun typeLabel(type: String): String = when (type) {
+        "single" -> "单选题"
+        "multi" -> "多选题"
+        "judge" -> "判断题"
+        "case" -> "主观题"
+        else -> type
+    }
+
+    companion object {
+        const val FILE_NAME = "sync-extras.json"
+        const val FILE_VERSION = 1
+        const val CORRUPT_MESSAGE = "同步扩展内容缓存损坏；请重新同步以刷新。"
+        const val WRITE_MESSAGE = "同步扩展内容缓存写入失败；本次内容可能没有保存。"
+
+        const val KIND_QUESTION = "question"
+        const val KIND_FEED_SAVED = "feedsaved"
+        const val KIND_LEARNING_GOAL = "learning_goal"
+        const val KIND_ARTIFACT = "artifact"
+        const val KIND_NOTE_FRAGMENT = "note_fragment"
+        const val KIND_TRANSCRIPT = "transcript"
+
+        private val supported = setOf(
+            KIND_QUESTION, KIND_FEED_SAVED, KIND_LEARNING_GOAL,
+            KIND_ARTIFACT, KIND_NOTE_FRAGMENT, KIND_TRANSCRIPT,
+        )
+
+        fun isSupported(kind: String): Boolean = kind in supported
+
+        fun kindLabel(kind: String): String = when (kind) {
+            KIND_QUESTION -> "题目"
+            KIND_FEED_SAVED -> "信息流收藏"
+            KIND_LEARNING_GOAL -> "学习目标"
+            KIND_ARTIFACT -> "产物"
+            KIND_NOTE_FRAGMENT -> "笔记碎片"
+            KIND_TRANSCRIPT -> "转写"
+            else -> kind
+        }
+    }
+}
