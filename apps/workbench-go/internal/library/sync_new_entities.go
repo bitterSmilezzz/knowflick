@@ -554,7 +554,7 @@ func applySyncedShardPayload(ctx context.Context, tx *sql.Tx, body syncShardBody
 			return true, err
 		}
 		if questionExists == 0 {
-			return true, fmt.Errorf("%w：远端作答 %s 关联的题目 %s 尚未同步", errShardDeferred, item.ID, item.QuestionID)
+			return true, errtext.Wrap("远端作答关联的题目尚未同步，本次先不应用", errShardDeferred)
 		}
 		// 不可变事件：同 id 已存在就跳过，不覆盖历史。
 		_, err := tx.ExecContext(ctx,
