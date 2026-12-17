@@ -11,9 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import javax.xml.stream.XMLInputFactory
-import javax.xml.stream.XMLStreamConstants
-import javax.xml.stream.XMLStreamReader
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * WebDAV 同步适配器（P3-5.3）。
@@ -171,59 +169,32 @@ class WebDavSyncAdapter(
         return try {
             val refs = mutableListOf<ObjectRef>()
             val seen = mutableSetOf<String>()
-            // 用 JDK 自带的 StAX 而不是 XmlPullParser：后者是 Android 专属类，
-            // :shared-data 的 JVM 测试就跑不了——而这层解析正是最需要跨端对拍的。
-            val factory = XMLInputFactory.newInstance()
-            factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
-            factory.setProperty(XMLInputFactory.SUPPORT_DTD, false)
-            val reader: XMLStreamReader = factory.createXMLStreamReader(payload.inputStream(), "UTF-8")
-            var href: String? = null
-            var inResponse = false
-            while (reader.hasNext()) {
-                when (reader.next()) {
-                    XMLStreamConstants.START_ELEMENT -> {
-                        val tag = localName(reader)
-                        if (tag.equals("response", ignoreCase = true)) {
-                            inResponse = true
-                            href = null
-                        } else if (inResponse && tag.equals("href", ignoreCase = true)) {
-                            href = reader.elementText.trim()
-                        }
-                    }
-                    XMLStreamConstants.END_ELEMENT -> {
-                        val tag = localName(reader)
-                        if (tag.equals("response", ignoreCase = true)) {
-                            inResponse = false
-                            if (!href.isNullOrBlank() && !href.endsWith("/")) {
-                                val name = decodeLastSegment(href)
-                                if (name.isNotEmpty() && seen.add(name)) {
-                                    refs.add(ObjectRef(name))
-                                }
-                            }
-                            href = null
-                        }
-                    }
+            // 用两端都可用的 DOM 解析（javax.xml.parsers）：Android 没有 JDK 的 StAX
+            // （javax.xml.stream），用 StAX 会在 R8/运行时直接失败。解析前禁用 DTD
+            // 与外部实体，避免 XXE 风险；服务端前缀/百分号编码等口径与桌面一致。
+            val factory = DocumentBuilderFactory.newInstance()
+            factory.isNamespaceAware = true
+            runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { factory.isExpandEntityReferences = false }
+            runCatching { factory.isXIncludeAware = false }
+            val document = factory.newDocumentBuilder().parse(payload.inputStream())
+            val responses = document.getElementsByTagNameNS("*", "response")
+            for (index in 0 until responses.length) {
+                val responseElement = responses.item(index) as? org.w3c.dom.Element ?: continue
+                val hrefs = responseElement.getElementsByTagNameNS("*", "href")
+                val href = if (hrefs.length > 0) hrefs.item(0).textContent?.trim().orEmpty() else ""
+                if (href.isBlank() || href.endsWith("/")) continue
+                val name = decodeLastSegment(href)
+                if (name.isNotEmpty() && seen.add(name)) {
+                    refs.add(ObjectRef(name))
                 }
             }
-            reader.close()
             Result.success(Page(refs.sortedBy { it.name }))
         } catch (e: Exception) {
             Result.failure(IOException("列举同步目录失败：服务端返回的不是有效 XML", e))
         }
-    }
-
-    /**
-     * 取元素本地名（去掉命名空间前缀）。
-     *
-     * 服务端通常写 `D:href`（前缀是 DAV: 的别名），带前缀的名字与不带的不一样，
-     * 直接比较字符串会漏掉所有 href。
-     */
-    private fun localName(reader: XMLStreamReader): String {
-        val local = reader.localName
-        if (local != null) return local
-        val name = reader.name ?: return ""
-        val prefix = name.prefix ?: return name.localPart
-        return name.localPart
     }
 
     /** 取 href 的最后一个路径段并解码。 */
