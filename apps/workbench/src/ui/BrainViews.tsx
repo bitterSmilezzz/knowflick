@@ -917,6 +917,7 @@ export function BrainAssistantDrawer({
           <input
             type="text"
             className="ws-brain-input"
+            aria-label="知识问答提问"
             placeholder="问问你的第二大脑，例如：我记录过哪些关于 SQLite 索引的要点？"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
