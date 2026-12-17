@@ -1,0 +1,25 @@
+package com.knowflick.app.data
+
+import com.knowflick.app.domain.GradeResult
+import com.knowflick.app.domain.PracticeAnswer
+import com.knowflick.app.domain.PracticeQuestion
+import com.knowflick.app.domain.QuestionType
+
+/** 题库练习存储接口：JSON 实现用于测试/迁移，Android 宿主可用 SQLite 实现。 */
+interface PracticeSink {
+    fun load(): Result<PracticeStore.Snapshot>
+    fun addQuestion(
+        snapshot: PracticeStore.Snapshot,
+        type: QuestionType,
+        stem: String,
+        options: List<String> = emptyList(),
+        answer: PracticeAnswer = PracticeAnswer(),
+    ): Result<Pair<PracticeStore.Snapshot, PracticeQuestion>>
+    fun recordAttempt(
+        snapshot: PracticeStore.Snapshot,
+        questionId: String,
+        raw: String,
+        selfScore: Double? = null,
+        answeredAt: Long,
+    ): Result<Pair<PracticeStore.Snapshot, GradeResult>>
+}

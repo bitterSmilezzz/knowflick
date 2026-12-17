@@ -22,7 +22,7 @@ import kotlinx.serialization.json.buildJsonObject
  * 判分口径与桌面一致（复用 :domain 的 [QuestionGrader]）。文件损坏时返回失败而不是空表，
  * 避免「读不出来」被误显示成「没有题目」。
  */
-class PracticeStore(private val baseDir: File) {
+class PracticeStore(private val baseDir: File) : PracticeSink {
 
     init {
         baseDir.mkdirs()
@@ -59,7 +59,7 @@ class PracticeStore(private val baseDir: File) {
     private val file: File get() = File(baseDir, FILE_NAME)
 
     @Synchronized
-    fun load(): Result<Snapshot> {
+    override fun load(): Result<Snapshot> {
         if (!file.exists()) return Result.success(Snapshot())
         return try {
             val root = Json.parseToJsonElement(file.readText()) as? JsonObject
@@ -161,46 +161,20 @@ class PracticeStore(private val baseDir: File) {
 
     /** 新建一道题并落盘：返回新快照与实际分配的题目（ID 形如 `q-1`）。 */
     @Synchronized
-    fun addQuestion(
+    override fun addQuestion(
         snapshot: Snapshot,
         type: QuestionType,
         stem: String,
-        options: List<String> = emptyList(),
-        answer: PracticeAnswer = PracticeAnswer(),
+        options: List<String>,
+        answer: PracticeAnswer,
     ): Result<Pair<Snapshot, PracticeQuestion>> {
-        val trimmedStem = stem.trim()
-        if (trimmedStem.isEmpty()) return Result.failure(IllegalArgumentException("题干不能为空"))
-        val normalized = when (type) {
-            QuestionType.SINGLE, QuestionType.MULTI -> {
-                val opts = options.map { it.trim() }
-                if (opts.size < 2 || opts.any { it.isEmpty() }) {
-                    return Result.failure(IllegalArgumentException("选择题至少需要两个非空选项"))
-                }
-                val keys = QuestionGrader.parseOptionKeys(answer.keys.joinToString(","))
-                if (keys.isEmpty()) return Result.failure(IllegalArgumentException("选择题必须设置答案"))
-                answer.copy(keys = keys, bool = null, reference = "")
-            }
-            QuestionType.JUDGE -> {
-                val bool = answer.bool
-                    ?: return Result.failure(IllegalArgumentException("判断题必须设置正确答案"))
-                PracticeAnswer(keys = emptyList(), bool = bool, reference = "")
-            }
-            QuestionType.CASE -> PracticeAnswer(
-                keys = emptyList(),
-                bool = null,
-                reference = answer.reference.trim(),
-            )
-        }
+        val validated = validateQuestion(type, stem, options, answer).getOrElse { return Result.failure(it) }
         val question = PracticeQuestion(
             id = nextQuestionId(snapshot),
             type = type,
-            stem = trimmedStem,
-            options = if (type == QuestionType.JUDGE || type == QuestionType.CASE) {
-                emptyList()
-            } else {
-                options.map { it.trim() }
-            },
-            answer = normalized,
+            stem = validated.stem,
+            options = validated.options,
+            answer = validated.answer,
         )
         val updated = snapshot.copy(questions = snapshot.questions + question)
         val saved = save(updated)
@@ -210,11 +184,11 @@ class PracticeStore(private val baseDir: File) {
 
     /** 判分并记录一次作答；题目必须存在于快照中（不存在时失败，避免写入悬空作答）。 */
     @Synchronized
-    fun recordAttempt(
+    override fun recordAttempt(
         snapshot: Snapshot,
         questionId: String,
         raw: String,
-        selfScore: Double? = null,
+        selfScore: Double?,
         answeredAt: Long,
     ): Result<Pair<Snapshot, GradeResult>> {
         val question = snapshot.questions.firstOrNull { it.id == questionId }
@@ -233,17 +207,6 @@ class PracticeStore(private val baseDir: File) {
         return Result.success(updated to graded)
     }
 
-    private fun nextQuestionId(snapshot: Snapshot): String {
-        val used = snapshot.questions.map { it.id }.toSet()
-        var max = 0
-        for (id in used) {
-            val n = id.removePrefix("q-").toIntOrNull() ?: continue
-            if (n > max) max = n
-        }
-        var candidate = max + 1
-        while (used.contains("q-$candidate")) candidate++
-        return "q-$candidate"
-    }
 
     private fun longOf(element: JsonElement?): Long? {
         val primitive = element as? JsonPrimitive ?: return null
@@ -260,7 +223,60 @@ class PracticeStore(private val baseDir: File) {
         return primitive.content
     }
 
+    data class ValidatedQuestion(
+        val stem: String,
+        val options: List<String>,
+        val answer: PracticeAnswer,
+    )
+
     companion object {
+        fun validateQuestion(
+            type: QuestionType,
+            stem: String,
+            options: List<String>,
+            answer: PracticeAnswer,
+        ): Result<ValidatedQuestion> {
+            val trimmedStem = stem.trim()
+            if (trimmedStem.isEmpty()) return Result.failure(IllegalArgumentException("题干不能为空"))
+            val normalizedOptions: List<String>
+            val normalized: PracticeAnswer
+            when (type) {
+                QuestionType.SINGLE, QuestionType.MULTI -> {
+                    val opts = options.map { it.trim() }
+                    if (opts.size < 2 || opts.any { it.isEmpty() }) {
+                        return Result.failure(IllegalArgumentException("选择题至少需要两个非空选项"))
+                    }
+                    val keys = QuestionGrader.parseOptionKeys(answer.keys.joinToString(","))
+                    if (keys.isEmpty()) return Result.failure(IllegalArgumentException("选择题必须设置答案"))
+                    normalizedOptions = opts
+                    normalized = answer.copy(keys = keys, bool = null, reference = "")
+                }
+                QuestionType.JUDGE -> {
+                    val bool = answer.bool
+                        ?: return Result.failure(IllegalArgumentException("判断题必须设置正确答案"))
+                    normalizedOptions = emptyList()
+                    normalized = PracticeAnswer(keys = emptyList(), bool = bool, reference = "")
+                }
+                QuestionType.CASE -> {
+                    normalizedOptions = emptyList()
+                    normalized = PracticeAnswer(keys = emptyList(), bool = null, reference = answer.reference.trim())
+                }
+            }
+            return Result.success(ValidatedQuestion(trimmedStem, normalizedOptions, normalized))
+        }
+
+        fun nextQuestionId(snapshot: Snapshot): String {
+            val used = snapshot.questions.map { it.id }.toSet()
+            var max = 0
+            for (id in used) {
+                val n = id.removePrefix("q-").toIntOrNull() ?: continue
+                if (n > max) max = n
+            }
+            var candidate = max + 1
+            while (used.contains("q-$candidate")) candidate++
+            return "q-$candidate"
+        }
+
         const val FILE_NAME = "practice.json"
         const val FILE_VERSION = 1
         const val CORRUPT_MESSAGE = "题库练习文件损坏，已停止读写；请检查 store/practice.json。"

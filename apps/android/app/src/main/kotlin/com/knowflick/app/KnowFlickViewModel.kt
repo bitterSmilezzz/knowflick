@@ -1493,7 +1493,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         applyStudyScope(com.knowflick.app.domain.StudyScope.None)
     }
 
-    private val practiceStore = com.knowflick.app.data.PracticeStore(File(application.filesDir, "store"))
+    private val practiceStore = com.knowflick.app.data.SqlitePracticeStore(application, File(application.filesDir, "store"))
     var practiceSnapshot by mutableStateOf(com.knowflick.app.data.PracticeStore.Snapshot())
         private set
     var practiceNotice by mutableStateOf<String?>(null)
