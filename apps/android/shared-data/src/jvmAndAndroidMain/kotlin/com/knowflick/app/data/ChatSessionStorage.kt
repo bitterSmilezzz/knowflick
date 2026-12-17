@@ -18,7 +18,7 @@ import kotlinx.serialization.json.Json
  * 3. 墓碑机制（clearedCardIds）：清除会话立即置位，防止异步迟到的读盘复活已清除的历史；
  * 4. 空会话防膨胀（P3-2）：空消息会话坚决不落盘，防止随着卡片点击量无谓放大 JSON。
  */
-class ChatSessionStorage(private val baseDir: File) {
+class ChatSessionStorage(private val baseDir: File) : ChatSessionSink {
 
     init {
         baseDir.mkdirs()
@@ -42,7 +42,7 @@ class ChatSessionStorage(private val baseDir: File) {
      * 若命中内存墓碑返回 null；若命中内存缓存直接返回；未命中则从磁盘读取。
      */
     @Synchronized
-    fun loadSession(cardId: String): CardChatSession? {
+    override fun loadSession(cardId: String): CardChatSession? {
         if (clearedCardIds.contains(cardId)) {
             return null
         }
@@ -62,7 +62,7 @@ class ChatSessionStorage(private val baseDir: File) {
      * 空会话（无任何消息）不落盘，避免文件无节制膨胀与覆盖真实磁盘数据。
      */
     @Synchronized
-    fun saveSession(session: CardChatSession): Boolean {
+    override fun saveSession(session: CardChatSession): Boolean {
         if (session.messages.isEmpty()) {
             return true
         }
@@ -80,7 +80,7 @@ class ChatSessionStorage(private val baseDir: File) {
      * 立即记录内存墓碑、清除缓存，并从磁盘删除。
      */
     @Synchronized
-    fun clearSession(cardId: String): Boolean {
+    override fun clearSession(cardId: String): Boolean {
         clearedCardIds.add(cardId)
         sessionCache.remove(cardId)
 
@@ -92,7 +92,7 @@ class ChatSessionStorage(private val baseDir: File) {
     }
 
     /** 供测试断言当前缓存情况 */
-    fun getCachedSession(cardId: String): CardChatSession? = sessionCache[cardId]
+    override fun getCachedSession(cardId: String): CardChatSession? = sessionCache[cardId]
 
     private fun loadDiskSessions(): Map<String, CardChatSession> {
         val bytes = readFileSafe(sessionsFile) ?: return emptyMap()

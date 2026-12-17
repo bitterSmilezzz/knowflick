@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
  */
 class ChatStateHolder(
     /** 会话 JSON 存取（chat_sessions.json） */
-    val storage: ChatSessionStorage,
+    val storage: ChatSessionSink,
     private val aiService: AiService,
     private val scope: CoroutineScope,
     private val settingsProvider: () -> AiSettings,
