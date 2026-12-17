@@ -59,6 +59,7 @@
 | WP-09 | 学习目标、题库题目、笔记碎片、信息流收藏、认知产物纳入同步：载荷快照/回写/同步状态推进/回填；测试覆盖批量往返与幂等 | `apps/workbench-go/internal/library/sync_new_entities.go`、`sync_engine.go`、`learning_api.go`、`questions_api.go`、`feeds_api.go`、`artifacts.go`、`capture_fragment.go` | `internal/library/sync_new_entities_test.go` |
 | WP-08 | 备考计划页增加大纲节点列表/覆盖统计/添加节点；题库练习页增加导师回答展示（读产物库 tutor_answer） | `apps/workbench/src/ui/workspace/ExamPrepView.tsx`、`PracticeView.tsx`、`repository.ts` | `ExamPrepView.test.tsx`、`PracticeView.test.tsx` |
 | WP-11 | 同步 v2 断网故障注入测试：批量上传失败不确认、重试幂等且不重复对象；媒体分块中断后断点续传并完整可拉取 | `apps/workbench-go/internal/library/sync_v2_failure_test.go` | `TestSyncV2PushRetryAfterUploadFailureIsIdempotent` |
+| WP-11 | 媒体存储故障注入与孤儿文件清理：写入/重命名/元数据失败注入测试；元数据插入失败时回收刚落盘字节，避免无主媒体文件占空间；缺文件时同内容补写自愈且保留元数据 | `apps/workbench-go/internal/blobstore/blobstore.go`、`blobstore_test.go` | `go test ./internal/blobstore -v` |
 
 | WP-08 | 模考逐题作答与主观题自评：进入模考、逐题输入、客观题生成判分 JSON、主观题 0-1 自评、提交回执得分；纯函数构造提交契约 | `apps/workbench/src/domain/practice.ts`、`ui/workspace/PracticeView.tsx`、`repository.ts` | `domain/practice.test.ts`、`PracticeView.test.tsx` |
 
