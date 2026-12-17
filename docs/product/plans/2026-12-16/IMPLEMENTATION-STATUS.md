@@ -91,6 +91,8 @@
 
 | WP-06 | 信息流过滤规则编辑 UI：添加来源时可填包含/排除关键词（逗号分隔），生成 filters_json 并保存 | `apps/workbench/src/domain/feeds.ts`、`ui/workspace/FeedsView.tsx`、`repository.ts` | `domain/feeds.test.ts`、`FeedsView.test.tsx` |
 
+| WP-12 | 四场景自动化验收：本地 httptest 模型端点 + RSS 源驱动会议（转写→纪要→选区 AI）、学习（权威候选→确认导入）、信息流（过滤→收藏→提升碎片）、同步 v2 往返闭环；自动验收入口文档 | `apps/workbench-go/internal/library/scenario_acceptance_test.go`、`AUTOMATED-ACCEPTANCE.md` | `go test ./internal/library -run TestFourScenarioAutomatedAcceptance -v` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；

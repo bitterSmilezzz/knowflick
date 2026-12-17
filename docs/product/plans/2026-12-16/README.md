@@ -36,6 +36,7 @@
 | [POC-RESULTS.md](POC-RESULTS.md) | R0 PoC 实测结果（P-01 向量索引、P-02 任务队列，可复现命令与数据） | 架构、工程、所有者 |
 | [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md) | 已落地切片进展看板（代码落点 + 测试证据）与尚未开始项 | 所有参与者 |
 | [GOAL-COMPLETION-AUDIT.md](GOAL-COMPLETION-AUDIT.md) | 目标完成度审计：逐 WP 对照证据、已过门禁、剩余缺口与下一轮顺序 | 所有者、项目负责人 |
+| [AUTOMATED-ACCEPTANCE.md](AUTOMATED-ACCEPTANCE.md) | 无人值守自动验收清单：四场景夹具测试、基准/PoC 命令与可选真实条件 | 所有参与者 |
 
 ## 4. 推荐的技术选型（一句话版）
 
