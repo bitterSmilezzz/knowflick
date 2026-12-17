@@ -93,6 +93,8 @@
 
 | WP-12 | 四场景自动化验收：本地 httptest 模型端点 + RSS 源驱动会议（转写→纪要→选区 AI）、学习（权威候选→确认导入）、信息流（过滤→收藏→提升碎片）、同步 v2 往返闭环；自动验收入口文档 | `apps/workbench-go/internal/library/scenario_acceptance_test.go`、`AUTOMATED-ACCEPTANCE.md` | `go test ./internal/library -run TestFourScenarioAutomatedAcceptance -v` |
 
+| WP-10（D-01 第一阶段） | Android 跨端契约对齐：Kotlin 实现同步 v2 批量分片（zip + manifest 校验）与媒体 blob 清单/分块重组（与 Go 同字段格式与校验口径），JVM 单元测试覆盖往返/篡改/非法路径 | `apps/android/shared-data/src/jvmAndAndroidMain/kotlin/com/knowflick/app/data/SyncBatchProtocol.kt` | `apps/android/shared-data/src/jvmTest/kotlin/com/knowflick/app/data/SyncBatchProtocolTest.kt` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
