@@ -993,6 +993,34 @@ export function dbSearchCardsHybrid(
   });
 }
 
+export interface TaskQueueJobInfo {
+  id: string;
+  kind: string;
+  state: string;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string;
+  progress: number;
+  progressMessage: string;
+  updatedAt: number;
+  createdAt: number;
+}
+
+export interface TaskQueueSummaryInfo {
+  counts: Record<string, number>;
+  failures: TaskQueueJobInfo[];
+}
+
+/** 任务队列诊断视图：各状态计数 + 失败（dead）任务清单。 */
+export function taskQueueSummary(dir?: string): Promise<TaskQueueSummaryInfo> {
+  return invoke("task_queue_summary", { dir: dir ?? null });
+}
+
+/** 重新排队一条失败到上限的任务；返回是否真的发生了变化。 */
+export function retryTask(id: string, dir?: string): Promise<boolean> {
+  return invoke("task_retry", { dir: dir ?? null, id });
+}
+
 export function dbListUnembeddedCardIds(limit?: number, dir?: string): Promise<string[]> {
   return invoke("db_list_unembedded_card_ids", { dir: dir ?? null, limit: limit ?? 100 });
 }

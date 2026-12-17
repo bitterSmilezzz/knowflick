@@ -158,6 +158,8 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "note_history_read": {"service": "PreviewService","method": "ReadNoteHistory","args": ["generation","id","revision"]},
   "note_list": {"service": "PreviewService","method": "ListNotesScoped","args": ["generation","scope","limit","offset"]},
   "note_list_chunk_texts": {"service": "PreviewService","method": "ListNoteChunkTexts","args": ["generation","limit","provider","model"]},
+  "task_queue_summary": {"service": "PreviewService","method": "TaskQueueSummary","args": ["generation"]},
+  "task_retry": {"service": "PreviewService","method": "RetryTask","args": ["generation","id"]},
   "note_restore": {"service": "PreviewService","method": "RestoreNote","args": ["generation","id"]},
   "import_android_notes": {"service": "PreviewService","method": "ImportAndroidNotes","args": ["generation","notesJSON","revisionsJSON"]},
   "note_restore_upsert": {"service": "PreviewService","method": "RestoreNoteSnapshotWithHistory","args": ["generation","note","revision","fingerprint","history"]},
