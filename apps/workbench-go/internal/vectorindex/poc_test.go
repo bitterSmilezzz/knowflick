@@ -83,6 +83,9 @@ func TestPocVectorIndex100k1536(t *testing.T) {
 	if recall < 0.9 {
 		t.Fatalf("100k×1536 IVF top-10 平均召回率 %.3f < 0.9", recall)
 	}
+	if p95 > 300*time.Millisecond {
+		t.Fatalf("查询 p95 %s 超过 NFR-PERF-05 目标 300ms", p95)
+	}
 	t.Logf("P-04 基准 100k×1536：生成 %.2fs，建索引 %.2fs（nlist=%d nprobe=%d），查询 p50=%s p95=%s max=%s，平均召回@10=%.3f（%d 查询精确对照 %.2fs），Go 堆分配增量 %.1f MB",
 		genElapsed.Seconds(), buildElapsed.Seconds(), nlist, nprobe,
 		p50.Round(time.Microsecond), p95.Round(time.Microsecond), worst.Round(time.Microsecond),
