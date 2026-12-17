@@ -211,4 +211,46 @@ class SyncEngineV2Test {
             server.stop()
         }
     }
+
+    @Test
+    fun pullSkipsExtendedDesktopEntitiesWithoutPollutingNotes() {
+        val server = MiniWebDavServer()
+        try {
+            val payload = SyncShardProtocol.encodeNote(
+                SyncShardProtocol.NoteEntity(
+                    id = "note-1", title = "正常笔记", bodyMd = "正文", currentRevision = 1, createdAt = 10, updatedAt = 20,
+                ),
+            )
+            val noteBody = SyncShardProtocol.ShardBody(
+                kind = "note", id = "note-1", revision = 1, deletedAt = null, originDevice = "desktop", base = "", payload = payload,
+            )
+            val noteBytes = SyncShardProtocol.encode(noteBody)
+            val noteName = SyncShardProtocol.shardName(noteBody, noteBytes)
+            // 题目扩展实体：payload 里带 id 但没有 title/body，若被当笔记解析会插入空笔记。
+            val questionBytes = "{\"id\":\"q-1\",\"type\":\"judge\",\"stem\":\"题干\",\"answer\":{\"bool\":true}}".toByteArray()
+            val questionName = "question-q-1-r1." + SyncShardProtocol.digest(questionBytes)
+            val entries = listOf(
+                SyncBatchProtocol.Entry(noteName, noteBytes),
+                SyncBatchProtocol.Entry(questionName, questionBytes),
+            )
+            val packed = SyncBatchProtocol.pack(entries, 100L)
+            val adapter = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            adapter.upload(
+                WebDavSyncAdapter.ObjectRef(SyncBatchProtocol.batchObjectName(entries)),
+                packed.data,
+            ).getOrThrow()
+
+            val state = SyncStateStore(tempDir())
+            val engine = SyncEngine(adapter, state, "android")
+            val result = engine.pull(emptyList()).getOrThrow()
+            assertEquals(1, result.applied)
+            assertEquals(listOf(noteName), result.shards)
+            assertTrue(result.skipped >= 1)
+            // 非 note 分片不应被记为已处理，未来支持扩展实体后还能重新拉取。
+            assertFalse(state.hasSeenShard(questionName).getOrThrow())
+            assertEquals(1L, state.load().getOrThrow().entities.getValue(SyncStateStore.keyOf("note", "note-1")).syncedRevision)
+        } finally {
+            server.stop()
+        }
+    }
 }

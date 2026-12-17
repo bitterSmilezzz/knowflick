@@ -322,6 +322,13 @@ class SyncEngine(
             if (body.kind != parsed.kind || body.id.isEmpty() || body.revision != parsed.revision) {
                 return Result.failure(IllegalStateException("同步分片 ${name} 的内容与文件名不一致"))
             }
+            // 桌面同步 v2 还会推送题目/学习目标/信息流收藏/产物/转写等扩展实体；
+            // 本端当前只落笔记，非 note 分片必须安全跳过——不能把它们的 payload 当笔记写入，
+            // 也不能记为已处理（以后支持该类型时还要能重新拉取）。
+            if (body.kind != "note") {
+                skipped++
+                continue
+            }
             // 本端内容**每片重读**：入参是本机笔记列表，但它可能比盘上旧
             // （同步过程中别的路径改过库）。判据拿过期内容比对会把
             // 「本端已改」看成「本端没有」，进而把远端旧版本应用进来。
