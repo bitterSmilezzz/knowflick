@@ -24,7 +24,7 @@ class SyncEngine(
     /** 落盘用；应用远端内容时写进本机的权威副本。 */
     private val storage: NoteStorage? = null,
     /** 冲突副本的落盘处；没有它时冲突只计数不留内容。 */
-    private val conflictStore: SyncConflictStore? = null,
+    private val conflictStore: SyncConflictSink? = null,
     /** 非空表示同步通道启用端到端加密（与桌面 ShardSealer 同容器格式）。 */
     passphrase: String = "",
     /** 扩展实体只读缓存；提供时题目/信息流收藏/目标/产物/碎片/转写会被保存供只读查看。 */

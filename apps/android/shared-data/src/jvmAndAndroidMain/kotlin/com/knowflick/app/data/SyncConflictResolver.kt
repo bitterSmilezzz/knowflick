@@ -22,7 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * 「已处理」但其实没处理的冲突——列表里再也看不到它。
  */
 class SyncConflictResolver(
-    private val conflicts: SyncConflictStore,
+    private val conflicts: SyncConflictSink,
     private val storage: NoteStorage,
     private val state: SyncStateSink,
 ) {
