@@ -18,9 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.knowflick.app.data.SyncExtrasStore
+import com.knowflick.app.domain.GradeResult
+import com.knowflick.app.domain.PracticeQuestion
+import com.knowflick.app.domain.QuestionGrader
+import com.knowflick.app.domain.QuestionType
 import com.knowflick.app.ui.common.PlatformBackHandler
 
 /**
@@ -218,6 +224,12 @@ fun SyncedExtrasScreen(
                                     lineHeight = 18.sp,
                                 )
                             }
+                            if (item.kind == SyncExtrasStore.KIND_QUESTION) {
+                                SyncExtrasStore.toPracticeQuestion(item)?.let { question ->
+                                    Spacer(Modifier.height(8.dp))
+                                    QuestionPracticeBlock(question = question, stateKey = rowKey)
+                                }
+                            }
                         } else {
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -263,5 +275,66 @@ private fun FilterChipBadge(label: String, selected: Boolean, onClick: () -> Uni
             fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         )
+    }
+}
+
+
+@Composable
+private fun QuestionPracticeBlock(question: PracticeQuestion, stateKey: String) {
+    var input by remember(stateKey) { mutableStateOf("") }
+    var result by remember(stateKey) { mutableStateOf<GradeResult?>(null) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+            .padding(10.dp),
+    ) {
+        Text(
+            "本地练习（不落库）",
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+            fontSize = 10.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it; result = null },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = {
+                Text(
+                    if (question.type == QuestionType.CASE) "输入你的答案后对照参考" else "输入答案（如 A、AB、对/错）",
+                    fontSize = 12.sp,
+                )
+            },
+            singleLine = true,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                enabled = input.isNotBlank(),
+                onClick = { result = QuestionGrader.grade(question, input) },
+            ) {
+                Text("检查答案", fontSize = 12.sp)
+            }
+            result?.let { graded ->
+                Spacer(Modifier.width(10.dp))
+                val correct = if (question.type == QuestionType.CASE) {
+                    question.answer.reference.isNotBlank()
+                } else {
+                    graded.correct
+                }
+                val label = when {
+                    question.type == QuestionType.CASE -> "已对照参考答案"
+                    graded.correct -> "回答正确"
+                    else -> "回答错误"
+                }
+                Text(
+                    label,
+                    color = if (correct) EditorialColor.likeGreen else MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
