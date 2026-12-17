@@ -28,7 +28,7 @@ class SyncEngine(
     /** 非空表示同步通道启用端到端加密（与桌面 ShardSealer 同容器格式）。 */
     passphrase: String = "",
     /** 扩展实体只读缓存；提供时题目/信息流收藏/目标/产物/碎片/转写会被保存供只读查看。 */
-    private val extrasStore: SyncExtrasStore? = null,
+    private val extrasStore: SyncExtrasSink? = null,
 ) {
     private val sealer: SyncE2ee.Sealer? = if (passphrase.isNotEmpty()) SyncE2ee.Sealer(passphrase) else null
     private val decrypter: SyncE2ee.Decrypter? = if (passphrase.isNotEmpty()) SyncE2ee.Decrypter(passphrase) else null
