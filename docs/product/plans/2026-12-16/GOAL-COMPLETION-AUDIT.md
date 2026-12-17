@@ -19,7 +19,7 @@
 | WP-09 同步 v2 | 批量打包/媒体 blob/两端 E2EE | `internal/syncbatch` 契约 + `PushV2/PullV2`（批量打包、兼容旧散装分片、幂等、篡改检测）+ `PushMediaBlobs/PullMediaBlobs`（内容寻址分块、断点续传、损坏检出、不重复上传）+ `RunSyncV2` 服务与 WebDAV 往返测试 + ShardSealer 加密适配器兼容测试 + 学习目标/题库题目/笔记碎片/信息流收藏/产物纳入同步与回填 + 断网重试故障注入测试已落；转写分段跨端策略、Android 对等未做（ADR-0044 暂缓） | 大部分（Go 侧） |
 | WP-10 Android | 录音/分享/练习/同步 v2 | D-01 已批准分阶段恢复；第一阶段完成 Kotlin 同步 v2 批量分片/媒体 blob 契约与 JVM 测试（`SyncBatchProtocol.kt`/`SyncBatchProtocolTest.kt`）；SQLite 存储迁移、录音/分享/练习界面与同步 v2 客户端未做 | 部分（第一阶段） |
 | WP-11 性能/稳定性/安全硬化 | 基准门禁/故障注入/安全/可访问性 | 跟随仓库既有门禁；新增同步 v2/媒体分块断网故障注入与重试幂等测试、提示词防编造/令牌不泄漏/路径校验安全测试；全量基准门禁、可访问性专项与系统级故障注入未做 | 部分 |
-| WP-12 发布/文档/验收 | 发布清单/文档同步/Beta 验收 | IMPLEMENTATION-STATUS/POC-RESULTS/GOAL-AUDIT 已建；真实外部验收、Beta 试用、提交/发布未做 | 部分 |
+| WP-12 发布/文档/验收 | 发布清单/文档同步/Beta 验收 | IMPLEMENTATION-STATUS/POC-RESULTS/GOAL-AUDIT/AUTOMATED-ACCEPTANCE 已建；本地自动构建 macOS arm64 DMG（14 MB，ad-hoc 签名、hdiutil verify VALID）；真实外部凭据/真机 Beta 与正式 PR 合入/发布未做 | 部分 |
 
 ## 2. 已实际执行并通过的门禁
 

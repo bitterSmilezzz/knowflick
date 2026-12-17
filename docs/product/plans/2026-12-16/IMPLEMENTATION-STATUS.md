@@ -95,6 +95,8 @@
 
 | WP-10（D-01 第一阶段） | Android 跨端契约对齐：Kotlin 实现同步 v2 批量分片（zip + manifest 校验）与媒体 blob 清单/分块重组（与 Go 同字段格式与校验口径），JVM 单元测试覆盖往返/篡改/非法路径 | `apps/android/shared-data/src/jvmAndAndroidMain/kotlin/com/knowflick/app/data/SyncBatchProtocol.kt` | `apps/android/shared-data/src/jvmTest/kotlin/com/knowflick/app/data/SyncBatchProtocolTest.kt` |
 
+| WP-12 | 自动发布产物验收：`tools/package_workbench_go.sh --out .scratch/release-auto` 本地构建 macOS arm64 DMG（14 MB，ad-hoc 签名校验通过、`hdiutil verify` VALID，SHA-256 归档） | `tools/package_workbench_go.sh`（产物在 `.scratch/` 不入库） | 本地构建日志与 hdiutil verify |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；

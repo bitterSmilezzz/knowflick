@@ -16,6 +16,7 @@
 | 10 万切片×1536 维向量基准 | `KF_POC_VECTOR=1 go test ./internal/vectorindex -run TestPocVectorIndex100k1536 -v` | 建索引耗时/查询 p95/召回@10 |
 | 1 万笔记×10 万切片 FTS 基准 | `KF_POC_FTS=1 go test ./internal/library -run TestPocFullTextSearch10kNotes100kChunks -v` | 笔记搜索与分块搜索 p95（目标 ≤300ms） |
 | 浏览器 19 套冒烟 | `./tools/verify_workbench.sh`（本机 all 分片）或单独启动 Vite 后逐一运行 `tools/*_smoke.mjs` | 真实浏览器交互（Playwright/agent-browser 本机） |
+| macOS arm64 安装包自动构建 | `./tools/package_workbench_go.sh --out .scratch/release-auto` + `hdiutil verify <dmg>` | 自动构建 DMG（ad-hoc 签名+codesign 校验）、校验 DMG 校验和；产物 14 MB |
 
 ## 2. 四个场景的自动覆盖对应
 
