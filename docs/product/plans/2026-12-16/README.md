@@ -85,6 +85,7 @@
 - **基线文档仍有效**：[产品重规划](../../README.md)、[能力目录](../../CAPABILITIES.md)（A–N 182 项为唯一编号权威）、[界面与交互方案](../../UI_SPEC.md)、[交付路线](../../DELIVERY_ROADMAP.md)、[系统设计](../../SYSTEM_DESIGN.md)；本目录不重复其全部内容，只做整合与增量。
 - **场景分析**：[会议录音](../../scenarios/MEETING-RECORDING.md)、[浏览碎片](../../scenarios/WEB-FRAGMENTS.md)、[学习备考](../../scenarios/LEARNING-EXPANSION.md)、[新闻信息流](../../scenarios/NEWS-FEEDS.md)、[整合与选型](../../scenarios/SCENARIO-SYNTHESIS.md)。
 - **变更纪律**：需求/范围变更先改本目录 PRD 的 FR 与追溯矩阵，再开实现；重大技术决策写入 `docs/adr/`；领域语言同步 `CONTEXT.md`；文档守卫（`tools/check_doc_paths.py` 等）保持通过。
+- **发布准备**：自动门禁、可选真实验收与回滚清单见 [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md)。
 - **证据与发布**：沿用仓库的证据分级与发布门禁；外部条件（真实 X/WebDAV/S3、真实模型、真实麦克风）未验证前不得标「已验收」。
 
 ## 8. 执行状态
