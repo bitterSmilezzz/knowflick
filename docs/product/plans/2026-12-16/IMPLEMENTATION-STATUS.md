@@ -62,6 +62,7 @@
 | WP-09 | 转写分段跨端同步策略：新增 `SyncKindTranscript`（按 note 聚合，每个 note+sourceRef 只同步最新 rev 的 run 与分段；历史 rev 保留本机不搬运；apply 校验笔记存在/分段归属运行清单并替换该 rev 分段；meeting.transcribe 成功后 `TouchSyncState`；`BackfillSyncState` 登记既有转写）；新增最新版本同步/第二版更新/回填测试 | `apps/workbench-go/internal/library/sync_new_entities.go`、`sync_engine.go`、`meeting_handler.go` | `sync_transcript_test.go` |
 | WP-08 | 导师引用依据校验（本地评测夹具）：`UnsupportedTutorCitations` 提取回答中「[来源：标题]」并与实际参考资料比对（空标题口径同 BuildTutorPrompt 记「未命名资料」）；`GenerateTutorAnswer` 对编造引用直接拒绝且不落产物；新增 `tutor_grounding_test.go` 评测夹具（匹配/无资料/重复/空白引用）与 `tools/verify_ai_grounding.sh` | `apps/workbench-go/internal/learning/tutor.go`、`internal/library/tutor_grounding_test.go` | `go test ./internal/learning -run TestUnsupportedTutorCitationsEvalSet`、`TestGenerateTutorAnswerBlocksFabricatedCitations` |
 | WP-11 | 媒体存储故障注入与孤儿文件清理：写入/重命名/元数据失败注入测试；元数据插入失败时回收刚落盘字节，避免无主媒体文件占空间；缺文件时同内容补写自愈且保留元数据 | `apps/workbench-go/internal/blobstore/blobstore.go`、`blobstore_test.go` | `go test ./internal/blobstore -v` |
+| WP-04 | 笔记语义索引手动重建面板：`syncNoteChunkEmbeddings` 增加进度回调、不限轮数与取消/失败回执；设置页新增「笔记语义索引」面板（重建按钮、实时已写入分块数、取消、取消/中断/完成三种回执）；浏览器体验说明原因不给按钮；既有后台静默任务行为不变 | `apps/workbench/src/domain/embeddingEngine.ts`、`src/ui/workspace/VectorIndexPanel.tsx`、`WorkspaceSettings.tsx` | `embeddingEngine.test.ts`、`VectorIndexPanel.test.tsx` |
 | WP-11 | 磁盘满故障注入：SQLite `PRAGMA max_page_count` 注入真实 `SQLITE_FULL`（写入失败回滚、已有数据保留、quick_check 通过、解除上限后可继续写并重开正常）；备份包写入器中途 ENOSPC 时错误传播（不吞不 panic） | `apps/workbench-go/internal/library/disk_full_test.go`、`internal/archive/disk_full_test.go` | `go test ./internal/library -run TestSQLiteFullKeepsLibraryConsistent`、`go test ./internal/archive -run TestWriteSystemBackupV4PropagatesDiskFull` |
 | WP-11 | SQLite 写入中途强杀恢复注入：子进程循环提交大笔记，父进程收到首条提交后 `Process.Kill()`（Unix SIGKILL）；重开后 `quick_check=ok`、种子笔记完好、每条 `crash-*` 记录完整无半截；并入故障注入一键回归 | `apps/workbench-go/internal/library/crash_recovery_test.go` | `go test ./internal/library -run TestSQLiteCrashRecoveryKeepsCommittedWrite -v` |
 | WP-11 | 数据库文件损坏级注入：导出备份后把库文件按三种形态改坏（截断、中间页清零、页头写垃圾），每种都必须被检出（打不开或 quick_check 非 ok），再用损坏前的备份恢复出全部笔记并 quick_check ok；被篡改的备份包必须被拒绝；并入故障注入一键回归 | `apps/workbench-go/internal/library/corruption_recovery_test.go` | `go test ./internal/library -run TestCorruptedDatabaseFileIsDetectedAndRecoverableFromBackup -v` |
@@ -144,7 +145,7 @@
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
 
-- WP-04：真实嵌入分布召回校准与索引重建进度/取消的前端展示；
+- WP-04：本地 e5 语义嵌入权重校准（索引重建进度/取消的前端展示已落）；
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；真实录音设备验收；
 
