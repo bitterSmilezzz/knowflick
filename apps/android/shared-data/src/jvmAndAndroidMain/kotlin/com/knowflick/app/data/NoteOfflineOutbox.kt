@@ -69,8 +69,7 @@ class NoteOfflineOutbox(private val baseDir: File) {
         val temp = File(baseDir, FILE_NAME + ".tmp")
         return try {
             temp.writeText(payload.toString())
-            // renameTo 失败会返回 false 而不是抛异常：不检查它等于假装写完。
-            temp.renameTo(file)
+            AtomicFiles.replace(temp, file)
         } catch (_: Exception) {
             temp.delete()
             false

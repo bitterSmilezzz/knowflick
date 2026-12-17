@@ -135,8 +135,7 @@ class SyncConflictStore(private val baseDir: File) {
         val temp = File(baseDir, FILE_NAME + ".tmp")
         return try {
             temp.writeText(payload.toString())
-            if (!temp.renameTo(file)) {
-                temp.delete()
+            if (!AtomicFiles.replace(temp, file)) {
                 return Result.failure(IllegalStateException(WRITE_MESSAGE))
             }
             Result.success(Unit)

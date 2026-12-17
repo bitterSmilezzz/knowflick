@@ -59,10 +59,9 @@ class SyncConfigStore(private val baseDir: File) {
         val temp = File(baseDir, FILE_NAME + ".tmp")
         return try {
             temp.writeText(payload.toString())
-            if (temp.renameTo(file)) {
+            if (AtomicFiles.replace(temp, file)) {
                 Result.success(Unit)
             } else {
-                temp.delete()
                 Result.failure(IllegalStateException(WRITE_MESSAGE))
             }
         } catch (_: Exception) {
