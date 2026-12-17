@@ -57,3 +57,24 @@ export interface FeedItemFilter {
 }
 
 export type FeedItemCounts = Record<FeedItemState, number>;
+
+export function parseKeywordList(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,，]/)) {
+    const value = part.trim();
+    if (!value || seen.has(value.toLowerCase())) continue;
+    seen.add(value.toLowerCase());
+    out.push(value);
+  }
+  return out;
+}
+
+export function buildFeedFiltersJson(includeRaw: string, excludeRaw: string): string {
+  const include = parseKeywordList(includeRaw);
+  const exclude = parseKeywordList(excludeRaw);
+  const value: Record<string, string[]> = {};
+  if (include.length > 0) value.include = include;
+  if (exclude.length > 0) value.exclude = exclude;
+  return JSON.stringify(value);
+}

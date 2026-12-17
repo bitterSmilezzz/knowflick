@@ -10,8 +10,8 @@ afterEach(() => {
 
 const baseProps = {
   sources: [], items: [], counts: { unread: 0, read: 0, saved: 0, archived: 0 },
-  url: "", title: "", credentialRef: "", credentialValue: "", busy: false, error: "", notice: "",
-  onUrlChange: () => {}, onTitleChange: () => {}, onCredentialRefChange: () => {}, onCredentialValueChange: () => {},
+  url: "", title: "", filterInclude: "", filterExclude: "", credentialRef: "", credentialValue: "", busy: false, error: "", notice: "",
+  onUrlChange: () => {}, onTitleChange: () => {}, onFilterIncludeChange: () => {}, onFilterExcludeChange: () => {}, onCredentialRefChange: () => {}, onCredentialValueChange: () => {},
   onAddSource: () => {}, onSaveCredential: () => {}, onPoll: () => {}, onDigest: () => {}, onMarkState: () => {}, onPromote: () => {}, onToggleSource: () => {},
 };
 
@@ -57,8 +57,8 @@ describe("信息流页面", () => {
     setBridgeGeneration(8);
     setBridgeDispatcher(dispatch);
     await expect(addFeedSourceFromForm({ url: "  ", title: "" }, "/lib")).rejects.toThrow("请填写订阅地址");
-    await expect(addFeedSourceFromForm({ url: "https://example.com/feed.xml", title: "" }, "/lib")).resolves.toBe("已添加订阅源");
-    expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SaveFeedSource", 8, expect.objectContaining({ type: "rss", targetUrl: "https://example.com/feed.xml" }));
+    await expect(addFeedSourceFromForm({ url: "https://example.com/feed.xml", title: "", include: "AI,模型", exclude: "广告" }, "/lib")).resolves.toBe("已添加订阅源");
+    expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SaveFeedSource", 8, expect.objectContaining({ type: "rss", targetUrl: "https://example.com/feed.xml", filtersJson: '{"include":["AI","模型"],"exclude":["广告"]}' }));
     await addFeedSourceFromForm({ url: "@openai", title: "OpenAI" }, "/lib");
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SaveFeedSource", 8, expect.objectContaining({ type: "x", targetUrl: "@openai" }));
     await expect(saveFeedCredentialFromForm(" ", "token")).rejects.toThrow("凭据引用名");

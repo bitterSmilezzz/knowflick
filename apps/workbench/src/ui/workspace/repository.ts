@@ -134,6 +134,7 @@ import { IGNORED_REF_LIMIT } from "../../domain/referenceIgnore";
 import type { Goal } from "../../shell/store";
 import { encodeSettings, parseSettings, type SettingsFile } from "../../domain/settings";
 import { formatBytes } from "../../domain/media";
+import { buildFeedFiltersJson } from "../../domain/feeds";
 import type { FragmentKind, FragmentRecord, FragmentStatus } from "../../domain/fragment";
 import type { RecordingUploadInfo } from "../../domain/media";
 export type { Artifact } from "../../shell/store";
@@ -1029,10 +1030,13 @@ export async function loadFeedsData(dir?: string): Promise<{ sources: FeedSource
   return { sources, items, counts };
 }
 
-export async function addFeedSourceFromForm(input: { url: string; title: string }, dir?: string): Promise<string> {
+export async function addFeedSourceFromForm(input: { url: string; title: string; include?: string; exclude?: string }, dir?: string): Promise<string> {
   if (!input.url.trim()) throw new Error("请填写订阅地址或 X 账号");
   const target = input.url.trim();
-  await saveFeedSource({ type: target.includes("x.com") || target.startsWith("@") ? "x" : "rss", title: input.title.trim() || target, targetUrl: target }, dir);
+  await saveFeedSource({
+    type: target.includes("x.com") || target.startsWith("@") ? "x" : "rss", title: input.title.trim() || target, targetUrl: target,
+    filtersJson: buildFeedFiltersJson(input.include ?? "", input.exclude ?? ""),
+  }, dir);
   return "已添加订阅源";
 }
 

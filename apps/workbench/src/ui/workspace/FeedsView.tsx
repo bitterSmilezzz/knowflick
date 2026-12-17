@@ -26,6 +26,8 @@ export interface FeedsPanelProps {
   counts: FeedItemCounts;
   url: string;
   title: string;
+  filterInclude: string;
+  filterExclude: string;
   credentialRef: string;
   credentialValue: string;
   busy: boolean;
@@ -33,6 +35,8 @@ export interface FeedsPanelProps {
   notice: string;
   onUrlChange: (value: string) => void;
   onTitleChange: (value: string) => void;
+  onFilterIncludeChange: (value: string) => void;
+  onFilterExcludeChange: (value: string) => void;
   onCredentialRefChange: (value: string) => void;
   onCredentialValueChange: (value: string) => void;
   onAddSource: () => void;
@@ -55,6 +59,8 @@ export function FeedsPanel(props: FeedsPanelProps) {
       <div className="ws-row">
         <input aria-label="订阅地址" placeholder="RSS / Atom 地址或 X 账号" value={props.url} onChange={(e) => props.onUrlChange(e.target.value)} />
         <input aria-label="订阅标题" placeholder="标题（可选）" value={props.title} onChange={(e) => props.onTitleChange(e.target.value)} />
+        <input aria-label="包含关键词" placeholder="包含关键词（逗号分隔）" value={props.filterInclude} onChange={(e) => props.onFilterIncludeChange(e.target.value)} />
+        <input aria-label="排除关键词" placeholder="排除关键词（逗号分隔）" value={props.filterExclude} onChange={(e) => props.onFilterExcludeChange(e.target.value)} />
         <button onClick={props.onAddSource} disabled={busy}>添加订阅源</button>
       </div>
       <div className="ws-row">
@@ -104,6 +110,8 @@ export function FeedsView({ dir, onNotice, onError }: { dir?: string; onNotice?:
   const [counts, setCounts] = useState<FeedItemCounts>(EMPTY_COUNTS);
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
+  const [filterInclude, setFilterInclude] = useState("");
+  const [filterExclude, setFilterExclude] = useState("");
   const [credentialRef, setCredentialRef] = useState("");
   const [credentialValue, setCredentialValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -130,8 +138,8 @@ export function FeedsView({ dir, onNotice, onError }: { dir?: string; onNotice?:
     try { reportNotice(await action()); await refresh(); } catch (err) { reportError(err); } finally { setBusy(false); }
   };
   const addSource = () => void run(async () => {
-    const message = await addFeedSourceFromForm({ url, title }, dir);
-    setUrl(""); setTitle("");
+    const message = await addFeedSourceFromForm({ url, title, include: filterInclude, exclude: filterExclude }, dir);
+    setUrl(""); setTitle(""); setFilterInclude(""); setFilterExclude("");
     return message;
   });
   const saveCredential = () => void run(async () => {
@@ -147,8 +155,10 @@ export function FeedsView({ dir, onNotice, onError }: { dir?: string; onNotice?:
   return (
     <FeedsPanel
       sources={sources} items={items} counts={counts} url={url} title={title}
+      filterInclude={filterInclude} filterExclude={filterExclude}
       credentialRef={credentialRef} credentialValue={credentialValue} busy={busy} error={error} notice={notice}
-      onUrlChange={setUrl} onTitleChange={setTitle} onCredentialRefChange={setCredentialRef} onCredentialValueChange={setCredentialValue}
+      onUrlChange={setUrl} onTitleChange={setTitle} onFilterIncludeChange={setFilterInclude} onFilterExcludeChange={setFilterExclude}
+      onCredentialRefChange={setCredentialRef} onCredentialValueChange={setCredentialValue}
       onAddSource={addSource} onSaveCredential={saveCredential} onPoll={poll} onDigest={digest} onMarkState={markState} onPromote={promote} onToggleSource={toggleSource}
     />
   );
