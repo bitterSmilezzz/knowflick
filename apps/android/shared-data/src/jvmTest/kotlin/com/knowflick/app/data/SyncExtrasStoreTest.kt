@@ -1,5 +1,6 @@
 package com.knowflick.app.data
 
+import com.knowflick.app.domain.QuestionGrader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -95,5 +96,25 @@ class SyncExtrasStoreTest {
         )
         assertTrue(transcript.contains("1 个版本 · 1 段") && transcript.contains("[01:05] 会议内容"))
         assertTrue(SyncExtrasStore.detailText(SyncExtrasStore.KIND_QUESTION, "{broken").contains("无法解析"))
+    }
+
+    @Test
+    fun toPracticeQuestionParsesQuestionPayloadAndRejectsOthers() {
+        val item = SyncExtrasStore.Item(
+            kind = SyncExtrasStore.KIND_QUESTION,
+            id = "q-1",
+            revision = 1,
+            title = "题目",
+            summary = "",
+            updatedAt = 1,
+            rawJson = "{\"id\":\"q-1\",\"type\":\"single\",\"stem\":\"单选题\",\"options\":[{\"key\":\"A\",\"text\":\"甲\"},{\"key\":\"B\",\"text\":\"乙\"}],\"answer\":{\"keys\":[\"B\"]}}",
+        )
+        val question = SyncExtrasStore.toPracticeQuestion(item)
+        assertTrue(question != null)
+        assertEquals("单选题", question!!.stem)
+        assertEquals(listOf("A. 甲", "B. 乙"), question.options)
+        assertTrue(QuestionGrader.grade(question, "b").correct)
+        assertTrue(SyncExtrasStore.toPracticeQuestion(item.copy(kind = SyncExtrasStore.KIND_FEED_SAVED)) == null)
+        assertTrue(SyncExtrasStore.toPracticeQuestion(item.copy(rawJson = "{}")) == null)
     }
 }

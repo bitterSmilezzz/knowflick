@@ -1,7 +1,11 @@
 package com.knowflick.app.data
 
+import com.knowflick.app.domain.PracticeAnswer
+import com.knowflick.app.domain.PracticeQuestion
+import com.knowflick.app.domain.QuestionType
 import java.io.File
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -119,6 +123,33 @@ class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
         (obj[key] as? JsonPrimitive)?.content
 
     companion object {
+        /** 把同步缓存里的题目 payload 解析成可本地判分的 PracticeQuestion；非题目或字段无效返回 null。 */
+        fun toPracticeQuestion(item: Item): PracticeQuestion? {
+            if (item.kind != KIND_QUESTION) return null
+            val obj = runCatching { Json.parseToJsonElement(item.rawJson) as? JsonObject }.getOrNull() ?: return null
+            val type = QuestionType.entries.firstOrNull { it.wire == ((obj["type"] as? JsonPrimitive)?.content ?: "") } ?: return null
+            val stem = (obj["stem"] as? JsonPrimitive)?.content?.trim().orEmpty()
+            if (stem.isEmpty()) return null
+            val options = ArrayList<String>()
+            (obj["options"] as? JsonArray)?.forEach { element ->
+                val opt = element as? JsonObject ?: return@forEach
+                val key = (opt["key"] as? JsonPrimitive)?.content ?: ""
+                val text = (opt["text"] as? JsonPrimitive)?.content ?: ""
+                if (text.isNotBlank()) options.add(if (key.isBlank()) text else "$key. $text")
+            }
+            val answerObj = obj["answer"] as? JsonObject
+            val keys = (answerObj?.get("keys") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+            val bool = (answerObj?.get("bool") as? JsonPrimitive)?.booleanOrNull
+            val reference = (answerObj?.get("reference") as? JsonPrimitive)?.content ?: ""
+            return PracticeQuestion(
+                id = item.id,
+                type = type,
+                stem = stem,
+                options = options,
+                answer = PracticeAnswer(keys = keys, bool = bool, reference = reference),
+            )
+        }
+
         private fun field(rawJson: String, key: String): String {
             val obj = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return ""
             return (obj[key] as? JsonPrimitive)?.content ?: ""
