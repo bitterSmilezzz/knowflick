@@ -110,6 +110,8 @@
 
 | WP-10（D-01 第五阶段·同步 E2EE 客户端） | Android 同步 E2EE 对等：`SyncE2ee` 实现与 Go `internal/e2ee` 同容器格式（`KFENC` 头、Argon2id t=3/m=64MiB/p=4、AES-256-GCM、v1 历史解密兼容、会话级 Sealer/Decrypter 缓存与 v2 限制）；`SyncEngine` 增加 `passphrase`，上传前加密、下载解密、非容器旧明文透传；`SyncConfigStore`/`KnowFlickViewModel`/`NoteSyncPanel` 增加加密口令凭据（独立 Keystore 账号、不落配置）与界面状态提示；跨端夹具 `sync-e2ee-vectors.json`（Go/Kotlin/legacy 三方向）与 Go `TestDecryptAndroidE2EEVector` 互验；新增 `SyncE2eeTest` 与加密同步测试；`:app:assembleDebug`、共享模块 JVM 测试通过 | `apps/android/shared-data/.../SyncE2ee.kt`、`SyncEngine.kt`、`shared-ui/.../NoteSyncPanel.kt`、`app/.../KnowFlickViewModel.kt`、`apps/workbench-go/internal/e2ee/e2ee_android_parity_test.go` | `SyncE2eeTest.kt`、`SyncEngineV2Test.kt`、`TestDecryptAndroidE2EEVector` |
 
+| WP-10（D-01 录音分享增强） | Android 录音系统分享：`RecordingController.readRecording` 校验文件名并读取录音；`RecordingScreen` 录音列表新增「分享」按钮，复用 `ArchiveExportManager.createShareIntent`（FileProvider + Sharesheet，audio/mp4）并给失败提示；本机 `:app:compileDebugKotlin` 通过 | `apps/android/app/.../RecordingController.kt`、`ui/RecordingScreen.kt` | `:app:compileDebugKotlin` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
@@ -120,7 +122,7 @@
 
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：系统级故障注入与全量基准门禁（逐路由无障碍自动审计已落）；
-- WP-10：Android 后续阶段——SQLite 存储迁移、系统分享/学习/信息流界面、录音转写接入；
+- WP-10：Android 后续阶段——SQLite 存储迁移、学习/信息流界面、录音转写接入；
 - WP-11/WP-12：全面硬化、基准、发布验收与外部真实服务验收。
 
 ## 说明
