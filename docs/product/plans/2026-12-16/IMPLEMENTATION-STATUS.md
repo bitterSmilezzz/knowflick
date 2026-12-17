@@ -87,12 +87,14 @@
 
 | WP-08 | 学习覆盖来源选择器：从已有笔记/素材/卡片加载可选来源并按来源类型过滤，无可选项时回退手动输入 ID | `apps/workbench/src/ui/workspace/ExamPrepView.tsx`、`repository.ts` | `ExamPrepView.test.tsx` |
 
+| WP-06 | 来源过滤规则：解析 filters_json 的 include/exclude 关键词（去重/小写/子串匹配），轮询写入前过滤并回报过滤数；非法规则写回 error | `apps/workbench-go/internal/feeds/filters.go`、`poller.go` | `internal/feeds/filters_test.go` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
 
 - WP-04：真实嵌入分布召回校准与索引重建进度/取消的前端展示；
-- WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、来源过滤规则 UI 与真实 X API 联调；
+- WP-06：金融专用 API 连接器（公开 RSS/Atom 已支持）、过滤规则编辑 UI 与真实 X API 联调；
 - WP-07：真实 AI 端点联调上线；真实录音设备验收；
 
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；

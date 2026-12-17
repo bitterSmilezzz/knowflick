@@ -215,8 +215,17 @@ func PollHandlerWithOptions(db *sql.DB, opts PollOptions) taskqueue.Handler {
 				cursor = items[0].GUID
 			}
 		}
-		created, updated := 0, 0
+		filters, err := ParseSourceFilters(source.FiltersJSON)
+		if err != nil {
+			_ = RecordPollResult(ctx, db, source.ID, PollResult{Status: StatusError, Error: err.Error(), PolledAt: at}, at)
+			return err
+		}
+		created, updated, filtered := 0, 0, 0
 		for _, item := range items {
+			if !filters.Match(item.Title, item.Summary, item.Author) {
+				filtered++
+				continue
+			}
 			_, isCreated, err := UpsertItem(ctx, db, ItemInput{
 				SourceID: source.ID, GUID: item.GUID, URL: item.URL, Title: item.Title,
 				Summary: item.Summary, Author: item.Author, PublishedAt: item.PublishedAt,
@@ -239,7 +248,11 @@ func PollHandlerWithOptions(db *sql.DB, opts PollOptions) taskqueue.Handler {
 		}, at); err != nil {
 			return err
 		}
-		report(100, fmt.Sprintf("已拉取 %d 条：新增 %d，更新 %d", len(items), created, updated))
+		if filtered > 0 {
+			report(100, fmt.Sprintf("已拉取 %d 条：新增 %d，更新 %d，过滤 %d", len(items), created, updated, filtered))
+		} else {
+			report(100, fmt.Sprintf("已拉取 %d 条：新增 %d，更新 %d", len(items), created, updated))
+		}
 		return nil
 	}
 }
