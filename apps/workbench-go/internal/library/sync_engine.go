@@ -132,6 +132,10 @@ func shardDigest(data []byte) string {
 var (
 	errStaleShard           = errors.New("远端分片版本低于本端")
 	errShardHistoryDiverged = errors.New("远端分片与本地同一修订号的历史不同")
+	// errShardDeferred 表示这份分片**暂时**不能应用（它依赖的实体还没同步过来）。
+	// 既不能吞掉（会丢数据），也不能让整次拉取失败（会把这一批都卡住）：
+	// 不写本库、不记回执，留到依赖到齐后的下一轮再试。
+	errShardDeferred = errors.New("远端分片依赖的实体尚未同步")
 )
 
 // syncShardBody 是分片的内容：一份实体的序列化 + 它的版本信息。
@@ -183,6 +187,7 @@ func (l *Library) BackfillSyncState(ctx context.Context, now int64) (int, error)
 		{SyncKindFeedSaved, "SELECT id FROM feed_items WHERE state IN ('saved', 'archived')"},
 		{SyncKindArtifact, "SELECT id FROM artifacts"},
 		{SyncKindTranscript, "SELECT DISTINCT note_id FROM transcript_runs"},
+		{SyncKindAttempt, "SELECT id FROM question_attempts"},
 	}
 	total := 0
 	for _, item := range queries {
@@ -439,6 +444,10 @@ func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64)
 			return result, fmt.Errorf("同步分片 %s 的内容与文件名不一致", ref.Name)
 		}
 		applied, conflict, err := l.applyShard(ctx, ref.Name, body, now, ensureSnapshot)
+		if errors.Is(err, errShardDeferred) {
+			result.Skipped++
+			continue
+		}
 		if err != nil {
 			return result, err
 		}

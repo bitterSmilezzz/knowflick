@@ -148,6 +148,9 @@ func (l *Library) applyShard(ctx context.Context, name string, body syncShardBod
 		case err == nil:
 		case errors.Is(err, errStaleShard), errors.Is(err, errShardHistoryDiverged):
 			apply, conflict = false, true
+		case errors.Is(err, errShardDeferred):
+			// 依赖未到齐：不写、不记回执（事务回滚），让调用方跳过这一份。
+			return false, false, err
 		default:
 			return false, false, err
 		}

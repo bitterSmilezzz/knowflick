@@ -22,6 +22,7 @@ const (
 	SyncKindFeedSaved    = "feedsaved"
 	SyncKindArtifact     = "artifact"
 	SyncKindTranscript   = "transcript"
+	SyncKindAttempt      = "question_attempt"
 )
 
 type syncedFragment struct {
@@ -106,6 +107,19 @@ type syncedArtifact struct {
 	CreatedAt       int64    `json:"createdAt"`
 	UpdatedAt       int64    `json:"updatedAt"`
 	IsDeleted       bool     `json:"isDeleted"`
+}
+
+// 作答事件跨端同步（FR-SYN-04）：一次作答是一条**不可变事件**，实体 id 就是作答 id。
+// 只追加不改写——同 id 已存在即视为同一事件，跳过而不是覆盖。
+type syncedAttempt struct {
+	ID           string `json:"id"`
+	QuestionID   string `json:"questionId"`
+	Mode         string `json:"mode"`
+	StartedAt    int64  `json:"startedAt"`
+	DurationMs   int64  `json:"durationMs"`
+	ResponseJSON string `json:"responseJson"`
+	Correct      bool   `json:"correct"`
+	CreatedAt    int64  `json:"createdAt"`
 }
 
 // 转写分段跨端同步策略（WP-09）：按 note 聚合，每个 (note, sourceRef) 只同步**最新 rev**
@@ -330,6 +344,21 @@ func syncedShardPayload(ctx context.Context, tx *sql.Tx, kind, id string) (json.
 		}
 		data, err := json.Marshal(item)
 		return data, true, err
+	case SyncKindAttempt:
+		var item syncedAttempt
+		err := tx.QueryRowContext(ctx,
+			`SELECT id, question_id, mode, started_at, duration_ms, response_json, correct, created_at
+			 FROM question_attempts WHERE id = ?`, id).
+			Scan(&item.ID, &item.QuestionID, &item.Mode, &item.StartedAt, &item.DurationMs,
+				&item.ResponseJSON, &item.Correct, &item.CreatedAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, true, nil
+		}
+		if err != nil {
+			return nil, true, err
+		}
+		data, err := json.Marshal(item)
+		return data, true, err
 	default:
 		return nil, false, nil
 	}
@@ -506,6 +535,33 @@ func applySyncedShardPayload(ctx context.Context, tx *sql.Tx, body syncShardBody
 			   snapshot_ref = excluded.snapshot_ref, updated_at = excluded.updated_at`,
 			item.ID, item.SourceID, item.GUID, item.URL, item.NormalizedURL, item.Title, item.Summary, item.Author,
 			item.PublishedAt, item.FetchedAt, item.ContentHash, item.State, item.SnapshotRef, item.CreatedAt, item.UpdatedAt)
+		return true, err
+	case SyncKindAttempt:
+		var item syncedAttempt
+		if err := json.Unmarshal(body.Payload, &item); err != nil {
+			return true, errtext.Wrap("解析远端作答失败", err)
+		}
+		if item.ID != body.ID {
+			return true, errors.New("远端作答标识与分片不一致")
+		}
+		if item.QuestionID == "" {
+			return true, errors.New("远端作答缺少题目标识")
+		}
+		// 题目还没同步过来时**不能应用**：外键会失败，整次拉取失败则会把这一批都卡住。
+		// 所以显式判一次并返回「延后」——不写本库、不记回执，等题目到齐后的下一轮再试。
+		var questionExists int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM questions WHERE id = ?", item.QuestionID).Scan(&questionExists); err != nil {
+			return true, err
+		}
+		if questionExists == 0 {
+			return true, fmt.Errorf("%w：远端作答 %s 关联的题目 %s 尚未同步", errShardDeferred, item.ID, item.QuestionID)
+		}
+		// 不可变事件：同 id 已存在就跳过，不覆盖历史。
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO question_attempts (id, question_id, mode, started_at, duration_ms, response_json, correct, created_at)
+			 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,
+			item.ID, item.QuestionID, item.Mode, item.StartedAt, item.DurationMs, item.ResponseJSON,
+			boolInt(item.Correct), item.CreatedAt)
 		return true, err
 	case SyncKindTranscript:
 		var item syncedTranscript
