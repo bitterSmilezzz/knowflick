@@ -968,6 +968,15 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         return null
     }
 
+    /** 关闭同步通道加密：删除已存加密口令（下次同步回到明文通道）。 */
+    suspend fun clearSyncEncryption(): String? {
+        if (!credentials.delete(com.knowflick.app.data.SyncConfigStore.PASSPHRASE_ACCOUNT)) {
+            return "关闭同步加密失败；请重试一次。"
+        }
+        syncEncryptionEnabled = false
+        return null
+    }
+
     /** 本机设备标识：同步分片要带它，两端才能分辨「谁写的」。 */
     private fun generateDeviceId(): String =
         "device-" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
