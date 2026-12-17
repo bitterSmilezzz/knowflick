@@ -163,6 +163,17 @@ try {
     "浏览器模式下语义模型面板说明限制"
   );
 
+  // 笔记语义索引面板：浏览器模式说明只在桌面可用，且不给重建按钮
+  await check('!!document.querySelector(\'[data-panel="vector-index"]\')', "笔记语义索引面板渲染");
+  await check(
+    'document.querySelector(\'[data-panel="vector-index"]\').textContent.includes("只在桌面客户端可用")',
+    "浏览器模式下语义索引面板说明限制"
+  );
+  await check(
+    '!document.querySelector(\'[data-panel="vector-index"] [data-action="rebuild-vector-index"]\')',
+    "浏览器模式不展示不可用的重建按钮"
+  );
+
   // MCP 面板
   await check('!!document.querySelector(\'[data-group="mcp"]\')', "MCP 授权面板渲染");
   await check('!document.querySelector("[data-mcp-snippet]")', "浏览器模式不展示不可用的连接配置");
