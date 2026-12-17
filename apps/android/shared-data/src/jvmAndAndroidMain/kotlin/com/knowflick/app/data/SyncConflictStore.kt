@@ -21,7 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * 一条实体只留一条未解决的冲突：旧那条指向的版本已被超越，
  * 既没法有意义地「采纳」，又会让用户反复处理同一件事（与桌面同一口径）。
  */
-class SyncConflictStore(private val baseDir: File) {
+class SyncConflictStore(private val baseDir: File) : SyncConflictSink {
 
     init {
         baseDir.mkdirs()
@@ -59,7 +59,7 @@ class SyncConflictStore(private val baseDir: File) {
     private val file: File get() = File(baseDir, FILE_NAME)
 
     /** 读全部未解决的冲突；损坏返回失败而不是空表。 */
-    fun load(): Result<List<Conflict>> {
+    override fun load(): Result<List<Conflict>> {
         if (!file.exists()) return Result.success(emptyList())
         return try {
             val root = Json.parseToJsonElement(file.readText())
@@ -94,7 +94,7 @@ class SyncConflictStore(private val baseDir: File) {
      * 写失败要报错：冲突没留住 = 远端那份内容丢了 = 静默选边。
      */
     @Synchronized
-    fun record(conflict: Conflict): Result<Unit> {
+    override fun record(conflict: Conflict): Result<Unit> {
         val existing = load().getOrElse { return Result.failure(it) }
         val kept = existing.filter { !(it.kind == conflict.kind && it.id == conflict.id) } + conflict
         return write(kept)
@@ -102,7 +102,7 @@ class SyncConflictStore(private val baseDir: File) {
 
     /** 解决一条冲突（人工处理完）。 */
     @Synchronized
-    fun resolve(kind: String, id: String): Result<Unit> {
+    override fun resolve(kind: String, id: String): Result<Unit> {
         val existing = load().getOrElse { return Result.failure(it) }
         return write(existing.filter { !(it.kind == kind && it.id == id) })
     }

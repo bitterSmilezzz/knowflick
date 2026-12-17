@@ -788,7 +788,7 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     private val syncExtrasStore = com.knowflick.app.data.SqliteSyncExtrasStore(application, File(application.filesDir, "store"))
 
     /** 冲突副本：拉取时判定为冲突的远端内容落在这里，等人处理。 */
-    private val syncConflictStore = com.knowflick.app.data.SyncConflictStore(File(application.filesDir, "store"))
+    private val syncConflictStore = com.knowflick.app.data.SqliteSyncConflictStore(application, File(application.filesDir, "store"))
     /** 冲突处理：三种方式都要真的改内容，不能只标记（见 SyncConflictResolver）。 */
     private val syncConflictResolver by lazy {
         com.knowflick.app.data.SyncConflictResolver(syncConflictStore, noteStorage, syncStateStore)
