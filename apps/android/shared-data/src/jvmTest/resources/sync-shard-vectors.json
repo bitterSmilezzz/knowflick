@@ -238,5 +238,31 @@
       "updatedAt": 400,
       "expectedPayload": "eyJpZCI6InEtMyIsInR5cGUiOiJjYXNlIiwic3RlbSI6IueugOi/sCIsIm9wdGlvbnMiOltdLCJhbnN3ZXIiOnsicmVmZXJlbmNlIjoi6YeH5YiG54K5IDFcbumHh+WIhueCuSAyIn0sImV4cGxhbmF0aW9uIjoiIiwiZGlmZmljdWx0eSI6MCwibm9kZUlkcyI6W10sInNvdXJjZUtpbmQiOiJ1c2VyIiwic291cmNlUmVmIjoiIiwidmVyaWZpZWQiOmZhbHNlLCJjcmVhdGVkQXQiOjEwMCwidXBkYXRlZEF0Ijo0MDB9"
     }
+  ],
+  "attempts": [
+    {
+      "name": "客观题作答",
+      "id": "android-device-a-1",
+      "questionId": "android-device-a-q-1",
+      "mode": "drill",
+      "startedAt": 1000,
+      "durationMs": 0,
+      "responseJson": "{\"keys\":[\"A\"]}",
+      "correct": true,
+      "createdAt": 1000,
+      "expectedPayload": "eyJpZCI6ImFuZHJvaWQtZGV2aWNlLWEtMSIsInF1ZXN0aW9uSWQiOiJhbmRyb2lkLWRldmljZS1hLXEtMSIsIm1vZGUiOiJkcmlsbCIsInN0YXJ0ZWRBdCI6MTAwMCwiZHVyYXRpb25NcyI6MCwicmVzcG9uc2VKc29uIjoie1wia2V5c1wiOltcIkFcIl19IiwiY29ycmVjdCI6dHJ1ZSwiY3JlYXRlZEF0IjoxMDAwfQ=="
+    },
+    {
+      "name": "作答含 HTML 字符",
+      "id": "android-device-a-2",
+      "questionId": "android-device-a-q-2",
+      "mode": "drill",
+      "startedAt": 2000,
+      "durationMs": 0,
+      "responseJson": "{\"reference\":\"a\u003cb\u003e\u0026c\"}",
+      "correct": false,
+      "createdAt": 2000,
+      "expectedPayload": "eyJpZCI6ImFuZHJvaWQtZGV2aWNlLWEtMiIsInF1ZXN0aW9uSWQiOiJhbmRyb2lkLWRldmljZS1hLXEtMiIsIm1vZGUiOiJkcmlsbCIsInN0YXJ0ZWRBdCI6MjAwMCwiZHVyYXRpb25NcyI6MCwicmVzcG9uc2VKc29uIjoie1wicmVmZXJlbmNlXCI6XCJhXHUwMDNjYlx1MDAzZVx1MDAyNmNcIn0iLCJjb3JyZWN0IjpmYWxzZSwiY3JlYXRlZEF0IjoyMDAwfQ=="
+    }
   ]
 }

@@ -74,10 +74,26 @@ type questionEntityVector struct {
 	ExpectedPayload []byte             `json:"expectedPayload"`
 }
 
+// attemptEntityVector 是作答实体级向量：安卓要能从自己的作答记录编出与桌面
+// `json.Marshal(syncedAttempt)` 逐字节相同的 payload。
+type attemptEntityVector struct {
+	Name            string `json:"name"`
+	ID              string `json:"id"`
+	QuestionID      string `json:"questionId"`
+	Mode            string `json:"mode"`
+	StartedAt       int64  `json:"startedAt"`
+	DurationMs      int64  `json:"durationMs"`
+	ResponseJSON    string `json:"responseJson"`
+	Correct         bool   `json:"correct"`
+	CreatedAt       int64  `json:"createdAt"`
+	ExpectedPayload []byte `json:"expectedPayload"`
+}
+
 type shardGoldenFile struct {
 	Shards    []shardVector          `json:"shards"`
 	Notes     []noteEntityVector     `json:"notes"`
 	Questions []questionEntityVector `json:"questions"`
+	Attempts  []attemptEntityVector  `json:"attempts"`
 }
 
 func TestGenerateShardProtocolVectors(t *testing.T) {
@@ -235,7 +251,35 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 		})
 	}
 
-	file := shardGoldenFile{Shards: vectors, Notes: noteVectors, Questions: questionVectors}
+	attemptCases := []struct {
+		name string
+		item syncedAttempt
+	}{
+		{
+			name: "客观题作答",
+			item: syncedAttempt{ID: "android-device-a-1", QuestionID: "android-device-a-q-1", Mode: questions.ModeDrill,
+				StartedAt: 1000, DurationMs: 0, ResponseJSON: `{"keys":["A"]}`, Correct: true, CreatedAt: 1000},
+		},
+		{
+			name: "作答含 HTML 字符",
+			item: syncedAttempt{ID: "android-device-a-2", QuestionID: "android-device-a-q-2", Mode: questions.ModeDrill,
+				StartedAt: 2000, DurationMs: 0, ResponseJSON: `{"reference":"a<b>&c"}`, Correct: false, CreatedAt: 2000},
+		},
+	}
+	attemptVectors := make([]attemptEntityVector, 0, len(attemptCases))
+	for _, item := range attemptCases {
+		encoded, err := json.Marshal(item.item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		attemptVectors = append(attemptVectors, attemptEntityVector{
+			Name: item.name, ID: item.item.ID, QuestionID: item.item.QuestionID, Mode: item.item.Mode,
+			StartedAt: item.item.StartedAt, DurationMs: item.item.DurationMs, ResponseJSON: item.item.ResponseJSON,
+			Correct: item.item.Correct, CreatedAt: item.item.CreatedAt, ExpectedPayload: encoded,
+		})
+	}
+
+	file := shardGoldenFile{Shards: vectors, Notes: noteVectors, Questions: questionVectors, Attempts: attemptVectors}
 	out, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -246,5 +290,5 @@ func TestGenerateShardProtocolVectors(t *testing.T) {
 	if err := os.WriteFile(shardGoldenPath, out, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("已写出 %d 条分片向量 + %d 条笔记向量 + %d 条题目向量到 %s", len(vectors), len(noteVectors), len(questionVectors), shardGoldenPath)
+	t.Logf("已写出 %d 条分片向量 + %d 条笔记向量 + %d 条题目向量 + %d 条作答向量到 %s", len(vectors), len(noteVectors), len(questionVectors), len(attemptVectors), shardGoldenPath)
 }

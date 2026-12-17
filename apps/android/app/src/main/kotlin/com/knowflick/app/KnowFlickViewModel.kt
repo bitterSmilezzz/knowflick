@@ -1030,7 +1030,8 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
             val notes = noteStorage.snapshot().notes
             loadPractice()
             val localQuestions = if (practiceLoadFailed) emptyList() else practiceSnapshot.questions
-            val pushResult = engine.pushV2(notes, questions = localQuestions)
+            val localAttempts = if (practiceLoadFailed) emptyList() else practiceSnapshot.attempts
+            val pushResult = engine.pushV2(notes, questions = localQuestions, attempts = localAttempts)
             val pushError = pushResult.exceptionOrNull()?.message
             if (pushError != null) return "推送失败：$pushError"
             val pullResult = engine.pull(notes)

@@ -301,6 +301,39 @@ object SyncShardProtocol {
         return out.toString().toByteArray(Charsets.UTF_8)
     }
 
+    /**
+     * 作答事件实体（与桌面 `syncedAttempt` 字段一一对应）。
+     *
+     * 作答是**不可变事件**：id 必须由内容稳定派生（设备 + 题目 + 作答时间），
+     * 这样重复推送算出同一个分片名，远端不会多出一份。
+     */
+    data class AttemptEntity(
+        val id: String,
+        val questionId: String,
+        val mode: String,
+        val startedAt: Long,
+        val durationMs: Long,
+        val responseJson: String,
+        val correct: Boolean,
+        val createdAt: Long,
+    )
+
+    /** 作答 payload：顺序照 `syncedAttempt` 的声明顺序。 */
+    fun encodeAttempt(entity: AttemptEntity): ByteArray {
+        val out = StringBuilder()
+        out.append("{")
+        out.append("\"id\":").append(goJsonString(entity.id))
+        out.append(",\"questionId\":").append(goJsonString(entity.questionId))
+        out.append(",\"mode\":").append(goJsonString(entity.mode))
+        out.append(",\"startedAt\":").append(entity.startedAt)
+        out.append(",\"durationMs\":").append(entity.durationMs)
+        out.append(",\"responseJson\":").append(goJsonString(entity.responseJson))
+        out.append(",\"correct\":").append(entity.correct)
+        out.append(",\"createdAt\":").append(entity.createdAt)
+        out.append("}")
+        return out.toString().toByteArray(Charsets.UTF_8)
+    }
+
     private fun nullableString(value: String?): String =
         if (value == null) "null" else goJsonString(value)
 
@@ -446,6 +479,36 @@ object SyncShardProtocol {
                     verified = obj["verified"]?.jsonPrimitive?.content?.toBoolean() ?: false,
                     createdAt = obj["createdAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
                     updatedAt = obj["updatedAt"]?.jsonPrimitive?.content?.toLong() ?: 0,
+                ),
+                expectedPayload = Base64.getDecoder().decode(obj["expectedPayload"]!!.jsonPrimitive.content),
+            )
+        }
+    }
+
+    /** 一条作答实体级向量：给原始字段，核对安卓能否编出同一串 payload 字节。 */
+    data class AttemptVector(
+        val name: String,
+        val entity: AttemptEntity,
+        val expectedPayload: ByteArray,
+    )
+
+    /** 解析作答实体级向量。 */
+    fun parseAttemptVectors(json: String): List<AttemptVector> {
+        val root = Json.parseToJsonElement(json).jsonObject
+        val list = (root["attempts"] as? JsonArray) ?: return emptyList()
+        return list.map { element ->
+            val obj = element.jsonObject
+            AttemptVector(
+                name = obj["name"]!!.jsonPrimitive.content,
+                entity = AttemptEntity(
+                    id = obj["id"]!!.jsonPrimitive.content,
+                    questionId = obj["questionId"]!!.jsonPrimitive.content,
+                    mode = obj["mode"]!!.jsonPrimitive.content,
+                    startedAt = obj["startedAt"]!!.jsonPrimitive.content.toLong(),
+                    durationMs = obj["durationMs"]!!.jsonPrimitive.content.toLong(),
+                    responseJson = obj["responseJson"]!!.jsonPrimitive.content,
+                    correct = obj["correct"]!!.jsonPrimitive.content.toBoolean(),
+                    createdAt = obj["createdAt"]!!.jsonPrimitive.content.toLong(),
                 ),
                 expectedPayload = Base64.getDecoder().decode(obj["expectedPayload"]!!.jsonPrimitive.content),
             )

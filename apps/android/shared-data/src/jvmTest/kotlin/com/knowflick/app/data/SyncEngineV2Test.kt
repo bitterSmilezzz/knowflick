@@ -285,6 +285,77 @@ class SyncEngineV2Test {
     }
 
     @Test
+    fun pushV2UploadsAttemptsWithStableIdsAndSkipsUnknownQuestions() {
+        val server = MiniWebDavServer()
+        try {
+            val stateA = SyncStateStore(tempDir())
+            val engineA = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a")
+            val questions = listOf(
+                PracticeQuestion(id = "q-1", type = QuestionType.JUDGE, stem = "本机判断题", answer = PracticeAnswer(bool = true)),
+                // 从桌面同步回来的题目：作答仍要推回桌面，题目标识用桌面原 id。
+                PracticeQuestion(
+                    id = SyncEngine.SYNCED_QUESTION_PREFIX + "desk-1", type = QuestionType.JUDGE, stem = "桌面题",
+                    answer = PracticeAnswer(bool = false),
+                ),
+            )
+            val attempts = listOf(
+                PracticeStore.Attempt("q-1", "{\"bool\":true}", true, null, 1000),
+                PracticeStore.Attempt("q-1", "{\"bool\":false}", false, null, 2000),
+                PracticeStore.Attempt(SyncEngine.SYNCED_QUESTION_PREFIX + "desk-1", "{\"bool\":true}", false, null, 3000),
+                // 题目不在本机题库里：悬空作答不推。
+                PracticeStore.Attempt("q-404", "{\"bool\":true}", true, null, 4000),
+            )
+            val pushed = engineA.pushV2(emptyList(), questions = questions, attempts = attempts).getOrThrow()
+            // 从桌面同步回来的题目不推回（1 道本机题 + 3 条作答）。
+            assertEquals(1 + 3, pushed.uploaded)
+            val attemptIds = pushed.shards
+                .map { SyncShardProtocol.parseShardName(it)!! }
+                .filter { it.kind == SyncEngine.KIND_ATTEMPT }
+                .map { it.id }
+                .toSet()
+            assertEquals(
+                setOf(
+                    SyncEngine.remoteAttemptId("device-a", "q-1", 1000),
+                    SyncEngine.remoteAttemptId("device-a", "q-1", 2000),
+                    SyncEngine.remoteAttemptId("device-a", SyncEngine.SYNCED_QUESTION_PREFIX + "desk-1", 3000),
+                ),
+                attemptIds,
+            )
+            // 同步回来的题目作答指向桌面原题目标识，不带设备前缀。
+            assertTrue(pushed.shards.any { it.contains("desk-1-3000") })
+
+            // 重试幂等：作答是不可变事件，分片名由内容决定，不再产生新对象。
+            val names = server.objectNames()
+            val again = engineA.pushV2(emptyList(), questions = questions, attempts = attempts).getOrThrow()
+            assertEquals(0, again.uploaded)
+            assertEquals(names, server.objectNames())
+
+            // 本端拉回来：自推作答只记回执，不进只读缓存。
+            val extrasA = SyncExtrasStore(tempDir())
+            val selfEngine = SyncEngine(
+                WebDavSyncAdapter(server.baseUrl, "u", "p"), stateA, "device-a", extrasStore = extrasA,
+            )
+            selfEngine.pull(emptyList()).getOrThrow()
+            assertTrue(extrasA.load().getOrThrow().isEmpty())
+
+            // 另一台设备拉取：作答分片带桌面原题目标识（不解包只看远端对象里的内嵌分片）。
+            val stateB = SyncStateStore(tempDir())
+            val engineB = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateB, "device-b")
+            engineB.pull(emptyList()).getOrThrow()
+            val batch = server.objectNames().first { SyncBatchProtocol.isBatchName(it) }
+            val entries = SyncBatchProtocol.unpack(server.objectBytes(batch)!!)
+            val synced = entries.first { entry ->
+                val parsed = SyncShardProtocol.parseShardName(entry.name)
+                parsed != null && parsed.kind == SyncEngine.KIND_ATTEMPT && parsed.id.contains("desk-1-3000")
+            }
+            val payload = String(SyncShardProtocol.extractPayloadBytes(synced.data), Charsets.UTF_8)
+            assertTrue(payload.contains("\"questionId\":\"desk-1\""))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
     fun pullKeepsDesktopEditsOfOwnPushedQuestion() {
         val server = MiniWebDavServer()
         try {
