@@ -182,6 +182,7 @@ func (l *Library) BackfillSyncState(ctx context.Context, now int64) (int, error)
 		{SyncKindQuestion, "SELECT id FROM questions"},
 		{SyncKindFeedSaved, "SELECT id FROM feed_items WHERE state IN ('saved', 'archived')"},
 		{SyncKindArtifact, "SELECT id FROM artifacts"},
+		{SyncKindTranscript, "SELECT DISTINCT note_id FROM transcript_runs"},
 	}
 	total := 0
 	for _, item := range queries {

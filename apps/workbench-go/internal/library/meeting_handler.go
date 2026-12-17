@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -18,7 +19,19 @@ func (l *Library) MeetingTranscribeHandler(transcribe meeting.TranscribeFunc, no
 		if !l.writable {
 			return ErrReadOnly
 		}
-		return meeting.TranscribeHandler(l.db, transcribe, now)(ctx, job, report)
+		if err := meeting.TranscribeHandler(l.db, transcribe, now)(ctx, job, report); err != nil {
+			return err
+		}
+		var payload meeting.TranscribeJobPayload
+		if err := json.Unmarshal([]byte(job.Payload), &payload); err != nil {
+			return errors.New("meeting.transcribe 载荷无效")
+		}
+		noteID := strings.TrimSpace(payload.NoteID)
+		if noteID == "" {
+			return errors.New("meeting.transcribe 需要 noteId")
+		}
+		_, err := l.TouchSyncState(ctx, SyncKindTranscript, noteID, now().UnixMilli())
+		return err
 	}
 }
 
