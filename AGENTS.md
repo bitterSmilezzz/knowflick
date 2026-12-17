@@ -14,12 +14,13 @@ KnowFlick 是多端学习工作台。**活计划是 [ADR-0002](docs/adr/0002-des
 
 [ADR-0001](docs/adr/0001-desktop-tri-platform-shared-kotlin.md) 是「桌面跟安卓共用 Compose」那条旧活计划的记录，新功能不要按它往 `:shared-ui` 里加桌面界面。
 
-> **当前阶段只做 macOS arm64（2026-12-02 所有者决定，见 [ADR-0044](docs/adr/0044-macos-only-for-now.md)）**：
-> Intel(x64)、Windows、Linux、Android **一律暂缓**——相关产物与验收标为「暂缓」，
+> **当前阶段桌面只做 macOS arm64（2026-12-02 所有者决定，见 [ADR-0044](docs/adr/0044-macos-only-for-now.md)）**：
+> Intel(x64)、Windows、Linux **一律暂缓**——相关产物与验收标为「暂缓」，
 > **不再计入发布门槛**。架构仍按多平台标准写（不焊死平台接缝、不加平台特化 hack），
-> 待 macOS 版打磨至完善后再启动其他平台。
-> 因此：**不要再为 Windows/Linux/Intel/Android 追加验收工作或排期**；
-> 遇到这些平台相关的问题，按「暂缓」记录而不是修。
+> 待 macOS 版打磨至完善后再启动其他桌面平台。
+> **Android 分阶段恢复（D-01，2026-12-17 所有者批准，见 [ADR-0046](docs/adr/0046-four-scenario-decisions.md)）**：
+> 先对齐跨端数据契约与只读/练习，再录音等原生能力；Android 代码保留、按阶段恢复，不改变桌面发布矩阵。
+> 遇到 Windows/Linux/Intel 相关的问题，仍按「暂缓」记录而不是修。
 
 **产品**：预置知识库已退役，知识来自用户剪藏与导入。第一套第一版只做学习闭环（剪藏、笔记导入、AI 出卡、刷卡、卡库与详情、收藏与历史、测验、统计、导出）。条目 / wiki 等模型仍搁置，不要写进 [CONTEXT.md](CONTEXT.md)。细节以 ADR-0002 为准。
 
