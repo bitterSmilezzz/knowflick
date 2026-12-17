@@ -1,7 +1,7 @@
 # 目标完成度审计（对照 2026-12-16 完整方案）
 
 审计时间：2026-12-17（持续更新）· 审计对象：`docs/product/plans/2026-12-16/` 方案的全部 WP
-结论：**未达成全部规划**——D-01..D-08 已由所有者批准（ADR-0046，2026-12-17，全权委托自动化执行）；R0/WP-01 地基、WP-03/04/05/06/07/08/09 的核心闭环（含前端页面、门禁与基准）已落地并推送至 `workbench/plan-2026-12-16`；仍缺自动等价的外部验收套件、WP-10 Android 分阶段恢复、WP-11/WP-12 专项硬化与发布验收。未调用 `UpdateGoal complete`。
+结论：**未达成全部规划**——D-01..D-08 已由所有者批准（ADR-0046，2026-12-17，全权委托自动化执行）；R0/WP-01 地基、WP-03/04/05/06/07/08/09 的核心闭环（含前端页面、门禁与基准）已落地并推送至 `workbench/plan-2026-12-16`；四场景本地夹具自动验收与 PR #106 已合入 main（main CI 全绿）；WP-10 Android 分阶段恢复已完成契约对齐、判分逻辑与练习界面/持久化，剩余后续阶段为 SQLite 迁移、原生录音/分享、学习/信息流界面与同步 v2/E2EE 客户端对等；WP-11/WP-12 专项硬化与最终发布验收仍待推进。未调用 `UpdateGoal complete`。
 
 ## 1. 逐 WP 对照
 
@@ -17,7 +17,7 @@
 | WP-07 会议录音/转写/纪要 | 3h 录音/分段转写/纪要模板/附件/选区 AI/导出/UI | 转写分段多版本、3 模板提示词、`meeting.minutes`/`meeting.transcribe` 处理器、本地 Whisper `-oj` 时间戳分段与回退、模型端点适配、任务入队/运行时注册、前端触发桥接、附件聚合入纪要提示词、会议笔记包导出（正文/转写/纪要/附件）与服务入口、选区 AI（4 模式/处理器/产物）、会议前端页与录音采集组件（开始/暂停/继续/停止保存）、长录音 5s 分片上传/幂等续传/合并/清理、未完成录音上传的恢复合并/丢弃 UI 已落并有测试；真实外部端点与真机录音验收未做 | 大部分 |
 | WP-08 学习/备考 | 目标/大纲/覆盖/题库/作答/计划/模考/导师/权威候选/界面 | 目标/大纲/覆盖、题库与作答、计划生成/调整/进度、模考（判分/错题本）、AI 导师、权威候选提示/解析/排序/入库/确认导入/忽略、就绪度估计，以及 Library/PreviewService 与全部前端桥接、备考计划页（目标/大纲节点/覆盖统计与写入/计划/就绪度/候选确认）、题库练习页（作答判分/错题本/新建判断题/创建模考/模考逐题作答与主观题自评/导师提问与回答展示）、覆盖来源选择器（笔记/素材/卡片可选）均有测试 | 大部分 |
 | WP-09 同步 v2 | 批量打包/媒体 blob/两端 E2EE | `internal/syncbatch` 契约 + `PushV2/PullV2`（批量打包、兼容旧散装分片、幂等、篡改检测）+ `PushMediaBlobs/PullMediaBlobs`（内容寻址分块、断点续传、损坏检出、不重复上传）+ `RunSyncV2` 服务与 WebDAV 往返测试 + ShardSealer 加密适配器兼容测试 + 学习目标/题库题目/笔记碎片/信息流收藏/产物纳入同步与回填 + 断网重试故障注入测试已落；转写分段跨端策略、Android 对等未做（ADR-0044 暂缓） | 大部分（Go 侧） |
-| WP-10 Android | 录音/分享/练习/同步 v2 | D-01 已批准分阶段恢复；第一阶段完成 Kotlin 同步 v2 批量分片/媒体 blob 契约与 JVM 测试（`SyncBatchProtocol.kt`/`SyncBatchProtocolTest.kt`）；SQLite 存储迁移、录音/分享/练习界面与同步 v2 客户端未做 | 部分（第一阶段） |
+| WP-10 Android | 录音/分享/练习/同步 v2 | D-01 已批准分阶段恢复；第一阶段完成 Kotlin 同步 v2 批量分片/媒体 blob 契约与 JVM 测试（`SyncBatchProtocol.kt`/`SyncBatchProtocolTest.kt`）；第二阶段完成判分领域逻辑（`QuestionGrader`）、练习本机持久化（`PracticeStore`，损坏失败不覆盖）、共享练习界面 `PracticeScreen`（全部/错题本、作答判分、新建判断题）与 Deck 菜单/ViewModel 接线，本机 SDK 下 `:app:compileDebugKotlin` 与共享模块 JVM 测试通过；SQLite 存储迁移、原生录音/分享、学习/信息流界面与同步 v2 客户端仍未做 | 部分（第二阶段） |
 | WP-11 性能/稳定性/安全硬化 | 基准门禁/故障注入/安全/可访问性 | 跟随仓库既有门禁；新增同步 v2/媒体分块断网故障注入与重试幂等测试、提示词防编造/令牌不泄漏/路径校验安全测试；全量基准门禁、可访问性专项与系统级故障注入未做 | 部分 |
 | WP-12 发布/文档/验收 | 发布清单/文档同步/Beta 验收 | IMPLEMENTATION-STATUS/POC-RESULTS/GOAL-AUDIT/AUTOMATED-ACCEPTANCE 已建；本地自动构建 macOS arm64 DMG（14 MB，ad-hoc 签名、hdiutil verify VALID）；真实外部凭据/真机 Beta 与正式 PR 合入/发布未做 | 部分 |
 
@@ -27,7 +27,8 @@
 - `./tools/verify_workbench.sh web`：**通过**（前端单测 + 覆盖率基线 + tsc + ESLint error=0 + 全部静态守卫，含新增场景页面与 repository 数据入口边界）
 - 浏览器冒烟：**19/19 通过**。前 3 套（taste_usability_gate / workspace_ui_smoke / brain_ui_smoke）随完整门禁运行通过；其余 16 套（import_ui_smoke … desktop_interaction_smoke）单独启动 Vite 分批运行全部通过（完整门禁 all 分片在本机 10 分钟执行上限处被截停，非用例失败）
 - 文档守卫：`check_doc_paths.py`、`check_doc_ui_phrases.py`、`check_doc_consistency.py`、`check_doc_tool_paths.py`、`check_adr_status_claims.py` 均 exit=0
-- 注意：以上是各提交时点通过的记录；改动已分批提交并推送到 `workbench/plan-2026-12-16`，尚未开 PR/合入 main；未跟踪的 `.qoder/repowiki/` 与 `spark-output/` 是工作区外工具产物，未纳入提交。
+- PR #106 已合入 main（`ea0d2347`），main CI 的 Workbench/Android/Desktop/文档一致性全部通过（Android 首次 Maven 429 后重跑通过）；未跟踪的 `.qoder/repowiki/` 与 `spark-output/` 是工作区外工具产物，未纳入提交。
+- Android 本机（D-01 第二阶段，分支 `android/stage2-practice`）：`JAVA_HOME=/opt/homebrew/opt/openjdk@17`、`ANDROID_HOME=/Users/fangshoufanji/Library/Android/sdk` 下 `:app:compileDebugKotlin` 通过；`./gradlew :domain:jvmTest :shared-data:jvmTest :shared-ui:jvmTest :desktop:test` 通过（新增 `PracticeStoreTest`、`PracticeScreenTest`）。
 
 ## 3. 仍缺的显式需求（按优先级）
 

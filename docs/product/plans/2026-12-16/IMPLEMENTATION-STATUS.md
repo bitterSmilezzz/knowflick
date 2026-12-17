@@ -99,6 +99,8 @@
 
 | WP-10（D-01 第二阶段） | Android 练习判分领域逻辑：单选/多选/判断自动判分 + 主观题参考作答与 0-1 自评（≥0.6 掌握），与桌面题库口径一致，JVM 测试 | `apps/android/domain/src/commonMain/kotlin/com/knowflick/app/domain/QuestionGrader.kt` | `apps/android/domain/src/jvmTest/kotlin/com/knowflick/app/domain/QuestionGraderTest.kt` |
 
+| WP-10（D-01 第二阶段续） | Android 题库练习界面与本机持久化：`PracticeStore`（`store/practice.json` 原子写入、损坏返回失败、题目/作答校验、错题本按最近一次作答判定）+ 共享 `PracticeScreen`（全部/错题本筛选、判断/选择/多选/主观题作答与判分反馈、新建判断题、逐题导航）+ Deck 菜单「题库练习与错题本」入口 + ViewModel 接线；本机 SDK 下 `:app:compileDebugKotlin` 通过，共享模块 JVM 测试通过 | `apps/android/shared-data/.../PracticeStore.kt`、`shared-ui/.../PracticeScreen.kt`、`app/.../MainActivity.kt`、`KnowFlickViewModel.kt`、`DeckScreen.kt` | `PracticeStoreTest.kt`、`PracticeScreenTest.kt`、`QuestionGraderTest.kt` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 - WP-03：文档抽取/转码 UI 细节与真实录音设备验收；
@@ -109,7 +111,7 @@
 
 - WP-09：转写分段等派生数据的跨端同步策略；Android 侧同步/E2EE 对等（ADR-0044 暂缓）；
 - WP-11：专项基准/故障注入/安全与可访问性测试套件；
-- WP-10：Android 对等（需 D-01 批准）；
+- WP-10：Android 后续阶段——SQLite 存储迁移、原生录音/分享、学习/信息流界面与同步 v2/E2EE 客户端对等；
 - WP-11/WP-12：全面硬化、基准、发布验收与外部真实服务验收。
 
 ## 说明

@@ -50,7 +50,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalComposeUiApi::class)
 class MainActivity : ComponentActivity() {
 
-    private enum class Screen { DECK, DETAIL, STATS, SETTINGS, LIBRARY, QUIZ, GRAPH, MAP }
+    private enum class Screen { DECK, DETAIL, STATS, SETTINGS, LIBRARY, QUIZ, GRAPH, MAP, PRACTICE }
 
     private val viewModel: KnowFlickViewModel by viewModels()
 
@@ -273,6 +273,10 @@ class MainActivity : ComponentActivity() {
                                     viewModel.startQuiz()
                                     screen = Screen.QUIZ
                                 },
+                                onOpenPractice = {
+                                    viewModel.loadPractice()
+                                    screen = Screen.PRACTICE
+                                },
                                 isAmbientMode = viewModel.speech.isAmbientMode,
                                 onToggleAmbient = {
                                     viewModel.speech.toggleAmbient(viewModel.model.store.topCard)
@@ -477,6 +481,22 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                             }
+                        }
+                        Screen.PRACTICE -> {
+                            val snapshot = viewModel.practiceSnapshot
+                            com.knowflick.app.ui.PracticeScreen(
+                                questions = snapshot.questions,
+                                wrongIds = snapshot.wrongIds,
+                                answeredCount = snapshot.attempts.size,
+                                onAnswer = { question, raw, selfScore ->
+                                    viewModel.submitPracticeAnswer(question, raw, selfScore)
+                                },
+                                onCreateJudge = { stem, correct ->
+                                    viewModel.createJudgeQuestion(stem, correct)
+                                },
+                                onExit = { screen = Screen.DECK },
+                                statusMessage = viewModel.practiceNotice,
+                            )
                         }
                         Screen.LIBRARY -> libraryState.SaveableStateProvider("library") {
                             com.knowflick.app.ui.LibraryScreen(
