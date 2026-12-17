@@ -99,6 +99,30 @@ class PracticeStoreTest {
     }
 
     @Test
+    fun updateQuestionReplacesContentAndKeepsAttempts() {
+        val store = PracticeStore(tempDir())
+        val (withQuestion, question) = store.addQuestion(
+            PracticeStore.Snapshot(), QuestionType.SINGLE, "旧题干",
+            options = listOf("甲", "乙"),
+            answer = PracticeAnswer(keys = listOf("A")),
+        ).getOrThrow()
+        val (graded, _) = store.recordAttempt(withQuestion, question.id, "A", answeredAt = 7).getOrThrow()
+        assertTrue(graded.wrongIds.isEmpty())
+
+        val updated = store.updateQuestion(
+            question.copy(stem = "新题干", answer = PracticeAnswer(keys = listOf("B"))),
+        ).getOrThrow()
+        assertEquals("新题干", updated.questions.single().stem)
+        assertEquals(listOf("B"), updated.questions.single().answer.keys)
+        // 作答记录不动：旧作答仍算这题的最近一次。
+        assertEquals(1, updated.attemptsFor(question.id))
+
+        assertTrue(store.updateQuestion(question.copy(id = "q-999")).isFailure)
+        assertTrue(store.updateQuestion(question.copy(stem = " ")).isFailure)
+        assertEquals("新题干", store.load().getOrThrow().questions.single().stem)
+    }
+
+    @Test
     fun addQuestionRejectsInvalidInput() {
         val store = PracticeStore(tempDir())
         assertTrue(store.addQuestion(PracticeStore.Snapshot(), QuestionType.JUDGE, "  ").isFailure)

@@ -1,6 +1,7 @@
 package com.knowflick.app.data
 
 import com.knowflick.app.domain.NoteView
+import com.knowflick.app.domain.PracticeQuestion
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -129,7 +130,8 @@ class SyncEngine(
 
     private data class PendingShard(
         val shardName: String,
-        val noteId: String,
+        val kind: String,
+        val id: String,
         val revision: Long,
         val payloadDigest: String,
     )
@@ -139,7 +141,11 @@ class SyncEngine(
      * 并写入 `protocol-v2.json` 标记；批量对象名由分片集合确定，重试幂等。
      * 远端已有同名分片/批量包时跳过上传，但仍确认基线（与 v1 push 一致）。
      */
-    fun pushV2(notes: List<NoteView>, now: Long = System.currentTimeMillis()): Result<PushResult> {
+    fun pushV2(
+        notes: List<NoteView>,
+        now: Long = System.currentTimeMillis(),
+        questions: List<PracticeQuestion> = emptyList(),
+    ): Result<PushResult> {
         val snapshot = state.load().getOrElse { return Result.failure(it) }
         val remote = adapter.list().getOrElse { return Result.failure(it) }
         val existing = remote.objects.map { it.name }.toMutableSet()
@@ -176,7 +182,7 @@ class SyncEngine(
             }
             for (meta in pendingMeta) {
                 state.acknowledge(
-                    "note", meta.noteId, meta.revision, meta.payloadDigest, SyncStateStore.TombstoneUpdate.KEEP,
+                    meta.kind, meta.id, meta.revision, meta.payloadDigest, SyncStateStore.TombstoneUpdate.KEEP,
                 ).getOrElse { return it }
                 uploaded++
                 shards.add(meta.shardName)
@@ -187,20 +193,15 @@ class SyncEngine(
             pendingBytes = 0
             return null
         }
-        for (note in notes) {
-            val entity = snapshot.entities[SyncStateStore.keyOf("note", note.id)] ?: continue
-            if (!entity.localDirty) {
-                skipped++
-                continue
-            }
-            val payload = SyncShardProtocol.encodeNote(note.toShardEntity())
+        // 入队一份分片：远端已有同名分片就只确认基线，否则攒进当前批量包。
+        fun enqueue(kind: String, id: String, revision: Long, deletedAt: Long?, base: String, payload: ByteArray): Throwable? {
             val body = SyncShardProtocol.ShardBody(
-                kind = "note",
-                id = note.id,
-                revision = entity.revision,
-                deletedAt = entity.deletedAt,
+                kind = kind,
+                id = id,
+                revision = revision,
+                deletedAt = deletedAt,
                 originDevice = device,
-                base = entity.baseFingerprint,
+                base = base,
                 payload = payload,
             )
             val bytes = SyncShardProtocol.encode(body)
@@ -208,19 +209,50 @@ class SyncEngine(
             val payloadDigest = SyncShardProtocol.digest(payload)
             if (existing.contains(name)) {
                 skipped++
-                state.acknowledge(
-                    "note", note.id, entity.revision, payloadDigest, SyncStateStore.TombstoneUpdate.KEEP,
-                ).getOrElse { return Result.failure(it) }
-                continue
+                return state.acknowledge(kind, id, revision, payloadDigest, SyncStateStore.TombstoneUpdate.KEEP)
+                    .exceptionOrNull()
             }
             if (pending.size >= SyncBatchProtocol.MAX_ENTRIES ||
                 (pendingBytes + bytes.size > SyncBatchProtocol.MAX_UNCOMPRESSED && pending.isNotEmpty())
             ) {
-                flush()?.let { return Result.failure(it) }
+                flush()?.let { return it }
             }
             pending.add(SyncBatchProtocol.Entry(name, bytes))
-            pendingMeta.add(PendingShard(name, note.id, entity.revision, payloadDigest))
+            pendingMeta.add(PendingShard(name, kind, id, revision, payloadDigest))
             pendingBytes += bytes.size
+            return null
+        }
+        for (note in notes) {
+            val entity = snapshot.entities[SyncStateStore.keyOf("note", note.id)] ?: continue
+            if (!entity.localDirty) {
+                skipped++
+                continue
+            }
+            val payload = SyncShardProtocol.encodeNote(note.toShardEntity())
+            enqueue("note", note.id, entity.revision, entity.deletedAt, entity.baseFingerprint, payload)
+                ?.let { return Result.failure(it) }
+        }
+        // 本机自建的题目也推给桌面：远端 id 带设备前缀，避免与桌面自己的题目 id 撞车。
+        // 从桌面同步回来的题目（`sync-` 前缀）不推回去，否则会在桌面多出一份。
+        for (question in questions) {
+            if (question.id.startsWith(SYNCED_QUESTION_PREFIX)) continue
+            // 设备标识为空时推出去的远端 id 无法在拉取时认出是本机的，会多出一份只读副本。
+            if (device.isBlank()) continue
+            val remoteId = remoteQuestionId(device, question.id)
+            val entity = snapshot.entities[SyncStateStore.keyOf(SyncExtrasStore.KIND_QUESTION, remoteId)]
+            if (entity != null && !entity.localDirty) {
+                skipped++
+                continue
+            }
+            val payload = SyncShardProtocol.encodeQuestion(question.toShardEntity(remoteId, now))
+            enqueue(
+                SyncExtrasStore.KIND_QUESTION,
+                remoteId,
+                entity?.revision ?: 1L,
+                entity?.deletedAt,
+                entity?.baseFingerprint ?: "",
+                payload,
+            )?.let { return Result.failure(it) }
         }
         flush()?.let { return Result.failure(it) }
         return Result.success(PushResult(uploaded, skipped, shards, batches))
@@ -328,6 +360,19 @@ class SyncEngine(
             // 本端只把笔记写进权威库，扩展实体进入只读缓存（未提供缓存时安全跳过），
             // 绝不能把它们的 payload 当笔记写入。
             if (body.kind != "note") {
+                if (body.kind == SyncExtrasStore.KIND_QUESTION && isOwnRemoteQuestionId(body.id, device)) {
+                    // 本端推上去的题目：只有「本端已对齐过这一版」才跳过；
+                    // 桌面后来改过（修订更高或内容不同）时照常进只读缓存，不能把别端的改动悄悄丢掉。
+                    val local = state.load().getOrElse { return Result.failure(it) }
+                        .entities[SyncStateStore.keyOf(body.kind, body.id)]
+                    val alreadyOurs = local != null && body.revision <= local.revision &&
+                        (local.baseFingerprint.isEmpty() || local.baseFingerprint == SyncShardProtocol.digest(body.payload))
+                    if (alreadyOurs) {
+                        state.rememberShard(name).getOrElse { return Result.failure(it) }
+                        skipped++
+                        continue
+                    }
+                }
                 if (extrasStore != null && SyncExtrasStore.isSupported(body.kind)) {
                     val saved = extrasStore.upsert(
                         kind = body.kind,
@@ -557,6 +602,34 @@ class SyncEngine(
 
 
     /** 笔记 → 分片里的实体结构。字段与桌面 backupNote 对应。 */
+    private fun PracticeQuestion.toShardEntity(remoteId: String, now: Long): SyncShardProtocol.QuestionEntity =
+        SyncShardProtocol.QuestionEntity(
+            id = remoteId,
+            type = type.wire,
+            stem = stem,
+            // 键必须与练习页的作答口径一致：练习页按**位置**给选项键（`optionKey(index)`），
+            // 答案键也是位置键。按文本前缀拆键会让「B. 乙」排在第一位时推成 B，而本地判分按 A。
+            options = options.mapIndexed { index, option ->
+                ('A' + index).toString() to optionTextOnly(index, option)
+            },
+            answerKeys = answer.keys,
+            answerBool = answer.bool,
+            answerReference = answer.reference,
+            sourceKind = "user",
+            createdAt = now,
+            updatedAt = now,
+        )
+
+    /** 去掉选项串开头与自己位置键相同的键前缀，避免桌面显示成「A. A. 甲」。 */
+    private fun optionTextOnly(index: Int, raw: String): String {
+        val key = ('A' + index).toString()
+        val trimmed = raw.trim()
+        for (separator in listOf(".", "、", ")", "）")) {
+            if (trimmed.startsWith("$key$separator")) return trimmed.substring(key.length + 1).trim()
+        }
+        return trimmed
+    }
+
     private fun NoteView.toShardEntity(): SyncShardProtocol.NoteEntity = SyncShardProtocol.NoteEntity(
         id = id,
         title = title,
@@ -576,4 +649,27 @@ class SyncEngine(
         deletedAt = deletedAt,
         excludeFromProfile = excludeFromProfile,
     )
+
+    companion object {
+        /** 从桌面同步回来、再导入本地题库的题目 id 前缀；这类题目不推回桌面。 */
+        const val SYNCED_QUESTION_PREFIX = "sync-"
+
+        /** 本机题目推送到桌面时使用的远端 id：带设备前缀，避免与桌面自己的题目 id 撞车。 */
+        fun remoteQuestionId(device: String, localId: String): String = "android-$device-$localId"
+
+        /** 远端 id 反解回本机题目 id；不是本机推上去的返回 null。 */
+        fun localQuestionId(remoteId: String, device: String): String? {
+            if (device.isBlank()) return null
+            val prefix = "android-$device-"
+            return if (remoteId.startsWith(prefix) && remoteId.length > prefix.length) {
+                remoteId.substring(prefix.length)
+            } else {
+                null
+            }
+        }
+
+        /** 远端分片是否由**本机**推上去的题目（拉回来时不再缓存成只读副本）。 */
+        fun isOwnRemoteQuestionId(id: String, device: String): Boolean =
+            device.isNotBlank() && id.startsWith("android-$device-")
+    }
 }

@@ -168,5 +168,75 @@
       "deletedAt": null,
       "expectedPayload": "eyJpZCI6Im44IiwidGl0bGUiOiLluKbnrJTorrDmnKwiLCJib2R5TWQiOiLmraPmlociLCJub3RlYm9vayI6IuW3peS9nCIsInRhZ3MiOlsidDEiXSwiaXNQaW5uZWQiOmZhbHNlLCJpc0Zhdm9yaXRlIjpmYWxzZSwiYXJjaGl2ZWRBdCI6MTcwMDAwMDAwMTExMSwic291cmNlTWF0ZXJpYWxJZCI6Im0tMSIsImN1cnJlbnRSZXZpc2lvbiI6NCwiY3JlYXRlZEF0IjoxMDAsInVwZGF0ZWRBdCI6NDAwLCJpc0RlbGV0ZWQiOmZhbHNlLCJkZWxldGVkQXQiOm51bGwsImV4Y2x1ZGVGcm9tUHJvZmlsZSI6ZmFsc2V9"
     }
+  ],
+  "questions": [
+    {
+      "name": "判断题",
+      "id": "q-1",
+      "type": "judge",
+      "stem": "水的沸点是 100℃",
+      "options": [],
+      "answer": {
+        "bool": true
+      },
+      "explanation": "",
+      "difficulty": 0,
+      "nodeIds": [],
+      "sourceKind": "user",
+      "sourceRef": "",
+      "verified": false,
+      "createdAt": 100,
+      "updatedAt": 200,
+      "expectedPayload": "eyJpZCI6InEtMSIsInR5cGUiOiJqdWRnZSIsInN0ZW0iOiLmsLTnmoTmsrjngrnmmK8gMTAw4oSDIiwib3B0aW9ucyI6W10sImFuc3dlciI6eyJib29sIjp0cnVlfSwiZXhwbGFuYXRpb24iOiIiLCJkaWZmaWN1bHR5IjowLCJub2RlSWRzIjpbXSwic291cmNlS2luZCI6InVzZXIiLCJzb3VyY2VSZWYiOiIiLCJ2ZXJpZmllZCI6ZmFsc2UsImNyZWF0ZWRBdCI6MTAwLCJ1cGRhdGVkQXQiOjIwMH0="
+    },
+    {
+      "name": "单选题（含 HTML 字符与换行）",
+      "id": "q-2",
+      "type": "single",
+      "stem": "a\u003cb\u003e\u0026c\"d\n行2",
+      "options": [
+        {
+          "key": "A",
+          "text": "甲 \u003cx\u003e"
+        },
+        {
+          "key": "B",
+          "text": "乙 \u0026 丙"
+        }
+      ],
+      "answer": {
+        "keys": [
+          "A"
+        ]
+      },
+      "explanation": "",
+      "difficulty": 0,
+      "nodeIds": [],
+      "sourceKind": "user",
+      "sourceRef": "",
+      "verified": false,
+      "createdAt": 100,
+      "updatedAt": 300,
+      "expectedPayload": "eyJpZCI6InEtMiIsInR5cGUiOiJzaW5nbGUiLCJzdGVtIjoiYVx1MDAzY2JcdTAwM2VcdTAwMjZjXCJkXG7ooYwyIiwib3B0aW9ucyI6W3sia2V5IjoiQSIsInRleHQiOiLnlLIgXHUwMDNjeFx1MDAzZSJ9LHsia2V5IjoiQiIsInRleHQiOiLkuZkgXHUwMDI2IOS4mSJ9XSwiYW5zd2VyIjp7ImtleXMiOlsiQSJdfSwiZXhwbGFuYXRpb24iOiIiLCJkaWZmaWN1bHR5IjowLCJub2RlSWRzIjpbXSwic291cmNlS2luZCI6InVzZXIiLCJzb3VyY2VSZWYiOiIiLCJ2ZXJpZmllZCI6ZmFsc2UsImNyZWF0ZWRBdCI6MTAwLCJ1cGRhdGVkQXQiOjMwMH0="
+    },
+    {
+      "name": "主观题（参考答案）",
+      "id": "q-3",
+      "type": "case",
+      "stem": "简述",
+      "options": [],
+      "answer": {
+        "reference": "采分点 1\n采分点 2"
+      },
+      "explanation": "",
+      "difficulty": 0,
+      "nodeIds": [],
+      "sourceKind": "user",
+      "sourceRef": "",
+      "verified": false,
+      "createdAt": 100,
+      "updatedAt": 400,
+      "expectedPayload": "eyJpZCI6InEtMyIsInR5cGUiOiJjYXNlIiwic3RlbSI6IueugOi/sCIsIm9wdGlvbnMiOltdLCJhbnN3ZXIiOnsicmVmZXJlbmNlIjoi6YeH5YiG54K5IDFcbumHh+WIhueCuSAyIn0sImV4cGxhbmF0aW9uIjoiIiwiZGlmZmljdWx0eSI6MCwibm9kZUlkcyI6W10sInNvdXJjZUtpbmQiOiJ1c2VyIiwic291cmNlUmVmIjoiIiwidmVyaWZpZWQiOmZhbHNlLCJjcmVhdGVkQXQiOjEwMCwidXBkYXRlZEF0Ijo0MDB9"
+    }
   ]
 }

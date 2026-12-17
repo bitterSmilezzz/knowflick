@@ -1028,7 +1028,9 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
                 extrasStore = syncExtrasStore,
             )
             val notes = noteStorage.snapshot().notes
-            val pushResult = engine.pushV2(notes)
+            loadPractice()
+            val localQuestions = if (practiceLoadFailed) emptyList() else practiceSnapshot.questions
+            val pushResult = engine.pushV2(notes, questions = localQuestions)
             val pushError = pushResult.exceptionOrNull()?.message
             if (pushError != null) return "推送失败：$pushError"
             val pullResult = engine.pull(notes)
@@ -1531,6 +1533,20 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         val imported = syncExtras.filter { it.kind == com.knowflick.app.data.SyncExtrasStore.KIND_QUESTION }
         for (item in imported) {
             val question = com.knowflick.app.data.SyncExtrasStore.toPracticeQuestion(item) ?: continue
+            // 本机推上去、又被桌面改过的题目：映射回本地 id 覆盖内容（作答记录保留），
+            // 不另存一份只读副本；否则本地练习会一直用旧题干。
+            val ownLocalId = com.knowflick.app.data.SyncEngine.localQuestionId(item.id, syncConfig.deviceId)
+            if (ownLocalId != null) {
+                if (practiceSnapshot.questions.any { it.id == ownLocalId }) {
+                    practiceStore.updateQuestion(question.copy(id = ownLocalId)).fold(
+                        onSuccess = { practiceSnapshot = it },
+                        onFailure = { error ->
+                            practiceNotice = error.message ?: com.knowflick.app.data.PracticeStore.WRITE_MESSAGE
+                        },
+                    )
+                }
+                continue
+            }
             val remoteQuestion = question.copy(id = "sync-" + item.id)
             if (practiceSnapshot.questions.any { it.id == remoteQuestion.id }) continue
             practiceStore.importQuestion(remoteQuestion).fold(

@@ -68,6 +68,12 @@ class SqlitePracticeStoreTest {
             store.importQuestion(remote).getOrThrow()
             assertEquals(1, store.load().getOrThrow().attemptsFor("sync-q-9"))
 
+            // 覆盖已有题目内容（桌面改过本机推上去的题）：作答记录保留。
+            val updated = store.updateQuestion(remote.copy(stem = "桌面改过的题干")).getOrThrow()
+            assertEquals("桌面改过的题干", updated.questions.last().stem)
+            assertEquals(1, updated.attemptsFor("sync-q-9"))
+            assertTrue(store.updateQuestion(remote.copy(id = "sync-q-404")).isFailure)
+
             // 重新打开实例共享同一 SQLite 文件。
             val reopened = SqlitePracticeStore(context, File(context.cacheDir, "empty-legacy")).load().getOrThrow()
             assertEquals(3, reopened.questions.size)

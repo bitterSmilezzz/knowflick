@@ -1,6 +1,9 @@
 package com.knowflick.app.data
 
 import com.knowflick.app.domain.NoteView
+import com.knowflick.app.domain.PracticeAnswer
+import com.knowflick.app.domain.PracticeQuestion
+import com.knowflick.app.domain.QuestionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -207,6 +210,113 @@ class SyncEngineV2Test {
             )
             val pulled = encryptedEngine.pull(emptyList()).getOrThrow()
             assertEquals(1, pulled.applied)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun pushV2UploadsLocalQuestionsAndPullSkipsOwnShards() {
+        val server = MiniWebDavServer()
+        try {
+            val stateA = SyncStateStore(tempDir())
+            val adapterA = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            val engineA = SyncEngine(adapterA, stateA, "device-a")
+            val questions = listOf(
+                PracticeQuestion(
+                    id = "q-1", type = QuestionType.JUDGE, stem = "安卓建的判断题",
+                    answer = PracticeAnswer(bool = true),
+                ),
+                PracticeQuestion(
+                    id = "q-2", type = QuestionType.SINGLE, stem = "安卓建的单选",
+                    options = listOf("甲", "B. 乙"),
+                    answer = PracticeAnswer(keys = listOf("B")),
+                ),
+                // 从桌面同步回来的题目不推回去。
+                PracticeQuestion(
+                    id = SyncEngine.SYNCED_QUESTION_PREFIX + "q-9", type = QuestionType.JUDGE, stem = "桌面来的题",
+                    answer = PracticeAnswer(bool = false),
+                ),
+            )
+            val pushed = engineA.pushV2(emptyList(), questions = questions).getOrThrow()
+            assertEquals(2, pushed.uploaded)
+            // 设备标识为空时不推题目：远端 id 认不出归属，拉回来会多出只读副本。
+            val blankDevice = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), SyncStateStore(tempDir()), "")
+            assertEquals(0, blankDevice.pushV2(emptyList(), questions = questions).getOrThrow().uploaded)
+            val remoteIds = pushed.shards.map { SyncShardProtocol.parseShardName(it)!!.id }.toSet()
+            assertEquals(
+                setOf(
+                    SyncEngine.remoteQuestionId("device-a", "q-1"),
+                    SyncEngine.remoteQuestionId("device-a", "q-2"),
+                ),
+                remoteIds,
+            )
+            // 重试幂等：已确认过基线，不再重复打包。
+            val again = engineA.pushV2(emptyList(), questions = questions).getOrThrow()
+            assertEquals(0, again.uploaded)
+
+            // 本端自己拉回来：只记回执，不进只读缓存（本地题库已有）。
+            val extrasA = SyncExtrasStore(tempDir())
+            val selfEngine = SyncEngine(adapterA, stateA, "device-a", extrasStore = extrasA)
+            val selfPull = selfEngine.pull(emptyList()).getOrThrow()
+            assertEquals(0, selfPull.applied)
+            assertTrue(extrasA.load().getOrThrow().isEmpty())
+            assertTrue(selfPull.skipped >= 2)
+
+            // 另一台设备拉取：题目进只读缓存，payload 能解析回练习题。
+            val stateB = SyncStateStore(tempDir())
+            val extrasB = SyncExtrasStore(tempDir())
+            val engineB = SyncEngine(WebDavSyncAdapter(server.baseUrl, "u", "p"), stateB, "device-b", extrasStore = extrasB)
+            engineB.pull(emptyList()).getOrThrow()
+            val items = extrasB.load().getOrThrow()
+            assertEquals(2, items.size)
+            val single = items.first { it.id == SyncEngine.remoteQuestionId("device-a", "q-2") }
+            val parsed = SyncExtrasStore.toPracticeQuestion(single)!!
+            assertEquals("安卓建的单选", parsed.stem)
+            assertEquals(listOf("A. 甲", "B. 乙"), parsed.options)
+            assertEquals(listOf("B"), parsed.answer.keys)
+            // 远端 payload 的选项键按位置给，与练习页作答口径一致。
+            val remotePayload = single.rawJson
+            assertTrue(remotePayload.contains("{\"key\":\"A\",\"text\":\"甲\"}"))
+            assertTrue(remotePayload.contains("{\"key\":\"B\",\"text\":\"乙\"}"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun pullKeepsDesktopEditsOfOwnPushedQuestion() {
+        val server = MiniWebDavServer()
+        try {
+            val stateA = SyncStateStore(tempDir())
+            val adapterA = WebDavSyncAdapter(server.baseUrl, "u", "p")
+            val engineA = SyncEngine(adapterA, stateA, "device-a")
+            val question = PracticeQuestion(
+                id = "q-1", type = QuestionType.JUDGE, stem = "安卓原题",
+                answer = PracticeAnswer(bool = true),
+            )
+            engineA.pushV2(emptyList(), questions = listOf(question)).getOrThrow()
+            val remoteId = SyncEngine.remoteQuestionId("device-a", "q-1")
+
+            // 桌面改过同一道题（修订更高）后推回来：不能当「自己的」跳过。
+            val edited = SyncShardProtocol.QuestionEntity(
+                id = remoteId, type = "judge", stem = "桌面改过的题干", answerBool = false,
+                sourceKind = "user", createdAt = 100, updatedAt = 200,
+            )
+            val payload = SyncShardProtocol.encodeQuestion(edited)
+            val body = SyncShardProtocol.ShardBody(
+                kind = SyncExtrasStore.KIND_QUESTION, id = remoteId, revision = 5, deletedAt = null,
+                originDevice = "desktop", base = "", payload = payload,
+            )
+            val bytes = SyncShardProtocol.encode(body)
+            adapterA.upload(WebDavSyncAdapter.ObjectRef(SyncShardProtocol.shardName(body, bytes)), bytes).getOrThrow()
+
+            val extrasA = SyncExtrasStore(tempDir())
+            val selfEngine = SyncEngine(adapterA, stateA, "device-a", extrasStore = extrasA)
+            selfEngine.pull(emptyList()).getOrThrow()
+            val items = extrasA.load().getOrThrow()
+            assertEquals(1, items.size)
+            assertEquals("桌面改过的题干", items.single().title)
         } finally {
             server.stop()
         }
