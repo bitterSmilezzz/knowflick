@@ -22,7 +22,10 @@ object WidgetCardRepository {
     /** 获取当前可用卡片列表（卡库为空时就是空列表，不再回落到任何内置内容） */
     fun getAvailableCards(context: Context): List<KnowledgeCard> {
         // 与应用侧共用同一目录级共享实例：读写与 App 持久化队列在同一把锁上串行化
-        val storage = CardStorage.shared(File(context.filesDir, "store"))
+        val storeDir = File(context.filesDir, "store")
+        val storage = CardStorage.shared(storeDir) {
+            com.knowflick.app.data.SqliteCardBackend(context, storeDir)
+        }
         return storage.loadCards()
     }
 
@@ -92,7 +95,10 @@ object WidgetCardRepository {
      */
     fun toggleFavorite(context: Context): KnowledgeCard? {
         val current = getCurrentCard(context) ?: return null
-        val storage = CardStorage.shared(File(context.filesDir, "store"))
+        val storeDir = File(context.filesDir, "store")
+        val storage = CardStorage.shared(storeDir) {
+            com.knowflick.app.data.SqliteCardBackend(context, storeDir)
+        }
         var updated: KnowledgeCard? = null
         val result = storage.updateCards { allCards ->
             val target = allCards.firstOrNull { it.id == current.id } ?: return@updateCards allCards
