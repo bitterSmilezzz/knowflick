@@ -36,7 +36,7 @@ import kotlinx.serialization.json.put
  * 只报错、**不做任何写入**——原文件留在盘上等人工处理。
  * 静默用空库覆盖，等于把用户唯一的一份笔记删掉。
  */
-class NoteStorage(private val baseDir: File) {
+class NoteStorage(private val baseDir: File, private val backend: NoteBackend? = null) {
 
     init {
         baseDir.mkdirs()
@@ -116,13 +116,20 @@ class NoteStorage(private val baseDir: File) {
      */
     @Synchronized
     fun writeSyncSnapshot(now: Long): String? {
-        if (!file.exists()) return null
         val dir = File(baseDir, SYNC_SNAPSHOT_DIR)
         if (!dir.exists() && !dir.mkdirs()) return null
         // 文件名带毫秒：同一秒里连跑两次不会互相覆盖。
         val target = File(dir, "notes-" + now + ".json")
         return try {
-            file.copyTo(target, overwrite = true)
+            if (backend == null) {
+                if (!file.exists()) return null
+                file.copyTo(target, overwrite = true)
+            } else {
+                val loaded = read() ?: return null
+                if (loaded.notes.isEmpty() && loaded.revisions.isEmpty()) return null
+                val bytes = documentBytes(loaded.notes, loaded.revisions) ?: return null
+                if (atomicWrite(target, bytes) != null) return null
+            }
             pruneSyncSnapshots(dir)
             target.absolutePath
         } catch (_: Exception) {
@@ -170,6 +177,10 @@ class NoteStorage(private val baseDir: File) {
         }
         if (parsed !is JsonObject || parsed["notes"] !is JsonArray || parsed["revisions"] !is JsonArray) {
             return "回退点内容不是完整的笔记备份，已放弃恢复：$name"
+        }
+        if (backend != null) {
+            val document = parseDocument(bytes) ?: return "回退点内容无法解析，已放弃恢复：$name"
+            return write(document.notes, document.revisions)
         }
         return atomicWrite(file, bytes)
     }
@@ -415,23 +426,34 @@ class NoteStorage(private val baseDir: File) {
      * 跳过坏条目再写回，等于把那一篇永久删掉。
      */
     private fun read(): Loaded? {
+        if (backend != null) {
+            val result = backend.read()
+            return result.fold(
+                onSuccess = { Loaded(it.notes, it.revisions) },
+                onFailure = { markCorrupt() },
+            )
+        }
         if (!file.exists()) return Loaded(emptyList(), emptyList())
         val bytes = try {
             if (file.isFile) file.readBytes() else null
         } catch (_: Exception) {
             null
         } ?: return markCorrupt()
+        return parseDocument(bytes) ?: markCorrupt()
+    }
+
+    private fun parseDocument(bytes: ByteArray): Loaded? {
         val root = runCatching { Json.parseToJsonElement(bytes.decodeToString()) }.getOrNull()
-        val obj = root as? JsonObject ?: return markCorrupt()
-        val notesArray = obj["notes"] as? JsonArray ?: return markCorrupt()
-        val revisionsArray = obj["revisions"] as? JsonArray ?: return markCorrupt()
+        val obj = root as? JsonObject ?: return null
+        val notesArray = obj["notes"] as? JsonArray ?: return null
+        val revisionsArray = obj["revisions"] as? JsonArray ?: return null
         val notes = ArrayList<NoteView>(notesArray.size)
         notesArray.forEach { element ->
-            notes += NoteJson.decodeNote(element) ?: return markCorrupt()
+            notes += NoteJson.decodeNote(element) ?: return null
         }
         val revisions = ArrayList<NoteRevision>(revisionsArray.size)
         revisionsArray.forEach { element ->
-            revisions += NoteJson.decodeRevision(element) ?: return markCorrupt()
+            revisions += NoteJson.decodeRevision(element) ?: return null
         }
         return Loaded(notes, revisions)
     }
@@ -441,18 +463,23 @@ class NoteStorage(private val baseDir: File) {
         return null
     }
 
-    /** 整库原子写。返回 null 表示成功，否则是可展示的失败原因。 */
-    private fun write(notes: List<NoteView>, revisions: List<NoteRevision>): String? {
+    private fun documentBytes(notes: List<NoteView>, revisions: List<NoteRevision>): ByteArray? {
         val root = buildJsonObject {
             put("schema", SCHEMA)
             put("notes", buildJsonArray { notes.forEach { add(NoteJson.encodeNote(it)) } })
             put("revisions", buildJsonArray { revisions.forEach { add(NoteJson.encodeRevision(it)) } })
         }
-        val bytes = try {
+        return try {
             Json.encodeToString(JsonElement.serializer(), root).toByteArray(Charsets.UTF_8)
-        } catch (e: Exception) {
-            return "笔记编码失败：${e.message}"
+        } catch (_: Exception) {
+            null
         }
+    }
+
+    /** 整库原子写。返回 null 表示成功，否则是可展示的失败原因。 */
+    private fun write(notes: List<NoteView>, revisions: List<NoteRevision>): String? {
+        if (backend != null) return backend.write(notes, revisions)
+        val bytes = documentBytes(notes, revisions) ?: return "笔记编码失败：无法序列化笔记"
         return atomicWrite(file, bytes)
     }
 

@@ -778,7 +778,10 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
      * 笔记与卡片的修订语义完全不同（卡片按 FSRS 演进，笔记按修订号追加），
      * 合进 cards.json 会让两边的写入互相牵制。
      */
-    private val noteStorage = com.knowflick.app.data.NoteStorage(File(application.filesDir, "store"))
+    private val noteStorage = com.knowflick.app.data.NoteStorage(
+        File(application.filesDir, "store"),
+        com.knowflick.app.data.SqliteNoteBackend(application, File(application.filesDir, "store")),
+    )
     private val noteOfflineOutbox = com.knowflick.app.data.SqliteNoteOfflineOutbox(application, File(application.filesDir, "store"))
     var noteReachability: NoteReachability = NoteReachability.AlwaysOnline
 
