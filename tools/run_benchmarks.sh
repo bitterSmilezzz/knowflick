@@ -9,7 +9,7 @@
 #   BENCHTIME 可选，默认 200x（固定轮数，不是自适应；跨机器比较要写清轮数）
 #   KF_FULL_BENCH=1 可选，追加全尺寸场景基准（NFR-PERF-04 1 万笔记/10 万切片 FTS
 #   与 NFR-PERF-05 10 万切片×1536 维向量索引；约 1–2 分钟、峰值约 1 GB 内存）
-# 最近实测（2026-12-17，Apple M5，KF_FULL_BENCH=1）：FTS p95 37ms / 20.6ms；
+# 最近实测（2026-12-17，Apple M5，KF_FULL_BENCH=1）：FTS p95 37ms / 20.6ms；文本哈希分布 1 万×1536 召回 1.000、p95 2.75ms；
 # 向量建索引 46.76s、查询 p95 18.13ms、召回@10=1.000（记录见
 # docs/product/plans/2026-12-16/POC-RESULTS.md）。
 set -euo pipefail
@@ -31,4 +31,7 @@ if [ "${KF_FULL_BENCH:-0}" = "1" ]; then
   echo
   echo "== 全尺寸场景基准：向量 10 万切片 × 1536 维（NFR-PERF-05） =="
   KF_POC_VECTOR=1 go test -count=1 -timeout 10m ./internal/vectorindex/ -run '^TestPocVectorIndex100k1536$' -v
+  echo
+  echo "== 文本哈希嵌入分布校准（WP-11，1 万条×1536 维×20 主题） =="
+  KF_POC_VECTOR_HASH=1 go test -count=1 -timeout 5m ./internal/vectorindex/ -run '^TestPocVectorHashTextDistribution$' -v
 fi
