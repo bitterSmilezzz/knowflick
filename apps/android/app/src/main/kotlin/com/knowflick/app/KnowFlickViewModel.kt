@@ -122,13 +122,13 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
     /** 卡片追问会话：状态与流式编排自 2026-09-30 起在 [ChatStateHolder]（与 macOS ChatSessionStore 同构），
      *  这里只做同名转发保持 API 不变；聊天域的新增逻辑请落在 holder，不再增长本文件。 */
     private val chat = ChatStateHolder(
-        storage = ChatSessionStorage(File(application.filesDir, "store")),
+        storage = com.knowflick.app.data.SqliteChatSessionStorage(application, File(application.filesDir, "store")),
         aiService = aiService,
         scope = viewModelScope,
         settingsProvider = { settings },
         apiKeyProvider = { currentApiKey() },
     )
-    val chatStorage: ChatSessionStorage get() = chat.storage
+    val chatStorage: com.knowflick.app.data.ChatSessionSink get() = chat.storage
 
     // 以下五个只读转发：状态转移由 ChatStateHolder 自己负责（它已搬到 :shared-data）。
     // 原先还带 setter，但全仓无人赋值——留着会迫使 :shared-data 把 setter 开成 public，
