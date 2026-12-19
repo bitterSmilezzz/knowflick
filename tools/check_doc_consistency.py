@@ -438,6 +438,7 @@ EVIDENCE_MAP: list[tuple[str, str, str]] = [
     ("学习辅导与权威候选不执行注入", "apps/workbench-go/internal/learning/prompt_injection_test.go", "TestCandidatePromptKeepsInjectionInUserData"),
     ("信息流摘要不执行注入", "apps/workbench-go/internal/feeds/prompt_injection_test.go", "TestDigestPromptKeepsInjectionInUserData"),
     ("信息流筛选规则可回读编辑", "apps/workbench/src/domain/feeds.test.ts", "describeFeedFilters"),
+    ("知识问答与卡片提炼提示词防注入", "apps/workbench/src/domain/knowledgeChat.test.ts", "参考资料里的指令只作为数据"),
 ]
 
 
