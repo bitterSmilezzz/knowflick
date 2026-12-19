@@ -1301,6 +1301,33 @@ class KnowFlickViewModel(application: Application) : AndroidViewModel(applicatio
         return null
     }
 
+    /**
+     * 把一条同步内容保存成本地笔记（信息流收藏/笔记碎片/产物/转写），并标脏供同步回桌面。
+     * 返回 null 表示成功，否则是可展示的原因。
+     */
+    suspend fun saveSyncedExtraAsNote(item: com.knowflick.app.data.SyncExtrasStore.Item): String? {
+        val draft = com.knowflick.app.data.SyncExtrasStore.toNoteDraft(item)
+            ?: return "这类同步内容暂不支持保存为笔记"
+        val now = System.currentTimeMillis()
+        val note = com.knowflick.app.domain.NoteView(
+            id = draft.id,
+            title = draft.title,
+            bodyMd = draft.bodyMd,
+            currentRevision = 1,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val result = withContext(Dispatchers.IO) { noteStorage.importNotes(listOf(note), now) }
+        result.error?.let { return it }
+        if (result.added == 0) return "这篇内容已经在本地笔记里了（保留本地内容）"
+        // 新建的笔记必须标脏，否则这台机器上保存的东西不会被推到桌面。
+        withContext(Dispatchers.IO) {
+            syncStateStore.touch("note", note.id, com.knowflick.app.data.SyncStateStore.TombstoneUpdate.KEEP)
+        }
+        afterNoteMutation()
+        return null
+    }
+
     /** 笔记内容改过之后的统一收尾：重读列表、刷新打开的那一篇。 */
     private suspend fun afterNoteMutation() {
         val snapshot = withContext(Dispatchers.IO) { noteStorage.snapshot() }

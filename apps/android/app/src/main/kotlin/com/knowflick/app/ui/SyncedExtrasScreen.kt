@@ -32,7 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,11 +62,15 @@ fun SyncedExtrasScreen(
     error: String?,
     onRefresh: () -> Unit,
     onExit: () -> Unit,
+    onSaveAsNote: suspend (SyncExtrasStore.Item) -> String? = { null },
 ) {
     PlatformBackHandler { onExit() }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var expandedKey by remember { mutableStateOf<String?>(null) }
     var filterKind by rememberSaveable { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var savingKey by remember { mutableStateOf<String?>(null) }
     val kindsPresent = remember(items) {
         items.map { it.kind }.distinct().sortedBy { kindOrder(it) }
     }
@@ -111,6 +117,9 @@ fun SyncedExtrasScreen(
         ) {
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+            notice?.let {
+                Text(it, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f), fontSize = 12.sp)
             }
             if (items.isEmpty()) {
                 Column(
@@ -237,6 +246,23 @@ fun SyncedExtrasScreen(
                                     },
                                 ) {
                                     Text("打开链接", fontSize = 12.sp)
+                                }
+                            }
+                            if (SyncExtrasStore.toNoteDraft(item) != null) {
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    enabled = savingKey == null,
+                                    onClick = {
+                                        savingKey = rowKey
+                                        notice = null
+                                        scope.launch {
+                                            val failure = onSaveAsNote(item)
+                                            savingKey = null
+                                            notice = failure ?: "已保存为本地笔记，下次同步会推送到桌面。"
+                                        }
+                                    },
+                                ) {
+                                    Text(if (savingKey == rowKey) "保存中…" else "保存为本地笔记", fontSize = 12.sp)
                                 }
                             }
                             if (item.kind == SyncExtrasStore.KIND_QUESTION) {

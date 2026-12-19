@@ -493,6 +493,7 @@ class MainActivity : ComponentActivity() {
                                 error = viewModel.syncExtrasError,
                                 onRefresh = { viewModel.loadSyncExtras() },
                                 onExit = { screen = Screen.DECK },
+                                onSaveAsNote = { item -> viewModel.saveSyncedExtraAsNote(item) },
                             )
                         }
                         Screen.RECORDING -> {

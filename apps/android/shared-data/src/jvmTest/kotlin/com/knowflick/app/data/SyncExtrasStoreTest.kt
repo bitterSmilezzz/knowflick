@@ -51,6 +51,66 @@ class SyncExtrasStoreTest {
     }
 
     @Test
+    fun noteDraftsConvertSupportedKindsAndRejectOthers() {
+        val store = SyncExtrasStore(tempDir())
+        store.upsert(
+            SyncExtrasStore.KIND_FEED_SAVED, "f-1",
+            "{\"id\":\"f-1\",\"title\":\"收藏的新闻\",\"summary\":\"摘要内容\",\"sourceTitle\":\"AI 观察\",\"url\":\"https://example.com/a\"}",
+            revision = 1, updatedAt = 10,
+        ).getOrThrow()
+        store.upsert(
+            SyncExtrasStore.KIND_NOTE_FRAGMENT, "frac-1",
+            "{\"noteId\":\"frac-1\",\"site\":\"例子站\",\"intent\":\"参考\",\"sourceUrl\":\"https://example.com/b\"}",
+            revision = 1, updatedAt = 11,
+        ).getOrThrow()
+        store.upsert(
+            SyncExtrasStore.KIND_ARTIFACT, "art-1",
+            "{\"id\":\"art-1\",\"title\":\"周会纪要\",\"contentMarkdown\":\"## 结论\\n- 发布\"}",
+            revision = 1, updatedAt = 12,
+        ).getOrThrow()
+        store.upsert(
+            SyncExtrasStore.KIND_TRANSCRIPT, "note-1",
+            "{\"noteId\":\"note-1\",\"runs\":[{\"rev\":1}],\"segments\":[{\"startMs\":61000,\"text\":\"第一段\\n\"},{\"startMs\":125000,\"text\":\"第二段\"}]}",
+            revision = 1, updatedAt = 13,
+        ).getOrThrow()
+        store.upsert(
+            SyncExtrasStore.KIND_QUESTION, "q-1",
+            "{\"id\":\"q-1\",\"type\":\"judge\",\"stem\":\"判断题\",\"answer\":{\"bool\":true}}",
+            revision = 1, updatedAt = 14,
+        ).getOrThrow()
+        val items = store.load().getOrThrow()
+
+        val feed = SyncExtrasStore.toNoteDraft(items.first { it.kind == SyncExtrasStore.KIND_FEED_SAVED })!!
+        assertEquals("sync-note-feedsaved-f-1", feed.id)
+        assertEquals("收藏的新闻", feed.title)
+        assertTrue(feed.bodyMd.contains("摘要内容"))
+        assertTrue(feed.bodyMd.contains("来源：AI 观察"))
+        assertTrue(feed.bodyMd.contains("链接：https://example.com/a"))
+        // id 稳定：同一条再算一次结果不变，重复保存不会多出一篇。
+        assertEquals(feed, SyncExtrasStore.toNoteDraft(items.first { it.kind == SyncExtrasStore.KIND_FEED_SAVED }))
+
+        val fragment = SyncExtrasStore.toNoteDraft(items.first { it.kind == SyncExtrasStore.KIND_NOTE_FRAGMENT })!!
+        assertEquals("sync-note-note_fragment-frac-1", fragment.id)
+        assertEquals("碎片 · 例子站", fragment.title)
+        assertTrue(fragment.bodyMd.contains("意图：参考"))
+
+        val artifact = SyncExtrasStore.toNoteDraft(items.first { it.kind == SyncExtrasStore.KIND_ARTIFACT })!!
+        assertEquals("周会纪要", artifact.title)
+        assertTrue(artifact.bodyMd.contains("## 结论"))
+
+        val transcript = SyncExtrasStore.toNoteDraft(items.first { it.kind == SyncExtrasStore.KIND_TRANSCRIPT })!!
+        assertEquals("转写 · note-1", transcript.title)
+        assertTrue(transcript.bodyMd.contains("[01:01] 第一段"))
+        assertTrue(transcript.bodyMd.contains("[02:05] 第二段"))
+
+        // 题目走练习，不保存为笔记；未知类型也不给。
+        assertEquals(null, SyncExtrasStore.toNoteDraft(items.first { it.kind == SyncExtrasStore.KIND_QUESTION }))
+        assertEquals(null, SyncExtrasStore.toNoteDraft(items.first().copy(kind = "mystery")))
+        // payload 坏了也能保底给出标题，但空内容不算草稿。
+        assertEquals(null, SyncExtrasStore.toNoteDraft(items.first().copy(rawJson = "{broken")))
+    }
+
+    @Test
     fun attemptItemsParseIntoLocalAttempts() {
         val store = SyncExtrasStore(tempDir())
         store.upsert(

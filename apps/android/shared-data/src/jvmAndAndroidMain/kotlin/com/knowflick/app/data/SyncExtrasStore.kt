@@ -166,6 +166,65 @@ class SyncExtrasStore(private val baseDir: File) : SyncExtrasSink {
             )
         }
 
+        /** 本地笔记草稿：由一条同步内容派生，id 稳定，重复保存不会多出一篇。 */
+        data class NoteDraft(
+            val id: String,
+            val title: String,
+            val bodyMd: String,
+        )
+
+        /** 可保存为本地笔记的同步内容类型（题目走练习，不落成笔记）。 */
+        private val noteKinds = setOf(
+            KIND_FEED_SAVED, KIND_NOTE_FRAGMENT, KIND_ARTIFACT, KIND_TRANSCRIPT,
+        )
+
+        /**
+         * 把一条同步内容转成本地笔记草稿；不支持的类型返回 null。
+         *
+         * id 带 `sync-note-<kind>-` 前缀且由实体 kind+id 派生：重复点「保存为笔记」得到同一篇，
+         * 不会每次多出一份；也不能与桌面自己推下来的笔记撞 id。
+         */
+        fun toNoteDraft(item: Item): NoteDraft? {
+            if (item.kind !in noteKinds) return null
+            val obj = runCatching { Json.parseToJsonElement(item.rawJson) as? JsonObject }.getOrNull() ?: return null
+            fun text(key: String): String = (obj[key] as? JsonPrimitive)?.content?.trim().orEmpty()
+            val title: String
+            val body: String
+            when (item.kind) {
+                KIND_FEED_SAVED -> {
+                    title = text("title").ifBlank { "收藏条目" }
+                    body = buildString {
+                        text("summary").takeIf { it.isNotBlank() }?.let { append(it).append("\n\n") }
+                        val source = listOf(text("sourceTitle"), text("author")).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (source.isNotBlank()) append("来源：").append(source).append("\n")
+                        text("url").takeIf { it.isNotBlank() }?.let { append("链接：").append(it).append("\n") }
+                    }.trim()
+                }
+                KIND_NOTE_FRAGMENT -> {
+                    title = "碎片 · " + (text("site").ifBlank { text("author").ifBlank { "笔记碎片" } })
+                    body = buildString {
+                        text("intent").takeIf { it.isNotBlank() }?.let { append("意图：").append(it).append("\n") }
+                        text("sourceUrl").takeIf { it.isNotBlank() }?.let { append("链接：").append(it).append("\n") }
+                        text("author").takeIf { it.isNotBlank() }?.let { append("作者：").append(it).append("\n") }
+                    }.trim()
+                }
+                KIND_ARTIFACT -> {
+                    title = text("title").ifBlank { "产物" }
+                    body = text("contentMarkdown").ifBlank { detailText(KIND_ARTIFACT, item.rawJson) }
+                }
+                else -> {
+                    val noteId = text("noteId").ifBlank { "笔记" }
+                    title = "转写 · $noteId"
+                    body = detailText(KIND_TRANSCRIPT, item.rawJson)
+                }
+            }
+            return NoteDraft(
+                id = "sync-note-" + item.kind + "-" + item.id,
+                title = title,
+                bodyMd = body.ifBlank { title },
+            )
+        }
+
         /**
          * 把同步缓存里的作答 payload 解析成本机作答记录；非作答、缺题目标识或作答时间无效时返回 null。
          *
