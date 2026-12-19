@@ -588,6 +588,45 @@ try {
   assert.equal(a11yProblems.length, 0, `无障碍审计未通过：\n${a11yProblems.join("\n")}`);
   pass(`无障碍审计：${a11yAudited} 条路由全部通过（可访问名称/表单标签/图片 alt/重复 id/tabindex/aria-hidden/role=button）`);
 
+  // ---- 主题跟随系统外观（NFR-A11Y-06）与减动效（NFR-A11Y-05）----
+  // 走浏览器的媒体模拟：paperTheme 设为 SYSTEM 后，外观要随 prefers-color-scheme 的浅/深切换；
+  // 开 reduced-motion 后 `.ws` 内的交互控件不得再有过渡或动画。
+  // 媒体改动后重载一次：CDP 的 Emulation.setEmulatedMedia 在本门禁的会话里不保证派发
+  // matchMedia 的 change 事件（实测 window 监听器计数为 0），重载后按新值首帧渲染才是可靠判据。
+  await browser("eval", `(() => {
+    const raw = JSON.parse(localStorage.getItem('knowflick.workspace.v1'));
+    const s = JSON.parse(raw.settings); s.paperTheme = 'SYSTEM'; raw.settings = JSON.stringify(s);
+    localStorage.setItem('knowflick.workspace.v1', JSON.stringify(raw));
+    return 1;
+  })()`);
+  for (const scheme of ["light", "dark"]) {
+    await browser("set", "media", scheme);
+    await browser("open", url);
+    await sleep(1200);
+    const appearance = await evaluate(`document.querySelector('[data-appearance]')?.getAttribute('data-appearance') || null`);
+    assert.equal(appearance, scheme, `paperTheme=SYSTEM 时系统 ${scheme} 应渲染为 ${scheme}（实际 ${appearance}）`);
+  }
+  pass("主题跟随系统外观（浅色/深色随 prefers-color-scheme）");
+
+  await browser("set", "media", "dark", "reduced-motion");
+  await browser("open", url);
+  await sleep(1200);
+  const motion = await evaluate(`(() => {
+    const restricted = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const samples = [...document.querySelectorAll('.ws button, .ws a, .ws input, .ws-nav-row')];
+    const moving = samples.filter(el => {
+      const st = getComputedStyle(el);
+      const durations = st.transitionDuration.split(',').map(v => parseFloat(v) || 0);
+      return durations.some(d => d > 0) || (st.animationName && st.animationName !== 'none');
+    });
+    return { restricted, sampled: samples.length, moving: moving.length };
+  })()`);
+  assert.equal(motion.restricted, true, "媒体模拟未生效：matchMedia 没有认出 reduced-motion");
+  assert.ok(motion.sampled > 0, "页面没有可采样的交互控件");
+  assert.equal(motion.moving, 0, `减动效下仍有 ${motion.moving}/${motion.sampled} 个交互控件带过渡或动画`);
+  pass(`减动效生效：${motion.sampled} 个交互控件均无过渡/动画`);
+  await browser("set", "media", "light");
+
   console.log("\nTaste & usability gate complete.");
 } finally {
   await browser("close").catch(() => {});
