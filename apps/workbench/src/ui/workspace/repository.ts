@@ -44,6 +44,7 @@ import {
   setFeedItemState,
   triggerFeedDigest,
   triggerFeedPoll,
+  triggerMediaTranscode,
   writeFeedCredential,
   listLearningGoals,
   createLearningGoal,
@@ -1181,6 +1182,27 @@ export async function generateImageThumbnailWithNotice(sha: string, maxSide: num
   const side = Number.isFinite(maxSide) && maxSide > 0 ? Math.round(maxSide) : 320;
   const blob = await generateImageThumbnail(sha.trim(), side, dir);
   return `已生成缩略图（${formatBytes(blob.sizeBytes)}）`;
+}
+
+export async function enqueueMediaTranscodeFromForm(
+  input: { inputPath: string; outputPath: string; bitrateKbps: string; sampleRate: string; channels: string },
+  dir?: string,
+): Promise<string> {
+  const inputPath = input.inputPath.trim();
+  const outputPath = input.outputPath.trim();
+  if (!inputPath) throw new Error("请填写待转码音频路径");
+  if (!outputPath) throw new Error("请填写转码输出路径");
+  const parsePositive = (value: string) => {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+  const jobId = await triggerMediaTranscode({
+    inputPath, outputPath,
+    bitrateKbps: parsePositive(input.bitrateKbps),
+    sampleRate: parsePositive(input.sampleRate),
+    channels: parsePositive(input.channels),
+  }, dir);
+  return `已加入转码任务（${jobId}）`;
 }
 
 export async function triggerSelectionAssistAction(

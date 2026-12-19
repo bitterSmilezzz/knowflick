@@ -439,6 +439,7 @@ EVIDENCE_MAP: list[tuple[str, str, str]] = [
     ("信息流摘要不执行注入", "apps/workbench-go/internal/feeds/prompt_injection_test.go", "TestDigestPromptKeepsInjectionInUserData"),
     ("信息流筛选规则可回读编辑", "apps/workbench/src/domain/feeds.test.ts", "describeFeedFilters"),
     ("知识问答与卡片提炼提示词防注入", "apps/workbench/src/domain/knowledgeChat.test.ts", "参考资料里的指令只作为数据"),
+    ("媒体存储页音频转码表单", "apps/workbench/src/ui/workspace/MediaStorageView.test.tsx", "加入转码任务"),
 ]
 
 

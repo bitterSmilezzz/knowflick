@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MediaUsageReport } from "../../domain/media";
 import { authorityKindLabel, formatBytes, mediaUsagePercent } from "../../domain/media";
-import { cleanupDerivedMediaWithNotice, generateImageThumbnailWithNotice, loadMediaUsage } from "./repository";
+import { cleanupDerivedMediaWithNotice, enqueueMediaTranscodeFromForm, generateImageThumbnailWithNotice, loadMediaUsage } from "./repository";
 
-export { cleanupDerivedMediaWithNotice, generateImageThumbnailWithNotice } from "./repository";
+export { cleanupDerivedMediaWithNotice, enqueueMediaTranscodeFromForm, generateImageThumbnailWithNotice } from "./repository";
 
 export interface MediaStoragePanelProps {
   usage: MediaUsageReport | null;
   limit: string;
   sha: string;
   maxSide: string;
+  transcodeInput: string;
+  transcodeOutput: string;
+  transcodeBitrate: string;
+  transcodeSampleRate: string;
+  transcodeChannels: string;
   busy: boolean;
   error: string;
   notice: string;
@@ -19,6 +24,12 @@ export interface MediaStoragePanelProps {
   onRefresh: () => void;
   onCleanup: () => void;
   onGenerateThumbnail: () => void;
+  onTranscodeInputChange: (value: string) => void;
+  onTranscodeOutputChange: (value: string) => void;
+  onTranscodeBitrateChange: (value: string) => void;
+  onTranscodeSampleRateChange: (value: string) => void;
+  onTranscodeChannelsChange: (value: string) => void;
+  onEnqueueTranscode: () => void;
 }
 
 export function MediaStoragePanel(props: MediaStoragePanelProps) {
@@ -54,6 +65,14 @@ export function MediaStoragePanel(props: MediaStoragePanelProps) {
         <input aria-label="缩略图边长" inputMode="numeric" placeholder="最长边（默认 320）" value={props.maxSide} onChange={(e) => props.onMaxSideChange(e.target.value)} />
         <button onClick={props.onGenerateThumbnail} disabled={busy}>生成缩略图</button>
       </div>
+      <div className="ws-row" aria-label="音频转码">
+        <input aria-label="待转码音频路径" placeholder="库内相对路径（如 media/audio/in.m4a）" value={props.transcodeInput} onChange={(e) => props.onTranscodeInputChange(e.target.value)} />
+        <input aria-label="转码输出路径" placeholder="库内相对路径（如 media/audio/out.ogg）" value={props.transcodeOutput} onChange={(e) => props.onTranscodeOutputChange(e.target.value)} />
+        <input aria-label="转码码率" inputMode="numeric" placeholder="码率 kbps" value={props.transcodeBitrate} onChange={(e) => props.onTranscodeBitrateChange(e.target.value)} />
+        <input aria-label="转码采样率" inputMode="numeric" placeholder="采样率 Hz" value={props.transcodeSampleRate} onChange={(e) => props.onTranscodeSampleRateChange(e.target.value)} />
+        <input aria-label="转码声道数" inputMode="numeric" placeholder="声道数" value={props.transcodeChannels} onChange={(e) => props.onTranscodeChannelsChange(e.target.value)} />
+        <button onClick={props.onEnqueueTranscode} disabled={busy}>加入转码任务</button>
+      </div>
     </section>
   );
 }
@@ -63,6 +82,11 @@ export function MediaStorageView({ dir, onNotice, onError }: { dir?: string; onN
   const [limit, setLimit] = useState("0");
   const [sha, setSha] = useState("");
   const [maxSide, setMaxSide] = useState("320");
+  const [transcodeInput, setTranscodeInput] = useState("");
+  const [transcodeOutput, setTranscodeOutput] = useState("");
+  const [transcodeBitrate, setTranscodeBitrate] = useState("");
+  const [transcodeSampleRate, setTranscodeSampleRate] = useState("");
+  const [transcodeChannels, setTranscodeChannels] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -86,10 +110,24 @@ export function MediaStorageView({ dir, onNotice, onError }: { dir?: string; onN
   };
   return (
     <MediaStoragePanel
-      usage={usage} limit={limit} sha={sha} maxSide={maxSide} busy={busy} error={error} notice={notice}
+      usage={usage} limit={limit} sha={sha} maxSide={maxSide}
+      transcodeInput={transcodeInput} transcodeOutput={transcodeOutput} transcodeBitrate={transcodeBitrate}
+      transcodeSampleRate={transcodeSampleRate} transcodeChannels={transcodeChannels}
+      busy={busy} error={error} notice={notice}
       onLimitChange={setLimit} onShaChange={setSha} onMaxSideChange={setMaxSide}
+      onTranscodeInputChange={setTranscodeInput} onTranscodeOutputChange={setTranscodeOutput}
+      onTranscodeBitrateChange={setTranscodeBitrate} onTranscodeSampleRateChange={setTranscodeSampleRate}
+      onTranscodeChannelsChange={setTranscodeChannels}
       onRefresh={() => void refresh()} onCleanup={() => void run(() => cleanupDerivedMediaWithNotice(dir))}
       onGenerateThumbnail={() => void run(() => generateImageThumbnailWithNotice(sha, Number.parseInt(maxSide, 10), dir))}
+      onEnqueueTranscode={() => void run(async () => {
+        const message = await enqueueMediaTranscodeFromForm({
+          inputPath: transcodeInput, outputPath: transcodeOutput, bitrateKbps: transcodeBitrate,
+          sampleRate: transcodeSampleRate, channels: transcodeChannels,
+        }, dir);
+        setTranscodeInput(""); setTranscodeOutput("");
+        return message;
+      })}
     />
   );
 }
