@@ -118,3 +118,26 @@ OpenAI 兼容端点客户端。**只连用户自己的端点**：不做 KnowFlic
 - Android 用矢量 drawable，不用 `.icns`。
 
 圆角与投影由美术决定（生成脚本只做 26% 圆角掩码）；「Sonoma 超椭圆规范」那类描述属美术说明，不是代码契约。
+
+## 四场景扩展词条（2026-12-16 方案，[ADR-0046](docs/adr/0046-four-scenario-decisions.md)）
+
+> 这四个场景是同一套「捕获 → 整理 → 找回 → 使用 → 同步」闭环的新入口，不新增一级导航目的地（D-07）。
+> 状态以 [实现状态](docs/product/plans/2026-12-16/IMPLEMENTATION-STATUS.md) 为准；未验收的外部条件不等于已实现。
+
+**碎片（Fragment）**：笔记的一种来源形态（网页链接 / 选段 / 截图 / 一句话灵感 / 音视频时间点等），不是独立资产：捕获后写成一条笔记，再记来源 URL、站点、作者、意图与状态。去重按规范化 URL：已存在则合并保存意图，不重复建笔记。
+
+**持久化任务队列（TaskQueue / Job）**：SQLite `jobs` 表 + Go Runner（[ADR-0045](docs/adr/0045-local-task-queue.md)）。入队与业务写入同事务；带幂等键、优先级、租约/心跳、指数退避、最大尝试次数与死信（`dead`）。失败到上限的任务可在诊断看板手动**重试**（重新排队并清零尝试与错误摘要）。任务种类：`capture.fetch` / `feed.poll` / `feed.digest` / `media.transcode` / `meeting.transcribe` / `meeting.minutes` / `meeting.selection_assist` / `learning.tutor` / `learning.authority_candidates`。
+
+**信息流（FeedSource / FeedItem）**：订阅源（RSS/Atom、X 官方 API、金融/其它）与它拉取的轻量条目。**不是每条都进知识库**：条目默认只有标题/摘要/链接等轻量字段，`state` 为未读/已读/收藏/稍后读；收藏（`saved`/`archived`）永不按保留期清理，可提升为碎片或笔记。X 连接器只用官方只读接口与用户自备 Bearer Token，令牌只进 Authorization 头。金融源目前按 RSS/Atom 公开源支持。
+
+**学习目标 / 大纲节点 / 覆盖（LearningGoal / SyllabusNode / Coverage）**：目标是某场考试（名称/日期/科目/大纲来源），大纲节点是树（防成环），覆盖把已有笔记/素材/卡片挂到节点上并记录掌握状态；覆盖率与就绪度都只是**可解释估计，不保证通过**。
+
+**题目 / 作答事件 / 错题本（Question / Attempt / WrongBook）**：题型 wire 值为 `single` / `multi` / `judge` / `case`；客观题自动判分，主观题按采分点或 0–1 自评（≥ 0.6 记为掌握）。**作答是不可变事件**（同 id 拒绝覆盖，跨端同步不可变追加）；错题本由最近一次作答派生，答对即移出。
+
+**学习计划与模考（LearningPlan / MockExam）**：按考试日期倒排的阶段计划（基础/强化/冲刺）含每日学/练/复习任务，任务状态与调整记录只追加；模考逐题作答并汇总得分。
+
+**转写分段与纪要与选区 AI（Transcript / Minutes / SelectionAssist）**：转写按 `note + sourceRef` 保留多版本 rev 与时间戳分段（跨端只同步每个 `sourceRef` 的最新 rev）；纪要模板三种（`minutes.structured` / `minutes.decisions_todos` / `minutes.segment_digest`，D-04），引用须来自实际资料；选区 AI 结果以引用/旁注追加，不覆盖原文。
+
+**权威候选（AuthorityCandidate）**：按来源分级（官方大纲 → 官方教材 → 权威出版 → 高校公开课 → 社区 → AI 生成）给出的候选学习资料，带来源/日期/许可；确认后才导入，不绕过登录与付费墙。
+
+**同步 v2 与 E2EE 容器（Sync v2 / E2EE）**：分片仍内容寻址（`kind-id-rN.<sha256>`），v2 把分片打成 `batch-<摘要>.zip` 并写 `protocol-v2.json` 标记，媒体走内容寻址 blob 分块通道；开启口令时每个对象是 `KFENC` 容器（Argon2id v2 派生 + AES-256-GCM，兼容旧 v1 密文与旧明文分片）。扩展同步实体含：`note_fragment`、`learning_goal`、`question`、`question_attempt`、`feedsaved`、`artifact`、`transcript`。口令/密码只存各自凭据库，不进配置、导出、日志与错误文案。

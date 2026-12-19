@@ -141,6 +141,10 @@ def published_versions() -> set[str]:
     for note in (ROOT / "docs").glob("workbench_RELEASE_*.md"):
         if note.name.endswith("-DRAFT.md"):
             continue
+        # TAG 清单（workbench_RELEASE_TAG_*.md）是一次性操作说明，不是对外发布说明：
+        # 不参与「已发布/待发布」判定，也不该被档位规则当活文案检查。
+        if note.name.startswith("workbench_RELEASE_TAG_"):
+            continue
         text = note.read_text(encoding="utf-8")
         version = note.stem.removeprefix("workbench_RELEASE_")
         if DRAFT_STATUS in text:
@@ -166,6 +170,7 @@ def check_release_doc() -> None:
     published = published_versions()
     targets = [d for d in ROOT.glob("docs/workbench_RELEASE_*.md")
                if not d.name.endswith("-DRAFT.md")
+               and not d.name.startswith("workbench_RELEASE_TAG_")
                and d.stem.removeprefix("workbench_RELEASE_") not in published]
     for draft in sorted((ROOT / "docs").glob("workbench_RELEASE_*-DRAFT.md")):
         targets.append(draft)
@@ -246,8 +251,11 @@ def main() -> int:
         return 1
     checked_notes = sorted(
         d.name for d in ROOT.glob("docs/workbench_RELEASE_*.md")
-        if d.name.endswith("-DRAFT.md")
-        or d.stem.removeprefix("workbench_RELEASE_") not in published_versions()
+        if not d.name.startswith("workbench_RELEASE_TAG_")
+        and (
+            d.name.endswith("-DRAFT.md")
+            or d.stem.removeprefix("workbench_RELEASE_") not in published_versions()
+        )
     )
     emit(
         "发布档位一致：矩阵与组装脚本只面向 macOS arm64（ADR-0044）；"
