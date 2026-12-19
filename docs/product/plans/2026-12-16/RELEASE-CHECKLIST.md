@@ -1,9 +1,10 @@
 # 发布验收清单（WP-12）
 
 > 用途：发版前的自动化门禁、可选真实验收与回滚准备。
-> **进展（2026-12-19）**：Workbench 候选版 `0.9.0-rc4` 的版本号（`apps/workbench/package.json` 与
-> `package-lock.json`）、CHANGELOG 分节、正式发布说明 `docs/workbench_RELEASE_0.9.0-rc4.md`
-> 与工作流路径登记已就绪并通过发布守卫；打 tag（`workbench-v0.9.0-rc4`）与 Release 发布由其后的发布流程执行。
+> **进展（2026-12-19）**：Workbench `0.9.0-rc4` **已作为 prerelease 发布**——tag `workbench-v0.9.0-rc4`
+> （提交 `3f63cf7f`）→ release workflow run `50433182413` success（DMG 打包 + 组装上传 + 发布后 provenance 核对）→
+> 附件 `KnowFlick-Workbench-0.9.0-rc4-macos-arm64.dmg`（14,406,653 字节）与 `SHA256SUMS.txt`；
+> 版本号/CHANGELOG/正式说明（`docs/workbench_RELEASE_0.9.0-rc4.md`）与工作流路径登记均在仓库内。
 > 本清单只汇总已有自动证据与剩余人工/外部条件，不替代 `docs/MULTI_PLATFORM.md` 的发版流程。
 
 ## 1. 自动门禁（本地与 CI 均可复跑）

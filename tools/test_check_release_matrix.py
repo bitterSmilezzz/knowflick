@@ -56,6 +56,35 @@ class ReleaseMatrixGuardTest(unittest.TestCase):
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, f"当前树本该通过，却报：{result.stderr}")
 
+    def test_tag_checklist_is_not_treated_as_pending_release_note(self) -> None:
+        """workbench_RELEASE_TAG_*.md 是一次性操作说明，不当成对外说明检查。"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "apps/workbench").mkdir(parents=True)
+            (root / "apps/workbench/package.json").write_text('{"version":"9.9.9"}', encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs/workbench_RELEASE_9.9.9.md").write_text(
+                "# 9.9.9\n\n仅 macOS arm64。\n", encoding="utf-8")
+            tag_note = root / "docs/workbench_RELEASE_TAG_9.9.9.md"
+            # 若被当成发布说明，这一行会命中「引导下载 Windows 安装器」的正向规则。
+            tag_note.write_text(
+                "# 打 tag 清单\n\n下载 Windows 安装器（windows-x64.exe）。\n", encoding="utf-8")
+            before = len(self.guard.problems)
+            try:
+                # 第一半：TAG 清单本身确实能被档位规则认出违规（说明这行文本有区分度）。
+                self.guard.check_one_doc(tag_note)
+                self.assertTrue(any("Windows" in item for item in self.guard.problems[before:]),
+                                "这行违规文本应能被档位规则识别，测试前提不成立")
+                del self.guard.problems[before:]
+                # 第二半：check_release_doc 扫描待发布文案时跳过它，不产生问题。
+                with patch.object(self.guard, "ROOT", root), \
+                        patch.object(self.guard, "PACKAGE_JSON", root / "apps/workbench/package.json"):
+                    self.guard.check_release_doc()
+                self.assertEqual(self.guard.problems[before:], [],
+                                 "TAG 清单被误当成待发布文案检查了")
+            finally:
+                del self.guard.problems[before:]
+
     def test_workflow_re_enabling_linux_must_fail(self) -> None:
         # 造违规：把 Linux 档从注释里放出来（等价于「悄悄加回一档」）。
         text = self.originals["workflow"].replace(
