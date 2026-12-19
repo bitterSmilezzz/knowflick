@@ -200,7 +200,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: 取回三个安装包
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: desktop-*
           merge-multiple: false
