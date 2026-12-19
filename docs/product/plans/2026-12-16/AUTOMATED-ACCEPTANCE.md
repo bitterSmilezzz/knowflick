@@ -41,4 +41,4 @@
 
 - 真实 X API token、真实模型服务、真实 WebDAV/S3 账号：用本地 httptest/fixture 等价测试替代；有凭据时可手工跑对应设置页并观察状态。
 - 真实麦克风 3h 录音与真机安装：以合成 3h 音频 + 浏览器/Go 测试 + macOS 构建脚本替代；发布前在真机补一次冒烟并记录。
-- Android 原生能力（D-01 已批准分阶段恢复）：契约 parity、练习界面/持久化、原生会议录音屏与录音系统分享、录音转写接入（OpenAI 兼容 `/audio/transcriptions`，MockWebServer 夹具测试）、同步 v2 批量推送/拉取与同步 E2EE（与 Go 同容器格式，跨端夹具 `go test ./internal/e2ee -run TestDecryptAndroidE2EEVector`）已落地，并通过本机 SDK 的 `:app:assembleDebug`、`:app:testDebugUnitTest` 与共享模块 JVM 测试；真机麦克风录音/真实转写端点与 Sharesheet 仍建议发布前手动补一次冒烟，SQLite 迁移/学习信息流界面等后续阶段继续推进。
+- Android 原生能力（D-01 已批准分阶段恢复）：契约 parity、练习界面/持久化、原生会议录音屏与录音系统分享、录音转写接入（OpenAI 兼容 `/audio/transcriptions`，MockWebServer 夹具测试）、同步 v2 批量推送/拉取与同步 E2EE（与 Go 同容器格式，跨端夹具 `go test ./internal/e2ee -run TestDecryptAndroidE2EEVector`）已落地，并通过本机 SDK 的 `:app:assembleDebug`、`:app:testDebugUnitTest` 与共享模块 JVM 测试；真机麦克风录音/真实转写端点与 Sharesheet 仍建议发布前手动补一次冒烟，本地存储 SQLite 化、学习/信息流分阶段交互（只读缓存/筛选/详情/本地练习/保存为本地笔记）与录音前台服务已落；真机 3h 录音/系统中断验收、截图捕获与真实转写端点仍建议发布前真机补一次。
