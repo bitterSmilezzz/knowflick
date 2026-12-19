@@ -104,6 +104,7 @@
 | WP-06 | 来源过滤规则：解析 filters_json 的 include/exclude 关键词（去重/小写/子串匹配），轮询写入前过滤并回报过滤数；非法规则写回 error | `apps/workbench-go/internal/feeds/filters.go`、`poller.go` | `internal/feeds/filters_test.go` |
 
 | WP-06 | 信息流过滤规则编辑 UI：添加来源时可填包含/排除关键词（逗号分隔），生成 filters_json 并保存 | `apps/workbench/src/domain/feeds.ts`、`ui/workspace/FeedsView.tsx`、`repository.ts` | `domain/feeds.test.ts`、`FeedsView.test.tsx` |
+| WP-06 | 信息流已有来源筛选规则回读与编辑：`parseFeedFiltersJson`/`describeFeedFilters` 容错回读 `filtersJson` 并生成摘要；订阅源列表显示当前规则与「编辑规则」内联编辑包含/排除关键词，保存保留来源其它字段；补容错/摘要/面板/桥接回归 | `apps/workbench/src/domain/feeds.ts`、`ui/workspace/FeedsView.tsx`、`repository.ts` | `domain/feeds.test.ts`、`FeedsView.test.tsx` |
 
 | WP-12 | 四场景自动化验收：本地 httptest 模型端点 + RSS 源驱动会议（转写→纪要→选区 AI）、学习（权威候选→确认导入）、信息流（过滤→收藏→提升碎片）、同步 v2 往返闭环；自动验收入口文档 | `apps/workbench-go/internal/library/scenario_acceptance_test.go`、`AUTOMATED-ACCEPTANCE.md` | `go test ./internal/library -run TestFourScenarioAutomatedAcceptance -v` |
 
