@@ -1315,6 +1315,21 @@ export async function toggleFeedSourceAction(source: { id: string; type: string;
   return next ? `已启用订阅源：${source.title || source.targetUrl}` : `已停用订阅源：${source.title || source.targetUrl}`;
 }
 
+export async function saveFeedFiltersFromForm(
+  source: { id: string; type: string; title: string; targetUrl: string; credentialRef: string; intervalMinutes: number; filtersJson: string; retentionDays: number; enabled: boolean },
+  include: string,
+  exclude: string,
+  dir?: string,
+): Promise<string> {
+  if (!source.id) throw new Error("订阅源缺少标识");
+  await saveFeedSource({
+    id: source.id, type: source.type as "rss" | "x" | "finance" | "other", title: source.title,
+    targetUrl: source.targetUrl, credentialRef: source.credentialRef, intervalMinutes: source.intervalMinutes,
+    filtersJson: buildFeedFiltersJson(include, exclude), retentionDays: source.retentionDays, enabled: source.enabled,
+  }, dir);
+  return `已保存筛选规则：${source.title || source.targetUrl}`;
+}
+
 export interface CoverageRefOption {
   id: string;
   title: string;

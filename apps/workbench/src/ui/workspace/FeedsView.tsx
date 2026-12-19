@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { describeFeedFilters, parseFeedFiltersJson } from "../../domain/feeds";
 import type { FeedItem, FeedItemCounts, FeedItemState, FeedSource } from "../../domain/feeds";
 import { feedSourceKindLabel, feedStatusLabel, formatTimestamp } from "../../domain/scenes";
 import { VirtualizedList } from "./VirtualizedList";
@@ -10,12 +11,13 @@ import {
   promoteFeedItemWithNotice,
   runFeedDigest,
   saveFeedCredentialFromForm,
+  saveFeedFiltersFromForm,
   toggleFeedSourceAction,
 } from "./repository";
 
 export {
   addFeedSourceFromForm, changeFeedItemState, pollFeedSource, promoteFeedItemWithNotice,
-  runFeedDigest, saveFeedCredentialFromForm, toggleFeedSourceAction,
+  runFeedDigest, saveFeedCredentialFromForm, saveFeedFiltersFromForm, toggleFeedSourceAction,
 } from "./repository";
 
 const EMPTY_COUNTS: FeedItemCounts = { unread: 0, read: 0, saved: 0, archived: 0 };
@@ -30,6 +32,9 @@ export interface FeedsPanelProps {
   filterExclude: string;
   credentialRef: string;
   credentialValue: string;
+  editingSourceId: string;
+  editInclude: string;
+  editExclude: string;
   busy: boolean;
   error: string;
   notice: string;
@@ -39,6 +44,11 @@ export interface FeedsPanelProps {
   onFilterExcludeChange: (value: string) => void;
   onCredentialRefChange: (value: string) => void;
   onCredentialValueChange: (value: string) => void;
+  onStartEditFilters: (source: FeedSource) => void;
+  onEditIncludeChange: (value: string) => void;
+  onEditExcludeChange: (value: string) => void;
+  onCancelEditFilters: () => void;
+  onSaveFilters: (source: FeedSource) => void;
   onAddSource: () => void;
   onSaveCredential: () => void;
   onPoll: (id: string) => void;
@@ -77,8 +87,18 @@ export function FeedsPanel(props: FeedsPanelProps) {
               <strong>{source.title || source.targetUrl}</strong>
               <span> · {feedSourceKindLabel(source.type)} · {feedStatusLabel(source.lastStatus)}{source.enabled ? "" : " · 已停用"}</span>
               {source.lastError ? <span>（{source.lastError}）</span> : null}
+              <span> · 筛选：{describeFeedFilters(source.filtersJson)}</span>
               <button onClick={() => props.onPoll(source.id)} disabled={busy || !source.enabled}>立即拉取</button>
               <button onClick={() => props.onToggleSource(source)} disabled={busy}>{source.enabled ? "停用" : "启用"}</button>
+              <button onClick={() => props.onStartEditFilters(source)} disabled={busy}>编辑规则</button>
+              {props.editingSourceId === source.id ? (
+                <div className="ws-row" aria-label={`筛选规则：${source.title || source.targetUrl}`}>
+                  <input aria-label="编辑包含关键词" placeholder="包含关键词（逗号分隔）" value={props.editInclude} onChange={(e) => props.onEditIncludeChange(e.target.value)} />
+                  <input aria-label="编辑排除关键词" placeholder="排除关键词（逗号分隔）" value={props.editExclude} onChange={(e) => props.onEditExcludeChange(e.target.value)} />
+                  <button onClick={() => props.onSaveFilters(source)} disabled={busy}>保存规则</button>
+                  <button onClick={props.onCancelEditFilters} disabled={busy}>取消</button>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -114,6 +134,9 @@ export function FeedsView({ dir, onNotice, onError }: { dir?: string; onNotice?:
   const [filterExclude, setFilterExclude] = useState("");
   const [credentialRef, setCredentialRef] = useState("");
   const [credentialValue, setCredentialValue] = useState("");
+  const [editingSourceId, setEditingSourceId] = useState("");
+  const [editInclude, setEditInclude] = useState("");
+  const [editExclude, setEditExclude] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -152,13 +175,33 @@ export function FeedsView({ dir, onNotice, onError }: { dir?: string; onNotice?:
   const markState = (id: string, state: FeedItemState) => void run(() => changeFeedItemState(id, state, dir));
   const promote = (id: string) => void run(() => promoteFeedItemWithNotice(id, dir));
   const toggleSource = (source: FeedSource) => void run(() => toggleFeedSourceAction(source, dir));
+  const startEditFilters = (source: FeedSource) => {
+    const current = parseFeedFiltersJson(source.filtersJson);
+    setEditingSourceId(source.id);
+    setEditInclude(current.include);
+    setEditExclude(current.exclude);
+  };
+  const cancelEditFilters = () => {
+    setEditingSourceId("");
+    setEditInclude("");
+    setEditExclude("");
+  };
+  const saveFilters = (source: FeedSource) => void run(async () => {
+    const message = await saveFeedFiltersFromForm(source, editInclude, editExclude, dir);
+    cancelEditFilters();
+    return message;
+  });
   return (
     <FeedsPanel
       sources={sources} items={items} counts={counts} url={url} title={title}
       filterInclude={filterInclude} filterExclude={filterExclude}
-      credentialRef={credentialRef} credentialValue={credentialValue} busy={busy} error={error} notice={notice}
+      credentialRef={credentialRef} credentialValue={credentialValue}
+      editingSourceId={editingSourceId} editInclude={editInclude} editExclude={editExclude}
+      busy={busy} error={error} notice={notice}
       onUrlChange={setUrl} onTitleChange={setTitle} onFilterIncludeChange={setFilterInclude} onFilterExcludeChange={setFilterExclude}
       onCredentialRefChange={setCredentialRef} onCredentialValueChange={setCredentialValue}
+      onStartEditFilters={startEditFilters} onEditIncludeChange={setEditInclude} onEditExcludeChange={setEditExclude}
+      onCancelEditFilters={cancelEditFilters} onSaveFilters={saveFilters}
       onAddSource={addSource} onSaveCredential={saveCredential} onPoll={poll} onDigest={digest} onMarkState={markState} onPromote={promote} onToggleSource={toggleSource}
     />
   );

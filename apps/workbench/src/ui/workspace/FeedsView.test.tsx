@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBridgeDispatcher, setBridgeGeneration } from "../../shell/bridge/invoke";
-import { addFeedSourceFromForm, changeFeedItemState, FeedsPanel, FeedsView, pollFeedSource, promoteFeedItemWithNotice, runFeedDigest, saveFeedCredentialFromForm, toggleFeedSourceAction } from "./FeedsView";
+import { addFeedSourceFromForm, changeFeedItemState, FeedsPanel, FeedsView, pollFeedSource, promoteFeedItemWithNotice, runFeedDigest, saveFeedCredentialFromForm, saveFeedFiltersFromForm, toggleFeedSourceAction } from "./FeedsView";
 
 afterEach(() => {
   setBridgeDispatcher(null);
@@ -10,8 +10,10 @@ afterEach(() => {
 
 const baseProps = {
   sources: [], items: [], counts: { unread: 0, read: 0, saved: 0, archived: 0 },
-  url: "", title: "", filterInclude: "", filterExclude: "", credentialRef: "", credentialValue: "", busy: false, error: "", notice: "",
+  url: "", title: "", filterInclude: "", filterExclude: "", credentialRef: "", credentialValue: "",
+  editingSourceId: "", editInclude: "", editExclude: "", busy: false, error: "", notice: "",
   onUrlChange: () => {}, onTitleChange: () => {}, onFilterIncludeChange: () => {}, onFilterExcludeChange: () => {}, onCredentialRefChange: () => {}, onCredentialValueChange: () => {},
+  onStartEditFilters: () => {}, onEditIncludeChange: () => {}, onEditExcludeChange: () => {}, onCancelEditFilters: () => {}, onSaveFilters: () => {},
   onAddSource: () => {}, onSaveCredential: () => {}, onPoll: () => {}, onDigest: () => {}, onMarkState: () => {}, onPromote: () => {}, onToggleSource: () => {},
 };
 
@@ -33,7 +35,7 @@ describe("信息流页面", () => {
         {...baseProps}
         counts={{ unread: 2, read: 1, saved: 3, archived: 4 }}
         sources={[
-          { id: "s1", type: "x", title: "OpenAI 动态", targetUrl: "@openai", credentialRef: "x.credential", intervalMinutes: 60, filtersJson: "{}", retentionDays: 30, enabled: true, lastCursor: "200", lastStatus: "rate_limited", lastError: "X API 限流", lastSuccessAt: 1000, lastPolledAt: 2000, createdAt: 1, updatedAt: 2 },
+          { id: "s1", type: "x", title: "OpenAI 动态", targetUrl: "@openai", credentialRef: "x.credential", intervalMinutes: 60, filtersJson: '{"include":["AI"],"exclude":["广告"]}', retentionDays: 30, enabled: true, lastCursor: "200", lastStatus: "rate_limited", lastError: "X API 限流", lastSuccessAt: 1000, lastPolledAt: 2000, createdAt: 1, updatedAt: 2 },
           { id: "s2", type: "rss", title: "", targetUrl: "https://example.com/feed", credentialRef: "", intervalMinutes: 60, filtersJson: "{}", retentionDays: 30, enabled: true, lastCursor: "", lastStatus: "idle", lastError: "", lastSuccessAt: 0, lastPolledAt: 0, createdAt: 1, updatedAt: 2 },
         ]}
         items={[
@@ -50,6 +52,28 @@ describe("信息流页面", () => {
     expect(html).toContain("停用");
     expect(html).toContain("标记已读");
     expect(html).toContain("未知来源");
+    expect(html).toContain("编辑规则");
+    expect(html).toContain("筛选：包含 AI；排除 广告");
+    expect(html).toContain("筛选：不过滤");
+  });
+
+  it("展开某条订阅源时显示可编辑的关键词输入", () => {
+    const html = renderToStaticMarkup(
+      <FeedsPanel
+        {...baseProps}
+        editingSourceId="s1"
+        editInclude="AI, 模型"
+        editExclude="广告"
+        sources={[
+          { id: "s1", type: "rss", title: "科技新闻", targetUrl: "https://example.com/feed", credentialRef: "", intervalMinutes: 60, filtersJson: '{"include":["AI"]}', retentionDays: 30, enabled: true, lastCursor: "", lastStatus: "idle", lastError: "", lastSuccessAt: 0, lastPolledAt: 0, createdAt: 1, updatedAt: 2 },
+        ]}
+      />,
+    );
+    expect(html).toContain('aria-label="编辑包含关键词"');
+    expect(html).toContain('aria-label="编辑排除关键词"');
+    expect(html).toContain('value="AI, 模型"');
+    expect(html).toContain("保存规则");
+    expect(html).toContain("取消");
   });
 
   it("动作函数校验并调用桥接", async () => {
@@ -81,5 +105,13 @@ describe("信息流页面", () => {
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SaveFeedSource", 8, expect.objectContaining({ id: "s1", enabled: false }));
     await expect(toggleFeedSourceAction({ ...source, enabled: false }, "/lib")).resolves.toBe("已启用订阅源：新闻");
     await expect(toggleFeedSourceAction({ ...source, id: "" })).rejects.toThrow("订阅源缺少标识");
+    await expect(saveFeedFiltersFromForm(source, "AI,模型", "广告", "/lib")).resolves.toBe("已保存筛选规则：新闻");
+    expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SaveFeedSource", 8, expect.objectContaining({
+      id: "s1", title: "新闻", targetUrl: "https://example.com/feed", enabled: true,
+      filtersJson: '{"include":["AI","模型"],"exclude":["广告"]}',
+    }));
+    await expect(saveFeedFiltersFromForm(source, "", "")).resolves.toBe("已保存筛选规则：新闻");
+    expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SaveFeedSource", 8, expect.objectContaining({ filtersJson: "{}" }));
+    await expect(saveFeedFiltersFromForm({ ...source, id: "" }, "AI", "")).rejects.toThrow("订阅源缺少标识");
   });
 });
