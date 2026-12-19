@@ -432,6 +432,11 @@ EVIDENCE_MAP: list[tuple[str, str, str]] = [
     ("模型提示词的长文分支", "apps/workbench/src/domain/ingest.boundaries.test.ts", "长文智能切片提示"),
     ("剪藏侧相对链接补全", "apps/workbench/src/domain/clipEngine.links.test.ts", "同目录相对地址补上目录"),
     ("从文字里找出第一个链接", "apps/workbench/src/domain/clipEngine.links.test.ts", "找得到时返回原样地址"),
+    # —— 2026-12-19：提示注入攻击样例回归（WP-11 安全） ——
+    ("会议纪要把转写与附件当数据", "apps/workbench-go/internal/meeting/prompt_injection_test.go", "injectionSample"),
+    ("选区 AI 把选中文本与上下文当数据", "apps/workbench-go/internal/meeting/prompt_injection_test.go", "TestSelectionPromptTreatsSelectionAndContextAsData"),
+    ("学习辅导与权威候选不执行注入", "apps/workbench-go/internal/learning/prompt_injection_test.go", "TestCandidatePromptKeepsInjectionInUserData"),
+    ("信息流摘要不执行注入", "apps/workbench-go/internal/feeds/prompt_injection_test.go", "TestDigestPromptKeepsInjectionInUserData"),
 ]
 
 
