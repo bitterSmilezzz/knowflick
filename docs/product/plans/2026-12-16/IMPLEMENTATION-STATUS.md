@@ -152,11 +152,13 @@
 | WP-10（D-01 录音转写接入） | Android 录音转写：`AiService.transcribeAudio` 走用户自配 OpenAI 兼容端点 `/audio/transcriptions`（multipart file+model+response_format，鉴权沿用既有免密/本地口径，缺 text/空音频/HTTP 错误明确分类，URL 容忍 chat/completions 后缀），`transcriptionURL` 单测；`RecordingController.saveTranscript/readTranscript` 原子落盘同名 `.txt`；`RecordingScreen` 录音列表新增「转写」按钮、转写中状态与结果展示，`KnowFlickViewModel.transcribeRecording` 接线；新增 `AiServiceTranscribeTest` 3 例；本机共享测试 495 项与 `:app:compileDebugKotlin` 通过 | `apps/android/domain/.../ai/AiService.kt`、`app/.../RecordingController.kt`、`ui/RecordingScreen.kt`、`KnowFlickViewModel.kt`、`MainActivity.kt` | `AiServiceTranscribeTest.kt` |
 | WP-10（D-01 录音前台服务） | Android 会议录音接入前台服务：新增 `RecordingService`（`foregroundServiceType="microphone"`，常驻「正在录音」通知，点击返回应用；启动失败只记日志不影响应用内录音）；清单补 `FOREGROUND_SERVICE_MICROPHONE` 权限与服务声明；`RecordingScreen` 开始录音成功后启动前台服务，停止/取消/离开录音屏时撤掉；Robolectric 测试断言前台通知与通知通道；真机后台长录音验收仍为可选 | `apps/android/app/.../RecordingService.kt`、`AndroidManifest.xml`、`ui/RecordingScreen.kt` | `RecordingServiceTest`（`:app:testDebugUnitTest`） |
 
+| WP-03 | 媒体存储页音频转码入口：输入/输出库内相对路径、码率/采样率/声道，经 `TriggerMediaTranscode` 入队后台转码任务，非法数值回退默认（0 交由后端校验），回执带任务 ID | `apps/workbench/src/ui/workspace/MediaStorageView.tsx`、`repository.ts` | `MediaStorageView.test.tsx` |
+
 ## 尚未开始 / 仅部分完成（按方案顺序）
 
 > 更新于 2026-12-19：本节按当前 main 的实际状态重写（旧版仍列着已完成的 SQLite 迁移 / 同步契约 / 转写分段等）。
 
-- WP-03：文档抽取/转码 UI 细节；真实录音设备验收（外部条件）。
+- WP-03：真实录音设备验收（外部条件）；媒体转码入口 UI 已补（#157）。
 - WP-04：本地 e5 语义嵌入权重校准（需真实模型权重；Go 端无 ONNX 运行时，现用确定性哈希投影；索引重建进度/取消面板已落）。
 - WP-06：金融专用 API 连接器（公开 RSS/Atom 与 X API 连接器已支持，金融取决于外部凭据）；真实 X API 联调（外部凭据）。
 - WP-07：真实 AI 端点联调上线、真实设备录音验收（外部条件）。
