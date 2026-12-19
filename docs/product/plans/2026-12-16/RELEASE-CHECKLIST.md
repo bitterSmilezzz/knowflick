@@ -1,6 +1,9 @@
 # 发布验收清单（WP-12）
 
-> 用途：发版前的自动化门禁、可选真实验收与回滚准备。**版本号/发布说明/正式发布流程尚未执行**；
+> 用途：发版前的自动化门禁、可选真实验收与回滚准备。
+> **进展（2026-12-19）**：Workbench 候选版 `0.9.0-rc4` 的版本号（`apps/workbench/package.json` 与
+> `package-lock.json`）、CHANGELOG 分节、正式发布说明 `docs/workbench_RELEASE_0.9.0-rc4.md`
+> 与工作流路径登记已就绪并通过发布守卫；打 tag（`workbench-v0.9.0-rc4`）与 Release 发布由其后的发布流程执行。
 > 本清单只汇总已有自动证据与剩余人工/外部条件，不替代 `docs/MULTI_PLATFORM.md` 的发版流程。
 
 ## 1. 自动门禁（本地与 CI 均可复跑）
@@ -23,7 +26,7 @@
 - **真实设备录音**：Android 真机麦克风开始/暂停/继续/停止、长录音与 Sharesheet 分享、真实端点转写；macOS 真机 3h 会议录音。
 - **整机断电 / 文件系统损坏**：已有 SQLite 写入进程强杀（WAL + SIGKILL/`Process.Kill`）恢复注入、数据库文件损坏（截断/中间页清零/页头写垃圾）检出与备份恢复注入、双开、回滚探针与 SQLite `SQLITE_FULL`/备份 ENOSPC 注入；物理掉电与真实文件系统损坏仍需 VM 快照或可断电介质级验收。
 - **Beta 安装与手感**：macOS arm64 DMG 首次打开放行（[安装指南](../../../INSTALL_UNSIGNED.md)）、Android 真机安装包与升级路径冒烟。
-- **版本与发布**：`apps/workbench/package.json` 版本号、CHANGELOG、`docs/workbench_RELEASE_<版本>.md`、tag（`workbench-v*`）与 Release 附件/签名公证流程尚未执行；按 `docs/MULTI_PLATFORM.md` §提交与发布 办理。
+- **版本与发布**：`0.9.0-rc4` 候选的版本号、CHANGELOG、`docs/workbench_RELEASE_0.9.0-rc4.md` 与工作流发布说明路径已就绪并过守卫（`check_version_sync` / `check_changelog_entry` / `check_release_note_is_final --require-sections` / `check_release_matrix`）；tag（`workbench-v0.9.0-rc4`）与 Release 附件、签名/公证按 `docs/MULTI_PLATFORM.md` §提交与发布 执行，签名公证仍为未验项。
 
 ## 3. 回滚准备
 

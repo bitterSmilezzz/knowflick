@@ -109,6 +109,7 @@
 
 | WP-12 | 自动发布产物验收：`tools/package_workbench_go.sh --out .scratch/release-auto` 本地构建 macOS arm64 DMG（14 MB，ad-hoc 签名校验通过、`hdiutil verify` VALID，SHA-256 归档） | `tools/package_workbench_go.sh`（产物在 `.scratch/` 不入库） | 本地构建日志与 hdiutil verify |
 | WP-12 | 发布验收清单：汇总自动门禁、可选真实凭据/真机验收、整机断电限制与回滚准备，并链接审计/实现状态/PoC 证据 | `docs/product/plans/2026-12-16/RELEASE-CHECKLIST.md` | 文档守卫通过 |
+| WP-12（0.9.0-rc4 发布准备） | Workbench 候选版 `0.9.0-rc4`：`apps/workbench/package.json` 与 `package-lock.json` 两处版本号 → `0.9.0-rc4`；新增正式发布说明 `docs/workbench_RELEASE_0.9.0-rc4.md`（导言含未签名说明/校验方法/回滚三段，正文汇总四场景、公共底座、同步 v2 与 Android、界面与可访问性、已知限制）与 CHANGELOG 分节；`workbench.yml` 两处 paths 登记新说明；`check_doc_consistency` 新增「发布说明必须登记在 workbench.yml 两处 paths」守卫及自检（防改发布说明不触发门禁） | `apps/workbench/package.json`、`package-lock.json`、`CHANGELOG.md`、`docs/workbench_RELEASE_0.9.0-rc4.md`、`.github/workflows/workbench.yml`、`tools/check_doc_consistency.py`、`tools/test_check_doc_consistency.py` | `check_version_sync.py`、`check_changelog_entry.py`、`check_release_note_is_final.py --tag workbench-v0.9.0-rc4 --require-sections`、`check_release_matrix.py`、`unittest test_check_doc_consistency.py` |
 
 | WP-10（D-01 第二阶段） | Android 练习判分领域逻辑：单选/多选/判断自动判分 + 主观题参考作答与 0-1 自评（≥0.6 掌握），与桌面题库口径一致，JVM 测试 | `apps/android/domain/src/commonMain/kotlin/com/knowflick/app/domain/QuestionGrader.kt` | `apps/android/domain/src/jvmTest/kotlin/com/knowflick/app/domain/QuestionGraderTest.kt` |
 

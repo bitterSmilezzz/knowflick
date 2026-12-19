@@ -628,6 +628,36 @@ def check_evidence_assertions(problems: list[str]) -> None:
                 )
 
 
+def check_release_notes_trigger_coverage(problems: list[str]) -> None:
+    """每份发布说明都要登记在 workbench.yml 的 paths 里（push 与 pull_request 两处）。
+
+    为什么：workbench.yml 的 paths 是一份份列出发布说明的（`tools/workflow_paths.py` 只支持
+    字面路径），新发布说明很容易忘登记——那样改它不触发 workbench 门禁（版本号/发布检查全落空）。
+    2026-12-19 加 rc4 时人工补登记，同时补了这条守卫省得下次再靠记性。
+    """
+    workflow = ROOT / ".github/workflows/workbench.yml"
+    if not workflow.exists():
+        problems.append("找不到 .github/workflows/workbench.yml，无法核对发布说明的 CI 触发范围")
+        return
+    text = workflow.read_text(encoding="utf-8")
+    # TAG 清单（workbench_RELEASE_TAG_*.md）是一次性操作说明，不是「发布说明」，不在登记范围。
+    notes = sorted(
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "docs").glob("workbench_RELEASE_*.md")
+        if not p.name.startswith("workbench_RELEASE_TAG_")
+    )
+    if not notes:
+        problems.append("docs 下找不到任何 workbench_RELEASE_*.md——发布说明守卫失去了核对对象")
+        return
+    for event in ("push", "pull_request"):
+        patterns = _workflow_paths(text, event)
+        for note in notes:
+            if not any(_path_matches(note, pattern) for pattern in patterns):
+                problems.append(
+                    f"workbench.yml 的 {event} 路径未登记发布说明 {note}——改它不会触发 workbench 门禁"
+                )
+
+
 def check_ci_trigger_paths(problems: list[str]) -> None:
     """CI 的路径过滤要盖住**真正被 CI 依赖的东西**。
 
@@ -725,6 +755,7 @@ def main() -> int:
 
     check_gate_claims(problems)
     check_browser_smoke_coverage(problems)
+    check_release_notes_trigger_coverage(problems)
     check_evidence(problems)
     check_evidence_is_executed(problems)
     check_evidence_assertions(problems)
