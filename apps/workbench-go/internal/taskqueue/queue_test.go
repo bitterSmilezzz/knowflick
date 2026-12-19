@@ -486,3 +486,71 @@ func TestConcurrentClaimNoDuplicates(t *testing.T) {
 		}
 	}
 }
+
+func TestPauseKindBlocksClaimUntilResume(t *testing.T) {
+	ctx := context.Background()
+	clock := newFakeClock()
+	q, _ := newTestQueue(t, clock, Options{})
+	paused := mustEnqueue(t, q, JobInput{Kind: "feed.poll", Payload: "{}"})
+	other := mustEnqueue(t, q, JobInput{Kind: "capture.fetch", Payload: "{}"})
+
+	if err := q.Pause(ctx, "feed.poll"); err != nil {
+		t.Fatalf("pause: %v", err)
+	}
+	// 幂等：重复暂停不改变状态。
+	if err := q.Pause(ctx, "feed.poll"); err != nil {
+		t.Fatalf("pause again: %v", err)
+	}
+	if kinds, err := q.PausedKinds(ctx); err != nil || len(kinds) != 1 || kinds[0] != "feed.poll" {
+		t.Fatalf("paused kinds 不符：%v %v", kinds, err)
+	}
+
+	// 被暂停的类型不领；其他类型照常领。
+	claimed, err := q.Claim(ctx, "worker")
+	if err != nil || claimed == nil || claimed.ID != other.ID {
+		t.Fatalf("应先领到未暂停类型：%+v %v", claimed, err)
+	}
+	if next, err := q.Claim(ctx, "worker"); err != nil || next != nil {
+		t.Fatalf("被暂停类型的任务不该被领取：%+v %v", next, err)
+	}
+	if got, _ := q.Get(ctx, paused.ID); got == nil || got.State != StateQueued || got.Attempts != 0 {
+		t.Fatalf("暂停期间任务应保持 queued 且不计尝试：%+v", got)
+	}
+
+	// 恢复后能领到之前积压的任务；重复恢复返回 false。
+	if ok, err := q.Resume(ctx, "feed.poll"); err != nil || !ok {
+		t.Fatalf("resume 应返回 true：%v %v", ok, err)
+	}
+	if ok, err := q.Resume(ctx, "feed.poll"); err != nil || ok {
+		t.Fatalf("重复恢复不该发生变化：%v %v", ok, err)
+	}
+	inflight, err := q.Claim(ctx, "worker")
+	if err != nil || inflight == nil || inflight.ID != paused.ID {
+		t.Fatalf("恢复后应领到积压任务：%+v %v", inflight, err)
+	}
+
+	// 在途任务不受影响：暂停后仍可续租、完成。
+	if err := q.Pause(ctx, "feed.poll"); err != nil {
+		t.Fatalf("pause running kind: %v", err)
+	}
+	if err := q.Heartbeat(ctx, inflight.ID, "worker", 0); err != nil {
+		t.Fatalf("暂停后在途任务仍应可续租：%v", err)
+	}
+	if err := q.Complete(ctx, inflight.ID, "worker"); err != nil {
+		t.Fatalf("暂停后在途任务仍应可完成：%v", err)
+	}
+	if got, _ := q.Get(ctx, inflight.ID); got == nil || got.State != StateSucceeded {
+		t.Fatalf("在途任务完成后状态不对：%+v", got)
+	}
+
+	// 暂停期间新入队的同类也不得被领；再来一次暂停/恢复。
+	mustEnqueue(t, q, JobInput{Kind: "feed.poll", Payload: "{}"})
+	if next, err := q.Claim(ctx, "worker"); err != nil || next != nil {
+		t.Fatalf("暂停期间新任务不该被领取：%+v %v", next, err)
+	}
+	// 其他类型不受影响。
+	other2 := mustEnqueue(t, q, JobInput{Kind: "feed.digest", Payload: "{}"})
+	if claimed2, err := q.Claim(ctx, "worker"); err != nil || claimed2 == nil || claimed2.ID != other2.ID {
+		t.Fatalf("其他类型应照常被领：%+v %v", claimed2, err)
+	}
+}

@@ -7,8 +7,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { inShell } from "../../shell/platform";
 import {
+  TASK_KINDS,
   TASK_STATE_LABELS,
   loadTaskQueueSummary,
+  pauseTaskType,
+  resumeTaskType,
   retryDeadTask,
   taskKindLabel,
   type TaskQueueSummaryInfo,
@@ -24,6 +27,7 @@ export function TaskQueuePanel({ dir }: Props) {
   const [summary, setSummary] = useState<TaskQueueSummaryInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
+  const [pausingKind, setPausingKind] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const desktop = inShell();
 
@@ -32,7 +36,6 @@ export function TaskQueuePanel({ dir }: Props) {
     setLoading(true);
     try {
       setSummary(await loadTaskQueueSummary(dir));
-      setMessage("");
     } catch (error) {
       setMessage(`读取后台任务失败：${userError(error)}`);
     } finally {
@@ -41,6 +44,25 @@ export function TaskQueuePanel({ dir }: Props) {
   }, [desktop, dir]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const toggleKind = async (kind: string, paused: boolean) => {
+    if (pausingKind) return;
+    setPausingKind(kind);
+    try {
+      if (paused) {
+        await resumeTaskType(kind, dir);
+        setMessage(`${taskKindLabel(kind)}已恢复领取。`);
+      } else {
+        await pauseTaskType(kind, dir);
+        setMessage(`${taskKindLabel(kind)}已暂停领取；正在跑的任务照常完成。`);
+      }
+      await load();
+    } catch (error) {
+      setMessage(`${paused ? "恢复" : "暂停"}失败：${userError(error)}`);
+    } finally {
+      setPausingKind(null);
+    }
+  };
 
   const retry = async (id: string) => {
     if (retrying) return;
@@ -70,7 +92,7 @@ export function TaskQueuePanel({ dir }: Props) {
         ) : (
           <>
             <div className="ws-asr-actions">
-              <button type="button" className="ws-bordered" data-action="refresh-task-queue" disabled={loading} onClick={() => void load()}>
+              <button type="button" className="ws-bordered" data-action="refresh-task-queue" disabled={loading} onClick={() => { setMessage(""); void load(); }}>
                 <BusyLabel busy={loading} idle="刷新任务状态" busyText="读取中…" />
               </button>
             </div>
@@ -78,6 +100,28 @@ export function TaskQueuePanel({ dir }: Props) {
               <div className="ws-hint" data-task-counts style={{ margin: 0 }}>
                 {TASK_STATE_LABELS.map(([state, label]) => `${label} ${summary.counts[state] ?? 0}`).join(" · ")}
               </div>
+            ) : null}
+            {summary ? (
+              <ul className="ws-hint" aria-label="按类型暂停后台任务" style={{ margin: 0, paddingInlineStart: 18 }}>
+                {TASK_KINDS.map((kind) => {
+                  const paused = (summary.paused ?? []).includes(kind);
+                  return (
+                    <li key={kind} data-task-kind={kind} data-paused={paused ? "1" : "0"}>
+                      {taskKindLabel(kind)}：{paused ? "已暂停领取" : "正常领取"}
+                      {" "}
+                      <button
+                        type="button"
+                        className="ws-bordered"
+                        data-action={paused ? "resume-task-kind" : "pause-task-kind"}
+                        disabled={pausingKind !== null}
+                        onClick={() => void toggleKind(kind, paused)}
+                      >
+                        {pausingKind === kind ? "处理中…" : paused ? "恢复" : "暂停"}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : null}
             {summary && summary.failures.length === 0 ? (
               <p className="ws-hint" style={{ margin: 0 }}>没有失败的后台任务。</p>
