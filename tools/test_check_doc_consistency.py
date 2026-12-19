@@ -119,6 +119,52 @@ class EvidenceRegistrationTest(unittest.TestCase):
         )
 
 
+class ReleaseNotesTriggerCoverageTest(unittest.TestCase):
+    """发布说明必须登记在 workbench.yml 的 push / pull_request paths 里。
+
+    漏登记的后果不是报错，而是「改发布说明不触发 workbench 门禁」——版本号/CHANGELOG 检查
+    静默不跑，看着绿。用合成临时仓库双向验证：少一处就报，两处都在才通过。
+    """
+
+    NOTES = ["workbench_RELEASE_0.9.0-rc1.md", "workbench_RELEASE_0.9.0-rc4.md"]
+
+    def _problems(self, workflow_text: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs").mkdir(parents=True)
+            for note in self.NOTES:
+                (root / "docs" / note).write_text("# notes\n", encoding="utf-8")
+            wf = root / ".github/workflows/workbench.yml"
+            wf.parent.mkdir(parents=True)
+            wf.write_text(workflow_text, encoding="utf-8")
+            problems: list[str] = []
+            with patch.object(checker, "ROOT", root):
+                checker.check_release_notes_trigger_coverage(problems)
+            return problems
+
+    @staticmethod
+    def _workflow(push: list[str], pr: list[str]) -> str:
+        def block(entries: list[str]) -> str:
+            return "    paths:\n" + "".join(f"      - 'docs/{name}'\n" for name in entries)
+
+        return "on:\n  push:\n" + block(push) + "  pull_request:\n" + block(pr)
+
+    def test_missing_entry_in_either_event_is_reported(self):
+        missing_pr = self._workflow(self.NOTES, [self.NOTES[0]])
+        problems = self._problems(missing_pr)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("pull_request", problems[0])
+        self.assertIn(self.NOTES[1], problems[0])
+
+        missing_push = self._workflow([self.NOTES[0]], self.NOTES)
+        problems = self._problems(missing_push)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("push", problems[0])
+
+    def test_both_events_covered_passes(self):
+        self.assertEqual(self._problems(self._workflow(self.NOTES, self.NOTES)), [])
+
+
 class StepWordsTest(unittest.TestCase):
     """步数解析必须能覆盖文档里声明的进度。
 
