@@ -65,7 +65,7 @@ jobs:
           # 与本地全历史构建（1814）不一致（2026-12-15 实测 CI 包 CFBundleVersion=1）。
           fetch-depth: 0
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
