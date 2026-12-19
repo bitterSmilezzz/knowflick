@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.knowflick.app.RecordingController
+import com.knowflick.app.RecordingService
 import com.knowflick.app.ui.common.PlatformBackHandler
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -95,7 +96,10 @@ fun RecordingScreen(
 
     PlatformBackHandler { onExit() }
     DisposableEffect(Unit) {
-        onDispose { controller.cancel() }
+        onDispose {
+            controller.cancel()
+            RecordingService.stop(context)
+        }
     }
     LaunchedEffect(recording, paused) {
         while (recording && !paused) {
@@ -112,12 +116,15 @@ fun RecordingScreen(
                 elapsedMs = 0L
                 error = null
                 notice = null
+                // 提升为前台服务：切后台/锁屏时（3 小时长录音）不被系统冻结。
+                RecordingService.start(context)
             },
             onFailure = { error = it.message ?: "无法开始录音" },
         )
     }
 
     fun stopRecording() {
+        RecordingService.stop(context)
         controller.stop().fold(
             onSuccess = { saved ->
                 recording = false
@@ -139,6 +146,7 @@ fun RecordingScreen(
 
     fun leave() {
         controller.cancel()
+        RecordingService.stop(context)
         onExit()
     }
 
