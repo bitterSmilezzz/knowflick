@@ -37,3 +37,37 @@ func (s *PreviewService) RetryTask(ctx context.Context, generation int, id strin
 	}
 	return s.current.RetryTask(ctx, id)
 }
+
+// PauseTaskKind 暂停某类后台任务的领取（在途任务照常跑完，队列里该类任务等恢复后再领）。
+func (s *PreviewService) PauseTaskKind(ctx context.Context, generation int, kind string) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return errors.New("当前是只读模式，不能暂停任务")
+	}
+	kind = strings.TrimSpace(kind)
+	if kind == "" {
+		return errors.New("缺少任务类型")
+	}
+	return s.current.PauseTaskKind(ctx, kind)
+}
+
+// ResumeTaskKind 恢复某类后台任务的领取；返回是否真的发生了变化。
+func (s *PreviewService) ResumeTaskKind(ctx context.Context, generation int, kind string) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return false, errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return false, errors.New("当前是只读模式，不能恢复任务")
+	}
+	kind = strings.TrimSpace(kind)
+	if kind == "" {
+		return false, errors.New("缺少任务类型")
+	}
+	return s.current.ResumeTaskKind(ctx, kind)
+}

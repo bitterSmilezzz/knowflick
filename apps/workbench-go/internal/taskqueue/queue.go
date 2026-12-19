@@ -139,6 +139,10 @@ CREATE INDEX IF NOT EXISTS idx_jobs_runnable ON jobs(state, next_run_at, priorit
 CREATE INDEX IF NOT EXISTS idx_jobs_kind ON jobs(kind, state);
 CREATE INDEX IF NOT EXISTS idx_jobs_lease ON jobs(state, lease_until);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency ON jobs(idempotency_key) WHERE idempotency_key <> '';
+CREATE TABLE IF NOT EXISTS job_pauses (
+    kind      TEXT PRIMARY KEY,
+    paused_at INTEGER NOT NULL
+);
 `
 
 func EnsureSchema(ctx context.Context, db *sql.DB) error {
@@ -262,6 +266,54 @@ func (q *Queue) enqueue(ctx context.Context, ex sqlExecutor, in JobInput) (Job, 
 	return job, true, nil
 }
 
+// Pause 暂停一个任务类型的领取：已在队列里的该类任务保持 queued 不动，
+// 恢复前不会被 Claim 领走；其他类型照常运行。幂等。
+func (q *Queue) Pause(ctx context.Context, kind string) error {
+	kind = strings.TrimSpace(kind)
+	if kind == "" {
+		return errors.New("暂停任务需要任务类型")
+	}
+	_, err := q.db.ExecContext(ctx,
+		`INSERT INTO job_pauses (kind, paused_at) VALUES (?, ?) ON CONFLICT(kind) DO NOTHING`,
+		kind, q.nowMillis())
+	return err
+}
+
+// Resume 恢复一个被暂停的任务类型；返回是否真的从暂停态恢复。
+func (q *Queue) Resume(ctx context.Context, kind string) (bool, error) {
+	kind = strings.TrimSpace(kind)
+	if kind == "" {
+		return false, errors.New("恢复任务需要任务类型")
+	}
+	res, err := q.db.ExecContext(ctx, `DELETE FROM job_pauses WHERE kind = ?`, kind)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// PausedKinds 列出当前被暂停的任务类型（按类型名排序）。
+func (q *Queue) PausedKinds(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, `SELECT kind FROM job_pauses ORDER BY kind`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]string, 0)
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		out = append(out, kind)
+	}
+	return out, rows.Err()
+}
+
 // Claim 领取一个到期的 queued 任务并标为 running（attempts+1）。
 // 领取前会回收租约过期的 running 任务：未达上限的重新排队，达上限的记 dead。
 // 没有可运行任务时返回 (nil, nil)。
@@ -280,6 +332,7 @@ func (q *Queue) Claim(ctx context.Context, workerID string) (*Job, error) {
 			SELECT 1 FROM jobs WHERE state = 'running' AND lease_until <= ?
 			UNION ALL
 			SELECT 1 FROM jobs WHERE state = 'queued' AND next_run_at <= ?
+			  AND kind NOT IN (SELECT kind FROM job_pauses)
 		)`, now, now).Scan(&hasWork); err != nil {
 		return nil, err
 	}
@@ -310,6 +363,7 @@ func (q *Queue) Claim(ctx context.Context, workerID string) (*Job, error) {
 		 WHERE id = (
 		     SELECT id FROM jobs
 		     WHERE state = 'queued' AND next_run_at <= ?
+		       AND kind NOT IN (SELECT kind FROM job_pauses)
 		     ORDER BY priority DESC, next_run_at ASC, created_at ASC, id ASC
 		     LIMIT 1
 		 )

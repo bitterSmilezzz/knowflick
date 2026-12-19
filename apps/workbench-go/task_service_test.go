@@ -94,3 +94,37 @@ func TestTaskQueueSummaryRejectsReadOnly(t *testing.T) {
 		t.Fatalf("只读库应拒绝重试：%v %v", ok, err)
 	}
 }
+
+func TestTaskQueuePauseKindViaService(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "knowflick.db")
+	lib, err := library.Create(ctx, path)
+	if err != nil {
+		t.Fatalf("建库失败：%v", err)
+	}
+	defer func() { _ = lib.Close() }()
+	svc := &PreviewService{current: lib, generation: 3, writable: true}
+	if err := svc.PauseTaskKind(ctx, 3, "feed.poll"); err != nil {
+		t.Fatalf("暂停失败：%v", err)
+	}
+	summary, err := svc.TaskQueueSummary(ctx, 3)
+	if err != nil {
+		t.Fatalf("读诊断失败：%v", err)
+	}
+	if len(summary.Paused) != 1 || summary.Paused[0] != "feed.poll" {
+		t.Fatalf("暂停列表不符：%+v", summary.Paused)
+	}
+	if err := svc.PauseTaskKind(ctx, 3, " "); err == nil {
+		t.Fatal("空类型应拒绝")
+	}
+	if ok, err := svc.ResumeTaskKind(ctx, 3, "feed.poll"); err != nil || !ok {
+		t.Fatalf("恢复失败：%v %v", ok, err)
+	}
+	if ok, err := svc.ResumeTaskKind(ctx, 3, "feed.poll"); err != nil || ok {
+		t.Fatalf("重复恢复不该有变化：%v %v", ok, err)
+	}
+	summary, _ = svc.TaskQueueSummary(ctx, 3)
+	if len(summary.Paused) != 0 {
+		t.Fatalf("恢复后暂停列表应为空：%+v", summary.Paused)
+	}
+}

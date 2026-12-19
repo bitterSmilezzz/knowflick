@@ -184,6 +184,10 @@ try {
     '!document.querySelector(\'[data-panel="task-queue"] [data-task-counts]\')',
     "浏览器模式不展示后台任务计数"
   );
+  await check(
+    '!document.querySelector(\'[data-panel="task-queue"] [data-task-kind]\')',
+    "浏览器模式不展示按类型暂停控件"
+  );
 
   // MCP 面板
   await check('!!document.querySelector(\'[data-group="mcp"]\')', "MCP 授权面板渲染");

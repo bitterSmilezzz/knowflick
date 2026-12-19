@@ -1009,6 +1009,7 @@ export interface TaskQueueJobInfo {
 export interface TaskQueueSummaryInfo {
   counts: Record<string, number>;
   failures: TaskQueueJobInfo[];
+  paused: string[];
 }
 
 /** 任务队列诊断视图：各状态计数 + 失败（dead）任务清单。 */
@@ -1019,6 +1020,16 @@ export function taskQueueSummary(dir?: string): Promise<TaskQueueSummaryInfo> {
 /** 重新排队一条失败到上限的任务；返回是否真的发生了变化。 */
 export function retryTask(id: string, dir?: string): Promise<boolean> {
   return invoke("task_retry", { dir: dir ?? null, id });
+}
+
+/** 暂停某类后台任务的领取（在跑的任务照常完成；队列里该类任务等恢复后再领）。 */
+export function pauseTaskKind(kind: string, dir?: string): Promise<void> {
+  return invoke("task_pause_kind", { dir: dir ?? null, kind });
+}
+
+/** 恢复某类后台任务的领取；返回是否真的发生了变化。 */
+export function resumeTaskKind(kind: string, dir?: string): Promise<boolean> {
+  return invoke("task_resume_kind", { dir: dir ?? null, kind });
 }
 
 export function dbListUnembeddedCardIds(limit?: number, dir?: string): Promise<string[]> {
