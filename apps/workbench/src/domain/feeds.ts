@@ -78,3 +78,30 @@ export function buildFeedFiltersJson(includeRaw: string, excludeRaw: string): st
   if (exclude.length > 0) value.exclude = exclude;
   return JSON.stringify(value);
 }
+
+export function parseFeedFiltersJson(filtersJson: string): { include: string; exclude: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(filtersJson || "{}");
+  } catch {
+    return { include: "", exclude: "" };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { include: "", exclude: "" };
+  const record = raw as Record<string, unknown>;
+  const keywords = (value: unknown): string[] => {
+    if (!Array.isArray(value)) return [];
+    return parseKeywordList(value.filter((item): item is string => typeof item === "string").join(","));
+  };
+  return {
+    include: keywords(record.include).join(", "),
+    exclude: keywords(record.exclude).join(", "),
+  };
+}
+
+export function describeFeedFilters(filtersJson: string): string {
+  const { include, exclude } = parseFeedFiltersJson(filtersJson);
+  const parts: string[] = [];
+  if (include) parts.push(`包含 ${parseKeywordList(include).join("、")}`);
+  if (exclude) parts.push(`排除 ${parseKeywordList(exclude).join("、")}`);
+  return parts.length > 0 ? parts.join("；") : "不过滤";
+}
