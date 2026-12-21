@@ -118,7 +118,7 @@ KnowFlick 定期或按用户操作读取来源的新内容与新版本；来源�
 
 - 官方仓库列有块级引用、双向链接、Markdown 所见即所得、网页剪藏、PDF 批注链接、数据库、闪卡、OCR、API 和扩展市场。[官方 README](https://github.com/siyuan-note/siyuan/blob/master/README.md)
 - 本地功能和第三方存储服务分开；官方定价页列出第三方 S3、WebDAV 同步与备份接口，且标明额外条件及兼容限制，不能将其简单描述成「所有 WebDAV 免费可用」。[官方功能边界](https://b3log.org/siyuan/pricing.html)
-- **采用模式**：笔记、引用与学习卡相互关联；给用户带附件的开放导出。KnowFlick 的功能与授权策略由自身 MIT 项目定位决定，不能推定其他项目同为 MIT 或可直接复制实现。
+- **采用模式**：笔记、引用与学习卡相互关联；给用户带附件的开放导出。KnowFlick 的功能与授权策略由自身 MITNC-1.0 项目定位决定，不能推定其他项目同为同一许可或可直接复制实现。
 
 ### 4.11 Readwise Reader：把来源、阅读、提炼分成阶段
 
