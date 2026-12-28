@@ -55,6 +55,7 @@ export function NavRow({ icon, label, current, count, onClick, action, disabled,
     <button
       className={action ? "ws-nav-action" : "ws-nav-row"}
       aria-current={current ? "page" : undefined}
+      title={label}
       disabled={disabled}
       onClick={onClick}
     >

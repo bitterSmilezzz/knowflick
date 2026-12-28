@@ -232,3 +232,16 @@ Windows 系统字体与 4px/8px 圆角**只需 CSS 令牌，无需重写**。
 - 焦点环使用 `--accent-text` 实色 `outline`（2px）叠加柔光，`@media (forced-colors: active)` 下回退为系统 `Highlight` 颜色，保证 Windows 高对比度模式可见。
 - 玻璃材质只用于顶栏与浮层（`--glass-bar-bg`、`--glass-floating-bg`），侧栏用不透明/微材质 `--sidebar-bg`；列表与正文保持实色纸面；`prefers-reduced-transparency: reduce` 与 `prefers-reduced-motion: reduce` 均保留全局降级。
 
+### 12.5 2026-12-26 精细优化轮（第二阶段）
+
+在 §12 底座之上修掉四类「代码里有、但守卫没覆盖」的细节问题，全部经 `verify_workbench.sh web` 与 taste/usability 冒烟复验：
+
+- **焦点环可见性（无障碍硬伤）**：原 `.ws button:focus-visible { outline: none; box-shadow: … }` 只用 `box-shadow` 承担焦点，而 `box-shadow` 在 Windows 高对比度（`forced-colors`）下会被系统丢弃，等于高对比度用户看不到焦点。现改为 `outline: 2px solid var(--accent-text)` 承担可见性、`box-shadow` 仅作柔光；`mail.css` 同一口径。无边框输入（笔迹色板、胶囊输入框、笔记标题）此前去掉 outline 后没有任何焦点提示，已分别补上外环 / 外壳柔光 / 强调色下划线。
+- **`.ws-panel` 补齐组件样式**：8 个场景页（会议、题库练习、备考计划、媒体存储、信息流、碎片收件箱、会议录音、收件箱碎片）共用 `.ws-panel`，但样式表里此前**没有任何该类规则**——标题吃浏览器默认 `h3`（17.55px/700），按钮是无背景无边框的裸按钮。现统一为白底卡片（`--surface` + 1px `--line` + `--radius-panel` + `--shadow-card`），标题 17px/600，说明段落降级 `--muted`，裸按钮补次级按钮样式，错误/状态条靠底色与左竖条区分。
+- **写死颜色归一**：`#f2b8b5`（深色错误色，2 处）、`#d32f2f`（评分「再来」）、`#d33`（录音红点）改为 `--danger` 令牌；搜索高亮从黄底白字（深色下对比度不足）改为强调色淡染 + 继承文字色。
+- **侧栏折叠箭头**：CSS 实心三角改为线性 chevron（1.5px 线宽，旋转 -45°/45°），与 Lucide 线性图标体系统一。
+
+### 12.6 2026-12-26 场景页样板改造与多风格切换暂缓说明
+
+- **样板页改造（会议 `MeetingPanel`）**：从「一屏平铺 7 个输入框 + 5 个同权重按钮、0 个主按钮」改为**三阶段流程**（录音与转写 → 生成与导出 → 选区 AI），每步带序号、说明和一个主按钮，低频参数收进折叠区。新增 `.ws-flow` / `.ws-step` / `.ws-field-label` 结构类，同时补齐 `.ws-row` 容器规则（此前从未定义，导致 input 默认 inline 挤成一行），后续其余场景页可复用这套结构逐步迁移。
+- **多风格切换暂缓**：为控制 CSS 与维护复杂度，当前阶段保留 Clear Ground 单一默认风格，「专注 / 工作台 / 杂志」三套切换与独立布局差异暂缓，待核心界面完成收口与局部重构后再评估。
