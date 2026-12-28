@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import { normalizePaperTheme, personalizationEnabled, setPersonalization, type SettingsFile, type AiSettings } from "../../domain/settings";
-import { AI_PROVIDER_PRESETS, findPresetById } from "../../domain/aiPresets";
 import { probeConnection } from "../../domain/aiChat";
 import { OFFICIAL_PLUGINS, PERMISSION_DESCRIPTIONS } from "../../domain/pluginRegistry";
 import { pluginEnabledIn, readPluginSettings, togglePluginIn, writePluginSettings } from "../../domain/pluginSettings";
@@ -21,16 +20,16 @@ import { TaskQueuePanel } from "./TaskQueuePanel";
 import { readSyncPassphrase, readWebdavCredential, syncRepushAll, writeSyncPassphrase, type RawMaterial } from "../../shell/store";
 import { inShell } from "../../shell/platform";
 import type { KnowledgeCard } from "../../domain/card";
-import { SourceInsightPanel } from "./SourceInsightPanel";
+import { SettingsAppearanceSection } from "./SettingsAppearanceSection";
+import { SettingsAiSection } from "./SettingsAiSection";
+import { SettingsSyncSection } from "./SettingsSyncSection";
 import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
 import { importAndroidNotes, syncListConflicts, syncListDevices, syncListSnapshots, syncRestoreMergeSnapshot, syncResolveConflictWithBody, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
-import { DisplacedRevisionsPanel } from "./DisplacedRevisionsPanel";
 import { open } from "../../shell/bridge/dialog";
 import { readTextFile } from "../../shell/store";
 import { androidImportMessage } from "./androidImportMessage";
-import { conflictPair } from "./syncConflictSummary";
 import { userError } from "./userError";
 import { webdavBackupReceipt } from "./backupCollect";
 import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_V11_FORMAT_GAP } from "../../domain/systemBackup";
@@ -136,8 +135,6 @@ export function WorkspaceSettings({
       setSyncMessage("回退合并快照只在桌面工作台可用");
       return;
     }
-    const base = snapshotPath.split(/[/\\]/).pop() ?? snapshotPath;
-    if (!window.confirm(`用快照「${base}」覆盖本库备份里出现的笔记与素材？合并后新建的本地行不会删除；未出现在快照里的卡片等不会动。`)) return;
     setSyncSnapshotBusy(true);
     setSyncMessage("");
     try {
@@ -466,79 +463,12 @@ export function WorkspaceSettings({
           />
           <form id="ws-settings-form" className="ws-settings-form" onSubmit={(e) => void handleSubmit(e)}>
             {/* 第一组：外观 */}
-            <section data-group="appearance" className="ws-settings-card">
-              <div className="ws-settings-card-head">
-                <Icon name="star" size={15} />
-                <div>
-                  <h2>界面外观</h2>
-                  <p className="ws-hint">选择适合长时间阅读与整理的视觉模式</p>
-                </div>
-              </div>
-
-              <div className="ws-settings-row">
-                <div className="ws-settings-label">
-                  <strong>色彩主题</strong>
-                  <span>自适应系统深浅或固定一种模式</span>
-                </div>
-                <div className="ws-settings-control">
-                  <div className="ws-segmented-control" role="radiogroup" aria-label="界面外观选择">
-                    {(
-                      [
-                        ["SYSTEM", "跟随系统"],
-                        ["LIGHT", "浅色"],
-                        ["DARK", "深色"],
-                      ] as const
-                    ).map(([val, label]) => (
-                      <button
-                        key={val}
-                        type="button"
-                        role="radio"
-                        aria-checked={currentTheme === val}
-                        className={currentTheme === val ? "ws-seg-active" : ""}
-                        onClick={() => setDraftSettings((prev) => ({ ...prev, paperTheme: val }))}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  {/* Keep select in DOM for automation & accessibility */}
-                  <select
-                    className="ws-hidden-select"
-                    aria-label="主题外观"
-                    tabIndex={-1}
-                    value={currentTheme}
-                    onChange={(e) =>
-                      setDraftSettings((prev) => ({ ...prev, paperTheme: e.target.value }))
-                    }
-                  >
-                    <option value="SYSTEM">跟随系统</option>
-                    <option value="LIGHT">浅色</option>
-                    <option value="DARK">深色</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="ws-settings-row">
-                <div className="ws-settings-label">
-                  <strong>操作音效</strong>
-                  <span>复习评分时的轻提示音。与 Android 端共用同一个设置项</span>
-                </div>
-                <div className="ws-settings-control">
-                  <label className="ws-switch-label">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-label="操作音效"
-                      aria-checked={draftSettings.soundEffectsEnabled}
-                      className="ws-switch-input"
-                      checked={draftSettings.soundEffectsEnabled}
-                      onChange={(e) => setDraftSettings((prev) => ({ ...prev, soundEffectsEnabled: e.target.checked }))}
-                    />
-                    <span className="ws-switch-slider" />
-                  </label>
-                </div>
-              </div>
-            </section>
+            <SettingsAppearanceSection
+              currentTheme={currentTheme}
+              soundEffectsEnabled={draftSettings.soundEffectsEnabled}
+              onChangeTheme={(paperTheme) => setDraftSettings((prev) => ({ ...prev, paperTheme }))}
+              onToggleSoundEffects={(enabled) => setDraftSettings((prev) => ({ ...prev, soundEffectsEnabled: enabled }))}
+            />
 
             <section className="ws-settings-card" data-group="capture">
               <div className="ws-settings-card-head"><Icon name="edit" size={15} /><h2>快速记录</h2></div>
@@ -560,112 +490,19 @@ export function WorkspaceSettings({
             </section>
 
             {/* 第二组：AI 连接 */}
-            <section data-group="ai" className="ws-settings-card">
-              <SourceInsightPanel
-                materials={materials}
-                cards={cards}
-                enabled={personalizationOn}
-                onToggle={togglePersonalization}
-              />
-
-              <div className="ws-settings-card-head">
-                <Icon name="ask" size={15} />
-                <div>
-                  <h2>AI 模型连接</h2>
-                  <p className="ws-hint">用于素材提炼、知识问答与卡片标签建议</p>
-                </div>
-              </div>
-
-              <div className="ws-settings-body">
-                <label className="ws-field">
-                  <span>服务商预设</span>
-                  <select
-                    value={draftSettings.providerId || "deepseek"}
-                    onChange={(e) => {
-                      const pId = e.target.value;
-                      const preset = findPresetById(pId);
-                      if (preset && pId !== "custom") {
-                        setDraftSettings((prev) => ({
-                          ...prev,
-                          providerId: pId,
-                          baseURL: preset.baseURL,
-                          model: preset.defaultModel,
-                        }));
-                      } else {
-                        setDraftSettings((prev) => ({ ...prev, providerId: "custom" }));
-                      }
-                    }}
-                  >
-                    {AI_PROVIDER_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <div className="ws-field-grid">
-                  <label className="ws-field">
-                    <span>接口地址 (Base URL)</span>
-                    <input
-                      type="text"
-                      value={draftSettings.baseURL}
-                      onChange={(e) =>
-                        setDraftSettings((prev) => ({ ...prev, baseURL: e.target.value }))
-                      }
-                      placeholder="https://api.deepseek.com"
-                    />
-                  </label>
-
-                  <label className="ws-field">
-                    <span>模型名称</span>
-                    <input
-                      type="text"
-                      value={draftSettings.model}
-                      onChange={(e) =>
-                        setDraftSettings((prev) => ({ ...prev, model: e.target.value }))
-                      }
-                      placeholder="deepseek-chat"
-                    />
-                  </label>
-                </div>
-
-                <label className="ws-field">
-                  <span>API 密钥 (API Key)</span>
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={draftKey}
-                    onChange={(e) => setDraftKey(e.target.value)}
-                    placeholder="sk-..."
-                  />
-                </label>
-
-                <p className="ws-hint">
-                  密钥单独存放于本机数据目录；浏览器体验模式仅在当前会话生效。
-                </p>
-
-                <div className="ws-probe-row">
-                  <button
-                    className="ws-bordered"
-                    type="button"
-                    onClick={() => void handleProbe()}
-                    disabled={probeStatus === "testing"}
-                  >
-                    {probeStatus === "testing" ? "连接测试中…" : "测试连接"}
-                  </button>
-                  {probeStatus !== "idle" && probeMessage ? (
-                    <span
-                      className="ws-hint"
-                      role={probeStatus === "error" ? "alert" : "status"}
-                      data-probe-status={probeStatus}
-                    >
-                      {probeMessage}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </section>
+            <SettingsAiSection
+              materials={materials}
+              cards={cards}
+              personalizationOn={personalizationOn}
+              onTogglePersonalization={togglePersonalization}
+              draftSettings={draftSettings}
+              onPatchSettings={(patch) => setDraftSettings((prev) => ({ ...prev, ...patch }))}
+              draftKey={draftKey}
+              onDraftKeyChange={setDraftKey}
+              probeStatus={probeStatus}
+              probeMessage={probeMessage}
+              onProbe={() => void handleProbe()}
+            />
 
             {/* 第三组：官方插件矩阵 (PLUGIN_SPECIFICATION.md §4) */}
             <section data-group="modules" className="ws-settings-card">
@@ -924,162 +761,31 @@ export function WorkspaceSettings({
                 ) : null}
                 {/* 同步（P3-1/P3-4）：与上面的单向备份分开写清楚，两者的失败后果不同——
                     备份传错只是多一份文件，同步出错会改动本机数据。 */}
-                <section data-section="sync" aria-label="多端同步" style={{ display: "grid", gap: 8, marginTop: 16 }}>
-                  <h4 style={{ margin: 0 }}>多端同步</h4>
-                  <p className="ws-hint" style={{ margin: 0 }}>
-                    与上面的「上传备份」不是一回事：同步是双向的，会把远端的改动合到本机。
-                    开始编辑后才有同步身份；每次同步前会在库目录的 sync-snapshots 里留一份可回退的 .kfbackup。
-                    {syncPassphrase ? (
-                      <>
-                        已启用<b>通道加密</b>：分片以密文上行，服务端只见密文。
-                        口令丢失后远端密文无法解开——<b>本机库不受影响</b>，但换设备需要同一口令。
-                      </>
-                    ) : (
-                      <>
-                        目前是<b>明文同步</b>——分片不以密文上行。
-                        在下面设置同步口令即可开启加密。<b>注意</b>：远端已有的明文分片不会被自动改写
-                        （对象名按明文内容寻址，同名就跳过），所以它们是<b>边读边迁</b>：只读不改的内容仍是明文，
-                        改动过的实体会以新版本号上传为密文。要让远端已有的明文<b>一次全部</b>变成密文，用下面的
-                        「加密远端已有分片」：它把远端现有分片<b>就地加密、同名覆盖</b>，
-                        所以别的设备上传的、更早历史修订的分片都一并覆盖。
-                        同步目录里不属于同步分片的文件（例如备份包）原样不动。
-                      </>
-                    )}
-                  </p>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <input
-                      type="password"
-                      aria-label="同步加密口令"
-                      data-field="sync-passphrase"
-                      placeholder={syncPassphrase ? "已设置（留空表示不修改）" : "设置后即开启通道加密"}
-                      value={syncPassphraseDraft}
-                      onChange={(e) => setSyncPassphraseDraft(e.target.value)}
-                      style={{ flex: "1 1 200px", minWidth: 160 }}
-                    />
-                    <button
-                      type="button"
-                      data-action="sync-save-passphrase"
-                      disabled={!inShell() || webdavBusy}
-                      onClick={() => void saveSyncPassphrase()}
-                    >
-                      保存口令
-                    </button>
-                    {syncPassphrase ? (
-                      <button type="button" data-action="sync-clear-passphrase" disabled={!inShell() || webdavBusy} onClick={() => void clearSyncPassphrase()}>
-                        关闭通道加密
-                      </button>
-                    ) : null}
-                  </div>
-                  {/* 撤销设备的边界写在这里、不在设备列表里：没有设备列表时用户同样需要知道
-                      「撤销 = 停通道，不是收回数据」。藏进列表等于只在特定状态下才说真话。 */}
-                  <p className="ws-hint" style={{ margin: 0 }}>
-                    撤销设备只能停掉同步通道，撤不掉已经下载到那台机器上的内容。
-                  </p>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <button type="button" data-action="sync-run" disabled={!inShell() || !webdavReady || webdavBusy} onClick={() => void runSyncNow()}>
-                      立即同步
-                    </button>
-                    {/* 始终渲染：入口「有时出现有时消失」比「灰着但说明原因」更难理解。
-                        未设口令时禁用并给出下一步（与「立即同步」同一口径）。 */}
-                    <button
-                      type="button"
-                      data-action="sync-repush-all"
-                      disabled={!inShell() || !webdavReady || webdavBusy || !syncPassphrase}
-                      title={syncPassphrase ? "把远端已有的明文分片就地加密：跨设备、历史修订一次全覆盖；名字不合规的文件原样不碰" : "先设置同步口令才能加密——没有口令加不了密，加完也读不回来"}
-                      onClick={() => void resealRemote()}
-                    >
-                      加密远端已有分片
-                    </button>
-                    <button type="button" data-action="sync-refresh" disabled={!inShell() || !webdavReady} onClick={() => void refreshSyncState()}>
-                      刷新同步状态
-                    </button>
-                    <button type="button" data-action="import-android-notes" disabled={!inShell() || androidImportBusy} onClick={() => void importFromAndroid()}>
-                      {androidImportBusy ? "正在导入…" : "从安卓导入笔记"}
-                    </button>
-                    {syncMessage ? <span className="ws-hint" role="status">{syncMessage}</span> : null}
-                  </div>
-                  {syncConflicts.length > 0 ? (
-                    <div style={{ display: "grid", gap: 6 }}>
-                      <p className="ws-hint" style={{ margin: 0 }}>
-                        {syncConflicts.length} 条冲突待处理——两端都改过同一条内容，本机数据没有被覆盖。
-                      </p>
-                      {syncConflicts.map((item) => {
-                        // 两端内容并排给出来：只显示修订号的话，用户点的「保留本机」
-                        // 其实是盲选——他不知道另一边写了什么。
-                        const pair = conflictPair(item.localJson, item.remoteJson);
-                        return (
-                          <div key={item.id} style={{ display: "grid", gap: 4, padding: "6px 0", borderTop: "1px solid var(--ws-border, rgba(0,0,0,0.08))" }}>
-                            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                              <code>{item.entityKind}/{item.entityId}</code>
-                              <span className="ws-hint">本机 r{item.localRev} / 远端 r{item.remoteRev}</span>
-                              <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "keep_local")}>保留本机</button>
-                              <button type="button" disabled={!inShell()} onClick={() => void resolveSyncConflict(item.id, "keep_remote")}>采用远端</button>
-                            </div>
-                            <label className="ws-hint" style={{ display: "grid", gap: 4 }}>
-                              合并后的标题（留空则沿用本机标题）
-                              <input
-                                aria-label="合并后的标题"
-                                defaultValue=""
-                                onChange={(e) => { conflictTitles.current.set(item.id, e.target.value); }}
-                                disabled={!inShell()}
-                              />
-                            </label>
-                            <label className="ws-hint" style={{ display: "grid", gap: 4 }}>
-                              合并后的正文（把两端并成一份后粘进来，再点「已人工合并」）
-                              <textarea
-                                aria-label="合并后的正文"
-                                rows={3}
-                                defaultValue=""
-                                onChange={(e) => { conflictDrafts.current.set(item.id, e.target.value); }}
-                                disabled={!inShell()}
-                              />
-                            </label>
-                            <div>
-                              <button
-                                type="button"
-                                disabled={!inShell()}
-                                onClick={() => void resolveSyncConflict(item.id, "merged", conflictDrafts.current.get(item.id) ?? "", conflictTitles.current.get(item.id) ?? "")}
-                              >
-                                已人工合并
-                              </button>
-                            </div>
-                            <div data-conflict-side="local" style={{ display: "grid", gap: 2 }}>
-                              <span className="ws-hint">本机这一版{pair.local.title ? " · " + pair.local.title : ""}{pair.local.raw ? " · 原样保存，未解析" : ""}</span>
-                              <span className="ws-hint" style={{ wordBreak: "break-word" }}>{pair.local.body}</span>
-                            </div>
-                            <div data-conflict-side="remote" style={{ display: "grid", gap: 2 }}>
-                              <span className="ws-hint">远端那一版{pair.remote.title ? " · " + pair.remote.title : ""}{pair.remote.raw ? " · 原样保存，未解析" : ""}</span>
-                              <span className="ws-hint" style={{ wordBreak: "break-word" }}>{pair.remote.body}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                  {syncDevices.length > 0 ? (
-                    <div style={{ display: "grid", gap: 4 }}>
-                      {syncDevices.map((device) => (
-                        <div key={device.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                          <code>{device.id}</code>
-                          <span className="ws-hint">{device.revokedAt ? "已撤销" : "可同步"}</span>
-                          {device.revokedAt ? null : (
-                            <button type="button" disabled={!inShell()} onClick={() => void revokeSyncDevice(device.id)}>撤销</button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                  {inShell() ? <DisplacedRevisionsPanel key={dir} dir={dir} /> : null}
-                  {syncSnapshots.length > 0 ? (
-                    <div style={{ display: "grid", gap: 6 }}>
-                      <p className="ws-hint" style={{ margin: 0 }}>可回退的合并前快照 {syncSnapshots.length} 份（最新在前）。回退会强制覆盖快照里出现的笔记与素材，不是「跳过已有」的合并恢复。</p>
-                      <ul className="ws-mcp-grant-list">{syncSnapshots.map((p) => {
-                        const name = p.split(/[/\\]/).pop() ?? p;
-                        return <li key={p}><span><code>{name}</code></span><button type="button" className="ws-bordered" disabled={syncSnapshotBusy || !inShell()} onClick={() => void restoreMergeSnapshot(p)}>回退到此快照</button></li>;
-                      })}</ul>
-                    </div>
-                  ) : null}
-                </section>
+                <SettingsSyncSection
+                  dir={dir}
+                  webdavReady={webdavReady}
+                  webdavBusy={webdavBusy}
+                  syncPassphrase={syncPassphrase}
+                  syncPassphraseDraft={syncPassphraseDraft}
+                  onSyncPassphraseDraftChange={setSyncPassphraseDraft}
+                  onSaveSyncPassphrase={() => void saveSyncPassphrase()}
+                  onClearSyncPassphrase={() => void clearSyncPassphrase()}
+                  onRunSyncNow={() => void runSyncNow()}
+                  onResealRemote={() => void resealRemote()}
+                  onRefreshSyncState={() => void refreshSyncState()}
+                  androidImportBusy={androidImportBusy}
+                  onImportFromAndroid={() => void importFromAndroid()}
+                  syncMessage={syncMessage}
+                  syncConflicts={syncConflicts}
+                  conflictTitles={conflictTitles}
+                  conflictDrafts={conflictDrafts}
+                  onResolveSyncConflict={(id, resolution, body, title) => void resolveSyncConflict(id, resolution, body, title)}
+                  syncDevices={syncDevices}
+                  onRevokeSyncDevice={(deviceId) => void revokeSyncDevice(deviceId)}
+                  syncSnapshots={syncSnapshots}
+                  syncSnapshotBusy={syncSnapshotBusy}
+                  onRestoreMergeSnapshot={(p) => void restoreMergeSnapshot(p)}
+                />
                 <p className="ws-hint" style={{ margin: 0 }}>
                   Markdown 归档带 YAML Frontmatter，按分类与收件箱分目录，可直接在 Obsidian 打开；
                   `.kfbackup` 包含素材、卡片、设置、认知产物、笔记当前版本与知识库关系。桌面 v10 前置快照齐全时包含搜索历史，v11 还包含回收站；浏览器 v12 分支包含最近搜索历史，不含桌面项目、目标、画像、逐次复习、订阅、邮箱和回收站数据。搜索词、订阅名称及邮箱地址、用户名、服务器、文件夹和邮件标识可能含私人信息；带查询参数、片段或账号密码的订阅地址不会入包。邮箱密码和可能含服务器内容的错误文本不会迁移，恢复后需重新输入密码；已启用的订阅和邮箱自动同步可能联网。被排除的记录和素材缺口会写入回执。恢复会替换当前设置；同标识的不同素材、卡片及桌面产物会保留本地内容并报告冲突。{inShell() ? BACKUP_V11_FORMAT_GAP : BACKUP_BROWSER_FORMAT_GAP}，不能作为完整备份。新包最高采用桌面 v11 或浏览器 v12 格式，旧版工作台无法恢复。「备份到指定目录」生成带日期序号的文件与 SHA-256 校验文件（这是备份，不是双向同步）；
