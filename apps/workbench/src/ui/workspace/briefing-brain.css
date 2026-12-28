@@ -1,0 +1,485 @@
+/* ---------- briefing (BriefingView) ---------- */
+
+.ws-briefing-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.ws-briefing-tag {
+  display: inline-block;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--accent-text);
+  background: var(--selected);
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  margin-bottom: 6px;
+}
+
+.ws-briefing-head h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+
+.ws-briefing-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.ws-briefing-kpi-card {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ws-briefing-kpi-card .kpi-label {
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+
+.ws-briefing-kpi-card .kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.ws-briefing-kpi-card .kpi-sub {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.ws-briefing-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 32px;
+}
+
+.ws-briefing-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ws-briefing-card-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sunken);
+}
+
+.ws-briefing-card-header h2 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.ws-briefing-card-body {
+  padding: 6px 18px;
+}
+
+.ws-briefing-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-briefing-item:last-child {
+  border-bottom: 0;
+}
+
+.ws-briefing-item-info strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ws-briefing-item-info p {
+  margin: 3px 0 0;
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+
+/* ---------- brain (BrainAssistantDrawer) ---------- */
+
+.ws-brain-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  padding: 24px 24px 20px;
+}
+
+.ws-brain-wrapper {
+  width: 100%;
+  max-width: 740px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ws-brain-header {
+  margin-bottom: 16px;
+  flex: none;
+}
+
+.ws-brain-header h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.ws-brain-key-prompt {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--sunken);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--text-meta);
+}
+
+.ws-brain-key-prompt strong {
+  display: block;
+  color: var(--ink);
+}
+
+.ws-brain-key-prompt p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+.ws-brain-chat-history {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scrollbar-width: thin;
+}
+
+.ws-chat-row {
+  display: flex;
+  gap: 12px;
+  max-width: 90%;
+}
+
+.ws-chat-row.user {
+  margin-left: auto;
+  flex-direction: row-reverse;
+}
+
+.ws-chat-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  flex: none;
+}
+
+.ws-chat-row.user .ws-chat-avatar {
+  background: var(--primary);
+  color: var(--primary-ink);
+  border-color: var(--primary);
+}
+
+.ws-chat-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ws-chat-bubble {
+  padding: 12px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ws-chat-row.user .ws-chat-bubble {
+  background: var(--selected);
+  border-color: transparent;
+}
+
+.ws-chat-citations {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--text-meta);
+}
+
+.ws-cite-title {
+  color: var(--muted);
+}
+
+.ws-cite-chip {
+  height: 24px !important;
+  padding: 0 8px !important;
+  font-size: var(--text-meta) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--surface) !important;
+  color: var(--accent-text) !important;
+}
+
+.ws-cite-chip:hover {
+  background: var(--hover) !important;
+}
+
+.ws-chat-loading {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.ws-brain-suggestions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  margin-bottom: 8px;
+}
+
+.ws-suggestion-chip {
+  height: 26px !important;
+  padding: 0 10px !important;
+  font-size: var(--text-meta) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--sunken) !important;
+  color: var(--ink) !important;
+}
+
+.ws-suggestion-chip:hover {
+  background: var(--hover) !important;
+  border-color: var(--control) !important;
+}
+
+.ws-brain-input-box {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  flex: none;
+}
+
+.ws-brain-memory-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  cursor: pointer;
+}
+
+.ws-brain-memory-consent input {
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.ws-brain-memory-consent strong,
+.ws-brain-memory-consent small {
+  display: block;
+}
+
+.ws-brain-memory-consent strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ws-brain-memory-consent small {
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.ws-brain-input {
+  flex: 1;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.ws-brain-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ws-brain-send-btn {
+  height: 36px !important;
+  padding: 0 14px !important;
+}
+
+.ws-brain-send-btn kbd {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  opacity: 0.7;
+  margin-left: 4px;
+}
+
+/* ---------- refined settings cards & segmented controls ---------- */
+
+.ws-settings-header {
+  margin-bottom: 20px;
+}
+
+.ws-settings-header h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 650;
+}
+
+/* ---------- 记录方式：手写 / 语音 ---------- */
+
+.ws-capture-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 2px 8px;
+}
+.ws-capture-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--control-h);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+.ws-capture-mode:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--hover); color: var(--ink); }
+.ws-capture-mode:disabled { opacity: .5; cursor: not-allowed; }
+
+.ws-note-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 32%);
+}
+.ws-note-panel {
+  width: min(760px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: 0 18px 60px rgb(0 0 0 / 28%);
+  overflow: auto;
+}
+.ws-note-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ws-note-head strong { font-size: var(--text-body); font-weight: 600; }
+
+.ink-pad, .voice-recorder { display: flex; flex-direction: column; gap: 10px; }
+.ink-toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ink-group { display: inline-flex; align-items: center; gap: 4px; }
+.ink-swatch {
+  width: 22px; height: 22px; padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.ink-swatch[data-color="ink"] { background: var(--ink); }
+.ink-swatch[data-color="accent"] { background: var(--accent); }
+.ink-swatch[data-color="muted"] { background: var(--muted); }
+/* 选中态用「外圈 + 间隙」表达：outline 贴着深色笔身时看不出来。 */
+.ink-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}
+/* 色块本身是深色填充，outline 贴边看不见；焦点用「底色间隙 + 强调色外环」表达，
+   与选中态同一手法但环更细，避免与选中态混淆。 */
+.ink-swatch:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+.ink-width {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--radius-control);
+  background: var(--surface); cursor: pointer;
+}
+.ink-width[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); }
+.ink-width i { display: block; border-radius: 50%; background: var(--ink); }
+.ink-canvas {
+  width: 100%;
+  height: 360px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  touch-action: none;
+  cursor: crosshair;
+}
+.ink-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ink-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ink-actions > button { display: inline-flex; align-items: center; gap: 6px; }
+
+.voice-status { display: flex; align-items: center; gap: 8px; }
+.voice-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.voice-status[data-state="recording"] .voice-dot { background: var(--danger); animation: voice-pulse 1s ease-in-out infinite; }
+.voice-status[data-state="ready"] .voice-dot { background: var(--accent); }
+@keyframes voice-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .voice-status[data-state="recording"] .voice-dot { animation: none; } }
+.voice-audio { width: 100%; }
+.voice-error { color: var(--ink); }
+
+/* 「去桌面端」的入口：被告知要去，却没地方去，是断链。 */
+.ws-desktop-only {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.ws-desktop-only .ws-bordered { width: auto; }
+

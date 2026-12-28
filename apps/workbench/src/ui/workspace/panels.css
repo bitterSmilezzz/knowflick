@@ -1,0 +1,396 @@
+/* ==========================================================================
+   Clear Ground（2026-12-25 视觉层覆盖，规格 §12）
+   放在文件末尾、窄窗媒体查询之外：只调整视觉材质与几何，不改各页面网格结构。
+   ========================================================================== */
+
+body {
+  line-height: 1.75;
+}
+
+/* 焦点环：浅色/深色均使用压深后的强调色外环，forced-colors 下用系统 Highlight。 */
+.ws :focus-visible,
+.ws-capsule-backdrop :focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .ws :focus-visible {
+    outline-color: Highlight !important;
+    box-shadow: none !important;
+  }
+}
+
+/* 顶栏：44px 功能层，轻玻璃底。主窗口使用原生标题栏（交通灯在原生栏内，不在 WebView 内），
+   因此这里不预留 84px 交通灯偏移——否则原生窗口下左上角会空出一大块（见 main_window.go）。 */
+.ws-header {
+  background: var(--glass-bar-bg);
+}
+
+/* 侧栏：独立浅灰材质，与纯白列表/阅读纸面形成「工具层 / 内容层」分层 */
+.ws-nav {
+  background: var(--sidebar-bg);
+  padding: 10px 10px 10px;
+}
+.ws .ws-nav-row,
+.ws .ws-nav-action {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  height: 32px;
+  min-height: 32px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--duration-fast) linear, color var(--duration-fast) linear;
+}
+.ws .ws-nav-row:hover,
+.ws .ws-nav-action:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ws .ws-nav-row svg,
+.ws .ws-nav-action svg {
+  color: var(--muted);
+}
+.ws .ws-nav-row[aria-current="page"] {
+  background: var(--selected);
+  color: var(--ink);
+  font-weight: 600;
+}
+.ws .ws-nav-row[aria-current="page"] svg {
+  color: var(--accent-text);
+}
+/* 窗口失焦时侧栏选中态降饱和，提示键盘焦点已离开（Apple HIG） */
+.ws-nav:not(:focus-within) .ws-nav-row[aria-current="page"] {
+  background: var(--sunken);
+}
+.ws .ws-group-label {
+  color: var(--tertiary);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  margin: 14px 10px 5px;
+}
+summary.ws-group-label {
+  color: var(--tertiary);
+  font-size: var(--text-meta);
+}
+.ws-nav-summary {
+  color: var(--muted);
+}
+.ws-nav-row .ws-count {
+  color: var(--tertiary);
+}
+
+/* 中栏列表：圆角行 + 内缩选中块（替代通栏灰条 + 硬底边） */
+.ws-entries {
+  padding: 6px 8px 80px;
+}
+.ws-entry { scroll-margin-top: 8px; }
+.ws button.ws-entry {
+  border-bottom: 0;
+  border-radius: var(--radius-control);
+  padding: 10px 11px;
+  margin-bottom: 2px;
+  min-height: 60px;
+  transition: background-color var(--duration-fast) linear;
+}
+.ws-entry:hover:not(:disabled) {
+  background: var(--hover);
+}
+.ws-entry[aria-selected="true"] {
+  background: var(--selected);
+}
+.ws-entry[aria-selected="true"]:hover:not(:disabled) {
+  background: var(--selected-hover);
+}
+.ws-entry-title {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: -0.1px;
+}
+.ws-entry[aria-selected="true"] .ws-entry-title {
+  font-weight: 600;
+}
+.ws-entry-top time {
+  color: var(--tertiary);
+}
+.ws-search {
+  background: var(--sunken);
+  border-color: transparent;
+}
+.ws-search:focus-within {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-focus);
+}
+
+/* 阅读与页面画布：浅灰画布上承载白色纸面感（笔记详情与主要文档面） */
+.ws-reader {
+  background: var(--bg);
+}
+.ws-reader-inner {
+  max-width: 700px;
+}
+.ws-reader h1 {
+  font-size: 24px;
+  line-height: 1.32;
+  letter-spacing: -0.4px;
+  font-weight: 600;
+}
+/* 正文默认行距在阅读容器内放宽到 1.75，代码/表格等组件自身行高不受影响 */
+.ws-reader p {
+  line-height: 1.75;
+}
+
+/* ==========================================================================
+   .ws-panel — 8 个场景页（会议 / 题库练习 / 备考计划 / 媒体存储 / 信息流 /
+   碎片收件箱 / 会议录音 / 收件箱碎片）共用的内容面板。
+   此前该类名没有任何样式：标题吃浏览器默认 h3（17.55px/700/上下 17.55px 外边距），
+   按钮是无背景无边框的裸按钮，页面因此显得粗糙且各页层级不一。
+   ========================================================================== */
+.ws-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+}
+/* 面板标题：统一 17px/600，不再吃浏览器默认 h3 */
+.ws-panel > :is(h2, h3) {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.2px;
+  color: var(--ink);
+}
+/* 面板内首个说明段落降级为次要文字，与标题拉开层级 */
+.ws-panel > :is(h2, h3) + p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+.ws-panel > p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--muted);
+}
+.ws-panel > ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  color: var(--muted);
+}
+/* 面板内裸按钮补齐次级按钮样式（此前完全无样式，与相邻有样式按钮不一致） */
+.ws-panel > button,
+.ws-panel .ws-row > button {
+  align-self: flex-start;
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-control);
+  font-weight: 500;
+  transition: background-color var(--duration-fast) linear, border-color var(--duration-fast) linear;
+}
+.ws-panel > button:hover:not(:disabled),
+.ws-panel .ws-row > button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+.ws-panel > button:disabled,
+.ws-panel .ws-row > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* 面板里的提示条与错误条：靠底色与左竖条区分，不只靠颜色 */
+.ws-panel > [role="alert"] {
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--danger);
+  color: var(--danger);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.ws-panel > [role="status"] {
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+
+/* ==========================================================================
+   .ws-row 与表单排布（2026-12-26 第二阶段）
+   背景：8 个场景页大量用 `<div className="ws-row">` 包一排 input / select / button，
+   但 CSS 里从来没有 `.ws-row` 容器规则——input 是 inline 元素，于是一整行横排挤在一起，
+   placeholder 被当标签用。这里补上 Clear Ground 默认表单排布（窄窗回落单列）。
+   ========================================================================== */
+.ws-panel .ws-row:not(.ws-fields-2) {
+  display: grid;
+  gap: 10px 14px;
+  align-items: end;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* label 包裹控件的写法（如 纪要模板 <select>）：让标签在上、控件在下 */
+.ws-panel .ws-row > label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--text-meta);
+  color: var(--muted);
+  min-width: 0;
+}
+.ws-panel .ws-row input[type="text"],
+.ws-panel .ws-row input:not([type]),
+.ws-panel .ws-row select {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.ws-panel .ws-row > span {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  align-self: center;
+}
+/* 行内的按钮不再由 grid 拉伸成整列宽 */
+.ws-panel .ws-row > button { justify-self: start; }
+
+/* ==========================================================================
+   阶段式流程容器（.ws-flow / .ws-step，2026-12-26 样板：会议页）
+   与「一屏平铺表单」的区别：按业务步骤分成有顺序的块，每块有步骤号、说明与主操作。
+   ========================================================================== */
+.ws-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 720px;
+}
+.ws-flow-head h2 {
+  margin: 0 0 4px;
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+.ws-flow-head p { margin: 0; }
+.ws-flow-status,
+.ws-flow-alert {
+  padding: 9px 12px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.ws-flow-status { background: var(--sunken); color: var(--muted); }
+.ws-flow-alert {
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--danger);
+  color: var(--danger);
+}
+
+.ws-step { gap: var(--space-3); }
+.ws-step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.ws-step-head h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ws-step-head p { margin: 0; }
+.ws-step-no {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.ws-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+.ws-field-label > span { font-weight: 500; }
+.ws-field-label input,
+.ws-field-label select,
+.ws-select {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.ws-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  resize: vertical;
+}
+.ws-select { width: auto; min-width: 120px; }
+
+.ws-step-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ws-step-actions .ws-bordered {
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-control);
+}
+.ws-step-actions .ws-bordered:hover:not(:disabled) { background: var(--hover); }
+.ws-step-side {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  align-self: end;
+  padding-bottom: 6px;
+}
+.ws-adv { padding: 2px 0; }
+.ws-adv summary { font-size: var(--text-meta); color: var(--muted); }
+.ws-adv .ws-row { margin-top: 10px; }
+.ws-fields-2 { display: grid; gap: 12px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) {
+  .ws-panel .ws-row:not(.ws-fields-2),
+  .ws-fields-2 { grid-template-columns: minmax(0, 1fr); }
+}

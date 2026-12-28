@@ -1,0 +1,400 @@
+/* ---------- 笔记工作面（R1，docs/NOTES_MODEL.md 界面契约） ---------- */
+
+.nv-root {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 0;
+  height: 100%;
+  min-height: 0;
+}
+.nv-root[data-notes-list="collapsed"],
+.ws[data-compact] .nv-root {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nv-root[data-notes-list="collapsed"] .nv-list,
+.ws[data-compact] .nv-root[data-notes-list="expanded"] .nv-editor {
+  display: none;
+}
+.nv-list {
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 10px;
+  gap: 8px;
+}
+.nv-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nv-list-head h1 { font-size: 16px; margin: 0; }
+.nv-trash-toggle {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  cursor: pointer;
+  padding: 2px 0;
+}
+.nv-trash-toggle[aria-pressed="true"] { color: var(--ink); }
+/* 回收站与「已归档」是同一排的两个视图开关：互相排斥，样式一致。 */
+.nv-view-toggles { display: flex; gap: 12px; align-self: flex-start; }
+.nv-archive-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  cursor: pointer;
+}
+.nv-archive-toggle[aria-pressed="true"] { color: var(--ink); }
+.nv-entry-archived { cursor: default; }
+/* 首屏只渲染一页；「加载更多」与「全部知识」列表同一样式。 */
+.nv-load-more { margin: 8px 0; padding: 6px 8px; background: none; border: 1px dashed var(--line); border-radius: var(--radius-sm); color: var(--muted); font-size: var(--text-meta); cursor: pointer; }
+/* 多选行与批量栏：与「全部知识」列表同一套视觉（左竖条 + 淡底，不只靠颜色）。 */
+.nv-entry-picked {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.nv-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  font-size: var(--text-meta);
+}
+.nv-batch-count { color: var(--ink); }
+/* 模板选择：放在「新建笔记」下面一行，说明文字小一号。 */
+.nv-template { display: flex; align-items: center; gap: 6px; font-size: var(--text-meta); margin: 4px 0 2px; }
+.nv-template select { font-size: var(--text-meta); }
+/* 反向链接：谁引用了当前这篇。一行小字链，点开跳到那篇。 */
+.nv-backlinks { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--text-meta); margin: 4px 0; }
+.nv-backlink { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }
+.nv-backlink:hover { color: var(--accent-text); }
+/* 编辑动作条：贴着正文上方，点一下给选区加/去 Markdown 标记。 */
+.nv-format-row { display: flex; gap: 4px; flex-wrap: wrap; margin: 2px 0 4px; }
+.nv-format { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }
+.nv-block-input { font-size: var(--text-meta); padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); min-width: 120px; }
+/* 批量替换预览：写库前先让用户过目，逐篇给出处数与第一处上下文。 */
+.nv-bulk-replace { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px; margin: 6px 0; font-size: var(--text-meta); background: var(--surface); }
+.nv-bulk-replace-head { margin: 0 0 6px; color: var(--ink); }
+.nv-bulk-replace-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+.nv-bulk-replace-title { color: var(--ink); font-weight: 600; margin-right: 6px; }
+.nv-bulk-replace-count { color: var(--muted); margin-right: 6px; }
+.nv-bulk-replace-snippet { color: var(--muted); }
+.nv-bulk-replace-actions { display: flex; gap: 6px; }
+/* 撤销替换：跟在通知文字后面，同一行里是个小链接按钮。 */
+.nv-undo-replace { font-size: var(--text-meta); margin-left: 8px; padding: 0 4px; border: none; background: none; color: var(--accent-text); cursor: pointer; text-decoration: underline; }
+/* 到期待办的就地动作：完成 / 推迟，跟在事项后面，小而不抢眼。 */
+.nv-due-action { font-size: var(--text-meta); margin-left: 6px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
+/* 引用体检的「忽略」：与「删除这条引用」并排但更轻——它不改正文，只是收起。 */
+.nv-audit-ignore { font-size: var(--text-meta); margin-left: 6px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--muted); cursor: pointer; }
+.nv-audit-ignored { margin-top: 6px; }
+/* 分类筛选：三个小标签，当前分类反色。数字在标签里，用户不用先点才知道有几条。 */
+.nv-audit-tabs { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+.nv-audit-tab { font-size: var(--text-meta); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
+.nv-audit-tab-on { background: var(--ink); color: var(--surface); }
+.nv-audit-tab:disabled { color: var(--muted); cursor: default; }
+/* 翻页：只在超过一页时出现，中间那行说明当前第几页、共几处。 */
+.nv-audit-pager { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.nv-audit-page { font-size: var(--text-meta); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
+.nv-audit-page:disabled { color: var(--muted); cursor: default; }
+.nv-audit-pageinfo { color: var(--muted); }
+/* 待验证清单：与引用体检并列的一条提醒，样式同族但不抢眼。 */
+.nv-verify { font-size: var(--text-meta); margin: 6px 0; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 8px; }
+.nv-verify summary { cursor: pointer; color: var(--ink); }
+.nv-verify-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.nv-verify-list li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.nv-verify-open { font-size: var(--text-meta); padding: 0 4px; border: none; background: none; color: var(--accent-text); cursor: pointer; }
+.nv-verify-text { color: var(--muted); }
+.nv-verify-done { font-size: var(--text-meta); padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
+.nv-verify-rest { margin: 6px 0 0; color: var(--muted); }
+.nv-format:hover { color: var(--accent-text); }
+/* 引用体检：折叠面板，标题一行说明有几处待复核，展开逐条看。 */
+.nv-audit { font-size: var(--text-meta); margin: 6px 0; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 8px; }
+.nv-audit summary { cursor: pointer; color: var(--ink); }
+.nv-audit-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.nv-audit-list li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.nv-audit-open { font-size: var(--text-meta); padding: 0 4px; border: none; background: none; color: var(--accent-text); cursor: pointer; }
+.nv-audit-target { color: var(--muted); }
+.nv-audit-remove { font-size: var(--text-meta); padding: 0 4px; border: none; background: none; color: var(--muted); cursor: pointer; text-decoration: underline; }
+.nv-audit-remove:hover { color: var(--danger); }
+/* 排序选择：与筛选并排，字号小一号。 */
+.nv-sort { display: flex; align-items: center; gap: 6px; font-size: var(--text-meta); margin: 4px 0 2px; }
+.nv-sort select { font-size: var(--text-meta); }
+/* 导入按钮用的文件选择器：藏在按钮后面，不占版面。 */
+.nv-import-input { display: none; }
+/* 标签筛选：与笔记本筛选同一行样式。 */
+.nv-tag-filter { font-size: var(--text-meta); margin: 4px 0 2px; }
+/* 到期提醒：逾期用危险色，今天用普通强调色；只在真有事时出现。 */
+.nv-due { font-size: var(--text-meta); margin: 2px 0 6px; }
+.nv-due-count { color: var(--ink); font-weight: 600; }
+.nv-due-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.nv-due-overdue { color: var(--danger); }
+.nv-due-today { color: var(--accent-text); }
+/* 到期待办汇总：与引用体检同一套折叠样式，位置在列表头。 */
+.nv-due-inbox { font-size: var(--text-meta); margin: 6px 0; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 8px; }
+.nv-due-inbox summary { cursor: pointer; color: var(--ink); }
+.nv-due-inbox-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.nv-due-open { font-size: var(--text-meta); padding: 0 4px; border: none; background: none; cursor: pointer; color: inherit; font-weight: 600; text-decoration: underline; }
+/* 正文里的表格：细边框、紧凑一点，别抢正文的读。 */
+.ws-md-table { border-collapse: collapse; margin: 6px 0; font-size: var(--text-sm); }
+.ws-md-table th, .ws-md-table td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+.ws-md-table th { background: var(--sunken); font-weight: 600; }
+
+/* 已忽略的到期提醒：与到期汇总同一套折叠样式，缩进一级。 */
+.nv-due-ignored { margin: 6px 0 0 12px; font-size: var(--text-meta); }
+.nv-due-ignored summary { cursor: pointer; color: var(--muted); }
+/* 整理标签：折叠在列表头，跟标签筛选并排，不抢版面。 */
+.nv-tag-admin { font-size: var(--text-meta); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 2px 8px; }
+.nv-tag-admin summary { cursor: pointer; color: var(--ink); }
+.nv-tag-admin-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
+.nv-tag-admin-row select, .nv-tag-admin-row input { font-size: var(--text-meta); }
+/* 到期待办里的日期输入：紧凑一点，跟按钮同一行。 */
+.nv-due-date { font-size: var(--text-meta); margin-left: 6px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); }
+/* 正文里的附件（B06）：三种附件分别呈现，别都当图片。 */
+/* 图片：限宽并保持比例——原图再大也不该把正文挤变形。 */
+.ws-md-image { max-width: 100%; height: auto; border-radius: var(--radius-sm); }
+/* 录音：原生播放器，紧凑一点，不抢正文的读。 */
+.ws-md-audio { display: block; max-width: 100%; margin: 6px 0; }
+/* 手写笔迹：SVG，坐标已归一化，宽度跟着容器走。 */
+.ws-md-ink { display: block; width: 100%; max-height: 320px; margin: 6px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ws-md-ink-stroke { stroke-linecap: round; stroke-linejoin: round; }
+.ws-md-ink-ink { stroke: var(--ink); }
+.ws-md-ink-accent { stroke: var(--accent); }
+.ws-md-ink-muted { stroke: var(--muted); }
+.ws-md-ink-empty { color: var(--muted); font-size: var(--text-meta); }
+
+/* 搜索命中片段：命中词用强调底色，一眼看出为什么这篇被搜到。 */
+.nv-snippet-hit { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--ink); border-radius: var(--radius-sm); padding: 0 2px; }
+/* 正文查找替换栏：贴着正文上方，不遮编辑器。 */
+.nv-find { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--text-meta); margin: 4px 0; }
+.nv-find-input { font-size: var(--text-meta); min-width: 96px; }
+.nv-find-count { color: var(--muted); min-width: 64px; }
+/* 字数与段落数：放在正文下面，写长文的人会看。 */
+.nv-count { color: var(--muted); font-size: var(--text-meta); margin: 2px 0 0; }
+/* 正文里的待办：复选框 + 文字；已完成的对勾淡出但仍可点回去。 */
+.ws-md-todo { list-style: none; }
+.ws-md-todo-label { display: inline-flex; align-items: flex-start; gap: 6px; cursor: pointer; }
+.ws-md-todo-label input { margin: 2px 0 0; }
+.ws-md-todo-done { color: var(--muted); text-decoration: line-through; }
+.nv-batch-notebook { flex: 1; min-width: 140px; font-size: var(--text-meta); }
+.nv-unarchive { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }
+.nv-pin-badge { font-size: var(--text-meta); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 4px; margin-right: 6px; color: var(--muted); }
+/* 已处于开启状态的图标按钮：颜色要能看出来，不能只靠 aria-pressed。 */
+.nv-is-active { color: var(--accent-text); }
+.nv-error { color: var(--danger); font-size: var(--text-meta); margin: 0; white-space: pre-wrap; }
+/* 成功回执：与错误区分开（复制/导出做成的事不该显示成红色告警）。 */
+.nv-notice { color: var(--muted); font-size: var(--text-meta); margin: 0; white-space: pre-wrap; }
+/* 修订历史：折叠面板，展开才读——不给每次进笔记都加一次 IPC。 */
+.nv-history { font-size: var(--text-meta); color: var(--muted); }
+.nv-history summary { cursor: pointer; }
+.nv-history-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.nv-history-list li { display: flex; align-items: center; gap: 8px; }
+.nv-history-open { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }
+.nv-history-open[aria-pressed="true"] { color: var(--accent-text); }
+.nv-history-meta { color: var(--muted); }
+.nv-history-preview { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.nv-history-body {
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  margin: 0;
+  width: 100%;
+  font-size: var(--text-meta);
+  color: var(--ink);
+}
+/* 笔记列表要占满左栏剩余高度并自己滚动。
+   之前它没有 flex: 1，于是作为 .nv-list 的 flex 子项被压到 30px；
+   条目里的标题/摘要带 overflow: hidden（自动最小尺寸归零）跟着塌成 0 高——
+   结果列表里只剩一条日期细缝，标题整批不可见。
+   条目本身也要禁止收缩：它们在可滚动的列里，应当按内容高度排布。 */
+.nv-entries {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nv-entry {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 3px;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+/* 列表行不是控件：退出 `.ws button` 的固定高度（否则整行被压成 30px，
+   标题与摘要跟着塌掉——笔记列表里只剩一条日期细缝）。与 `.ws button.ws-entry`
+   同构：选择器要多带一个类才能压过 `.ws button`。 */
+.ws button.nv-entry {
+  height: auto;
+  /* `.ws button` 是横向 flex 控件（align-items/justify-content: center）。
+     笔记条目是**纵向**列表行：沿用 center 会让标题在水平方向居中——
+     加上 nowrap 子项不肯收缩，标题就溢出容器并把整列撑出横向滚动条。 */
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.nv-entry[aria-selected="true"] { border-color: var(--line); background: var(--sunken); }
+/* 标题/摘要不能被压扁：overflow:hidden 让它们成为滚动容器，
+   flex 列布局里自动最小尺寸归零 → 整行塌成 0 高（列表里标题全消失）。
+   flex-shrink:0 保留省略号行为，同时保证行按内容高度排布。 */
+.nv-entry-title {
+  font-size: var(--text-sm); font-weight: 600; color: var(--ink);
+  flex-shrink: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.nv-entry-preview {
+  font-size: var(--text-meta); color: var(--muted);
+  flex-shrink: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.nv-entry-meta { font-size: var(--text-meta); color: var(--muted); display: flex; justify-content: space-between; }
+.nv-restore { color: var(--accent-text); cursor: pointer; }
+.nv-editor { display: flex; flex-direction: column; min-height: 0; padding: 16px 20px; gap: 8px; }
+.nv-editor-head { display: flex; align-items: center; gap: 10px; }
+.nv-title {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 700;
+  border: none;
+  background: none;
+  color: var(--ink);
+  outline: none;
+  padding: 4px 0;
+}
+.nv-title:focus { border-bottom: 1px solid var(--line); }
+.nv-title:focus-visible { outline: none; border-bottom: 2px solid var(--accent-text); }
+.nv-status { font-size: var(--text-meta); color: var(--muted); white-space: nowrap; }
+.nv-status-saving, .nv-status-dirty { color: var(--muted); }
+.nv-status-conflict, .nv-status-error { color: var(--danger); font-weight: 600; }
+.nv-status-note { font-size: var(--text-meta); color: var(--muted); margin: 0; display: flex; align-items: center; gap: 8px; }
+.nv-conflict-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
+.nv-ref-issues { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-meta); }
+.nv-ref-issue { color: var(--danger); }
+.nv-ref-picker { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nv-ref-picker input {
+  height: var(--control-h); padding: 0 8px;
+  border: 1px solid var(--line); border-radius: var(--radius-control);
+  background: var(--surface); color: inherit; font: inherit; font-size: var(--text-body);
+}
+.nv-ref-item {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-control);
+  background: var(--surface); color: inherit; font: inherit; font-size: var(--text-meta);
+  cursor: pointer; text-align: left;
+  transition: background var(--duration) var(--ease), border-color var(--duration) var(--ease);
+}
+.nv-ref-item:hover { background: var(--hover); border-color: var(--control); }
+.nv-ref-item:focus-visible,
+.ws-md-note-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 0; }
+.ws-md-note-link {
+  background: none; border: none; padding: 0; color: var(--accent-text);
+  cursor: pointer; text-decoration: underline; font: inherit;
+  transition: color var(--duration) var(--ease);
+}
+.ws-md-note-link:hover { color: var(--ink); }
+
+/* 块引用悬浮预览：默认不占版面，hover 或键盘聚焦到引用卡时展开。 */
+.ws-md-block-preview {
+  display: none;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent-text);
+  background: var(--sunken);
+  font-size: var(--text-meta);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.ws-md-block-reference:hover .ws-md-block-preview,
+.ws-md-block-reference:focus-within .ws-md-block-preview { display: grid; }
+.ws-md-block-preview-label { color: var(--muted); }
+.ws-md-block-preview-body { color: var(--ink); }
+.ws-md-block-reference-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-meta);
+}
+.ws-math-block { white-space: pre-wrap; }
+.ws-math { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
+.ws-math-error { color: var(--danger); font-size: var(--text-meta); }
+.ws-mermaid-block { margin: 8px 0; overflow-x: auto; }
+.ws-mermaid-block svg { max-width: 100%; height: auto; }
+.ws-mermaid-error, .ws-mermaid-note { color: var(--danger); font-size: var(--text-meta); }
+.nv-body {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  border: 1px solid var(--line);
+.ws-md-block-embed {
+  border-left: 2px solid var(--line);
+.ws-md-formula-error { color: var(--danger); font-size: var(--text-meta); }
+.ws-md-formula-value { font-variant-numeric: tabular-nums; }
+.ws-md-table-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; font-size: var(--text-meta); }
+.ws-md-stat-choice { display: inline-flex; gap: 4px; align-items: center; }
+.ws-md-stat-row { font-weight: 600; border-top: 1px solid var(--line); }
+  padding-left: 10px;
+}
+.ws-md-block-embed-missing {
+  color: var(--muted);
+}
+.ws-md-block-rebind {
+  font-size: var(--text-meta);
+}
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  padding: 14px;
+  outline: none;
+}
+.nv-kbs { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--text-meta); }
+.nv-kbs-label { color: var(--muted); }
+.nv-kb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 2px 8px;
+}
+.nv-kb-chip button { background: none; border: none; cursor: pointer; color: var(--muted); display: inline-flex; padding: 0; }
+.nv-kb-select { font-size: var(--text-meta); }
+.nv-kb-form { display: inline-flex; gap: 4px; align-items: center; }
+.nv-kb-form input { font-size: var(--text-meta); width: 120px; }
+.nv-confirm { color: var(--danger); border-color: var(--danger); }
+
+.nv-restore { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }
+.nv-entry-trash { cursor: default; }
+.nv-meta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.nv-meta-field { display: flex; align-items: center; gap: 6px; font-size: var(--text-meta); color: var(--muted); }
+.nv-meta-field input { font-size: var(--text-meta); width: 150px; }
+.nv-profile-exclude { display: flex; align-items: flex-start; gap: 7px; color: var(--ink); font-size: var(--text-meta); cursor: pointer; }
+.nv-profile-exclude input { margin: 2px 0 0; }
+.nv-profile-exclude span { display: flex; flex-direction: column; gap: 2px; }
+.nv-profile-exclude small { color: var(--muted); font-size: var(--text-meta); }
+.nv-notebook-filter { font-size: var(--text-meta); }
+.nv-notebook-badge { font-size: var(--text-meta); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 4px; margin-right: 6px; color: var(--muted); }
+.nv-tags-line { color: var(--muted); margin-right: 6px; }
+.nv-import-report { margin: 2px 0 4px; }
+.nv-report-line { font-size: var(--text-meta); margin: 2px 0; padding: 0 0 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-report-ok { color: var(--muted); }
+.nv-report-skipped { color: var(--muted); font-style: italic; }
+.nv-report-failed { color: var(--danger); }
+

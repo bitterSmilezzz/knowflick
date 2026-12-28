@@ -1,0 +1,264 @@
+/* ---------- review (QuizView) ---------- */
+
+/* 温故复习页：整页单一滚动容器（面板 + 测验卡），
+   避免「外层固定、里层各滚一段」制造的双重滚动条与底部按钮遮挡。 */
+.ws-review-page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 48px;
+}
+
+.ws-review-container {
+  width: 100%;
+  padding: 20px 24px 32px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.ws-review-wrapper {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ws-review-progress-bar {
+  width: 100%;
+  height: 3px;
+  background: var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.ws-review-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--duration) var(--ease);
+}
+
+.ws-review-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ws-review-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ws-review-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--sunken);
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+}
+
+.ws-review-tag {
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+
+.ws-review-counter {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.ws-review-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 2%);
+}
+
+.ws-review-card-front h1 {
+  margin: 6px 0 10px;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.ws-review-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.ws-review-eyebrow {
+  font-size: var(--text-meta);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.ws-review-reveal-zone {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+
+.ws-review-reveal-btn {
+  width: 100%;
+  height: 48px !important;
+  border: 1px dashed var(--control) !important;
+  border-radius: var(--radius-panel) !important;
+  background: var(--sunken) !important;
+  color: var(--muted) !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color var(--duration) var(--ease), color var(--duration) var(--ease),
+    transform var(--duration-press) var(--ease);
+}
+
+.ws-review-reveal-btn:hover {
+  border-color: var(--accent) !important;
+  color: var(--accent-text) !important;
+}
+
+.ws-review-reveal-btn kbd {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 2px 6px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+
+.ws-review-card-back {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-review-ratings {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ws-rating-btn {
+  height: 52px !important;
+  padding: 6px 10px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-panel) !important;
+  background: var(--surface) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  cursor: pointer;
+  position: relative;
+  transition: border-color var(--duration) var(--ease), background-color var(--duration) var(--ease),
+    transform var(--duration-press) var(--ease);
+}
+
+.ws-rating-btn:hover {
+  border-color: var(--control) !important;
+  background: var(--hover) !important;
+}
+
+.ws-rating-btn .rating-num {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: var(--text-meta);
+  font-family: var(--font-mono);
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.ws-rating-btn strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.ws-rating-btn small {
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+
+.ws-rating-btn.rating-again:hover {
+  border-color: var(--danger) !important;
+  color: var(--danger) !important;
+}
+
+/* 「良好」是主推荐档，用更实的边框表示推荐，而不是用「选中态」配色。
+   先前这里写成 accent 背景 + accent 文字，四个按钮里它永远高亮，
+   看上去像「已经替你选了良好」——评分是用户动作，界面不该先替他选。 */
+.ws-rating-btn.rating-good:not(:disabled) {
+  border-color: var(--control) !important;
+  background: var(--surface) !important;
+}
+
+.ws-rating-btn.rating-good:not(:disabled):hover {
+  border-color: var(--accent) !important;
+  background: var(--hover) !important;
+}
+
+.ws-rating-btn:disabled {
+  opacity: 0.35 !important;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+}
+
+.ws-review-kbd-hint {
+  text-align: center;
+  font-size: var(--text-meta);
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.ws-review-done-card {
+  max-width: 480px;
+  margin: 60px auto 0;
+  padding: 36px 32px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: 0 4px 20px rgb(0 0 0 / 3%);
+}
+
+.ws-review-done-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.ws-review-done-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+

@@ -1,0 +1,380 @@
+/* ---------- source insights (「越用越懂你」) ---------- */
+
+.ws-insight-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  padding: 12px 16px;
+}
+.ws-insight-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ws-insight-head h2 { font-size: var(--text-body); font-weight: 600; }
+.ws-insight-head p { margin-top: 4px; max-width: 62ch; }
+.ws-insight-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ws-insight-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ws-insight-item { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.ws-insight-item strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ws-insight-item strong svg { color: var(--muted); flex-shrink: 0; }
+.ws-insight-kind {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-size: var(--text-meta);
+  font-style: normal;
+  font-weight: 400;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.ws-insight-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--sunken);
+  overflow: hidden;
+}
+.ws-insight-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.ws-insight-score {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  color: var(--muted);
+  min-width: 38px;
+  text-align: right;
+}
+
+.ws-settings-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.ws-settings-card-head {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sunken);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ws-settings-card-head h2 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  border-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.ws-settings-card-head .ws-hint {
+  font-size: var(--text-meta);
+  margin-top: 1px;
+}
+
+.ws-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+}
+
+.ws-settings-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-settings-label strong {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.ws-settings-label span {
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+
+.ws-settings-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 官方插件矩阵：每行左侧是名称/说明/权限清单，右侧是开关 */
+.ws-plugin-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-plugin-list .ws-settings-row:last-child {
+  border-bottom: 0;
+}
+
+.ws-plugin-perms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+/* 「需下载模型 / 待接入」徽标：不可用的插件必须在列表里看得出来，不能只靠开关状态暗示 */
+.ws-plugin-badge {
+  font-style: normal;
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0 5px;
+  margin-left: 6px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.ws-plugin-note {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.ws-plugin-perms em {
+  font-style: normal;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--text-meta);
+  color: var(--muted);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+/* 语音模型面板：插件行里的第二层，缩进以示从属 */
+.ws-asr-panel {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-asr-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ws-asr-status {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-asr-status[data-asr-status="installed"] {
+  color: var(--ink);
+}
+
+.ws-asr-path {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--text-meta);
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.ws-asr-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* 订阅源行：左侧目标与时间信息、右侧开关与动作 */
+.ws-subscription-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-subscription-row:last-child {
+  border-bottom: 0;
+}
+
+.ws-subscription-target {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--text-meta);
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.ws-subscription-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* MCP 接入片段：等宽只读展示，可横向滚动不撑破面板 */
+.ws-mcp-grants { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ws-mcp-fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.ws-mcp-fields > label { display: flex; flex-direction: column; gap: 4px; }
+.ws-mcp-fields fieldset { display: flex; flex-wrap: wrap; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.ws-mcp-fields fieldset label { display: inline-flex; align-items: center; gap: 4px; }
+.ws-mcp-grant-list { list-style: none; margin: 0; padding: 0; }
+.ws-mcp-grant-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ws-mcp-snippet {
+  margin: 0;
+  padding: 12px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--text-meta);
+  color: var(--ink);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.ws-field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.ws-probe-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+/* Segmented Control (Pill) */
+.ws-segmented-control {
+  display: inline-flex;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 2px;
+  gap: 2px;
+}
+
+.ws-segmented-control button {
+  height: 26px !important;
+  padding: 0 12px !important;
+  font-size: var(--text-meta) !important;
+  font-weight: 500 !important;
+  border-radius: var(--radius-control) !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease),
+    transform var(--duration-press) var(--ease);
+}
+
+.ws-segmented-control button.ws-seg-active {
+  /* Tone glass · pill-active：横向分段控件的当前段。 */
+  background: var(--glass-pill-bg) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  color: var(--ink) !important;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  font-weight: 600 !important;
+}
+
+.ws-hidden-select {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Modern iOS/macOS Switch */
+.ws-switch-label {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  cursor: pointer;
+}
+
+.ws-switch-input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+
+.ws-switch-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: var(--control);
+  opacity: 0.45;
+  transition: .2s;
+  border-radius: var(--radius-xl);
+}
+
+.ws-switch-slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 2px;
+  bottom: 2px;
+  background-color: white;
+  transition: .2s;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+
+.ws-switch-input:checked + .ws-switch-slider {
+  background-color: var(--accent);
+  opacity: 1;
+}
+
+.ws-switch-input:checked + .ws-switch-slider:before {
+  transform: translateX(18px);
+}
+

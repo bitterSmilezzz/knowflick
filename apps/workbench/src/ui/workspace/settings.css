@@ -1,0 +1,97 @@
+/* ---------- settings ---------- */
+
+.ws-settings-form {
+  display: grid;
+  gap: 26px;
+  max-width: 560px;
+  margin-top: 20px;
+  padding-bottom: 32px;
+}
+
+.ws-settings-form section {
+  display: grid;
+  gap: 10px;
+}
+
+.ws-settings-form h2 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.ws-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: 1.7;
+}
+
+.ws-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-body);
+  cursor: pointer;
+}
+
+.ws-checkbox input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+
+/* Shell-level feedback: one place, visible in every view. */
+/* Transient confirmations sit above the status bar in the reader column, so they
+   never cover list rows or the document being read. */
+.ws-feedback-host {
+  position: absolute;
+  /* Clear both the status bar and the reader footer: the footer holds the
+     edit/favourite/archive controls, which a banner must never cover. */
+  bottom: calc(var(--status-h) + 52px);
+  left: calc(var(--nav-w, 200px) + var(--list-w, 320px) + 24px);
+  right: 24px;
+  z-index: 30;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.ws-feedback-host > * {
+  pointer-events: auto;
+  max-width: 520px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  /* Tone glass · floating：反馈 toast。 */
+  background: var(--glass-floating-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  box-shadow: var(--shadow-popover);
+}
+
+.ws:not([data-nav="expanded"]) .ws-feedback-host {
+  left: clamp(24px, calc(var(--list-w, 320px) + 24px), calc(100% - 300px));
+}
+
+.ws[data-list="collapsed"] .ws-feedback-host,
+.ws[data-compact][data-view="collection"][data-list="expanded"] .ws-feedback-host,
+.ws[data-view="page"] .ws-feedback-host {
+  left: 24px;
+  right: 16px;
+}
+
+/* Settings keeps its save action on a footer that is always in view,
+   so a long form can never push the primary action out of reach. */
+.ws-settings-foot {
+  padding: 7px 20px;
+}
+
+.ws-settings-foot .ws-editor-actions {
+  align-items: center;
+}
+
+/* Sub-pages have one content pane and the same navigation behavior. */
+.ws[data-view="page"] .ws-page { grid-column: 2 / -1; }
+.ws-page .ws-reader-scroll { padding: 26px 40px 32px; }
+

@@ -1,0 +1,199 @@
+/* ---------- Quick Capture Capsule Window ---------- */
+body.capsule-window { overflow: hidden; background: transparent; }
+.ws-capsule-backdrop {
+  width: 100%; height: 100dvh; padding: 6px;
+  display: flex; color: var(--ink); background: transparent; overflow: hidden;
+  font-family: var(--font-ui); font-size: var(--text-body);
+}
+.ws-capsule-card {
+  width: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-panel); box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+}
+.ws-capsule-header {
+  flex: none; height: 36px; padding: 0 12px; background: var(--sunken);
+  border-bottom: 1px solid var(--line); display: flex; align-items: center;
+  justify-content: space-between; -webkit-app-region: drag;
+}
+.ws-capsule-brand { display: flex; align-items: center; gap: 8px; }
+.ws-capsule-brand strong { font-size: var(--text-sm); font-weight: 600; }
+.ws-capsule-sub { font-size: var(--text-meta); color: var(--muted); }
+.ws-capsule-close {
+  width: 28px; height: 28px; border: 0; padding: 0; background: transparent;
+  color: var(--muted); cursor: pointer; display: grid; place-items: center;
+  border-radius: var(--radius-control); -webkit-app-region: no-drag;
+}
+.ws-capsule-close:hover { background: var(--hover); color: var(--ink); }
+.ws-capsule-textarea {
+  flex: 1; min-height: 0; width: 100%; padding: 10px 12px; border: 0;
+  background: transparent; color: var(--ink); font: 14px/1.6 var(--font-ui);
+  resize: none; outline: none; -webkit-app-region: no-drag;
+}
+
+/* 胶囊是单输入框窗口：输入框自身无边框，聚焦提示由胶囊外壳承担，
+   否则键盘用户看不出焦点是否在输入框里。 */
+.ws-capsule:has(.ws-capsule-textarea:focus-visible),
+.ws-capsule-backdrop:has(.ws-capsule-textarea:focus-visible) {
+  box-shadow: var(--shadow-focus);
+}
+.ws-capsule-footer {
+  flex: none; padding: 6px 10px; display: flex; align-items: center;
+  justify-content: space-between; border-top: 1px solid var(--line); gap: 8px;
+}
+.ws-capsule-tip { font-size: var(--text-meta); color: var(--muted); }
+.ws-capsule-submit {
+  height: 28px; font: 12px var(--font-ui); padding: 0 10px;
+  background: var(--primary); color: var(--primary-ink); border: 0;
+  border-radius: var(--radius-control); cursor: pointer; flex: none;
+}
+.ws-capsule-submit:disabled { opacity: .5; cursor: default; }
+.ws-capsule-message {
+  flex: none; margin: 0; padding: 4px 12px; font-size: var(--text-meta); line-height: 1.4;
+  color: var(--muted); max-height: 48px; overflow-y: auto;
+}
+.ws-capsule-message[role="alert"] { color: var(--danger); }
+[data-appearance="dark"] .ws-capsule-message[role="alert"] { color: var(--danger); }
+.ws-capsule-backdrop button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---------- search highlight mark ---------- */
+.ws-highlight {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: inherit;
+  border-radius: var(--radius-sm);
+  padding: 0 2px;
+}
+
+/* 深色下黄底白字对比度不足；改用强调色淡染 + 继承文字色，明暗两档都清晰。 */
+[data-appearance="dark"] .ws-highlight {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: inherit;
+}
+
+/* ---------- review overview (掌握度与到期负荷) ---------- */
+.ws-empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ws-review-overview {
+  padding: 24px 24px 0;
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
+  width: 100%;
+}
+
+.ws-review-overview-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ws-review-overview-kpis > div {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: 8px 10px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ws-review-overview-kpis span {
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+
+.ws-review-overview-kpis strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-review-overview h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ws-review-mastery-bars {
+  display: grid;
+  gap: 4px;
+}
+
+.ws-review-mastery-item {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-meta);
+}
+
+.ws-review-mastery-label {
+  color: var(--muted);
+}
+
+.ws-review-mastery-track {
+  height: 6px;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.ws-review-mastery-track > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.ws-review-mastery-count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-review-forecast-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  height: 74px;
+}
+
+.ws-review-forecast-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+  min-height: 0;
+}
+
+.ws-review-forecast-col > i {
+  display: block;
+  width: 100%;
+  max-width: 26px;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: var(--accent);
+  opacity: 0.75;
+}
+
+.ws-review-forecast-count {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-height: 14px;
+}
+
+.ws-review-forecast-day {
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+
+@media (max-width: 700px) {
+  .ws-review-overview-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
