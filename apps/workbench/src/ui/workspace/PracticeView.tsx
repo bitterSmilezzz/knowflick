@@ -57,81 +57,135 @@ export function PracticePanel(props: PracticePanelProps) {
   const { questions, wrongIds, exams, selectedQuestionId, busy, error, notice } = props;
   const selected = questions.find((item) => item.id === selectedQuestionId) ?? questions[0];
   return (
-    <section className="ws-panel" aria-label="题库练习">
-      <h2>题库练习</h2>
-      {notice ? <div role="status">{notice}</div> : null}
-      {error ? <div role="alert">{error}</div> : null}
-      <p>题目 {questions.length} 道 · 错题本 {wrongIds.length} 道 · 模考 {exams.length} 场</p>
-      <button onClick={props.onRefresh} disabled={busy}>刷新</button>
-      {questions.length === 0 ? <p>题库为空：先创建一道判断题。</p> : (
-        <>
-          <label>
-            选择题目
-            <select aria-label="选择题目" value={selected?.id ?? ""} onChange={(e) => props.onSelectQuestion(e.target.value)}>
-              {questions.map((item) => <option key={item.id} value={item.id}>{item.type} · {item.stem.slice(0, 40)}</option>)}
-            </select>
-          </label>
-          {selected ? <p>当前题目：{selected.stem}（{selected.type}）</p> : null}
-          <div className="ws-row">
-            <input aria-label="作答" placeholder={selected?.type === "judge" ? "对/错" : "选项（如 A,B）"} value={props.answer} onChange={(e) => props.onAnswerChange(e.target.value)} />
-            <button onClick={props.onSubmitAnswer} disabled={busy || !selected}>提交作答</button>
+    <div className="ws-flow" aria-label="题库练习">
+      <div className="ws-flow-head">
+        <h2>题库练习</h2>
+        <p className="ws-hint">题目 {questions.length} 道 · 错题本 {wrongIds.length} 道 · 模考 {exams.length} 场</p>
+      </div>
+      {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
+      {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
+
+      <section className="ws-panel ws-step" aria-label="第一步：日常练习与出题">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">1</span>
+          <div>
+            <h3>日常练习与出题</h3>
+            <p className="ws-hint">客观题自动判分，错题自动记入错题本。</p>
           </div>
-        </>
-      )}
-      <div className="ws-row">
-        <input aria-label="判断题题干" placeholder="判断题题干" value={props.stem} onChange={(e) => props.onStemChange(e.target.value)} />
-        <label>
-          <input aria-label="判断题答案" type="checkbox" checked={props.judgeAnswer} onChange={(e) => props.onJudgeAnswerChange(e.target.checked)} />
-          答案为正确
-        </label>
-        <button onClick={props.onCreateQuestion} disabled={busy}>新建判断题</button>
-      </div>
-      <div className="ws-row">
-        <input aria-label="模考名称" placeholder="模考名称" value={props.mockTitle} onChange={(e) => props.onMockTitleChange(e.target.value)} />
-        <button onClick={props.onCreateMock} disabled={busy || questions.length === 0}>用现有题目创建模考</button>
-      </div>
-      {props.activeExam ? (
-        <div aria-label="模考作答">
-          <h3>模考作答：{props.activeExam.title}</h3>
-          <ul>
-            {props.activeExam.questionIds.map((questionId, index) => {
-              const question = questions.find((item) => item.id === questionId);
-              return (
-                <li key={questionId}>
-                  <span>{index + 1}. {question?.stem ?? questionId}（{question?.type ?? "未知"}）</span>
-                  <input aria-label={`模考第 ${index + 1} 题作答`} value={props.mockAnswers[questionId] ?? ""} onChange={(e) => props.onMockAnswerChange(questionId, e.target.value)} />
-                  {question?.type === "case" ? (
-                    <input aria-label={`模考第 ${index + 1} 题自评`} placeholder="自评 0-1" value={props.mockSelfScores[questionId] ?? ""} onChange={(e) => props.onMockSelfScoreChange(questionId, e.target.value)} />
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          <button onClick={props.onSubmitMock} disabled={busy}>提交模考</button>
-          <button onClick={props.onCloseExam} disabled={busy}>返回模考列表</button>
         </div>
-      ) : exams.length > 0 ? (
-        <ul aria-label="模考列表">
-          {exams.map((exam) => (
-            <li key={exam.id}>
-              {mockExamSummary(exam)}
-              {exam.status !== "submitted" ? <button onClick={() => props.onOpenExam(exam.id)} disabled={busy}>进入模考</button> : null}
-            </li>
-          ))}
-        </ul>
-      ) : <p>还没有模考。</p>}
-      <div className="ws-row">
-        <input aria-label="导师问题" placeholder="向 AI 导师提问（如：为什么选 B？）" value={props.tutorQuestion} onChange={(e) => props.onTutorQuestionChange(e.target.value)} />
-        <button onClick={props.onAskTutor} disabled={busy}>问 AI 导师</button>
-      </div>
-      {props.tutorAnswers.length > 0 ? (
-        <ul aria-label="导师回答列表">
-          {props.tutorAnswers.map((item) => (
-            <li key={item.id}><strong>{item.title}</strong>：{String(item.contentMarkdown ?? "").slice(0, 80)}</li>
-          ))}
-        </ul>
-      ) : <p>还没有导师回答：提问完成后点刷新查看（也会保存到产物库）。</p>}
-    </section>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-bordered" onClick={props.onRefresh} disabled={busy}>刷新</button>
+        </div>
+        {questions.length === 0 ? <p className="ws-hint">题库为空：先创建一道判断题。</p> : (
+          <>
+            <label className="ws-field-label">
+              <span>选择题目</span>
+              <select aria-label="选择题目" value={selected?.id ?? ""} onChange={(e) => props.onSelectQuestion(e.target.value)}>
+                {questions.map((item) => <option key={item.id} value={item.id}>{item.type} · {item.stem.slice(0, 40)}</option>)}
+              </select>
+            </label>
+            {selected ? <p className="ws-hint">当前题目：{selected.stem}（{selected.type}）</p> : null}
+            <div className="ws-fields-2">
+              <label className="ws-field-label">
+                <span>作答</span>
+                <input aria-label="作答" placeholder={selected?.type === "judge" ? "对/错" : "选项（如 A,B）"} value={props.answer} onChange={(e) => props.onAnswerChange(e.target.value)} />
+              </label>
+              <div className="ws-step-actions ws-step-side">
+                <button type="button" className="ws-primary" onClick={props.onSubmitAnswer} disabled={busy || !selected}>提交作答</button>
+              </div>
+            </div>
+          </>
+        )}
+        <div className="ws-fields-2">
+          <label className="ws-field-label">
+            <span>判断题题干</span>
+            <input aria-label="判断题题干" placeholder="输入判断题题干" value={props.stem} onChange={(e) => props.onStemChange(e.target.value)} />
+          </label>
+          <label className="ws-step-side">
+            <input aria-label="判断题答案" type="checkbox" checked={props.judgeAnswer} onChange={(e) => props.onJudgeAnswerChange(e.target.checked)} />{" "}
+            答案为正确
+          </label>
+        </div>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-bordered" onClick={props.onCreateQuestion} disabled={busy}>新建判断题</button>
+        </div>
+      </section>
+
+      <section className="ws-panel ws-step" aria-label="第二步：模拟考试">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">2</span>
+          <div>
+            <h3>模拟考试</h3>
+            <p className="ws-hint">用现有题库快速组卷并提交判分，主观题支持 0–1 自评。</p>
+          </div>
+        </div>
+        <div className="ws-fields-2">
+          <label className="ws-field-label">
+            <span>模考名称</span>
+            <input aria-label="模考名称" placeholder="如 期中模拟" value={props.mockTitle} onChange={(e) => props.onMockTitleChange(e.target.value)} />
+          </label>
+          <div className="ws-step-actions ws-step-side">
+            <button type="button" className="ws-primary" onClick={props.onCreateMock} disabled={busy || questions.length === 0}>用现有题目创建模考</button>
+          </div>
+        </div>
+        {props.activeExam ? (
+          <div aria-label="模考作答">
+            <h4>模考作答：{props.activeExam.title}</h4>
+            <ul className="ws-flow-list">
+              {props.activeExam.questionIds.map((questionId, index) => {
+                const question = questions.find((item) => item.id === questionId);
+                return (
+                  <li key={questionId}>
+                    <span>{index + 1}. {question?.stem ?? questionId}（{question?.type ?? "未知"}）</span>
+                    <input aria-label={`模考第 ${index + 1} 题作答`} value={props.mockAnswers[questionId] ?? ""} onChange={(e) => props.onMockAnswerChange(questionId, e.target.value)} />
+                    {question?.type === "case" ? (
+                      <input aria-label={`模考第 ${index + 1} 题自评`} placeholder="自评 0-1" value={props.mockSelfScores[questionId] ?? ""} onChange={(e) => props.onMockSelfScoreChange(questionId, e.target.value)} />
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="ws-step-actions">
+              <button type="button" className="ws-primary" onClick={props.onSubmitMock} disabled={busy}>提交模考</button>
+              <button type="button" className="ws-bordered" onClick={props.onCloseExam} disabled={busy}>返回模考列表</button>
+            </div>
+          </div>
+        ) : exams.length > 0 ? (
+          <ul className="ws-flow-list" aria-label="模考列表">
+            {exams.map((exam) => (
+              <li key={exam.id}>
+                <span>{mockExamSummary(exam)}</span>
+                {exam.status !== "submitted" ? <button type="button" className="ws-bordered" onClick={() => props.onOpenExam(exam.id)} disabled={busy}>进入模考</button> : null}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="ws-hint">还没有模考。</p>}
+      </section>
+
+      <section className="ws-panel ws-step" aria-label="第三步：AI 导师答疑">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">3</span>
+          <div>
+            <h3>AI 导师答疑</h3>
+            <p className="ws-hint">提问会基于已有资料在后台生成回答，并校验来源引用。</p>
+          </div>
+        </div>
+        <label className="ws-field-label">
+          <span>导师问题</span>
+          <input aria-label="导师问题" placeholder="如：为什么选 B？" value={props.tutorQuestion} onChange={(e) => props.onTutorQuestionChange(e.target.value)} />
+        </label>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-primary" onClick={props.onAskTutor} disabled={busy}>问 AI 导师</button>
+        </div>
+        {props.tutorAnswers.length > 0 ? (
+          <ul className="ws-flow-list" aria-label="导师回答列表">
+            {props.tutorAnswers.map((item) => (
+              <li key={item.id}><strong>{item.title}</strong>：{String(item.contentMarkdown ?? "").slice(0, 80)}</li>
+            ))}
+          </ul>
+        ) : <p className="ws-hint">还没有导师回答：提问完成后点刷新查看（也会保存到产物库）。</p>}
+      </section>
+    </div>
   );
 }
 

@@ -67,113 +67,184 @@ export interface ExamPrepPanelProps {
 export function ExamPrepPanel(props: ExamPrepPanelProps) {
   const { goals, selectedGoalId, nodes, readiness, plans, candidates, busy, error, notice } = props;
   return (
-    <section className="ws-panel" aria-label="备考计划">
-      <h2>备考计划</h2>
-      <p>截至考试日倒排学习计划、估算就绪度，并为学习缺口查找可追溯的权威候选资料（确认后导入笔记）。</p>
-      {notice ? <div role="status">{notice}</div> : null}
-      {error ? <div role="alert">{error}</div> : null}
-      <div className="ws-row">
-        <input aria-label="考试名称" placeholder="考试名称（如 中级会计）" value={props.examName} onChange={(e) => props.onExamNameChange(e.target.value)} />
-        <input aria-label="考试日期" type="date" value={props.examDate} onChange={(e) => props.onExamDateChange(e.target.value)} />
-        <button onClick={props.onCreateGoal} disabled={busy}>新建学习目标</button>
-        <button onClick={props.onRefresh} disabled={busy}>刷新</button>
+    <div className="ws-flow" aria-label="备考计划">
+      <div className="ws-flow-head">
+        <h2>备考计划</h2>
+        <p className="ws-hint">截至考试日倒排学习计划、估算就绪度，并为学习缺口查找可追溯的权威候选资料（确认后导入笔记）。</p>
       </div>
-      {goals.length === 0 ? <p>还没有学习目标：先新建一个考试目标。</p> : (
-        <div className="ws-row">
-          <label>
-            当前学习目标
-            <select aria-label="当前学习目标" value={selectedGoalId} onChange={(e) => props.onSelectGoal(e.target.value)}>
-              {goals.map((goal) => (
-                <option key={goal.id} value={goal.id}>{goal.examName}{goal.examDate > 0 ? `（${new Date(goal.examDate).toLocaleDateString()}）` : ""}</option>
-              ))}
+      {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
+      {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
+
+      <section className="ws-panel ws-step" aria-label="第一步：考试目标与计划">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">1</span>
+          <div>
+            <h3>考试目标与倒排计划</h3>
+            <p className="ws-hint">先新建或选择一场考试，再生成分阶段学习计划。</p>
+          </div>
+        </div>
+        <div className="ws-fields-2">
+          <label className="ws-field-label">
+            <span>考试名称</span>
+            <input aria-label="考试名称" placeholder="如 中级会计" value={props.examName} onChange={(e) => props.onExamNameChange(e.target.value)} />
+          </label>
+          <label className="ws-field-label">
+            <span>考试日期</span>
+            <input aria-label="考试日期" type="date" value={props.examDate} onChange={(e) => props.onExamDateChange(e.target.value)} />
+          </label>
+        </div>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-primary" onClick={props.onCreateGoal} disabled={busy}>新建学习目标</button>
+          <button type="button" className="ws-bordered" onClick={props.onRefresh} disabled={busy}>刷新</button>
+        </div>
+        {goals.length === 0 ? <p className="ws-hint">还没有学习目标：先新建一个考试目标。</p> : (
+          <div className="ws-fields-2">
+            <label className="ws-field-label">
+              <span>当前学习目标</span>
+              <select aria-label="当前学习目标" value={selectedGoalId} onChange={(e) => props.onSelectGoal(e.target.value)}>
+                {goals.map((goal) => (
+                  <option key={goal.id} value={goal.id}>{goal.examName}{goal.examDate > 0 ? `（${new Date(goal.examDate).toLocaleDateString()}）` : ""}</option>
+                ))}
+              </select>
+            </label>
+            <div className="ws-step-actions ws-step-side">
+              <button type="button" className="ws-bordered" onClick={props.onGeneratePlan} disabled={busy || !selectedGoalId}>生成学习计划</button>
+            </div>
+          </div>
+        )}
+        {plans.length > 0 ? (
+          <ul className="ws-flow-list" aria-label="学习计划列表">
+            {plans.map((plan) => (
+              <li key={plan.id}>{plan.startDate} → {plan.examDate} · {plan.phases.map((p) => p.name).join(" / ")} · {plan.tasks.length} 项任务</li>
+            ))}
+          </ul>
+        ) : <p className="ws-hint">还没有学习计划。</p>}
+      </section>
+
+      <section className="ws-panel ws-step" aria-label="第二步：大纲与学习覆盖">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">2</span>
+          <div>
+            <h3>大纲节点与覆盖记录</h3>
+            <p className="ws-hint">大纲节点 {nodes.length} 个 · {readiness ? readinessSummary(readiness) : "尚未估算就绪度"}</p>
+          </div>
+        </div>
+        {readiness && readiness.hasData && readiness.disclaimer ? <p className="ws-hint">{readiness.disclaimer}</p> : null}
+        {nodes.length > 0 ? (
+          <ul className="ws-flow-list" aria-label="大纲节点列表">
+            {nodes.map((node) => {
+              const state = props.coverage[node.id] ?? {};
+              const mastered = state.mastered ?? 0;
+              const saved = state.saved ?? 0;
+              return (
+                <li key={node.id}>
+                  {node.subject ? `${node.subject} · ` : ""}{node.title}（权重 {node.weight}）· 覆盖：已存 {saved} / 已掌握 {mastered}
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="ws-hint">还没有大纲节点：先添加一个知识点。</p>}
+        <div className="ws-fields-2">
+          <label className="ws-field-label">
+            <span>大纲节点标题</span>
+            <input aria-label="大纲节点标题" placeholder="如 长期股权投资" value={props.nodeTitle} onChange={(e) => props.onNodeTitleChange(e.target.value)} />
+          </label>
+          <label className="ws-field-label">
+            <span>学科（可选）</span>
+            <input aria-label="大纲节点学科" placeholder="可选" value={props.nodeSubject} onChange={(e) => props.onNodeSubjectChange(e.target.value)} />
+          </label>
+        </div>
+        <details className="ws-adv">
+          <summary>高级：节点权重</summary>
+          <div className="ws-fields-2">
+            <label className="ws-field-label">
+              <span>权重</span>
+              <input aria-label="大纲节点权重" inputMode="numeric" placeholder="权重" value={props.nodeWeight} onChange={(e) => props.onNodeWeightChange(e.target.value)} />
+            </label>
+          </div>
+        </details>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-bordered" onClick={props.onAddNode} disabled={busy || !selectedGoalId}>添加大纲节点</button>
+        </div>
+        <div className="ws-fields-2">
+          <label className="ws-field-label">
+            <span>覆盖节点</span>
+            <select aria-label="覆盖节点" value={props.coverageNodeId} onChange={(e) => props.onCoverageNodeChange(e.target.value)}>
+              <option value="">选择节点</option>
+              {nodes.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}
             </select>
           </label>
-          <button onClick={props.onGeneratePlan} disabled={busy || !selectedGoalId}>生成学习计划</button>
+          <label className="ws-field-label">
+            <span>覆盖状态</span>
+            <select aria-label="覆盖状态" value={props.coverageState} onChange={(e) => props.onCoverageStateChange(e.target.value)}>
+              <option value="saved">已保存</option>
+              <option value="learned">已学习</option>
+              <option value="practiced">已练习</option>
+              <option value="mastered">已掌握</option>
+              <option value="due">待复习</option>
+            </select>
+          </label>
+          <label className="ws-field-label">
+            <span>覆盖来源类型</span>
+            <select aria-label="覆盖来源类型" value={props.coverageRefKind} onChange={(e) => props.onCoverageRefKindChange(e.target.value)}>
+              <option value="note">笔记</option>
+              <option value="material">素材</option>
+              <option value="card">卡片</option>
+            </select>
+          </label>
+          <label className="ws-field-label">
+            <span>覆盖来源</span>
+            {props.refOptions.length > 0 ? (
+              <select aria-label="覆盖来源" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)}>
+                <option value="">选择来源</option>
+                {props.refOptions.filter((option) => option.kind === props.coverageRefKind).map((option) => (
+                  <option key={option.id} value={option.id}>{option.title}</option>
+                ))}
+              </select>
+            ) : (
+              <input aria-label="覆盖来源标识" placeholder="来源 ID（笔记/素材/卡片）" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)} />
+            )}
+          </label>
         </div>
-      )}
-      <p>大纲节点 {nodes.length} 个 · {readiness ? readinessSummary(readiness) : "尚未估算就绪度"}</p>
-      {readiness && readiness.hasData && readiness.disclaimer ? <p>{readiness.disclaimer}</p> : null}
-      {nodes.length > 0 ? (
-        <ul aria-label="大纲节点列表">
-          {nodes.map((node) => {
-            const state = props.coverage[node.id] ?? {};
-            const mastered = state.mastered ?? 0;
-            const saved = state.saved ?? 0;
-            return (
-              <li key={node.id}>
-                {node.subject ? `${node.subject} · ` : ""}{node.title}（权重 {node.weight}）· 覆盖：已存 {saved} / 已掌握 {mastered}
-              </li>
-            );
-          })}
-        </ul>
-      ) : <p>还没有大纲节点：先添加一个知识点。</p>}
-      <div className="ws-row">
-        <input aria-label="大纲节点标题" placeholder="知识点标题（如 长期股权投资）" value={props.nodeTitle} onChange={(e) => props.onNodeTitleChange(e.target.value)} />
-        <input aria-label="大纲节点学科" placeholder="学科（可选）" value={props.nodeSubject} onChange={(e) => props.onNodeSubjectChange(e.target.value)} />
-        <input aria-label="大纲节点权重" inputMode="numeric" placeholder="权重" value={props.nodeWeight} onChange={(e) => props.onNodeWeightChange(e.target.value)} />
-        <button onClick={props.onAddNode} disabled={busy || !selectedGoalId}>添加大纲节点</button>
-      </div>
-      <div className="ws-row">
-        <label>
-          覆盖节点
-          <select aria-label="覆盖节点" value={props.coverageNodeId} onChange={(e) => props.onCoverageNodeChange(e.target.value)}>
-            <option value="">选择节点</option>
-            {nodes.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}
-          </select>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-primary" onClick={props.onSaveCoverage} disabled={busy || !selectedGoalId}>记录学习覆盖</button>
+        </div>
+      </section>
+
+      <section className="ws-panel ws-step" aria-label="第三步：权威候选资料">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">3</span>
+          <div>
+            <h3>权威候选资料</h3>
+            <p className="ws-hint">按来源分级查找学习缺口资料，确认后才导入笔记。</p>
+          </div>
+        </div>
+        <label className="ws-field-label">
+          <span>学习缺口</span>
+          <input aria-label="学习缺口" placeholder="如 长期股权投资" value={props.gap} onChange={(e) => props.onGapChange(e.target.value)} />
         </label>
-        <select aria-label="覆盖来源类型" value={props.coverageRefKind} onChange={(e) => props.onCoverageRefKindChange(e.target.value)}>
-          <option value="note">笔记</option>
-          <option value="material">素材</option>
-          <option value="card">卡片</option>
-        </select>
-        {props.refOptions.length > 0 ? (
-          <select aria-label="覆盖来源" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)}>
-            <option value="">选择来源</option>
-            {props.refOptions.filter((option) => option.kind === props.coverageRefKind).map((option) => (
-              <option key={option.id} value={option.id}>{option.title}</option>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-primary" onClick={props.onFindCandidates} disabled={busy || !selectedGoalId}>查找权威候选</button>
+        </div>
+        {candidates.length === 0 ? <p className="ws-hint">暂无待确认的权威候选。</p> : (
+          <ul className="ws-flow-list" aria-label="权威候选列表">
+            {candidates.map((item) => (
+              <li key={item.id}>
+                <strong>{item.title}</strong>
+                <span> · {authorityLabel(item.authority)} · {item.publisher || "未知机构"} · {candidateStatusLabel(item.status)}</span>
+                <a href={item.url} target="_blank" rel="noreferrer">{item.url}</a>
+                {item.status === "pending" ? (
+                  <div className="ws-step-actions">
+                    <button type="button" className="ws-primary" onClick={() => props.onConfirmCandidate(item.id)} disabled={busy}>确认导入</button>
+                    <button type="button" className="ws-bordered" onClick={() => props.onDismissCandidate(item.id)} disabled={busy}>忽略</button>
+                  </div>
+                ) : null}
+              </li>
             ))}
-          </select>
-        ) : (
-          <input aria-label="覆盖来源标识" placeholder="来源 ID（笔记/素材/卡片）" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)} />
+          </ul>
         )}
-        <select aria-label="覆盖状态" value={props.coverageState} onChange={(e) => props.onCoverageStateChange(e.target.value)}>
-          <option value="saved">已保存</option>
-          <option value="learned">已学习</option>
-          <option value="practiced">已练习</option>
-          <option value="mastered">已掌握</option>
-          <option value="due">待复习</option>
-        </select>
-        <button onClick={props.onSaveCoverage} disabled={busy || !selectedGoalId}>记录学习覆盖</button>
-      </div>
-      {plans.length > 0 ? (
-        <ul aria-label="学习计划列表">
-          {plans.map((plan) => (
-            <li key={plan.id}>{plan.startDate} → {plan.examDate} · {plan.phases.map((p) => p.name).join(" / ")} · {plan.tasks.length} 项任务</li>
-          ))}
-        </ul>
-      ) : <p>还没有学习计划。</p>}
-      <div className="ws-row">
-        <input aria-label="学习缺口" placeholder="学习缺口（如 长期股权投资）" value={props.gap} onChange={(e) => props.onGapChange(e.target.value)} />
-        <button onClick={props.onFindCandidates} disabled={busy || !selectedGoalId}>查找权威候选</button>
-      </div>
-      {candidates.length === 0 ? <p>暂无待确认的权威候选。</p> : (
-        <ul aria-label="权威候选列表">
-          {candidates.map((item) => (
-            <li key={item.id}>
-              <strong>{item.title}</strong>
-              <span> · {authorityLabel(item.authority)} · {item.publisher || "未知机构"} · {candidateStatusLabel(item.status)}</span>
-              <a href={item.url} target="_blank" rel="noreferrer">{item.url}</a>
-              {item.status === "pending" ? (
-                <>
-                  <button onClick={() => props.onConfirmCandidate(item.id)} disabled={busy}>确认导入</button>
-                  <button onClick={() => props.onDismissCandidate(item.id)} disabled={busy}>忽略</button>
-                </>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+      </section>
+    </div>
   );
 }
 

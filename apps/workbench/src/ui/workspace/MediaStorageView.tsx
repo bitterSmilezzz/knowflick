@@ -35,45 +35,110 @@ export interface MediaStoragePanelProps {
 export function MediaStoragePanel(props: MediaStoragePanelProps) {
   const { usage, busy, error, notice } = props;
   return (
-    <section className="ws-panel" aria-label="媒体存储">
-      <h2>媒体存储</h2>
-      {notice ? <div role="status">{notice}</div> : null}
-      {error ? <div role="alert">{error}</div> : null}
-      <div className="ws-row">
-        <label>
-          配额上限（字节，0 表示不限额）
-          <input aria-label="配额上限" inputMode="numeric" value={props.limit} onChange={(e) => props.onLimitChange(e.target.value)} />
-        </label>
-        <button onClick={props.onRefresh} disabled={busy}>刷新用量</button>
-        <button onClick={props.onCleanup} disabled={busy}>清理未引用派生媒体</button>
+    <div className="ws-flow" aria-label="媒体存储">
+      <div className="ws-flow-head">
+        <h2>媒体存储</h2>
+        <p className="ws-hint">查看媒体原件与派生件占用、清理无引用派生件，或提交缩略图与音频转码任务。</p>
       </div>
-      {usage ? (
-        <>
-          <p>已用 {formatBytes(usage.usedBytes)} · 原件 {formatBytes(usage.originalBytes)} · 派生 {formatBytes(usage.derivedBytes)} · 配额占用 {mediaUsagePercent(usage)}%{usage.exceeded ? "（已超出配额）" : ""}</p>
-          <p>可清理派生件 {usage.reclaimableCount} 个，约 {formatBytes(usage.reclaimableBytes)}（只删派生，原件不会被动）</p>
-          {usage.kinds.length === 0 ? <p>媒体库为空。</p> : (
-            <ul aria-label="媒体分类用量">
-              {usage.kinds.map((item) => (
-                <li key={item.kind}>{authorityKindLabel(item.kind)}：{item.count} 个 · {formatBytes(item.bytes)}</li>
-              ))}
-            </ul>
-          )}
-        </>
-      ) : <p>尚未读取媒体用量。</p>}
-      <div className="ws-row">
-        <input aria-label="原图 SHA-256" placeholder="原图 blob 的 SHA-256" value={props.sha} onChange={(e) => props.onShaChange(e.target.value)} />
-        <input aria-label="缩略图边长" inputMode="numeric" placeholder="最长边（默认 320）" value={props.maxSide} onChange={(e) => props.onMaxSideChange(e.target.value)} />
-        <button onClick={props.onGenerateThumbnail} disabled={busy}>生成缩略图</button>
-      </div>
-      <div className="ws-row" aria-label="音频转码">
-        <input aria-label="待转码音频路径" placeholder="库内相对路径（如 media/audio/in.m4a）" value={props.transcodeInput} onChange={(e) => props.onTranscodeInputChange(e.target.value)} />
-        <input aria-label="转码输出路径" placeholder="库内相对路径（如 media/audio/out.ogg）" value={props.transcodeOutput} onChange={(e) => props.onTranscodeOutputChange(e.target.value)} />
-        <input aria-label="转码码率" inputMode="numeric" placeholder="码率 kbps" value={props.transcodeBitrate} onChange={(e) => props.onTranscodeBitrateChange(e.target.value)} />
-        <input aria-label="转码采样率" inputMode="numeric" placeholder="采样率 Hz" value={props.transcodeSampleRate} onChange={(e) => props.onTranscodeSampleRateChange(e.target.value)} />
-        <input aria-label="转码声道数" inputMode="numeric" placeholder="声道数" value={props.transcodeChannels} onChange={(e) => props.onTranscodeChannelsChange(e.target.value)} />
-        <button onClick={props.onEnqueueTranscode} disabled={busy}>加入转码任务</button>
-      </div>
-    </section>
+      {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
+      {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
+
+      <section className="ws-panel ws-step" aria-label="第一步：容量概览与清理">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">1</span>
+          <div>
+            <h3>容量概览与清理</h3>
+            <p className="ws-hint">清理只删除未引用的派生件（如缩略图），不会动原件。</p>
+          </div>
+        </div>
+        <div className="ws-fields-2">
+          <label className="ws-field-label">
+            <span>配额上限（字节，0 表示不限额）</span>
+            <input aria-label="配额上限" inputMode="numeric" value={props.limit} onChange={(e) => props.onLimitChange(e.target.value)} />
+          </label>
+          <div className="ws-step-actions ws-step-side">
+            <button type="button" className="ws-primary" onClick={props.onRefresh} disabled={busy}>刷新用量</button>
+            <button type="button" className="ws-bordered" onClick={props.onCleanup} disabled={busy}>清理未引用派生媒体</button>
+          </div>
+        </div>
+        {usage ? (
+          <>
+            <p className="ws-hint">已用 {formatBytes(usage.usedBytes)} · 原件 {formatBytes(usage.originalBytes)} · 派生 {formatBytes(usage.derivedBytes)} · 配额占用 {mediaUsagePercent(usage)}%{usage.exceeded ? "（已超出配额）" : ""}</p>
+            <p className="ws-hint">可清理派生件 {usage.reclaimableCount} 个，约 {formatBytes(usage.reclaimableBytes)}（只删派生，原件不会被动）</p>
+            {usage.kinds.length === 0 ? <p className="ws-hint">媒体库为空。</p> : (
+              <ul className="ws-flow-list" aria-label="媒体分类用量">
+                {usage.kinds.map((item) => (
+                  <li key={item.kind}>{authorityKindLabel(item.kind)}：{item.count} 个 · {formatBytes(item.bytes)}</li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : <p className="ws-hint">尚未读取媒体用量。</p>}
+      </section>
+
+      <section className="ws-panel ws-step" aria-label="第二步：生成缩略图">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">2</span>
+          <div>
+            <h3>生成图片缩略图</h3>
+            <p className="ws-hint">按原图 SHA-256 生成派生缩略图，默认最长边 320px。</p>
+          </div>
+        </div>
+        <div className="ws-fields-2">
+          <label className="ws-field-label">
+            <span>原图 SHA-256</span>
+            <input aria-label="原图 SHA-256" placeholder="原图 blob 的 SHA-256" value={props.sha} onChange={(e) => props.onShaChange(e.target.value)} />
+          </label>
+          <label className="ws-field-label">
+            <span>缩略图最长边</span>
+            <input aria-label="缩略图边长" inputMode="numeric" placeholder="最长边（默认 320）" value={props.maxSide} onChange={(e) => props.onMaxSideChange(e.target.value)} />
+          </label>
+        </div>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-primary" onClick={props.onGenerateThumbnail} disabled={busy}>生成缩略图</button>
+        </div>
+      </section>
+
+      <section className="ws-panel ws-step" aria-label="音频转码">
+        <div className="ws-step-head">
+          <span className="ws-step-no" aria-hidden="true">3</span>
+          <div>
+            <h3>音频转码任务</h3>
+            <p className="ws-hint">填入库内相对路径入队后台转码，编码参数可按需展开调整。</p>
+          </div>
+        </div>
+        <div className="ws-fields-2">
+          <label className="ws-field-label">
+            <span>待转码音频路径</span>
+            <input aria-label="待转码音频路径" placeholder="如 media/audio/in.m4a" value={props.transcodeInput} onChange={(e) => props.onTranscodeInputChange(e.target.value)} />
+          </label>
+          <label className="ws-field-label">
+            <span>转码输出路径</span>
+            <input aria-label="转码输出路径" placeholder="如 media/audio/out.ogg" value={props.transcodeOutput} onChange={(e) => props.onTranscodeOutputChange(e.target.value)} />
+          </label>
+        </div>
+        <details className="ws-adv">
+          <summary>高级：编码参数（码率 / 采样率 / 声道数）</summary>
+          <div className="ws-fields-2">
+            <label className="ws-field-label">
+              <span>码率（kbps）</span>
+              <input aria-label="转码码率" inputMode="numeric" placeholder="码率 kbps" value={props.transcodeBitrate} onChange={(e) => props.onTranscodeBitrateChange(e.target.value)} />
+            </label>
+            <label className="ws-field-label">
+              <span>采样率（Hz）</span>
+              <input aria-label="转码采样率" inputMode="numeric" placeholder="采样率 Hz" value={props.transcodeSampleRate} onChange={(e) => props.onTranscodeSampleRateChange(e.target.value)} />
+            </label>
+            <label className="ws-field-label">
+              <span>声道数</span>
+              <input aria-label="转码声道数" inputMode="numeric" placeholder="声道数" value={props.transcodeChannels} onChange={(e) => props.onTranscodeChannelsChange(e.target.value)} />
+            </label>
+          </div>
+        </details>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-primary" onClick={props.onEnqueueTranscode} disabled={busy}>加入转码任务</button>
+        </div>
+      </section>
+    </div>
   );
 }
 
