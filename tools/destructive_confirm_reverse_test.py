@@ -65,7 +65,12 @@ CASES = [
     (
         "删除产物去掉 confirm",
         "ArtifactsView.tsx",
-        "if (!window.confirm(`删除产物「${artifact.title}」？`)) return;",
+        """    if (!(await confirmDialog({
+      title: "删除产物？",
+      message: `删除产物「${artifact.title}」？此操作不可撤销。`,
+      confirmLabel: "删除",
+      destructive: true,
+    }))) return;""",
         "",
         True,
     ),
