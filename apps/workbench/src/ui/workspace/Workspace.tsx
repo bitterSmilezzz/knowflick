@@ -54,7 +54,6 @@ import {
   type DbStats,
   type Project,
   type RawMaterial,
-  type SubscriptionRow,
 } from "../../shell/store";
 import { inShell } from "../../shell/platform";
 import {
@@ -88,28 +87,19 @@ import { FragmentCaptureDialog } from "./FragmentCaptureDialog";
 import { SettingsPage } from "./SettingsPage";
 import { pickAttachmentMedia, saveMailDigest } from "./readerCallbacks";
 import { usePaneLayout } from "./usePaneLayout";
-import { notificationActionToPage } from "./menuActions";
 import { SubscriptionsView } from "./SubscriptionsView";
 import { NotesView } from "./NotesView";
 import type { NotesState } from "../../domain/note";
 import type { Goal } from "../../shell/store";
-import type { DroppedFile } from "../../shell/store";
-import { dropTargetOf, isBackupFile } from "./dropTarget";
 import { e2eeDecryptBackup, isEncryptedBackup } from "../../shell/store";
 import { activeGoals, ensureNoteFromMaterial, readLastImportReport, readNotes, saveLastImportReport } from "./repository";
-import { extractNoteReferences, referenceStatus } from "../../domain/noteReference";
 import {
   indexNoteProjects,
-  inQuietHours,
-  markSystemReviewNotificationAttempted,
   readReviewSchedule,
-  reviewReminders,
-  shouldDeliverSystemReviewNotification,
   writeReviewSchedule,
-  type ReviewReminder,
   type ReviewSchedule,
 } from "../../domain/reviewReminder";
-import { buildImportReport, type ImportReport } from "../../domain/importReport";
+import { type ImportReport } from "../../domain/importReport";
 import { MailboxView } from "./MailboxView";
 import { ArtifactsView } from "./ArtifactsView";
 import { AiPreviewDialog } from "./AiPreviewDialog";
@@ -117,33 +107,29 @@ import { AppDialogHost } from "./AppDialog";
 import { aiTransformEntryAction, convertMaterialToCardAction, fetchEntryPageAction, saveEntryAction } from "./entryActions";
 import { saveVoiceNoteAction, transcribeAudioFileAction } from "./mediaCaptureActions";
 import { runBackupRestoreFlow } from "./backupRestoreRunner";
+import { WorkspaceFeedbackHost, WorkspaceHeader } from "./WorkspaceChrome";
+import { useReviewNotifications } from "./useReviewNotifications";
+import { importFilesBatchAction, importNotesToCardsAction } from "./workspaceImportActions";
+import { useSubscriptionAutoPoll } from "./useSubscriptionAutoPoll";
+import { useWorkspaceBackgroundSync } from "./useWorkspaceBackgroundSync";
 import { StatsView } from "./StatsView";
 import { setSoundEffectsEnabled } from "../../shell/sounds";
-import { parseNotesFile } from "../../domain/notes";
 import { InkPad, VoiceRecorder } from "./NotePads";
 import { type InkDocument } from "../../domain/ink";
-import { existingKeys } from "../../domain/contentHash";
 import { BatchBar } from "./BatchBar";
 import { ListHeader } from "./ListHeader";
 import { ListFilterBar } from "./ListFilterBar";
 import { EntryList } from "./EntryList";
 import { InboxFragmentsStrip } from "./InboxFragmentsStrip";
-import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
-import { runImportBatch } from "./importBatch";
 import { importOneFile as importOneFileCore } from "./importOne";
 import { type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
 import { mailSyncDueAccounts } from "../../shell/mail";
 import { pluginEnabledIn } from "../../domain/pluginSettings";
-import {
-  isDue,
-  type Subscription,
-} from "../../domain/subscription";
+import { type Subscription } from "../../domain/subscription";
 import { saveSnapshot } from "../../shell/store";
-import { EmbeddingEngine, syncCardEmbeddings, syncNoteChunkEmbeddings } from "../../domain/embeddingEngine";
 import { useModalFocus } from "./useModalFocus";
 import { dbLibrarySignature } from "../../shell/store";
-import { EXTERNAL_REFRESH_INTERVAL_MS, externalChangeDetected } from "./externalRefresh";
 import "./workspace.css";
 import { userError } from "./userError";
 import { useSearchHistory } from "./useSearchHistory";
@@ -494,159 +480,11 @@ export function Workspace() {
     };
   }, [load]);
 
-  // 发现**外部进程**写进来的改动。
-  //
-  // 上面那两个信号都只覆盖「本应用自己写的」：DOM 事件由 Tauri 命令派发，
-  // storage 事件来自浏览器 localStorage。而 MCP server 是独立进程、直接写
-  // SQLite——它两个信号都发不出去，界面就停在旧状态（外部 Agent 写完卡，
-  // 用户这边什么也看不到，得重启或切页）。
-  //
-  // 这里轮询库文件的修改签名；一变就派发**已有的** knowflick:library-changed，
-  // 复用现成的刷新路径，不另开一套。
-  useEffect(() => {
-    if (!inShell() || !dir) return;
-    let cancelled = false;
-    let last = "";
-    const check = async () => {
-      // **不要因为窗口失焦就跳过。**
-      // `document.hidden` 在窗口**失焦**时就是 true（不只是最小化时）——
-      // 于是「用户切到别的窗口看看别的东西」期间，界面就一直停在旧状态，
-      // 切回来也不刷新（除非正好赶上一次轮询）。这跟「外部改了库要看得见」矛盾。
-      // 这里的检查只是一次 stat，很便宜；刷新本身由 load() 去合并。
-      if (cancelled) return;
-      try {
-        const signature = await dbLibrarySignature(dir);
-        if (cancelled) return;
-        if (externalChangeDetected(last, signature)) {
-          last = signature;
-          window.dispatchEvent(new CustomEvent("knowflick:library-changed"));
-        } else {
-          last = signature;
-        }
-      } catch {
-        // 库还没建出来（首次启动）——下次再试，不打扰用户。
-      }
-    };
-    void check();
-    const timer = window.setInterval(() => void check(), EXTERNAL_REFRESH_INTERVAL_MS);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [dir]);
-
   useEffect(() => {
     if (preview.length && previewRef.current && !previewRef.current.open) {
       previewRef.current.showModal();
     }
   }, [preview]);
-
-  // 后台静默同步未生成向量的卡片至 SQLite 向量表 (不阻塞界面)
-  useEffect(() => {
-    if (!cards.length) return;
-    const engine = new EmbeddingEngine({
-      providerId: file.settings.providerId,
-      baseURL: file.settings.baseURL,
-      apiKey,
-    });
-    void syncCardEmbeddings(cards, engine, { dir }).catch((err) => {
-      console.warn("卡片向量同步非阻塞跳过:", err);
-    });
-  }, [cards, file.settings.providerId, file.settings.baseURL, apiKey, dir]);
-
-  // 笔记独立补索引：无卡片的资料库也能召回笔记，旧资料库和模型的任务不会继续取下一批。
-  useEffect(() => {
-    if (!dir || !notesState.notes.some((note) => !note.isDeleted)) return;
-    const task = new AbortController();
-    const engine = new EmbeddingEngine({
-      providerId: file.settings.providerId, baseURL: file.settings.baseURL, apiKey,
-    });
-    void syncNoteChunkEmbeddings(engine, { dir, signal: task.signal });
-    return () => task.abort();
-  }, [notesState.notes, file.settings.providerId, file.settings.baseURL, apiKey, dir]);
-
-  // Background mail polling while the app runs. The interval is decided in Rust
-  // (persisted last attempt + backoff), so this only wakes up occasionally and
-  // never performs network work for accounts that opted out.
-  useEffect(() => {
-    if (!inShell() || !dir) return;
-    let cancelled = false;
-    const tick = async () => {
-      if (cancelled || document.hidden) return;
-      try {
-        const outcomes = await mailSyncDueAccounts(dir);
-        if (!cancelled && outcomes.length) {
-          window.dispatchEvent(new CustomEvent("knowflick:library-changed"));
-        }
-      } catch (err) {
-        console.warn("邮件定时同步跳过:", err);
-      }
-    };
-    const timer = window.setInterval(() => void tick(), 60_000);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [dir]);
-
-  // 桌面宿主将原生菜单动作转为 DOM 事件。
-  useEffect(() => {
-    const onMenu = (event: Event) => {
-      const id = (event as CustomEvent<string>).detail;
-      if (id === "capture") {
-        if (!loading && !busy) { closeNavigation(); setCapture(true); }
-      } else if (id === "find") {
-        if (!["inbox", "library", "favorites", "archive"].includes(page)) setPage("library");
-        focusSearch();
-      } else if (id === "toggle-nav") {
-        toggleNavigation();
-      } else if (id === "import") {
-        importRef.current?.click();
-      } else if (id === "export") {
-        // 原生菜单的「导出备份…」要走备份包（.kfbackup），不是 Markdown 导出：
-        // 菜单里的措辞是「导出备份…」，行为必须与文字一致。
-        void exportBackup(false).catch((err) => setError(`导出备份失败：${err instanceof Error ? err.message : String(err)}`));
-      } else if (id === "settings") {
-        navigate("settings");
-      } else if (id === "quiz") {
-        navigate("quiz");
-      } else if (id === "privacy" || id === "licenses" || id === "about") {
-        // 关于与许可在页面顶部的「版本与隐私」折叠区里（宿主渲染）。
-        // 共享工作台不知道它长什么样，只负责发事件让宿主展开对应条目。
-        window.dispatchEvent(new CustomEvent("knowflick:open-about", { detail: id }));
-      } else if (["inbox", "library", "favorites", "archive"].includes(id)) {
-        navigate(id as Page);
-      }
-    };
-    const onNotification = (event: Event) => {
-      const next = notificationActionToPage((event as CustomEvent<string>).detail);
-      if (next) navigate(next as Page);
-    };
-    window.addEventListener("knowflick:menu", onMenu);
-    window.addEventListener("knowflick:notification-action", onNotification);
-    return () => {
-      window.removeEventListener("knowflick:menu", onMenu);
-      window.removeEventListener("knowflick:notification-action", onNotification);
-    };
-  }, [page, loading, busy, layout]);
-
-  // 原生拖放（macOS）：Go 侧已把文件内容读出来，这里转成 File 再走同一条导入流程，
-  // 保证「拖进来的 .md」和「导入文件选中的 .md」结果完全一样。
-  useEffect(() => {
-    const onDropped = (event: Event) => {
-      const detail = (event as CustomEvent<DroppedFile[] | undefined>).detail;
-      if (!detail?.length || busy || loading) return;
-      const files = detail.map((item) => {
-        const bytes = item.dataB64
-          ? Uint8Array.from(atob(item.dataB64), (char) => char.charCodeAt(0))
-          : new TextEncoder().encode(item.text);
-        return new File([bytes], item.name, { type: item.mime });
-      });
-      // 去向判定走 dropTarget（纯规则、有单测）：判错会把 .kfbackup 当成普通文本导入，
-      // 污染用户数据。这里只做「怎么执行」，不再各自维护一份扩展名判断。
-      if (dropTargetOf(files.map((file) => file.name)) === "restore") {
-        void restoreFromBackup(files.filter((file) => isBackupFile(file.name)));
-        return;
-      }
-      void importFiles(files);
-    };
-    window.addEventListener("knowflick:dropped-files", onDropped);
-    return () => window.removeEventListener("knowflick:dropped-files", onDropped);
-  }, [busy, loading]);
 
   const collection: Collection = ["inbox", "library", "favorites", "archive"].includes(page)
     ? (page as Collection)
@@ -957,80 +795,21 @@ export function Workspace() {
    * 与「导入文件」的区别：导入文件把内容收进收件箱当素材；这里直接把
    * 攒下的笔记拆成可复习的原子卡——笔记软件最该有的能力。
    */
-  const importNotesToCards = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    const ok: string[] = [];
-    const failed: Array<{ name: string; reason: string }> = [];
-    try {
-      await act(async () => {
-        for (const [index, f] of list.entries()) {
-          setNotice(`正在转换 ${index + 1}/${list.length}：${f.name}`);
-          try {
-            const text = await f.text();
-            const cards = parseNotesFile(text, f.name);
-            if (cards.length === 0) throw new Error("这个文件里没有能转成知识卡的内容");
-            for (const card of cards) await updateCard(card);
-            ok.push(`${f.name}（${cards.length} 张）`);
-          } catch (err) {
-            failed.push({ name: f.name, reason: err instanceof Error ? err.message : String(err) });
-          }
-        }
-        if (ok.length) {
-          navigate("library");
-          setSource("card");
-        }
-        if (!ok.length && failed.length) {
-          setError(`没有转成知识卡：${failed.map(f => `${f.name}（${f.reason}）`).join("；")}`);
-        } else if (failed.length) {
-          setStickyNotice(`已转换 ${ok.length} 个文件；${failed.length} 个失败：${failed.map(f => f.name).join("、")}`);
-          setError(`以下文件没有转换：${failed.map(f => `${f.name}（${f.reason}）`).join("；")}`);
-        } else {
-          setStickyNotice(`已转换 ${ok.length} 个文件：${ok.join("、")}`);
-        }
-      });
-    } catch (e) {
-      setError(`转换中断，已完成的保留：${String(e)}`);
-    }
-  };
+  const importNotesToCards = (files: FileList | File[]) =>
+    importNotesToCardsAction(files, { act, updateCard, navigate, setSource, setNotice, setStickyNotice, setError });
 
-  const importFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    // 四类累计器由 importReport 提供初值，形状有断言（见 importReport.test.ts）。
-    const outcome = emptyImportOutcome();
-    const { ok, skipped, failed, nearDupeHints } = outcome;
-    // 库里已有的指纹：同一个文件导入两次不该变成两份。
-    // 图片按「文件名 + 字节数」判重（见 existingKeys），否则第二次拖同一个
-    // 文件会因为库里只留了 contentHash 而再进来一份。
-    const seen = existingKeys(materials);
-    try {
-      await act(async () => {
-        // 循环骨架、进度提示与「单文件失败不中断整批」都在 importBatch 里（各有断言）。
-        // 传 outcome 本身而不是临时对象：让「改的是同一份累计结果」成为显式契约。
-        await runImportBatch(list, outcome, {
-          notify: setNotice,
-          importOne: (file) => importOneFile(file, ok, skipped, seen, nearDupeHints),
-        });
-        if (ok.length) navigate("library");
-        // R2 导入向导：转换报告持久化——提示条 4 秒消失后，「哪几个失败、
-        // 为什么」还能在导入区回看（roadmap R2 明确把转换报告列为交付物）。
-        const report = buildImportReport({ ok, skipped, failed });
-        await saveLastImportReport(report, dir);
-        setLastImportReport(report);
-        const dupeNotice = nearDupeNotice(nearDupeHints);
-        if (dupeNotice) setError(dupeNotice);
-        // 三类回执与「全失败」判定收在 importReceipt 里（有断言）。
-        const receipt = importReceipt({ ok, skipped, failed, nearDupeHints });
-        if (receipt.allFailed) {
-          setError(`没有文件导入成功：${receipt.failedList}`);
-        } else {
-          setNotice(receipt.summary);
-          if (failed.length) setError(`以下文件没有导入：${receipt.failedList}`);
-        }
-      });
-    } catch (e) {
-      setError(`导入中断，已保存内容保留：${String(e)}`);
-    }
-  };
+  const importFiles = (files: FileList | File[]) =>
+    importFilesBatchAction(files, {
+      dir,
+      materials,
+      act,
+      importOneFile,
+      navigate,
+      saveLastImportReport,
+      setLastImportReport,
+      setNotice,
+      setError,
+    });
 
   /**
    * 单个文件的导入主体已搬到 `importOne.ts`（批 2-C2 第三十一步）。
@@ -1054,63 +833,6 @@ export function Workspace() {
       enqueueOCR,
       reportAutoEnqueueFailure: (message) => console.warn(message),
     });
-  /**
-   * 订阅源自动轮询。
-   *
-   * 只在桌面端、且没有其它批量操作在跑时触发；一次只抓一个到期的订阅，
-   * 抓完再排下一个——并发抓取会把 ext 的请求与 SQLite 写放大到没必要。
-   * 失败只记一条提示，不打断用户正在做的事。
-   */
-  const autoPollLock = useRef(false);
-  useEffect(() => {
-    if (!inShell()) return;
-    let disposed = false;
-
-    const tick = async () => {
-      if (disposed || autoPollLock.current || busy) return;
-      const due = subscriptions.filter((s) => isDue(s));
-      if (due.length === 0) return;
-
-      autoPollLock.current = true;
-      const sub = due[0];
-      try {
-        await pollSubscription(sub);
-      } catch (err) {
-        setNotice(`「${sub.title}」自动抓取失败：${err instanceof Error ? err.message : String(err)}`);
-      } finally {
-        autoPollLock.current = false;
-      }
-    };
-
-    void tick();
-    const timer = window.setInterval(() => void tick(), 60_000);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-    };
-  }, [subscriptions, busy, dir]);
-
-  // 订阅源只在桌面端的 SQLite 里有；浏览器体验模式没有这层表，页面显示空列表。
-  useEffect(() => {
-    if (!inShell()) return;
-    void dbListSubscriptions(dir)
-      .then((rows: SubscriptionRow[]) => {
-        setSubscriptions(
-          rows.map((r) => ({
-            id: r.id,
-            type: r.type as Subscription["type"],
-            title: r.title,
-            targetUrl: r.targetUrl,
-            intervalMinutes: r.intervalMinutes,
-            lastPolledAt: r.lastPolledAt,
-            isActive: r.isActive,
-            createdAt: r.createdAt,
-          }))
-        );
-      })
-      .catch((err) => console.warn("读取订阅源失败:", err));
-  }, [dir]);
-
   // 订阅四件事（批 2-C2 第三步）：抽成 useSubscriptionActions，
   // 两条约定（只存桌面 SQLite、删除是硬删除）写进了那个模块的签名与注释。
   const subscriptionActions = useSubscriptionActions({
@@ -1132,6 +854,17 @@ export function Workspace() {
   const toggleSubscription = subscriptionActions.toggle;
   const removeSubscription = subscriptionActions.remove;
   const pollSubscription = subscriptionActions.poll;
+
+  useSubscriptionAutoPoll({
+    dir,
+    busy,
+    inShell,
+    subscriptions,
+    listSubscriptions: dbListSubscriptions,
+    setSubscriptions,
+    pollSubscription,
+    setNotice,
+  });
 
   /**
    * 语音导入：选一个音频文件 → 本地 Whisper 转写 → 落成收件箱素材。
@@ -1303,6 +1036,33 @@ export function Workspace() {
     setSource("card");
   };
 
+  useWorkspaceBackgroundSync({
+    inShell,
+    dir,
+    cards,
+    notes: notesState.notes,
+    providerId: file.settings.providerId,
+    baseURL: file.settings.baseURL,
+    apiKey,
+    page,
+    loading,
+    busy,
+    importRef,
+    dbLibrarySignature,
+    mailSyncDueAccounts,
+    onCloseNavigation: closeNavigation,
+    onOpenCapture: () => setCapture(true),
+    onSetPage: setPage,
+    onFocusSearch: focusSearch,
+    onToggleNavigation: toggleNavigation,
+    onExportBackup: () => exportBackup(false),
+    onSetError: setError,
+    onNavigate: navigate,
+    onRestoreFromBackup: restoreFromBackup,
+    onImportFiles: importFiles,
+    menuDeps: layout,
+  });
+
   /**
    * 打开某篇笔记（T13/G01：搜原文 → 打开笔记）。
    * 笔记页自己按 id 定位并载入——工作台不复制笔记内容，只传「要看哪一篇」。
@@ -1344,103 +1104,21 @@ export function Workspace() {
     return (await notifications.requestPermission()) === "granted";
   };
 
-  /** 过期/失效的引用（提醒与产物视图都要用）。 */
-  const staleReferenceList = useMemo(() => {
-    const sources = new Map<string, { id: string; title: string; bodyMd: string; kind: "note" | "material" }>();
-    for (const n of notesState.notes) {
-      sources.set(n.id, { id: n.id, title: n.title, bodyMd: n.bodyMd, kind: "note" });
-    }
-    for (const m of materials) {
-      sources.set(m.id, { id: m.id, title: m.title, bodyMd: m.rawText, kind: "material" });
-    }
-    const out: Array<{ noteId: string; title: string; status: "changed" | "missing" }> = [];
-    for (const note of notesState.notes) {
-      for (const ref of extractNoteReferences(note.bodyMd)) {
-        const status = referenceStatus(ref, sources);
-        if (status !== "ok") out.push({ noteId: ref.noteId, title: ref.title, status });
-      }
-    }
-    return out;
-  }, [notesState.notes, materials]);
-
-  // 复盘页与后台通知共用同一份可处理事项；加载和项目归属完整之前不做通知判定。
-  const actionableReviewReminders = useMemo(() => reviewReminders({
+  const activeProjectIds = useMemo(() => new Set(projectsState.map((project) => project.id)), [projectsState]);
+  const { actionableReviewReminders } = useReviewNotifications({
+    inShell,
+    loading,
+    notesLoaded,
+    projectIndexStatus,
     goals: goalsState,
     notes: notesState.notes,
-    filedNoteIds: notesLoaded ? new Set(Object.keys(noteKbIndex)) : undefined,
+    noteKbIndex,
     materials,
-    staleReferences: staleReferenceList,
-    projectScope: reviewSchedule.projectScope,
-    noteProject: noteProjectIndex,
-    activeProjectIds: new Set(projectsState.map((project) => project.id)),
-  }), [goalsState, notesState.notes, notesLoaded, noteKbIndex, materials, staleReferenceList, reviewSchedule.projectScope, noteProjectIndex, projectsState]);
-  const reviewRemindersReady = !loading && notesLoaded && projectIndexStatus === "ready";
-  const notificationCheckInFlight = useRef(false);
-  const notificationSnapshot = useRef<{
-    schedule: ReviewSchedule;
-    reminders: ReviewReminder[];
-    ready: boolean;
-    saveSchedule: (next: ReviewSchedule) => Promise<boolean>;
-  }>({ schedule: reviewSchedule, reminders: actionableReviewReminders, ready: reviewRemindersReady, saveSchedule: updateReviewSchedule });
-  notificationSnapshot.current = {
-    schedule: reviewSchedule,
-    reminders: actionableReviewReminders,
-    ready: reviewRemindersReady,
-    saveSchedule: updateReviewSchedule,
-  };
-
-  useEffect(() => {
-    let active = true;
-    const isDocumentVisible = () => document.visibilityState === "visible";
-    const checkForSystemReviewNotification = async () => {
-      // 环境判定统一交给 shouldDeliverSystemReviewNotification：这里只剩「本轮是否还有效 /
-      // 是否有检查在飞」两个生命周期条件。此前把壳与可见性也内联在这里，等于同一条规则
-      // 有两份实现，改一处漏一处没人拦得住。
-      if (!active || notificationCheckInFlight.current) return;
-      const initial = notificationSnapshot.current;
-      if (!initial.ready || !shouldDeliverSystemReviewNotification({
-        inShell: inShell(), documentVisible: isDocumentVisible(),
-        reminders: initial.reminders.length, schedule: initial.schedule, now: Date.now(),
-      })) return;
-
-      notificationCheckInFlight.current = true;
-      try {
-        const { isPermissionGranted, sendNotification } = await import("../../shell/bridge/notifications");
-        if (!active || isDocumentVisible()) return;
-        const current = notificationSnapshot.current;
-        const now = Date.now();
-        if (!current.ready || !shouldDeliverSystemReviewNotification({
-          inShell: inShell(), documentVisible: isDocumentVisible(),
-          reminders: current.reminders.length, schedule: current.schedule, now,
-        })) return;
-        if (!(await isPermissionGranted())) return;
-        const next = markSystemReviewNotificationAttempted(current.schedule, now);
-        if (next.lastNotificationAt === current.schedule.lastNotificationAt) return;
-        // 先持久化周期闩锁，再投递系统通知；进程重启或 React 重挂载不会重复发送。
-        if (!(await current.saveSchedule(next))) return;
-        const latest = notificationSnapshot.current;
-        if (
-          !active || isDocumentVisible() || !latest.ready || latest.reminders.length === 0 ||
-          !latest.schedule.systemNotificationsEnabled || latest.schedule.frequency === "off" || latest.schedule.paused ||
-          inQuietHours(latest.schedule, Date.now())
-        ) return;
-        await sendNotification({
-          title: "KnowFlick · 回顾提醒",
-          body: "有可处理事项。打开 KnowFlick 查看回顾清单。",
-        });
-      } catch (err) {
-        console.warn("[回顾通知] 系统通知投递失败：", err);
-      } finally {
-        notificationCheckInFlight.current = false;
-      }
-    };
-    void checkForSystemReviewNotification();
-    const timer = window.setInterval(() => void checkForSystemReviewNotification(), 60_000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
+    reviewSchedule,
+    noteProjectIndex,
+    activeProjectIds,
+    updateReviewSchedule,
+  });
 
   const theme = normalizePaperTheme(file.settings.paperTheme);
   const appearance = theme === "SYSTEM" ? systemAppearance : theme === "DARK" ? "dark" : "light";
@@ -1485,61 +1163,26 @@ export function Workspace() {
       // WebView 里拿不到真实路径，所以由原生侧读出内容再交给同一条导入流程。
       data-file-drop-target=""
     >
-      <header className="ws-header" data-tauri-drag-region="">
-        <div className="ws-pane-controls">
-          <button
-            type="button"
-            ref={navToggleRef}
-            className="ws-icon-button"
-            aria-label={navAction}
-            title={navAction}
-            aria-controls="workspace-nav"
-            aria-expanded={layout.navShown}
-            onClick={toggleNavigation}
-          >
-            <Icon name="panel" />
-          </button>
-          {isCollection || page === "notes" ? (
-            <button
-              type="button"
-              className="ws-icon-button"
-              aria-label={listAction}
-              title={listAction}
-              aria-controls={page === "notes" ? "notes-list" : "workspace-list"}
-              aria-expanded={layout.listShown}
-              onClick={layout.toggleList}
-            >
-              <Icon name="list" />
-            </button>
-          ) : null}
-        </div>
-        {!isCollection || !layout.listShown ? <span className="ws-crumb">{pageTitle}</span> : null}
-        <div className="ws-toolbar-actions">
-          <button
-            type="button"
-            ref={addRef}
-            className="ws-capture"
-            title={`记录（${captureShortcut}）`}
-            aria-keyshortcuts={captureShortcut === "⌘N" ? "Meta+N" : "Control+N"}
-            disabled={loading || busy}
-            onClick={() => { closeNavigation(); setCapture(true); }}
-          >
-            <Icon name="plus" />
-            记录
-          </button>
-          <button
-            className="ws-icon-button"
-            aria-label="导出备份"
-            title="导出备份包 (.kfbackup)"
-            disabled={loading || busy}
-            onClick={() => {
-              void exportBackup(false).catch((err) => setError(`导出备份失败：${err instanceof Error ? err.message : String(err)}`));
-            }}
-          >
-            <Icon name="download" />
-          </button>
-        </div>
-      </header>
+      <WorkspaceHeader
+        navToggleRef={navToggleRef}
+        addRef={addRef}
+        navAction={navAction}
+        navShown={layout.navShown}
+        listAction={listAction}
+        listShown={layout.listShown}
+        showListToggle={isCollection || page === "notes"}
+        listControlsId={page === "notes" ? "notes-list" : "workspace-list"}
+        showCrumb={!isCollection || !layout.listShown}
+        pageTitle={pageTitle}
+        captureShortcut={captureShortcut}
+        disabled={loading || busy}
+        onToggleNavigation={toggleNavigation}
+        onToggleList={layout.toggleList}
+        onOpenCapture={() => { closeNavigation(); setCapture(true); }}
+        onExportBackup={() => {
+          void exportBackup(false).catch((err) => setError(`导出备份失败：${err instanceof Error ? err.message : String(err)}`));
+        }}
+      />
 
       <WorkspaceSidebar
         navRef={navRef}
@@ -1605,46 +1248,20 @@ export function Workspace() {
         文本变化会被 `aria-live="polite"` 捕获。
         `aria-atomic="true"` 让整条消息一起播报，而不是逐字读。
       */}
-      <div className="ws-feedback-host" aria-live="polite" aria-atomic="true">
-        <div className="ws-feedback" role="status" hidden={!notice}>
-          <Icon name="check" />
-          <span>{notice}</span>
-          <button aria-label="关闭提示" onClick={() => setNotice("")}>
-            <Icon name="close" />
-          </button>
-        </div>
-        {stickyNotice ? (
-          <div className="ws-feedback ws-feedback-sticky" role="status" aria-label="操作回执">
-            <Icon name="check" />
-            <span>{stickyNotice}</span>
-            <button
-              type="button"
-              aria-label="复制回执"
-              onClick={() => {
-                void navigator.clipboard?.writeText(stickyNotice).then(() => setNotice("已复制回执")).catch(() => setNotice("当前环境无法访问剪贴板"));
-              }}
-            >
-              复制
-            </button>
-            <button type="button" aria-label="关闭持久回执" onClick={() => setStickyNotice("")}>
-              <Icon name="close" />
-            </button>
-          </div>
-        ) : null}
-        {error ? (
-          <div className="ws-feedback" role="alert">
-            <span>{error}</span>
-            {errorIsReloadable ? (
-              <button onClick={() => void load()} disabled={busy}>
-                重新读取
-              </button>
-            ) : null}
-            <button aria-label="关闭提示" onClick={() => setError("")}>
-              <Icon name="close" />
-            </button>
-          </div>
-        ) : null}
-      </div>
+      <WorkspaceFeedbackHost
+        notice={notice}
+        stickyNotice={stickyNotice}
+        error={error}
+        errorIsReloadable={errorIsReloadable}
+        busy={busy}
+        onDismissNotice={() => setNotice("")}
+        onCopyStickyNotice={() => {
+          void navigator.clipboard?.writeText(stickyNotice).then(() => setNotice("已复制回执")).catch(() => setNotice("当前环境无法访问剪贴板"));
+        }}
+        onDismissStickyNotice={() => setStickyNotice("")}
+        onReload={() => void load()}
+        onDismissError={() => setError("")}
+      />
       {isCollection ? (
         <>
           <section id="workspace-list" className="ws-list" data-workspace-pane="stream" aria-label="内容列表">

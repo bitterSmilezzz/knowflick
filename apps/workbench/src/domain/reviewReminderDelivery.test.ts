@@ -69,16 +69,16 @@ describe("系统通知投递的完整判定", () => {
  * 抽函数的意义不只是「能测」，还要保证调用点真的走它。此前这三条内联在
  * effect 里，改一条漏一条的回归没人拦得住——所以这里对着真实文件逐条看。
  */
-describe("Workspace 通知轮询走统一判定", () => {
-  const workspace = readFileSync(
+describe("useReviewNotifications 通知轮询走统一判定", () => {
+  const hookSource = readFileSync(
     // __dirname 是 apps/workbench/src/domain，上四层到仓库根。
-    resolve(__dirname, "../../../../apps/workbench/src/ui/workspace/Workspace.tsx"),
+    resolve(__dirname, "../../../../apps/workbench/src/ui/workspace/useReviewNotifications.ts"),
     "utf8",
   );
   const effect = (() => {
-    const start = workspace.indexOf("useEffect(() => {\n    let active = true;\n    const isDocumentVisible");
-    const end = workspace.indexOf("}, []);", start);
-    return workspace.slice(start, end);
+    const start = hookSource.indexOf("useEffect(() => {\n    let active = true;\n    const isDocumentVisible");
+    const end = hookSource.indexOf("}, [inShell]);", start);
+    return hookSource.slice(start, end);
   })();
 
   it("找不到轮询 effect 时直接失败（避免空切片假通过）", () => {
