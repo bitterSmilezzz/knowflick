@@ -193,36 +193,36 @@ const APP_NAV_GROUPS: ReadonlyArray<{
   {
     label: "学习",
     items: [
-      { page: "brain", icon: "ask", label: "知识问答" },
-      { page: "quiz", icon: "ask", label: "知识测验" },
-      { page: "exam", icon: "star", label: "备考计划" },
-      { page: "practice", icon: "ask", label: "题库练习" },
+      { page: "brain", icon: "sparkles", label: "知识问答" },
+      { page: "quiz", icon: "quiz", label: "知识测验" },
+      { page: "exam", icon: "exam", label: "备考计划" },
+      { page: "practice", icon: "practice", label: "题库练习" },
     ],
   },
   {
     label: "洞察",
     items: [
       { page: "briefing", icon: "brief", label: "认知简报" },
-      { page: "review-facts", icon: "archive", label: "复盘" },
-      { page: "stats", icon: "brief", label: "统计" },
-      { page: "feeds", icon: "brief", label: "信息流" },
+      { page: "review-facts", icon: "history", label: "复盘" },
+      { page: "stats", icon: "chart", label: "统计" },
+      { page: "feeds", icon: "rss", label: "信息流" },
     ],
   },
   {
     label: "记忆",
     items: [
-      { page: "profile", icon: "ask", label: "我的记忆" },
-      { page: "goals", icon: "star", label: "目标" },
-      { page: "projects", icon: "folder", label: "项目记忆" },
+      { page: "profile", icon: "profile", label: "我的记忆" },
+      { page: "goals", icon: "goals", label: "目标" },
+      { page: "projects", icon: "projects", label: "项目记忆" },
     ],
   },
   {
     label: "产出",
     items: [
       { page: "artifacts", icon: "layers", label: "产物库" },
-      { page: "creative", icon: "edit", label: "创作台" },
-      { page: "meeting", icon: "edit", label: "会议" },
-      { page: "media", icon: "archive", label: "媒体存储" },
+      { page: "creative", icon: "creative", label: "创作台" },
+      { page: "meeting", icon: "meeting", label: "会议" },
+      { page: "media", icon: "media", label: "媒体存储" },
     ],
   },
 ];
@@ -1971,7 +1971,7 @@ export function Workspace() {
               onClick={() => navigate("notes")}
             />
             <NavRow icon="inbox" label="收件箱" current={page === "inbox"} count={counts.inbox} onClick={() => navigate("inbox")} />
-            <NavRow icon="archive" label="碎片收件箱" current={page === "fragments"} onClick={() => navigate("fragments")} />
+            <NavRow icon="card" label="碎片收件箱" current={page === "fragments"} onClick={() => navigate("fragments")} />
             <NavRow
               icon="mail"
               label="邮箱"

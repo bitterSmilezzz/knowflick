@@ -82,6 +82,7 @@ React 系列的版权声明是 `Copyright (c) Meta Platforms, Inc. and affiliate
 
 ## 图标、底图与字体
 
+- **界面图标（Lucide v1.52.0，ISC 许可；部分源自 Feather，MIT 许可）**：自 2026-12-25 起，`apps/workbench/src/ui/workspace/Icon.tsx` 内置了取自 [Lucide](https://lucide.dev/) 的 SVG 路径数据（共 49 个图标，其中若干图形源自 Feather）。不安装 `lucide-react` npm 运行时包，因此**不会出现在 `package.json` / `npm ls` 列表中**，但属于随前端 bundle 分发的第三方代码。完整许可原文（ISC 与 Feather MIT）存放在仓库 [apps/workbench/src/ui/licenses/LICENSE-Lucide.txt](apps/workbench/src/ui/licenses/LICENSE-Lucide.txt)，并由 [tools/collect_workbench_notices.mjs](tools/collect_workbench_notices.mjs) 拼入安装包的 `KnowFlick-Licenses.txt`（节名 `Lucide Icons v1.52.0 (inlined SVG paths)`）。
 - **字体**：没有打包第三方字体，界面使用系统字体。已核：仓库内没有 `@font-face`，也没有 `.woff/.woff2/.ttf/.otf` 文件。
 - **应用图标**：`shared/icons/` 的 `.icns` / `.ico` / `.png` 是派生产物，**随应用分发**
   （实测 HEAD 产物内含 `AppIcon.icns`）。母版 `AppIcon.iconset/` **不在仓库内**：

@@ -18,6 +18,8 @@ function readNotices(name, directory) {
 }
 
 const notices = readNotices("KnowFlick", root);
+// 内联的 Lucide 图标路径（ISC，含部分 Feather MIT）不经过 npm 运行时依赖，单独收进包内许可文件。
+notices.push(...readNotices("Lucide Icons v1.52.0 (inlined SVG paths)", path.join(webDir, "src/ui/licenses")));
 const goRoot = execFileSync("go", ["env", "GOROOT"], { cwd: goDir, encoding: "utf8" }).trim();
 notices.push(...readNotices("Go", goRoot));
 // Homebrew 将许可放在 libexec 的上层。

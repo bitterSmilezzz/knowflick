@@ -1,137 +1,138 @@
 /*
- * KnowFlick design tokens — single source of truth.
- * Spec: docs/UI_DESIGN_SPEC_2026-10-19.md
- * Rules: body text 15px/1.65, minimum 12px, controls 30–32px,
- *        Tone UI radius scale — sm 6 / control 10 / panel 16 / xl 22 / pill,
- *        warm-neutral Radix Sand surfaces + pure-ink primary (90/9/1).
- *        2026-12-15: direction revised to Tone UI — see §11 of the spec.
+ * KnowFlick design tokens — single source of truth (Clear Ground / 清晰纸面).
+ * Spec: docs/UI_DESIGN_SPEC_2026-10-19.md §12 and docs/design/ui-redesign-2026-12-25/DESIGN-SPEC.md
+ * Rules: body text 15px/1.75, visible text minimum 12px, controls 30–32px,
+ *        radius scale — sm 5 / control 7 / panel 12 / xl 16 / pill,
+ *        cool-neutral paper surfaces + Indigo Ink accent (#3B5BDB).
+ *        2026-12-25: direction revised from Tone UI to Clear Ground — see §12.
  */
 :root,
 .ws,
 .ws-capsule-backdrop {
   color-scheme: light dark;
 
-  /* Neutral warm-grey surfaces — Tone UI / Radix Sand 的 90/9/1（2026-12-15 重构） */
-  --bg: #f7f7f5;
+  /* Cool-neutral paper surfaces: canvas / paper / sunken */
+  --bg: #f6f7f9;
   --surface: #ffffff;
-  --sunken: #f2f2ef;
-  --line: #e6e6e1;          /* decorative separators only */
-  --control: #8f8d86;       /* control boundaries, >=3:1 */
-  --ink: #1a1a17;
-  --muted: #504f4a;         /* >=4.5:1 on all surfaces above */
-  --selected: #efece4;
-  --hover: #f1efea;
+  --sunken: #f1f2f6;
+  --line: #e7e9ee;          /* decorative separators only */
+  --control: #8a909c;       /* control boundaries, >=3:1 on light surfaces */
+  --ink: #181a20;
+  --muted: #4d5563;         /* >=6.5:1 on all light surfaces above */
+  --tertiary: #5f6672;      /* timestamps, counters (>=4.7:1 on every light surface incl. hover-selected) */
+  --selected: #ebeffb;
+  --selected-hover: #e2e8fa;
+  --hover: #eef0f4;
+  --sidebar-bg: #f3f4f7;
 
-  /* Accent follows the platform (AccentColor) with fallback cool blue.
-     按 Tone UI 只做 1% 功能色（焦点环、文字链接）；主操作按钮用纯墨 --primary。 */
-  --accent: AccentColor;
+  /* Indigo Ink accent — primary CTA, selection/focus and citation/source cues */
+  --accent: #3b5bdb;
+  --primary: #3b5bdb;
+  --primary-ink: #ffffff;
+  --primary-hover: #2b4bcb;
+  --accent-soft: rgb(59 91 219 / 10%);
+  --accent-text: #2b4bcb;   /* >=7:1 on light surfaces */
 
-  @supports not (color: AccentColor) {
-    --accent: #315e8b;
-  }
+  /* Semantic status colours */
+  --danger: #c9342b;
+  --success: #1b7a4b;
+  --warning: #9a5b00;
 
-  /* Tone UI 主操作 = 纯墨：浅色 #1a1a17 / 深色 #f0f0ec，文字反白。
-     --primary 跟 --ink 走，深色主题换 --ink 时自动跟着变。 */
-  --primary: var(--ink);
-  --primary-ink: #fdfdfc;
-  --primary-hover: #2c2b27;
-
-  /* 强调色**当文字色**用时的取值。裸 --accent 在浅色模式下只有约 3.4:1
-     （14px 正文不达 WCAG AA 4.5），所以文字链接用这个压深一档的版本
-     （实测约 6.6:1）。深色模式的 accent 本身已经很浅，直接用即可。 */
-  --accent-text: color-mix(in srgb, var(--accent) 78%, #000 22%);
-  @supports not (color: color-mix(in srgb, red, blue)) {
-    --accent-text: #2f5c8f;
-  }
-
-  /* 危险/错误色。规格 §4 之前没有定义它，CSS 里散落着写死的 #b3261e
-     与无 fallback 的 var(--danger)——后者等于颜色失效。 */
-  --danger: #ce2d32;
-
-  /* Geometry — Tone UI 圆角阶梯（6/10/16/22） */
-  --radius-sm: 6px;
-  --radius-control: 10px;
-  --radius-panel: 16px;
-  --radius-xl: 22px;
+  /* Geometry — Clear Ground concentric radius scale (5/7/12/16) */
+  --radius-sm: 5px;
+  --radius-control: 7px;
+  --radius-panel: 12px;
+  --radius-xl: 16px;
   --radius-pill: 9999px;
   --control-h: 30px;
   --control-h-lg: 32px;
-  --toolbar-h: 42px;
+  --toolbar-h: 44px;
   --status-h: 28px;
 
+  /* Spacing (4px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
   /* Type */
-  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI",
-    "PingFang SC", "Microsoft Yahei", "Noto Sans SC", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Tone UI 字号阶梯（UI scale 15px）：xs 12 / sm 13 / control 14 / body 15 / title 17 */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  /* Clear Ground type scale: meta 12 / sm 13 / control 13 / body 15 / title 17 */
   --text-meta: 12px;
   --text-sm: 13px;
-  --text-control: 14px;
+  --text-control: 13px;
   --text-body: 15px;
   --text-title: 17px;
 
-  /* Tone UI 的触感动效：90ms 按下 / 200ms 松开的非对称缩放 */
+  /* Motion — restrained, asymmetric */
   --duration: 160ms;
-  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration-fast: 90ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --duration-press: 90ms;
   --scale-press: 0.98;
-  --shadow-card: 0 1px 2px rgb(26 26 23 / 4.5%), 0 4px 12px rgb(26 26 23 / 6%);
-  --shadow-popover: 0 10px 28px -6px rgb(26 26 23 / 11%);
-  /* 双环焦点：2px 底色隔断 + 2px accent 外环（Tone --tone-shadow-focus） */
-  --shadow-focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --shadow-card: 0 1px 2px rgb(24 26 32 / 4%), 0 4px 12px rgb(24 26 32 / 4%);
+  --shadow-popover: 0 12px 32px -8px rgb(24 26 32 / 14%), 0 2px 8px -2px rgb(24 26 32 / 8%), 0 0 0 1px rgb(24 26 32 / 5%);
+  /* Focus ring: soft halo + crisp outline (forced-colors fallback in workspace.css) */
+  --shadow-focus: 0 0 0 3px rgb(59 91 219 / 20%);
 
-  /* Tone UI 的 overlay-only 玻璃三原语：只用于 bar / floating / pill-active */
-  --glass-bar-bg: color-mix(in srgb, var(--bg) 78%, transparent);
-  --glass-floating-bg: color-mix(in srgb, var(--surface) 82%, transparent);
-  --glass-pill-bg: color-mix(in srgb, var(--surface) 76%, transparent);
+  /* Glass primitives — ONLY on floating functional layers (bar / popover), never on body text cards */
+  --glass-bar-bg: rgb(246 247 249 / 86%);
+  --glass-floating-bg: rgb(255 255 255 / 94%);
+  --glass-pill-bg: var(--surface);
   --glass-blur: 18px;
-
-  @supports not (color: color-mix(in srgb, red, blue)) {
-    --glass-bar-bg: var(--bg);
-    --glass-floating-bg: var(--surface);
-    --glass-pill-bg: var(--surface);
-  }
 }
 
-/* 原生控件（select 下拉、复选框、滚动条）要跟随**应用**主题，而不是系统主题。
-   之前只在 :root 上写 color-scheme: light dark，深色模式下原生 select 仍按系统
-   的浅色渲染成白底，而文字继承浅色墨色——白底白字，文字直接看不见。 */
+/* 原生控件（select 下拉、复选框、滚动条）要跟随**应用**主题，而不是系统主题。 */
 .ws[data-appearance="dark"],
-.ws-capsule-backdrop[data-appearance="dark"] {
+.ws-capsule-backdrop[data-appearance="dark"],
+:root[data-appearance="dark"] {
   color-scheme: dark;
 }
 
 .ws[data-appearance="light"],
-.ws-capsule-backdrop[data-appearance="light"] {
+.ws-capsule-backdrop[data-appearance="light"],
+:root[data-appearance="light"] {
   color-scheme: light;
 }
 
 .ws[data-appearance="dark"],
 .ws-capsule-backdrop[data-appearance="dark"],
 :root[data-appearance="dark"] {
-  --bg: #111110;
-  --surface: #191918;
-  --sunken: #141413;
-  --line: #252522;
-  --control: #696760;
-  --ink: #f0f0ec;
-  --muted: #b3b1a9;
-  --selected: #262623;
-  --hover: #222220;
-  --accent: AccentColor;
+  --bg: #131519;
+  --surface: #1b1e24;
+  --sunken: #21252c;
+  --line: #282d36;
+  --control: #757d8c;       /* >=3:1 against dark surfaces */
+  --ink: #eceef2;
+  --muted: #a4acb9;         /* >=7.3:1 on --surface */
+  --tertiary: #9aa2b2;      /* >=4.59:1 on every dark surface incl. hover-selected */
+  --selected: #252e47;
+  --selected-hover: #2c3755;
+  --hover: #262b34;
+  --sidebar-bg: #171a1f;
 
-  @supports not (color: AccentColor) {
-    --accent: #7aa7dc;
-  }
+  /* Dark primary uses a slightly brighter blue so white button labels stay >=4.5:1. */
+  --accent: #7c97ff;
+  --primary: #4a68e8;
+  --primary-ink: #ffffff;
+  --primary-hover: #3b5bdb;
+  --accent-soft: rgb(124 151 255 / 16%);
+  --accent-text: #8fa8ff;   /* >=7.3:1 on --surface */
 
-  --primary-ink: #111110;
-  --primary-hover: #e2e0d8;
+  --danger: #f0857c;
+  --success: #6bcb99;
+  --warning: #e5b567;
 
-  /* 深色底上强调色已经很浅（#7aa7dc on #232629 约 6.1:1），文字直接用 accent。 */
-  --accent-text: var(--accent);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 25%);
+  --shadow-popover: 0 16px 40px -8px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 8%);
+  --shadow-focus: 0 0 0 3px rgb(124 151 255 / 32%);
 
-  /* 深色下的错误色要提亮，否则深底上不够醒目。 */
-  --danger: #f2b8b5;
+  --glass-bar-bg: rgb(19 21 25 / 88%);
+  --glass-floating-bg: rgb(27 30 36 / 95%);
 }
 
 /*
@@ -139,6 +140,16 @@
  * so there is no prefers-color-scheme block here: a media query would fight the
  * explicit attribute and make "Light" impossible to pin on a dark OS.
  */
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  .ws,
+  .ws-capsule-backdrop {
+    --glass-bar-bg: var(--sidebar-bg);
+    --glass-floating-bg: var(--surface);
+    --glass-pill-bg: var(--surface);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   :root,

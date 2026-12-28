@@ -28,8 +28,8 @@ class DesignTokenGuardTest(unittest.TestCase):
                 tokens
                 or (
                     ":root {\n  --ink: #1c1e20;\n  --surface: #fff;\n  --accent: #0075ff;\n  --accent-text: #005fcc;\n"
-                    "  --radius-sm: 6px;\n  --radius-control: 10px;\n  --radius-panel: 16px;\n"
-                    "  --radius-xl: 22px;\n  --radius-pill: 9999px;\n}\n"
+                    "  --radius-sm: 5px;\n  --radius-control: 7px;\n  --radius-panel: 12px;\n"
+                    "  --radius-xl: 16px;\n  --radius-pill: 9999px;\n}\n"
                 ),
                 encoding="utf-8",
             )
@@ -61,13 +61,13 @@ class DesignTokenGuardTest(unittest.TestCase):
     def test_radius_token_drift_is_caught(self):
         # 令牌阶梯本身也不许漂移：把 panel 改回旧的 8px 必须报红，且指出是 tokens.css。
         drifted = (
-            ":root {\n  --radius-sm: 6px;\n  --radius-control: 10px;\n  --radius-panel: 8px;\n"
-            "  --radius-xl: 22px;\n  --radius-pill: 9999px;\n}\n"
+            ":root {\n  --radius-sm: 5px;\n  --radius-control: 7px;\n  --radius-panel: 8px;\n"
+            "  --radius-xl: 16px;\n  --radius-pill: 9999px;\n}\n"
         )
         code, out = self.run_guard(css=".ws-a {\n  border-radius: var(--radius-panel);\n}\n", tokens=drifted)
         self.assertEqual(code, 1)
         self.assertIn("--radius-panel", out)
-        self.assertIn("16px", out)
+        self.assertIn("12px", out)
 
     def test_radius_in_split_rule_block_is_caught(self):
         # 属性与选择器分行时也要抓得到（守卫要跟踪规则块）

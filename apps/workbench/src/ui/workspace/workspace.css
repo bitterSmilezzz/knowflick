@@ -345,6 +345,20 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   border-radius: var(--radius-control);
 }
 
+/* 裸 input 归一：未被 .ws-field / 组件类显式设底色的 input，不要落回 Chromium color-scheme 默认的 rgb(59,59,59)，
+   否则在深色卡片里会比卡片本身还亮，像一块禁用块。 */
+.ws input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ws-switch-input):not(.ws-search input):not(.ws-brain-input),
+.ws textarea {
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+}
+.ws .ws-search input {
+  background-color: transparent;
+  border: 0;
+}
+
 /* Tone UI 双环焦点：2px 底色隔断 + 2px accent 外环（--shadow-focus）。
    贴边的拖拽条 / 阅读区 / 胶囊窗口仍用内缩 outline，避免被 overflow 裁掉。 */
 .ws button:focus-visible,
@@ -3533,4 +3547,147 @@ body.capsule-window { overflow: hidden; background: transparent; }
   .ws-insight-head > div { min-width: 0; }
   /* 设置：接口地址/模型名两列在 380px 下各 174px（容器 289）。 */
   .ws-field-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ==========================================================================
+   Clear Ground（2026-12-25 视觉层覆盖，规格 §12）
+   放在文件末尾、窄窗媒体查询之外：只调整视觉材质与几何，不改各页面网格结构。
+   ========================================================================== */
+
+body {
+  line-height: 1.75;
+}
+
+/* 焦点环：浅色/深色均使用压深后的强调色外环，forced-colors 下用系统 Highlight。 */
+.ws :focus-visible,
+.ws-capsule-backdrop :focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .ws :focus-visible {
+    outline-color: Highlight !important;
+    box-shadow: none !important;
+  }
+}
+
+/* 顶栏：44px 功能层，轻玻璃底。主窗口使用原生标题栏（交通灯在原生栏内，不在 WebView 内），
+   因此这里不预留 84px 交通灯偏移——否则原生窗口下左上角会空出一大块（见 main_window.go）。 */
+.ws-header {
+  background: var(--glass-bar-bg);
+}
+
+/* 侧栏：独立浅灰材质，与纯白列表/阅读纸面形成「工具层 / 内容层」分层 */
+.ws-nav {
+  background: var(--sidebar-bg);
+  padding: 10px 10px 10px;
+}
+.ws .ws-nav-row,
+.ws .ws-nav-action {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  height: 32px;
+  min-height: 32px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--duration-fast) linear, color var(--duration-fast) linear;
+}
+.ws .ws-nav-row:hover,
+.ws .ws-nav-action:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ws .ws-nav-row svg,
+.ws .ws-nav-action svg {
+  color: var(--muted);
+}
+.ws .ws-nav-row[aria-current="page"] {
+  background: var(--selected);
+  color: var(--ink);
+  font-weight: 600;
+}
+.ws .ws-nav-row[aria-current="page"] svg {
+  color: var(--accent-text);
+}
+/* 窗口失焦时侧栏选中态降饱和，提示键盘焦点已离开（Apple HIG） */
+.ws-nav:not(:focus-within) .ws-nav-row[aria-current="page"] {
+  background: var(--sunken);
+}
+.ws .ws-group-label {
+  color: var(--tertiary);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  margin: 14px 10px 5px;
+}
+summary.ws-group-label {
+  color: var(--tertiary);
+  font-size: var(--text-meta);
+}
+.ws-nav-summary {
+  color: var(--muted);
+}
+.ws-nav-row .ws-count {
+  color: var(--tertiary);
+}
+
+/* 中栏列表：圆角行 + 内缩选中块（替代通栏灰条 + 硬底边） */
+.ws-entries {
+  padding: 6px 8px 80px;
+}
+.ws-entry { scroll-margin-top: 8px; }
+.ws button.ws-entry {
+  border-bottom: 0;
+  border-radius: var(--radius-control);
+  padding: 10px 11px;
+  margin-bottom: 2px;
+  min-height: 60px;
+  transition: background-color var(--duration-fast) linear;
+}
+.ws-entry:hover:not(:disabled) {
+  background: var(--hover);
+}
+.ws-entry[aria-selected="true"] {
+  background: var(--selected);
+}
+.ws-entry[aria-selected="true"]:hover:not(:disabled) {
+  background: var(--selected-hover);
+}
+.ws-entry-title {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: -0.1px;
+}
+.ws-entry[aria-selected="true"] .ws-entry-title {
+  font-weight: 600;
+}
+.ws-entry-top time {
+  color: var(--tertiary);
+}
+.ws-search {
+  background: var(--sunken);
+  border-color: transparent;
+}
+.ws-search:focus-within {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-focus);
+}
+
+/* 阅读与页面画布：浅灰画布上承载白色纸面感（笔记详情与主要文档面） */
+.ws-reader {
+  background: var(--bg);
+}
+.ws-reader-inner {
+  max-width: 700px;
+}
+.ws-reader h1 {
+  font-size: 24px;
+  line-height: 1.32;
+  letter-spacing: -0.4px;
+  font-weight: 600;
+}
+/* 正文默认行距在阅读容器内放宽到 1.75，代码/表格等组件自身行高不受影响 */
+.ws-reader p {
+  line-height: 1.75;
 }

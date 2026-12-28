@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KnowFlick UI Concept — 清晰纸面 · Clarity</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #F6F7F9;
+    --surface: #FFFFFF;
+    --sidebar: rgba(243, 244, 247, 0.86);
+    --subtle: #F1F2F6;
+    --hover: #EEF0F4;
+    --selected: #EBEFFB;
+    --selected-hover: #E2E8FA;
+    --line: #E7E9EE;
+    --line-strong: #D3D7E0;
+    --ink: #181A20;
+    --muted: #4D5563;
+    --tertiary: #6B7280;
+    --accent: #3B5BDB;
+    --accent-strong: #2B4BCB;
+    --accent-soft: rgba(59, 91, 219, 0.10);
+    --accent-ink: #FFFFFF;
+    --accent-text: #2B4BCB;
+    --danger: #C9342B;
+    --success: #1B7A4B;
+    --warning: #9A5B00;
+    --shadow-pop: 0 12px 32px -8px rgba(24, 26, 32, 0.14), 0 2px 8px -2px rgba(24, 26, 32, 0.08), 0 0 0 1px rgba(24, 26, 32, 0.05);
+    --shadow-card: 0 1px 2px rgba(24, 26, 32, 0.04), 0 4px 12px rgba(24, 26, 32, 0.04);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #131519;
+    --surface: #1B1E24;
+    --sidebar: rgba(23, 26, 31, 0.88);
+    --subtle: #21252C;
+    --hover: #262B34;
+    --selected: #252E47;
+    --selected-hover: #2C3755;
+    --line: #282D36;
+    --line-strong: #3A404D;
+    --ink: #ECEEF2;
+    --muted: #A4ACB9;
+    --tertiary: #8B93A3;
+    --accent: #7C97FF;
+    --accent-strong: #6B8AFF;
+    --accent-soft: rgba(124, 151, 255, 0.16);
+    --accent-ink: #0F1526;
+    --accent-text: #8FA8FF;
+    --danger: #F0857C;
+    --success: #6BCB99;
+    --warning: #E5B567;
+    --shadow-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 13px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; stroke-width: 1.6; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 原型切换条（仅演示用，不属于产品 UI） */
+  .demo-bar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-pop); border: 1px solid var(--line); }
+  .demo-bar button { padding: 6px 13px; border-radius: 999px; font-size: 12.5px; color: var(--muted); font-weight: 500; transition: background-color 120ms ease, color 120ms ease; }
+  .demo-bar button:hover { background: var(--hover); color: var(--ink); }
+  .demo-bar button.on { background: var(--ink); color: var(--surface); }
+  .demo-bar .sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+
+  /* App Shell */
+  .app { display: grid; grid-template-columns: 224px 312px minmax(0, 1fr); height: 100vh; overflow: hidden; }
+  .app.no-list { grid-template-columns: 224px minmax(0, 1fr); }
+  .app.no-list .list-col { display: none; }
+
+  /* Sidebar — 功能层 */
+  .sidebar { background: var(--sidebar); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 10px 12px; overflow: hidden; }
+  .titlebar { height: 44px; display: flex; align-items: center; padding-left: 84px; gap: 8px; flex-shrink: 0; position: relative; }
+  .tl { position: absolute; left: 16px; top: 15px; display: flex; gap: 8px; }
+  .tl i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .tl i:nth-child(1) { background: #FF5F57; }
+  .tl i:nth-child(2) { background: #FEBC2E; }
+  .tl i:nth-child(3) { background: #28C840; }
+  .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13.5px; letter-spacing: -0.1px; }
+  .brand-mark { width: 20px; height: 20px; border-radius: 6px; background: var(--ink); color: var(--surface); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+
+  .new-btn { margin: 4px 2px 12px; height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 11px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 500; font-size: 13px; transition: background-color 120ms ease; box-shadow: 0 1px 2px rgba(59,91,219,0.22); }
+  .new-btn:hover { background: var(--accent-strong); }
+  .new-btn .kbd { color: inherit; opacity: 0.78; background: rgba(255,255,255,0.16); }
+
+  .search-trigger { margin: 0 2px 12px; height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--tertiary); font-size: 12.5px; }
+  .search-trigger span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kbd { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 11px; color: var(--tertiary); background: var(--subtle); padding: 1px 5px; border-radius: 4px; line-height: 1.5; }
+
+  .side-scroll { flex: 1; overflow-y: auto; padding: 0 2px; }
+  .group-label { font-size: 11.5px; font-weight: 500; color: var(--tertiary); padding: 12px 10px 4px; display: flex; justify-content: space-between; align-items: center; }
+  .nav-item { width: 100%; display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: 13px; text-align: left; transition: background-color 90ms ease, color 90ms ease; position: relative; margin-bottom: 1px; }
+  .nav-item:hover { background: var(--hover); color: var(--ink); }
+  .nav-item.on { background: var(--selected); color: var(--ink); font-weight: 500; }
+  .nav-item.on svg { color: var(--accent-text); }
+  .nav-item .cnt { margin-left: auto; font-size: 11.5px; color: var(--tertiary); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .nav-item .cnt.pill { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 10.5px; min-width: 18px; text-align: center; }
+  .sub { padding-left: 15px; }
+
+  .side-foot { border-top: 1px solid var(--line); padding: 10px 4px 0; display: flex; flex-direction: column; gap: 6px; }
+  .sync-status { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--tertiary); padding: 0 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); display: inline-block; }
+
+  /* List column */
+  .list-col { background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+  .col-header { padding: 14px 16px 10px; }
+  .col-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .col-title-row h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -0.2px; }
+  .col-title-row .meta { font-size: 12px; color: var(--tertiary); }
+  .list-search { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 9px; background: var(--subtle); border-radius: 7px; color: var(--tertiary); border: 1px solid transparent; }
+  .list-search:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .list-search input { border: 0; background: none; outline: none; width: 100%; font-size: 12.5px; color: var(--ink); }
+  .seg-row { display: flex; align-items: center; gap: 2px; padding: 8px 12px 6px; border-bottom: 1px solid var(--line); }
+  .seg { padding: 3px 9px; border-radius: 6px; font-size: 12px; color: var(--muted); transition: background-color 90ms ease, color 90ms ease; }
+  .seg:hover { color: var(--ink); }
+  .seg.on { background: var(--subtle); color: var(--ink); font-weight: 500; }
+  .seg-row .right { margin-left: auto; color: var(--tertiary); padding: 4px; border-radius: 6px; display: flex; }
+  .seg-row .right:hover { background: var(--hover); color: var(--ink); }
+
+  .list-items { flex: 1; overflow-y: auto; padding: 6px 8px 80px; }
+  .entry { width: 100%; text-align: left; padding: 9px 10px; border-radius: 8px; display: block; margin-bottom: 2px; transition: background-color 90ms ease; border: 1px solid transparent; }
+  .entry:hover { background: var(--hover); }
+  .entry.on { background: var(--selected); }
+  .entry-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .entry-title { font-weight: 500; font-size: 13.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .entry-time { font-size: 11px; color: var(--tertiary); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .entry-desc { font-size: 12px; color: var(--muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .entry-tags { display: flex; gap: 5px; align-items: center; margin-top: 6px; font-size: 11px; color: var(--tertiary); }
+  .tag { background: var(--subtle); color: var(--muted); padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+  .entry.on .tag { background: rgba(59,91,219,0.09); color: var(--accent-text); }
+  .src-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--tertiary); opacity: 0.5; }
+
+  /* Reader column */
+  .reader { background: var(--bg); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .reader-bar { height: 44px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; flex-shrink: 0; background: var(--bg); }
+  .crumb { display: flex; align-items: center; gap: 6px; color: var(--tertiary); font-size: 12px; }
+  .crumb b { color: var(--muted); font-weight: 500; }
+  .bar-actions { display: flex; align-items: center; gap: 4px; }
+  .icon-btn { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); transition: background-color 90ms ease, color 90ms ease; }
+  .icon-btn:hover { background: var(--hover); color: var(--ink); }
+  .icon-btn.on { background: var(--accent-soft); color: var(--accent-text); }
+  .ghost-btn { height: 28px; padding: 0 10px; border-radius: 7px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--line-strong); background: var(--surface); transition: background-color 90ms ease; }
+  .ghost-btn:hover { background: var(--hover); color: var(--ink); }
+  .primary-btn { height: 30px; padding: 0 13px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--accent-ink); background: var(--accent); transition: background-color 120ms ease, transform 90ms ease; }
+  .primary-btn:hover { background: var(--accent-strong); }
+  button:active { transform: scale(0.98); }
+
+  .reader-scroll { flex: 1; overflow-y: auto; }
+  .doc { max-width: 700px; margin: 0 auto; padding: 36px 40px 120px; }
+  .doc-kicker { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tertiary); margin-bottom: 10px; }
+  .doc h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.4px; line-height: 1.3; margin: 0 0 12px; }
+  .doc-meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--tertiary); padding-bottom: 22px; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+  .doc-meta span { display: inline-flex; align-items: center; gap: 5px; }
+  .doc p { font-size: 15px; line-height: 1.8; color: var(--ink); margin: 0 0 16px; }
+  .doc h2 { font-size: 17px; font-weight: 600; margin: 28px 0 10px; letter-spacing: -0.2px; }
+  .callout { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 14px 16px; margin: 20px 0; box-shadow: var(--shadow-card); }
+  .callout-title { font-size: 12.5px; font-weight: 600; color: var(--accent-text); display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .callout p { font-size: 13.5px; margin: 0; color: var(--muted); }
+  .cite { display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-text); font-weight: 600; vertical-align: super; cursor: pointer; margin: 0 2px; }
+
+  /* Inspector drawer */
+  .inspector { width: 264px; border-left: 1px solid var(--line); background: var(--surface); padding: 16px; overflow-y: auto; display: none; flex-direction: column; gap: 16px; }
+  .app.with-inspector { grid-template-columns: 224px 312px minmax(0, 1fr) 264px; }
+  .app.no-list.with-inspector { grid-template-columns: 224px minmax(0, 1fr) 264px; }
+  .app.with-inspector .inspector { display: flex; }
+  .insp-h { font-size: 11.5px; font-weight: 600; color: var(--tertiary); text-transform: none; margin-bottom: 8px; }
+  .kv { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  .kv span:first-child { color: var(--tertiary); }
+  .backlink { padding: 7px 9px; border-radius: 6px; background: var(--subtle); font-size: 12px; margin-bottom: 5px; color: var(--ink); }
+
+  /* Views without list */
+  .page-wrap { display: none; flex: 1; flex-direction: column; overflow: hidden; grid-column: 2 / -1; }
+  .app.mode-ai, .app.mode-study { grid-template-columns: 224px minmax(0, 1fr); }
+  .app.mode-ai .list-col, .app.mode-study .list-col, .app.mode-ai .reader, .app.mode-study .reader { display: none; }
+  .app.mode-ai #view-ai, .app.mode-study #view-study { display: flex; }
+
+  /* AI view */
+  .ai-body { flex: 1; overflow-y: auto; }
+  .ai-inner { max-width: 760px; margin: 0 auto; padding: 28px 32px 140px; }
+  .ai-q { display: flex; justify-content: flex-end; margin-bottom: 22px; }
+  .ai-q div { background: var(--accent); color: #fff; padding: 9px 14px; border-radius: 14px 14px 4px 14px; font-size: 14px; max-width: 75%; }
+  .ai-a { font-size: 14.5px; line-height: 1.8; color: var(--ink); }
+  .ai-a h3 { font-size: 15px; margin: 18px 0 6px; }
+  .ai-a p { margin: 0 0 12px; }
+  .sources { margin-top: 20px; }
+  .sources-h { font-size: 12px; color: var(--tertiary); margin-bottom: 8px; }
+  .source-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .src-card { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 12px; text-align: left; transition: border-color 120ms ease, box-shadow 120ms ease; }
+  .src-card:hover { border-color: var(--accent); box-shadow: var(--shadow-card); }
+  .src-card .n { font-size: 11px; font-weight: 600; color: var(--accent-text); margin-bottom: 2px; display: flex; justify-content: space-between; }
+  .src-card .t { font-weight: 500; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src-card .s { font-size: 11.5px; color: var(--muted); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .composer { position: absolute; bottom: 68px; left: 50%; transform: translateX(-50%); width: min(700px, calc(100% - 64px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow-pop); }
+  .composer input { width: 100%; border: 0; background: none; outline: none; font-size: 14px; color: var(--ink); padding: 2px 2px 10px; }
+  .composer-bar { display: flex; align-items: center; justify-content: space-between; }
+  .chip { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--subtle); color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .send-btn { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--surface); display: grid; place-items: center; }
+
+  /* Study view */
+  .study-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 32px 110px; overflow-y: auto; }
+  .study-top { width: min(640px, 100%); display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; font-size: 12.5px; color: var(--tertiary); }
+  .progress { flex: 1; max-width: 200px; height: 4px; border-radius: 4px; background: var(--subtle); overflow: hidden; margin: 0 16px; }
+  .progress i { display: block; height: 100%; width: 42%; background: var(--accent); border-radius: 4px; }
+  .flashcard { width: min(640px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 44px 40px; box-shadow: var(--shadow-card); text-align: center; }
+  .flashcard .badge { font-size: 11.5px; color: var(--accent-text); background: var(--accent-soft); padding: 3px 10px; border-radius: 999px; display: inline-block; margin-bottom: 22px; }
+  .flashcard h2 { font-size: 23px; font-weight: 600; line-height: 1.4; margin: 0 0 20px; letter-spacing: -0.3px; }
+  .flashcard .ans { font-size: 15px; color: var(--muted); line-height: 1.8; border-top: 1px solid var(--line); padding-top: 22px; margin-top: 24px; }
+  .grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: min(640px, 100%); margin-top: 18px; }
+  .grade { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 9px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 500; transition: border-color 120ms ease, background-color 120ms ease; }
+  .grade:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .grade small { font-size: 11px; color: var(--tertiary); font-weight: 400; }
+
+  /* Command Palette */
+  .overlay { position: fixed; inset: 0; background: rgba(15, 18, 26, 0.28); backdrop-filter: blur(3px); display: none; align-items: flex-start; justify-content: center; padding-top: 14vh; z-index: 40; }
+  .overlay.open { display: flex; }
+  .cmdk { width: min(560px, calc(100vw - 40px)); background: var(--surface); border-radius: 14px; box-shadow: var(--shadow-pop); overflow: hidden; border: 1px solid var(--line); }
+  .cmdk-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .cmdk-input svg { color: var(--accent-text); width: 18px; height: 18px; }
+  .cmdk-input input { flex: 1; border: 0; outline: none; background: none; font-size: 15px; }
+  .cmdk-list { padding: 8px; max-height: 340px; overflow-y: auto; }
+  .cmdk-group { font-size: 11px; color: var(--tertiary); padding: 8px 10px 4px; font-weight: 500; }
+  .cmdk-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--ink); }
+  .cmdk-item.sel, .cmdk-item:hover { background: var(--selected); }
+  .cmdk-item svg { color: var(--muted); }
+  .cmdk-item .kbd { margin-left: auto; }
+  .cmdk-foot { display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--tertiary); background: var(--subtle); }
+
+  /* Toast */
+  .toast { position: fixed; top: 16px; right: 20px; background: var(--surface); color: var(--ink); padding: 9px 14px; border-radius: 10px; box-shadow: var(--shadow-pop); font-size: 12.5px; border: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(-6px); transition: opacity 160ms ease, transform 200ms cubic-bezier(0.16,1,0.3,1); z-index: 60; display: flex; gap: 8px; align-items: center; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 1120px) {
+    .app { grid-template-columns: 208px 280px minmax(0,1fr); }
+    .app.with-inspector { grid-template-columns: 208px 280px minmax(0,1fr); }
+    .app.with-inspector .inspector { position: absolute; right: 0; top: 44px; bottom: 0; z-index: 20; box-shadow: var(--shadow-pop); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div id="toast" class="toast" role="status"></div>
+
+<div class="app" id="app">
+  <!-- Sidebar -->
+  <aside class="sidebar" aria-label="主导航">
+    <div class="titlebar">
+      <div class="tl" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="brand"><div class="brand-mark">K</div>KnowFlick</div>
+    </div>
+
+    <button class="new-btn" onclick="toast('已新建笔记（原型演示）')">
+      <span style="display:inline-flex;align-items:center;gap:6px;"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新建笔记</span>
+      <span class="kbd">⌘N</span>
+    </button>
+    <button class="search-trigger" onclick="openCmdk()">
+      <svg viewBox="0 0 24 24" style="width:14px;height:14px;"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <span>搜索或执行命令…</span>
+      <span class="kbd">⌘K</span>
+    </button>
+
+    <div class="side-scroll">
+      <div class="group-label">笔记</div>
+      <button class="nav-item" data-nav="notes" onclick="setMode('notes', this)">
+        <svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>全部笔记<span class="cnt">248</span>
+      </button>
+      <button class="nav-item on" data-nav="inbox" onclick="setMode('notes', this)">
+        <svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>收件箱<span class="cnt pill">6</span>
+      </button>
+      <button class="nav-item" data-nav="fragments" onclick="setMode('notes', this)">
+        <svg viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>碎片剪藏<span class="cnt">14</span>
+      </button>
+      <button class="nav-item" data-nav="starred" onclick="setMode('notes', this)">
+        <svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></svg>收藏与稍后读
+      </button>
+
+      <div class="group-label">知识库</div>
+      <button class="nav-item on" onclick="setMode('notes', this)">
+        <svg viewBox="0 0 24 24"><path d="M4 5h7v14H4zM11 5h7v14h-7z" opacity="0"/><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg>AI 产品研究
+      </button>
+      <button class="nav-item" onclick="setMode('notes', this)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg>认知心理学<span class="cnt">86</span>
+      </button>
+      <button class="nav-item" onclick="setMode('notes', this)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg>本周会议<span class="cnt">12</span>
+      </button>
+
+      <div class="group-label">应用</div>
+      <button class="nav-item" data-nav="ai" onclick="setMode('ai', this)">
+        <svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 0 1 4 4 4 4 0 0 1 3 6.5A4 4 0 0 1 15 20H9a4 4 0 0 1-4-6.5A4 4 0 0 1 8 7a4 4 0 0 1 4-4z"/><path d="M12 8v8M9.5 10.5h5"/></svg>知识问答
+      </button>
+      <button class="nav-item" data-nav="study" onclick="setMode('study', this)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="16" rx="2"/><path d="M7 5V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-1"/></svg>学习复习<span class="cnt">18</span>
+      </button>
+      <button class="nav-item" onclick="setMode('study', this); toast('信息流已在学习视图中合并演示，正式版保留独立页面')">
+        <svg viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5" fill="currentColor"/></svg>信息流
+      </button>
+      <button class="nav-item" onclick="toast('会议、题库练习、备考计划等收在「应用」分组中，可自定义固定')">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>更多场景应用
+      </button>
+    </div>
+
+    <div class="side-foot">
+      <div class="sync-status"><span class="dot"></span>本地已保存 · 刚刚</div>
+      <button class="nav-item" onclick="toggleTheme()">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span id="theme-label">浅色外观</span>
+      </button>
+      <button class="nav-item" onclick="toast('设置页沿用分组表单规范（外观 / 模型 / 同步 / 连接器）')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>设置
+      </button>
+    </div>
+  </aside>
+
+  <!-- List column -->
+  <section class="list-col" aria-label="内容列表">
+    <div class="col-header">
+      <div class="col-title-row"><h1 id="col-title">收件箱</h1><span class="meta" id="col-count">6 条待整理</span></div>
+      <div class="list-search">
+        <svg viewBox="0 0 24 24" style="width:13px;height:13px;"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="list-filter" placeholder="筛选列表…" oninput="filterList(this.value)">
+      </div>
+    </div>
+    <div class="seg-row" role="tablist" aria-label="内容类型">
+      <button class="seg on">全部</button>
+      <button class="seg">笔记</button>
+      <button class="seg">剪藏</button>
+      <button class="seg">音频</button>
+      <button class="right" aria-label="筛选与排序" onclick="toast('筛选与展示分离：排序 / 分组 / 密度在展示菜单中调整')">
+        <svg viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+      </button>
+    </div>
+    <div class="list-items" id="list-items">
+      <button class="entry on" onclick="pickEntry(this, 'ai-pm')">
+        <div class="entry-top"><span class="entry-title">为什么知识管理工具总是“存了不用”</span><span class="entry-time">10:42</span></div>
+        <div class="entry-desc">收藏夹的繁荣掩盖了提取的失败——问题不在记笔记，而在没有被再次唤起…</div>
+        <div class="entry-tags"><span class="tag">网页剪藏</span><span>notion.so · 4 分钟阅读</span></div>
+      </button>
+      <button class="entry" onclick="pickEntry(this, 'meeting')">
+        <div class="entry-top"><span class="entry-title">Q1 产品方向评审会议纪要</span><span class="entry-time">09:18</span></div>
+        <div class="entry-desc">结论：本季度聚焦“检索召回率”与“首次打开速度”，暂缓社交协作功能…</div>
+        <div class="entry-tags"><span class="tag">会议录音</span><span>32 分钟 · 已生成纪要</span></div>
+      </button>
+      <button class="entry" onclick="pickEntry(this, 'spaced')">
+        <div class="entry-top"><span class="entry-title">间隔重复的真正瓶颈：不是算法，是摩擦</span><span class="entry-time">昨天</span></div>
+        <div class="entry-desc">FSRS 把排程误差压得很低，但用户弃用的主因是制卡成本与每日积压…</div>
+        <div class="entry-tags"><span class="tag">阅读批注</span><span>认知心理学</span></div>
+      </button>
+      <button class="entry" onclick="pickEntry(this, 'local-ai')">
+        <div class="entry-top"><span class="entry-title">本地优先 AI： embedding 模型选型笔记</span><span class="entry-time">昨天</span></div>
+        <div class="entry-desc">对比 bge-m3、e5-small 与文本哈希基线在 10 万切片下的召回延迟与内存…</div>
+        <div class="entry-tags"><span class="tag">手写笔记</span><span>AI 基础设施</span></div>
+      </button>
+      <button class="entry" onclick="pickEntry(this, 'mail')">
+        <div class="entry-top"><span class="entry-title">Newsletter #48：从工具到环境的演进</span><span class="entry-time">周三</span></div>
+        <div class="entry-desc">下一代笔记应用不再是文件夹，而是理解上下文的工作环境…</div>
+        <div class="entry-tags"><span class="tag">邮箱订阅</span><span>每周通讯</span></div>
+      </button>
+      <button class="entry" onclick="pickEntry(this, 'ideas')">
+        <div class="entry-top"><span class="entry-title">闪念：把全局快捷键做成“万能入口”</span><span class="entry-time">周二</span></div>
+        <div class="entry-desc">按住 ⌥Space 说话直接进收件箱，松手即转写，不打断当前思路…</div>
+        <div class="entry-tags"><span class="tag">随手灵感</span><span>语音速记</span></div>
+      </button>
+    </div>
+  </section>
+
+  <!-- Reader -->
+  <main class="reader" aria-label="阅读与编辑区">
+    <div class="reader-bar">
+      <div class="crumb">收件箱 <span>/</span> <b id="crumb-name">知识管理</b></div>
+      <div class="bar-actions">
+        <span style="font-size:11.5px;color:var(--tertiary);margin-right:8px;">已保存</span>
+        <button class="icon-btn" title="收藏" onclick="this.classList.toggle('on'); toast(this.classList.contains('on')?'已加入收藏':'已取消收藏')"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>
+        <button class="icon-btn" title="AI 助手" onclick="toggleInspector('ai')"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg></button>
+        <button class="ghost-btn" onclick="toggleInspector('props')">信息</button>
+        <button class="icon-btn" title="更多操作" onclick="toast('更多菜单：导出 Markdown / 块引用 / 移入知识库 / 归档')"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></svg></button>
+      </div>
+    </div>
+    <div class="reader-scroll">
+      <article class="doc">
+        <div class="doc-kicker"><span>知识库 · AI 产品研究</span><span>·</span><span>已提炼 3 张卡片</span></div>
+        <h1 id="doc-title">为什么知识管理工具总是“存了不用”</h1>
+        <div class="doc-meta">
+          <span>创建于今天 10:42</span>
+          <span>来源：网页剪藏</span>
+          <span style="color:var(--accent-text);cursor:pointer;">阅读原文 ↗</span>
+        </div>
+        <p id="doc-p1">大多数人的笔记库里都躺着几百篇“稍后再读”。它们不是被遗忘在角落，而是从未真正进入过我们的工作流——收藏的那一刻带来了虚假的获得感，但真正的成本发生在三个月后需要用到它的那一瞬间。</p>
+        <h2>问题出在“提取”，而不是“存储”</h2>
+        <p>我们习惯用文件夹和标签组织信息，假设结构清晰的分类能让人重新找到内容。但研究表明，<span class="cite" onclick="openCmdk('认知')">1</span> 人在回忆信息时依赖的是<strong>情境线索</strong>（“我上次在做竞品分析时看到过”），而不是分类路径。当线索断裂，再工整的树状目录也只是高级仓库。</p>
+        <div class="callout">
+          <div class="callout-title">KnowFlick 自动提炼 · 核心结论</div>
+          <p>有效的知识系统必须缩短“再次遇到”的距离：通过主动复习间隔唤起旧知、通过全局检索匹配当下情境，而不是依赖人记住它存在哪里。</p>
+        </div>
+        <h2>三个可执行的改变</h2>
+        <p>第一，降低收集时的摩擦，把判断延后到使用时。剪藏先无损保存原文，只有在真正需要时再由 AI 提炼成结构化卡片。第二，让出处永远跟着结论走，任何 AI 生成的回答或摘要都必须能一键跳回原文的具体段落。</p>
+      </article>
+    </div>
+
+    <!-- Inspector -->
+    <aside class="inspector" aria-label="检查器">
+      <div>
+        <div class="insp-h">文档属性</div>
+        <div class="kv"><span>类型</span><span>网页剪藏</span></div>
+        <div class="kv"><span>字数</span><span>1,284 字</span></div>
+        <div class="kv"><span>所在库</span><span>AI 产品研究</span></div>
+        <div class="kv"><span>复习状态</span><span>已制卡 · 下次 12/28</span></div>
+      </div>
+      <div>
+        <div class="insp-h">AI 按需助手</div>
+        <button class="backlink" style="width:100%;text-align:left;border:0;" onclick="setMode('ai', document.querySelector('[data-nav=ai]'))">✦ 围绕这篇内容提问</button>
+        <button class="backlink" style="width:100%;text-align:left;border:0;" onclick="toast('已生成 3 张候选卡片，确认后入库')">生成复习卡片</button>
+        <button class="backlink" style="width:100%;text-align:left;border:0;" onclick="toast('已复制块引用链接')">复制块引用链接</button>
+      </div>
+      <div>
+        <div class="insp-h">反向链接 · 2</div>
+        <div class="backlink">Q1 产品方向评审会议纪要</div>
+        <div class="backlink">间隔重复的真正瓶颈</div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- AI View -->
+  <section class="page-wrap" id="view-ai" aria-label="知识问答">
+    <div class="reader-bar">
+      <div class="crumb"><b>知识问答</b><span>/</span>范围：全部知识库</div>
+      <div class="bar-actions">
+        <span class="chip">本地检索 · 出处可追溯</span>
+        <button class="ghost-btn" onclick="toast('已导出本次问答（含引用快照）')">导出</button>
+      </div>
+    </div>
+    <div class="ai-body">
+      <div class="ai-inner">
+        <div class="ai-q"><div>为什么笔记软件总是“存了不用”？有什么解决办法？</div></div>
+        <div class="ai-a">
+          <p>核心原因不是“存得不够多”，而是<strong>提取线索断裂</strong><span class="cite" onclick="toast('定位到原文第 3 段')">1</span>。传统文件夹式分类假设用户能记住存放路径，但回忆通常依赖当时的工作情境。</p>
+          <h3>两个被验证有效的方向</h3>
+          <p><strong>1. 缩短再次遇到的距离。</strong>通过间隔重复让旧内容在相关场景主动出现，而不是等你想起来去找它<span class="cite" onclick="toast('定位到《间隔重复的真正瓶颈》')">2</span>。</p>
+          <p><strong>2. 把整理延后到提取时。</strong>收集阶段只保留原文和来源，避免为了“整齐”付出过高的前期制卡成本<span class="cite" onclick="toast('定位到会议纪要第 4 段')">3</span>。</p>
+          <div class="sources">
+            <div class="sources-h">参考来源 · 3（点击查看原文位置）</div>
+            <div class="source-grid">
+              <button class="src-card" onclick="setMode('notes', document.querySelector('[data-nav=inbox]'))">
+                <div class="n"><span>1 · 网页剪藏</span><span>相关度 92%</span></div>
+                <div class="t">为什么知识管理工具总是“存了不用”</div>
+                <div class="s">人在回忆信息时依赖的是情境线索，而不是分类路径…</div>
+              </button>
+              <button class="src-card" onclick="toast('已打开引用来源 2')">
+                <div class="n"><span>2 · 阅读批注</span><span>相关度 87%</span></div>
+                <div class="t">间隔重复的真正瓶颈：不是算法，是摩擦</div>
+                <div class="s">FSRS 把排程误差压得很低，但用户弃用的主因是…</div>
+              </button>
+              <button class="src-card" onclick="toast('已打开引用来源 3 · 含录音时间戳 08:24')">
+                <div class="n"><span>3 · 会议录音</span><span>08:24</span></div>
+                <div class="t">Q1 产品方向评审会议纪要</div>
+                <div class="s">结论：本季度聚焦检索召回率与首次打开速度…</div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="composer">
+      <input placeholder="继续追问… 使用 @ 指定知识库，/ 调用指令" onkeydown="if(event.key==='Enter'&&this.value.trim()){toast('已提交问题（原型演示）');this.value=''}">
+      <div class="composer-bar">
+        <div style="display:flex;gap:6px;align-items:center;">
+          <span class="chip">@ 全部知识库</span>
+          <span class="chip">本地模型 / 云端端点</span>
+        </div>
+        <button class="send-btn" aria-label="发送" onclick="toast('已发送')"><svg viewBox="0 0 24 24" style="width:14px;height:14px;"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Study View -->
+  <section class="page-wrap" id="view-study" aria-label="学习复习">
+    <div class="reader-bar">
+      <div class="crumb"><b>温故复习</b><span>/</span>今日到期队列</div>
+      <div class="bar-actions">
+        <button class="ghost-btn" onclick="toast('排序、筛选与学习设置在此调整')">复习设置</button>
+      </div>
+    </div>
+    <div class="study-body">
+      <div class="study-top">
+        <span>今日进度 <b style="color:var(--ink)">8 / 19</b></span>
+        <div class="progress"><i></i></div>
+        <span>预计还需 4 分钟</span>
+      </div>
+      <div class="flashcard">
+        <span class="badge">间隔重复 · 认知心理学</span>
+        <h2 id="card-q">人们回忆信息时依赖的主要线索是什么？为什么纯分类目录容易失效？</h2>
+        <div class="ans" id="card-a" style="display:none;">
+          主要依赖<strong>情境线索</strong>（编码时的场景、任务与情绪上下文），而非逻辑分类路径。分类目录只记录了“存在哪”，没有记录“什么时候会需要它”。<br><br>
+          <span style="font-size:12px;color:var(--tertiary)">出处：为什么知识管理工具总是“存了不用” · 第 3 段</span>
+        </div>
+      </div>
+      <button class="primary-btn" id="reveal-btn" style="margin-top:18px;height:36px;padding:0 22px;" onclick="revealCard()">显示答案 <span class="kbd" style="background:rgba(255,255,255,.18);color:#fff;">Space</span></button>
+      <div class="grades" id="grades" style="display:none;">
+        <button class="grade" onclick="gradeCard('再来')">再来<small>1 分钟</small></button>
+        <button class="grade" onclick="gradeCard('困难')">困难<small>10 分钟</small></button>
+        <button class="grade" onclick="gradeCard('良好')">良好<small>3 天</small></button>
+        <button class="grade" onclick="gradeCard('简单')">简单<small>7 天</small></button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Demo Bar -->
+<div class="demo-bar" role="toolbar" aria-label="原型视图切换">
+  <button class="on" data-demo="notes" onclick="setMode('notes')">笔记三栏</button>
+  <button data-demo="ai" onclick="setMode('ai')">知识问答</button>
+  <button data-demo="study" onclick="setMode('study')">卡片复习</button>
+  <div class="sep"></div>
+  <button onclick="openCmdk()">⌘K 命令面板</button>
+  <button id="dark-btn" onclick="toggleTheme()">深色模式</button>
+</div>
+
+<!-- Command Palette -->
+<div class="overlay" id="cmdk-overlay" onclick="if(event.target===this)closeCmdk()">
+  <div class="cmdk" role="dialog" aria-modal="true" aria-label="命令面板">
+    <div class="cmdk-input">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="cmdk-input" placeholder="搜索笔记、知识库，或直接输入命令…" oninput="renderCmdk(this.value)" onkeydown="handleCmdkKey(event)">
+      <span class="kbd">Esc</span>
+    </div>
+    <div class="cmdk-list" id="cmdk-list"></div>
+    <div class="cmdk-foot"><span>↑↓ 选择</span><span>↵ 打开</span><span>⌘↵ 在新标签打开</span><span>Tab 切换范围</span></div>
+  </div>
+</div>
+
+<script>
+  const CMD_ITEMS = [
+    { g: '快速动作', label: '新建空白笔记', kbd: '⌘N', icon: 'M12 5v14M5 12h14', run: () => toast('已新建笔记') },
+    { g: '快速动作', label: '语音速记到收件箱', kbd: '⌥Space', icon: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3', run: () => toast('开始录音速记…') },
+    { g: '快速动作', label: '剪藏网页链接', kbd: '', icon: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1', run: () => toast('粘贴 URL 抓取正文预览') },
+    { g: '搜索结果', label: '为什么知识管理工具总是“存了不用”', sub: '网页剪藏 · AI 产品研究', icon: 'M14 3H6v18h12V9z', run: () => setMode('notes') },
+    { g: '搜索结果', label: '间隔重复的真正瓶颈：不是算法，是摩擦', sub: '阅读批注 · 认知心理学', icon: 'M14 3H6v18h12V9z', run: () => setMode('notes') },
+    { g: '跳转', label: '打开知识问答', kbd: '⌘2', icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z', run: () => setMode('ai') },
+    { g: '跳转', label: '开始今日温故复习（19 张到期）', kbd: '⌘3', icon: 'M12 8v4l3 2M3 12a9 9 0 1 0 9-9', run: () => setMode('study') },
+  ];
+  let filtered = CMD_ITEMS;
+  function openCmdk(prefill) {
+    document.getElementById('cmdk-overlay').classList.add('open');
+    const inp = document.getElementById('cmdk-input');
+    inp.value = prefill || '';
+    renderCmdk(inp.value);
+    setTimeout(() => inp.focus(), 20);
+  }
+  function closeCmdk() { document.getElementById('cmdk-overlay').classList.remove('open'); }
+  function renderCmdk(q) {
+    filtered = CMD_ITEMS.filter(i => (i.label + (i.sub||'')).toLowerCase().includes(q.toLowerCase()));
+    const list = document.getElementById('cmdk-list');
+    let html = '', lastG = '';
+    filtered.forEach((it, idx) => {
+      if (it.g !== lastG) { html += `<div class="cmdk-group">${it.g}</div>`; lastG = it.g; }
+      html += `<div class="cmdk-item ${idx===0?'sel':''}" onclick="runCmd(${idx})">
+        <svg viewBox="0 0 24 24"><path d="${it.icon}"/></svg>
+        <div>${it.label}${it.sub?`<div style="font-size:11.5px;color:var(--tertiary)">${it.sub}</div>`:''}</div>
+        ${it.kbd?`<span class="kbd">${it.kbd}</span>`:''}
+      </div>`;
+    });
+    list.innerHTML = html || '<div style="padding:24px;text-align:center;color:var(--tertiary)">没有找到匹配内容，回车可让 AI 基于知识库回答</div>';
+  }
+  function runCmd(i) { closeCmdk(); (filtered[i]||CMD_ITEMS[0]).run(); }
+  function handleCmdkKey(e) {
+    if (e.key === 'Escape') { closeCmdk(); return; }
+    if (e.key === 'Enter') { runCmd(0); }
+  }
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); toast('已新建笔记'); }
+    if (e.key === 'Escape') closeCmdk();
+    if (document.getElementById('app').classList.contains('mode-study') && e.code === 'Space' && e.target.tagName !== 'INPUT') {
+      e.preventDefault();
+      if (document.getElementById('card-a').style.display === 'none') revealCard();
+    }
+  });
+
+  function setMode(m, navBtn) {
+    const app = document.getElementById('app');
+    app.classList.remove('mode-ai', 'mode-study', 'no-list');
+    if (m === 'ai') app.classList.add('mode-ai');
+    if (m === 'study') app.classList.add('mode-study');
+    document.querySelectorAll('.demo-bar [data-demo]').forEach(b => b.classList.toggle('on', b.dataset.demo === m));
+    if (navBtn) {
+      document.querySelectorAll('.side-scroll .nav-item').forEach(n => n.classList.remove('on'));
+      navBtn.classList.add('on');
+    } else {
+      document.querySelectorAll('.side-scroll .nav-item').forEach(n => n.classList.remove('on'));
+      const target = document.querySelector(`[data-nav="${m==='notes'?'inbox':m}"]`);
+      if (target) target.classList.add('on');
+    }
+  }
+
+  function pickEntry(el, key) {
+    document.querySelectorAll('.entry').forEach(e => e.classList.remove('on'));
+    el.classList.add('on');
+    const titles = {
+      'ai-pm': '为什么知识管理工具总是“存了不用”',
+      'meeting': 'Q1 产品方向评审会议纪要',
+      'spaced': '间隔重复的真正瓶颈：不是算法，是摩擦',
+      'local-ai': '本地优先 AI：embedding 模型选型笔记',
+      'mail': 'Newsletter #48：从工具到环境的演进',
+      'ideas': '闪念：把全局快捷键做成“万能入口”'
+    };
+    document.getElementById('doc-title').textContent = titles[key] || titles['ai-pm'];
+  }
+
+  function filterList(q) {
+    document.querySelectorAll('#list-items .entry').forEach(e => {
+      e.style.display = e.textContent.toLowerCase().includes(q.toLowerCase()) ? '' : 'none';
+    });
+  }
+
+  function toggleInspector(which) {
+    document.getElementById('app').classList.toggle('with-inspector');
+  }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const dark = html.dataset.theme !== 'dark';
+    html.dataset.theme = dark ? 'dark' : 'light';
+    document.getElementById('dark-btn').textContent = dark ? '浅色模式' : '深色模式';
+    document.getElementById('theme-label').textContent = dark ? '深色外观' : '浅色外观';
+  }
+
+  function revealCard() {
+    document.getElementById('card-a').style.display = 'block';
+    document.getElementById('reveal-btn').style.display = 'none';
+    document.getElementById('grades').style.display = 'grid';
+  }
+  function gradeCard(g) {
+    toast(`已评分「${g}」· 已安排下次复习`);
+    document.getElementById('card-a').style.display = 'none';
+    document.getElementById('reveal-btn').style.display = 'inline-flex';
+    document.getElementById('grades').style.display = 'none';
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:var(--success)"></span>${msg}`;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+</script>
+</body>
+</html>

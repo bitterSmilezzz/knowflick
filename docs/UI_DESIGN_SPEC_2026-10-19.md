@@ -3,6 +3,7 @@
 > 状态：**已与项目所有者逐条确认**。本文件是界面实现的唯一依据；与旧 `styles.css`（暖赭衬线纸感）冲突时以本文件为准。
 > 关联： [ADR-0003](adr/0003-desktop-second-brain-architecture.md) · [工作台 UI 修复记录](WORKSPACE_UI_REPAIR_2026-10-19.md)
 > **2026-12-15 修订**：色调、圆角与动效改按 Tone UI 口径，见 [§11](#11-2026-12-15-视觉方向修订tone-ui)；§2 的「中性偏冷灰」、§3 的「4/8px 两档」「不用投影」、§7 的动效节奏被 §11 取代，其余条款继续有效。
+> **2026-12-25 修订**：色调、圆角、图标与动效改按 Clear Ground（清晰纸面）口径，见 [§12](#12-2026-12-25-视觉方向修订clear-ground)；本节取代 §11 及 §11 所引用的旧色值与圆角阶梯，§2 的字号下限 12px、§3 的控件高度与线性图标口径、§4 的对比度门槛、§5 的三栏布局与窄窗回退继续有效。
 
 ---
 
@@ -198,4 +199,36 @@ Windows 系统字体与 4px/8px 圆角**只需 CSS 令牌，无需重写**。
   - 创作台：第一层只留主操作「按证据生成大纲」，导出 Markdown / 保存为产物 进「更多」。
   - 产物库：刷新 / 返回简报 进「更多」，头部只剩标题与菜单。
 - 窄窗仍走既有响应式回退（简报头换行、创作台单列等）。测试同步：`brain_ui_smoke` 改为真实打开「更多」后操作并断言第一层只有主操作；`usability_journey_smoke` 的键盘路径增加「在 学习 子组按 Enter」。
+
+---
+
+## 12. 2026-12-25 视觉方向修订：Clear Ground（清晰纸面）
+
+本节取代 §11（Tone UI）。完整设计论证、组件与动效细则见 `docs/design/ui-redesign-2026-12-25/DESIGN-SPEC.md`（含可交互原型 `docs/design/ui-redesign-2026-12-25/prototype.html`）。
+
+### 12.1 色调与强调色
+
+- 由 Tone UI 的「暖米灰 90/9/1 + 纯墨主按钮 + 系统 AccentColor 1% 点缀」改为**冷中性纸面 + 知识靛蓝 `#3B5BDB` 单一主强调色**。
+- 浅色：`--bg #f6f7f9`、`--surface #ffffff`、`--sunken #f1f2f6`、`--sidebar-bg #f3f4f7`、`--ink #181a20`、`--muted #4d5563`、三级文字 `--tertiary #5f6672`（对含选中/悬停在内的全部浅色表面实测 ≥4.73:1）、选中底 `--selected #ebeffb`、悬停 `--hover #eef0f4`、装饰线 `--line #e7e9ee`、控件边界 `--control #8a909c`（≥3:1）。
+- 强调色：`--accent` 与 `--primary` 均为 `#3b5bdb`（白字 5.67:1），`--primary-hover` 为 `#2b4bcb`，文字链接与引用用 `--accent-text #2b4bcb`（7.07:1），淡染 `--accent-soft`。
+- 深色：不复用浅色反相。`--bg #131519`、`--surface #1b1e24`、`--sunken #21252c`、`--sidebar-bg #171a1f`、`--ink #eceef2`、`--muted #a4acb9`、`--tertiary #9aa2b2`（对深色选中与悬停选中底实测 ≥4.59:1）；实心主按钮 `--primary #4a68e8` + 白字（实测 4.73:1，满足 AA），文字强调 `--accent-text #8fa8ff`。
+- 新增语义令牌 `--success`、`--warning`，与 `--danger` 一起按浅/深两档定义。
+
+### 12.2 圆角与几何
+
+- 圆角五档更新为：`--radius-sm: 5px`、`--radius-control: 7px`、`--radius-panel: 12px`、`--radius-xl: 16px`、`--radius-pill: 9999px`。
+- `tools/check_design_tokens.py` 的 `EXPECTED_RADIUS_TOKENS` 已同步为该组数值；代码中 `border-radius` 仍只允许引用令牌或白名单字面量（`0`、`2px` 装饰细条、`50%` 圆形）。
+- 嵌套容器遵循同心圆角原则（`R_inner = max(2, R_outer - padding)`，与固定小档取协调值）。
+
+### 12.3 排版与图标
+
+- 字号令牌：`--text-meta 12` / `--text-sm 13` / `--text-control 13` / `--text-body 15` / `--text-title 17`；可见文字最小仍为 **12px**（与 `check_design_tokens.py` 第 5 条一致）。正文阅读行高 `1.75`，阅读正文最大宽度 `700px`。
+- 顶栏高度 `--toolbar-h: 44px`。主窗口使用原生系统标题栏（`apps/workbench-go/main_window.go` 未启用 Frameless/HiddenInset），交通灯位于原生标题栏内、不在 WebView 中，故 `.ws-header` 不预留 84px 交通灯偏移；若未来改为无边框内嵌标题栏，需单独为顶栏加 `84px` 左侧避让。
+- 图标改为内置 **49 个 Lucide 开源 SVG 几何**（`strokeWidth=1.5`，ISC / Feather MIT 许可登记在 `THIRD_PARTY_NOTICES.md` 与 `apps/workbench/src/ui/licenses/Lucide-LICENSE.txt`）。业务图标不再让问答、测验、备考、练习共用同一个 `ask` 图标。
+
+### 12.4 动效与焦点
+
+- 保留非对称按压（`90ms` 按下 `scale(0.98)`）与退出快于进入；hover 与列表选中只做背景色快速过渡（约 `90ms`），不做整行位移或弹性缩放；复习翻面用淡入不做 3D 翻转。
+- 焦点环使用 `--accent-text` 实色 `outline`（2px）叠加柔光，`@media (forced-colors: active)` 下回退为系统 `Highlight` 颜色，保证 Windows 高对比度模式可见。
+- 玻璃材质只用于顶栏与浮层（`--glass-bar-bg`、`--glass-floating-bg`），侧栏用不透明/微材质 `--sidebar-bg`；列表与正文保持实色纸面；`prefers-reduced-transparency: reduce` 与 `prefers-reduced-motion: reduce` 均保留全局降级。
 

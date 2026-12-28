@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """界面设计令牌与规格守卫（docs/UI_DESIGN_SPEC_2026-10-19.md）。
 
-为什么要有这个守卫：规格 §11（2026-12-15 Tone UI 修订）定了圆角阶梯
---radius-sm 6 / control 10 / panel 16 / xl 22 / pill 9999，所有 border-radius
+为什么要有这个守卫：规格 §12（2026-12-25 Clear Ground 修订）定了圆角阶梯
+--radius-sm 5 / control 7 / panel 12 / xl 16 / pill 9999，所有 border-radius
 一律走令牌或白名单（无圆角 0、装饰细条 2px、圆形 50%）；但代码里长期散着
 硬编码值，而且没人发现——因为**没有任何东西在守它**。同理还有三个反复出现的漂移：
 
@@ -29,15 +29,15 @@ TOKENS = WORKBENCH / "tokens.css"
 sys.path.insert(0, str(ROOT / "tools"))
 from windows_console import emit  # noqa: E402
 
-# 规格 §11 的圆角阶梯：border-radius 只允许这些字面量；其余一律走令牌。
+# 规格 §12 的圆角阶梯：border-radius 只允许这些字面量；其余一律走令牌。
 # 白名单：无圆角（0）、装饰细条（2px）、圆形（50%）。
 ALLOWED_RADII = {"0", "2px", "50%"}
-# 圆角令牌的值本身也不许漂移（改 tokens.css 必须同时改这里与 §11）。
+# 圆角令牌的值本身也不许漂移（改 tokens.css 必须同时改这里与 §12）。
 EXPECTED_RADIUS_TOKENS = {
-    "--radius-sm": "6px",
-    "--radius-control": "10px",
-    "--radius-panel": "16px",
-    "--radius-xl": "22px",
+    "--radius-sm": "5px",
+    "--radius-control": "7px",
+    "--radius-panel": "12px",
+    "--radius-xl": "16px",
     "--radius-pill": "9999px",
 }
 # 令牌里定义的变量之外，还有 JS 注入的布局宽度（style={{"--nav-w": …}}）。
@@ -63,7 +63,7 @@ def check(problems: list[str]) -> list[str]:
         actual = m.group(1).strip() if m else None
         if actual != expected:
             problems.append(
-                f"tokens.css {name} 应为 {expected}（§11 Tone UI 圆角阶梯），实际 {actual or '未定义'}"
+                f"tokens.css {name} 应为 {expected}（§12 Clear Ground 圆角阶梯），实际 {actual or '未定义'}"
             )
     # 属性常与选择器分行，所以要跟踪当前所处的规则块。
     for css in sorted(WORKBENCH.glob("*.css")):
@@ -82,7 +82,7 @@ def check(problems: list[str]) -> list[str]:
             if value not in ALLOWED_RADII:
                 problems.append(
                     f"{css.relative_to(ROOT)}:{lineno} 圆角 {value}（{current_selector or '?'}）——"
-                    "规格 §11 要求走 --radius-sm / control / panel / xl / pill"
+                    "规格 §12 要求走 --radius-sm / control / panel / xl / pill"
                     "（只放行 0、装饰细条 2px、圆形 50%）"
                 )
 
@@ -162,7 +162,7 @@ def main() -> int:
         emit("（共 %d 处）" % len(problems))
         return 1
     emit(
-        "设计令牌检查通过：圆角走 Tone UI 阶梯且令牌值未漂移、颜色令牌都已定义、文字色不用裸 accent、"
+        "设计令牌检查通过：圆角走 Clear Ground 阶梯且令牌值未漂移、颜色令牌都已定义、文字色不用裸 accent、"
         "错误色走令牌、字号不小于 12px、纯文本里没有 Markdown 标记。"
     )
     return 0

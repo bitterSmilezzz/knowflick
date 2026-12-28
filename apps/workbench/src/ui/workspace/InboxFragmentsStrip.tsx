@@ -3,6 +3,7 @@ import type { FragmentRecord } from "../../domain/fragment";
 import { fragmentKindLabel } from "../../domain/fragment";
 import { formatTimestamp } from "../../domain/scenes";
 import { loadFragmentsAction } from "./repository";
+import { inShell } from "../../shell/platform";
 
 export function InboxFragmentsPanel(props: {
   fragments: FragmentRecord[];
@@ -36,6 +37,14 @@ export function InboxFragmentsStrip({ dir, onOpenFragments }: { dir?: string; on
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
     setLoading(true);
+    // 碎片持久化在桌面 SQLite 中；纯浏览器预览没有 Wails runtime，直接展示空态，
+    // 避免向用户暴露一条 Failed to fetch /wails/runtime.js 的英文报错。
+    if (!inShell()) {
+      setFragments([]);
+      setError("");
+      setLoading(false);
+      return;
+    }
     try {
       const list = await loadFragmentsAction({ status: "inbox" }, dir);
       setFragments(list);
