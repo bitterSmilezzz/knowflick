@@ -127,7 +127,7 @@ export const OFFICIAL_PLUGINS: readonly PluginManifest[] = [
     icon: "mic",
     type: "official",
     defaultEnabled: false,
-    // 推理运行时（whisper.cpp via whisper-rs）已随宿主链接；模型权重按需下载，
+    // Go 宿主通过外部 whisper-cli 进程执行本地转写（见 internal/asr/asr.go）；模型权重按需下载，
     // 缺模型时由 AsrModelPanel 显示「未安装 · 需要下载」并给出下载按钮。
     availability: "ready",
     permissions: ["fs:read_temp", "storage:materials:write"],

@@ -1261,6 +1261,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
   // 正文里引用的库内附件 → objectURL。按内容路径缓存，卸载统一释放；
   // resolver 只认这份缓存：拿不到说明附件缺失，渲染「附件缺失」文案。
   const [objectUrls, setObjectUrls] = useState<Map<string, string | null>>(new Map());
+  const objectUrlsRef = useRef<Map<string, string | null>>(new Map());
   // 手写笔迹是 JSON：渲染成 SVG 前要先解析出笔画。附件缺失或结构坏了都当没有。
   const [inkDocs, setInkDocs] = useState<Map<string, InkDocument>>(new Map());
   const inkDocsRef = useRef<Map<string, InkDocument>>(new Map());
@@ -1272,9 +1273,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
     let disposed = false;
     const created: string[] = [];
     void (async () => {
+      const cached = objectUrlsRef.current;
       const next = new Map<string, string | null>();
       for (const ref of mediaRefs) {
-        if (objectUrls.has(ref)) next.set(ref, objectUrls.get(ref) ?? null);
+        if (cached.has(ref)) next.set(ref, cached.get(ref) ?? null);
         else {
           try {
             const bytes = await readNoteMedia(ref, dirRef.current);
@@ -1301,13 +1303,12 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
         }
       }
       if (disposed) { for (const u of created) URL.revokeObjectURL(u); return; }
-      for (const [old, url] of objectUrls) if (!next.has(old) && url) URL.revokeObjectURL(url);
+      for (const [old, url] of cached) if (!next.has(old) && url) URL.revokeObjectURL(url);
+      objectUrlsRef.current = next;
       setObjectUrls(next);
       setInkDocs(new Map(inkDocsRef.current));
     })();
     return () => { disposed = true; };
-    // objectUrls 只作为缓存读取（避免重复加载），不作为触发器
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaRefs]);
 
   const selectedKbIds = selected ? noteKbIds(state, selected.id) : [];
