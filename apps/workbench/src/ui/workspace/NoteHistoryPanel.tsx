@@ -1,11 +1,11 @@
 import type { NoteRevision, NoteRevisionSummary } from "../../domain/note";
+import { useDeleteConfirm } from "./useDeleteConfirm";
 
 export interface NoteHistoryPanelProps {
   historyEntries: NoteRevisionSummary[] | null;
   historyBusy: boolean;
   historyUnavailable: boolean;
   previewRevision: NoteRevision | null;
-  restoreArmed: number | null;
   onLoadHistory: () => void;
   onOpenRevision: (revision: number) => void;
   onRestoreRevision: (revision: number) => void;
@@ -17,11 +17,14 @@ export function NoteHistoryPanel({
   historyBusy,
   historyUnavailable,
   previewRevision,
-  restoreArmed,
   onLoadHistory,
   onOpenRevision,
   onRestoreRevision,
 }: NoteHistoryPanelProps) {
+  // 就地两步点击确认（带超时自动收回），避免恢复动作绕过确认直接写库。
+  const confirm = useDeleteConfirm((target) => onRestoreRevision(Number(target)));
+  const previewKey = previewRevision ? String(previewRevision.revision) : "";
+  const armed = previewKey !== "" && confirm.isArmed(previewKey);
   return (
     <details
       className="nv-history"
@@ -67,10 +70,10 @@ export function NoteHistoryPanel({
           <pre className="nv-history-body">{previewRevision.bodyMd || "(这一版是空的)"}</pre>
           <button
             type="button"
-            className={restoreArmed === previewRevision.revision ? "ws-primary" : "ws-bordered"}
-            onClick={() => onRestoreRevision(previewRevision.revision)}
+            className={armed ? "ws-primary" : "ws-bordered"}
+            onClick={() => confirm.request(previewKey)}
           >
-            {restoreArmed === previewRevision.revision
+            {armed
               ? "确认恢复：当前内容会存为一版新的历史"
               : `恢复到第 ${previewRevision.revision} 版`}
           </button>
