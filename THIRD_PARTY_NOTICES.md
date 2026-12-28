@@ -75,7 +75,7 @@ React 系列的版权声明是 `Copyright (c) Meta Platforms, Inc. and affiliate
 
 | 组件 | 版本 | 许可 |
 | --- | --- | --- |
-| [Vite](https://vite.dev/) | 6.4.4 | MIT |
+| [Vite](https://vite.dev/) | 6.4.6 | MIT |
 | [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react) | 4.7.0 | MIT |
 | [TypeScript](https://www.typescriptlang.org/) | 5.9.3 | Apache-2.0 |
 | [Vitest](https://vitest.dev/) | 5.1.2 | MIT |
