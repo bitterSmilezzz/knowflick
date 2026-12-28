@@ -202,6 +202,50 @@ class DestructiveConfirmGuardTest(unittest.TestCase):
         )
         self.assertEqual(problems, [], "window.confirm 应算确认")
 
+    def test_in_app_confirm_dialog_counts_as_confirmation(self):
+        problems = self._guard_with(
+            "Sample.tsx",
+            """
+            export function Sample({ onClearSearchHistory }: { onClearSearchHistory: () => void }) {
+              return (
+                <button
+                  onClick={() => {
+                    void (async () => {
+                      if (!(await confirmDialog({
+                        title: "清空最近搜索？",
+                        message: "清空后无法恢复。",
+                        destructive: true,
+                      }))) return;
+                      onClearSearchHistory();
+                    })();
+                  }}
+                >清空</button>
+              );
+            }
+            """,
+        )
+        self.assertEqual(problems, [], "嵌套花括号内的 confirmDialog 应算确认")
+
+    def test_nested_braced_destructive_without_confirm_is_reported(self):
+        problems = self._guard_with(
+            "Sample.tsx",
+            """
+            export function Sample({ onClearSearchHistory }: { onClearSearchHistory: () => void }) {
+              return (
+                <button
+                  onClick={() => {
+                    void (async () => {
+                      const opts = { reason: "user" };
+                      if (opts.reason) onClearSearchHistory();
+                    })();
+                  }}
+                >清空</button>
+              );
+            }
+            """,
+        )
+        self.assertTrue(problems, "嵌套花括号内的无确认清空仍应被抓出来")
+
     def test_non_destructive_click_is_not_reported(self):
         problems = self._guard_with(
             "Sample.tsx",

@@ -23,6 +23,7 @@ import type { KnowledgeCard } from "../../domain/card";
 import { SettingsAppearanceSection } from "./SettingsAppearanceSection";
 import { SettingsAiSection } from "./SettingsAiSection";
 import { SettingsSyncSection } from "./SettingsSyncSection";
+import { confirmDialog } from "./AppDialog";
 import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
@@ -676,11 +677,18 @@ export function WorkspaceSettings({
                     className="ws-bordered"
                     data-action="restore-kfbackup"
                     // 恢复是不可逆动作：这里先确认，再交给宿主选文件。
-                    // 选完文件后 restoreFromBackup 还有一次按文件名的确认——
-                    // 两道都保留：这一道问「要不要开始」，那一道问「是不是这个文件」。
+                    // 选完文件后 restoreFromBackup 还会展示真实预览并二次确认——
+                    // 两道都保留：这一道问「要不要开始」，那一道核对具体内容。
                     onClick={() => {
-                      if (!window.confirm("从备份包恢复？合并恢复会保留同标识的本地内容并报告冲突，但备份里带了设置会替换当前设置。此操作不可撤销。")) return;
-                      onRestoreKfBackup?.();
+                      void (async () => {
+                        if (!(await confirmDialog({
+                          title: "从备份包恢复？",
+                          message: "合并恢复会保留同标识的本地内容并报告冲突，但备份里带了设置会替换当前设置。此操作不可撤销。",
+                          confirmLabel: "选择备份包",
+                          destructive: true,
+                        }))) return;
+                        onRestoreKfBackup?.();
+                      })();
                     }}
                   >
                     从备份包恢复…

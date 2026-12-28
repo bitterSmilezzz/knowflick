@@ -70,17 +70,42 @@ KNOWN_UNCONFIRMED: dict[str, str] = {}
 # 二次确认的入口。**必须出现在这个处理器自己身上**。
 CONFIRMATION = re.compile(
     r"(useDeleteConfirm\s*\(|deleteConfirmLabels\s*\(|window\.confirm\s*\(|"
-    r"confirmDelete|confirm\.request\s*\(|requestDelete\s*\(|requestClear\s*\()"
+    r"confirmDialog\s*\(|confirmDelete|confirm\.request\s*\(|requestDelete\s*\(|requestClear\s*\()"
 )
 
 # `onClick={...}` / `onClick={() => ...}` / `onClick={handler}`。
-ON_CLICK = re.compile(r"onClick=(?P<body>\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|[A-Za-z_$][\w.$]*)")
+# 支持至少 4 层嵌套花括号（例如 onClick={() => { void (async () => { confirmDialog({ ... }) })() }}）。
+def _match_braced(text: str, start: int) -> int | None:
+    depth = 0
+    for idx in range(start, len(text)):
+        ch = text[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return idx + 1
+    return None
+
+
+ON_CLICK_START = re.compile(r"onClick=")
+ON_CLICK_IDENT = re.compile(r"[A-Za-z_$][\w.$]*")
 
 
 def handlers(text: str):
-    """逐个取出 onClick 处理器的代码。"""
-    for match in ON_CLICK.finditer(text):
-        body = match.group("body")
+    """逐个取出 onClick 处理器的代码（支持任意深度的嵌套花括号）。"""
+    for match in ON_CLICK_START.finditer(text):
+        pos = match.end()
+        if pos < len(text) and text[pos] == "{":
+            end = _match_braced(text, pos)
+            if end is None:
+                continue
+            body = text[pos:end]
+        else:
+            ident = ON_CLICK_IDENT.match(text, pos)
+            if not ident:
+                continue
+            body = ident.group(0)
         line = text[: match.start()].count("\n") + 1
         yield line, body
 

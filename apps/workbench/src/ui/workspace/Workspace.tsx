@@ -116,6 +116,7 @@ import {
 import { buildImportReport, type ImportReport } from "../../domain/importReport";
 import { MailboxView } from "./MailboxView";
 import { ArtifactsView } from "./ArtifactsView";
+import { AppDialogHost, confirmDialog } from "./AppDialog";
 import { StatsView } from "./StatsView";
 import { setSoundEffectsEnabled } from "../../shell/sounds";
 import { parseNotesFile } from "../../domain/notes";
@@ -1448,7 +1449,12 @@ export function Workspace() {
           "这是合并恢复：同标识记录保留本地内容并报告冲突。此操作不可撤销。",
         ];
         // 恢复是不可逆动作（替换设置、写库），展示解析后的真实预览并经用户确认后才开始写入。
-        if (!window.confirm(previewLines.join("\n"))) {
+        if (!(await confirmDialog({
+          title: previewLines[0],
+          message: previewLines.slice(1).join("\n"),
+          confirmLabel: "确认恢复",
+          destructive: true,
+        }))) {
           return;
         }
         setBusyLabel("正在恢复备份…");
@@ -2520,6 +2526,7 @@ export function Workspace() {
           </div>
         </dialog>
       ) : null}
+      <AppDialogHost />
     </div>
   );
 }

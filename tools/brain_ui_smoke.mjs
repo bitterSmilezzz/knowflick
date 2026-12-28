@@ -291,12 +291,16 @@ try {
     "document.querySelector('.ws-artifact-body').textContent.length > 20",
     "展开后确有内容"
   );
-  // 删除需要原生 confirm：先替换掉，再点删除
-  await b("eval", "window.__confirmCalls = 0; window.confirm = () => { window.__confirmCalls++; return true; }; true");
+  // 删除走应用内确认对话框：先点删除，验证对话框出现，再点确认删除
   await check("!!document.querySelector('[aria-label=\"删除产物\"]')", "产物有删除入口");
   await ev("(() => { const b=document.querySelector('[aria-label=\"删除产物\"]'); if(b){b.click();return true} return false })()");
+  await new Promise(r => setTimeout(r, 300));
+  await check(
+    "!!document.querySelector('dialog[data-dialog=\"confirm\"]') && document.querySelector('dialog[data-dialog=\"confirm\"]').textContent.includes('删除产物')",
+    "删除前会弹出应用内确认框"
+  );
+  await ev("(() => { const b=document.querySelector('dialog[data-dialog=\"confirm\"] [data-dialog-action=\"confirm\"]'); if(b){b.click();return true} return false })()");
   await new Promise(r => setTimeout(r, 700));
-  await check("(window.__confirmCalls || 0) >= 1", "删除前会确认");
   await check(
     "!document.querySelector('[data-artifact]')",
     "删除后产物从列表消失"

@@ -2,6 +2,7 @@ import type { MutableRefObject } from "react";
 import { inShell } from "../../shell/platform";
 import { DisplacedRevisionsPanel } from "./DisplacedRevisionsPanel";
 import { conflictPair } from "./syncConflictSummary";
+import { confirmDialog } from "./AppDialog";
 
 export interface SyncConflictItem {
   id: string;
@@ -230,8 +231,15 @@ export function SettingsSyncSection({
                   className="ws-bordered"
                   disabled={syncSnapshotBusy || !inShell()}
                   onClick={() => {
-                    if (!window.confirm(`用快照「${name}」覆盖本库备份里出现的笔记与素材？合并后新建的本地行不会删除；未出现在快照里的卡片等不会动。`)) return;
-                    onRestoreMergeSnapshot(p);
+                    void (async () => {
+                      if (!(await confirmDialog({
+                        title: "回退到合并前快照？",
+                        message: `用快照「${name}」覆盖本库备份里出现的笔记与素材？合并后新建的本地行不会删除；未出现在快照里的卡片等不会动。`,
+                        confirmLabel: "确认回退",
+                        destructive: true,
+                      }))) return;
+                      onRestoreMergeSnapshot(p);
+                    })();
                   }}
                 >
                   回退到此快照

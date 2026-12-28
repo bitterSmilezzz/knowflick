@@ -13,6 +13,7 @@ import {
 import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 import { useDeleteConfirm } from "./useDeleteConfirm";
+import { promptDialog } from "./AppDialog";
 
 const KIND_LABEL: Record<ViewKind, string> = {
   table: "表格", kanban: "看板", calendar: "日历", gallery: "画廊",
@@ -82,7 +83,12 @@ export function ViewsPanel() {
   };
 
   const rename = async (view: NoteView) => {
-    const next = window.prompt("新的视图名", view.name);
+    const next = await promptDialog({
+      title: "重命名视图",
+      message: "输入新的视图名。",
+      defaultValue: view.name,
+      confirmLabel: "保存",
+    });
     if (next === null) return;
     setError("");
     try {
