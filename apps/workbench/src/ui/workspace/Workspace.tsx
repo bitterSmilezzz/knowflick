@@ -2,9 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { KnowledgeCard } from "../../domain/card";
 import { normalizePaperTheme, parseSettings, personalizationEnabled, type SettingsFile } from "../../domain/settings";
 import { shortcutHint } from "../../domain/shortcuts";
-import { askModel } from "../../domain/aiChat";
 import { requiresKey } from "../../domain/ingest";
-import { digest } from "../../domain/clipEngine";
 import {
   dbBackfillMaterialFts,
   backupValidateR4,
@@ -64,7 +62,6 @@ import {
   filterEntries,
   filterByKnowledgeBase,
   makeMaterial,
-  materialToCard,
   collectionNames,
   type Collection,
   type Entry,
@@ -82,7 +79,7 @@ import {
 } from "./repository";
 import { downloadMarkdownVault } from "../../domain/markdownExport";
 import { projectFactMembership } from "../../domain/reviewFacts";
-import { BACKUP_BROWSER_FORMAT_GAP, BACKUP_FORMAT_GAP, BACKUP_V5_FORMAT_GAP, BACKUP_V6_FORMAT_GAP, BACKUP_V6_NO_R4_GAP, BACKUP_V7_FORMAT_GAP, BACKUP_V7_NO_R4_GAP, BACKUP_V8_FORMAT_GAP, BACKUP_V8_NO_R4_GAP, BACKUP_V9_FORMAT_GAP, BACKUP_V9_NO_R4_GAP, BACKUP_V10_FORMAT_GAP, BACKUP_V10_NO_R4_GAP, BACKUP_V11_FORMAT_GAP, BACKUP_V11_NO_R4_GAP, downloadKfBackup, kfBackupBytes, mailSourcesWithoutOriginal, r4SourceBinding, restoreKfBackup } from "../../domain/systemBackup";
+import { downloadKfBackup, kfBackupBytes } from "../../domain/systemBackup";
 import { backupArchiveArgs, backupReceipt, collectBackupSnapshot, readCurrentSettings } from "./backupCollect";
 import { Icon, useSystemAppearance } from "./Icon";
 import { EntryInspector } from "./EntryInspector";
@@ -98,7 +95,6 @@ import type { NotesState } from "../../domain/note";
 import type { Goal } from "../../shell/store";
 import type { DroppedFile } from "../../shell/store";
 import { dropTargetOf, isBackupFile } from "./dropTarget";
-import { executeRestore, restoreFailuresToMarkdown, summarizeRestore } from "./backupRestore";
 import { e2eeDecryptBackup, isEncryptedBackup } from "../../shell/store";
 import { activeGoals, ensureNoteFromMaterial, readLastImportReport, readNotes, saveLastImportReport } from "./repository";
 import { extractNoteReferences, referenceStatus } from "../../domain/noteReference";
@@ -116,13 +112,15 @@ import {
 import { buildImportReport, type ImportReport } from "../../domain/importReport";
 import { MailboxView } from "./MailboxView";
 import { ArtifactsView } from "./ArtifactsView";
-import { AppDialogHost, confirmDialog } from "./AppDialog";
+import { AppDialogHost } from "./AppDialog";
+import { aiTransformEntryAction, convertMaterialToCardAction, fetchEntryPageAction, saveEntryAction } from "./entryActions";
+import { saveVoiceNoteAction, transcribeAudioFileAction } from "./mediaCaptureActions";
+import { runBackupRestoreFlow } from "./backupRestoreRunner";
 import { StatsView } from "./StatsView";
 import { setSoundEffectsEnabled } from "../../shell/sounds";
 import { parseNotesFile } from "../../domain/notes";
-import { mergeSearchHistory, validateSearchHistorySnapshot } from "../../domain/searchHistory";
 import { InkPad, VoiceRecorder } from "./NotePads";
-import { formatDuration, type InkDocument } from "../../domain/ink";
+import { type InkDocument } from "../../domain/ink";
 import { existingKeys } from "../../domain/contentHash";
 import { BatchBar } from "./BatchBar";
 import { ListHeader } from "./ListHeader";
@@ -132,22 +130,14 @@ import { InboxFragmentsStrip } from "./InboxFragmentsStrip";
 import { emptyImportOutcome, importReceipt, nearDupeNotice } from "./importReport";
 import { runImportBatch } from "./importBatch";
 import { importOneFile as importOneFileCore } from "./importOne";
-import { emailBodyForAi, type MailDigestSource } from "../../domain/mail";
+import { type MailDigestSource } from "../../domain/mail";
 import { sourceInsights } from "../../domain/insights";
 import { mailSyncDueAccounts } from "../../shell/mail";
-import { DEFAULT_ASR_MODEL, realtimeFactor, titleFromTranscript } from "../../domain/asr";
 import { pluginEnabledIn } from "../../domain/pluginSettings";
 import {
   isDue,
   type Subscription,
 } from "../../domain/subscription";
-import {
-  identifyPlatform,
-  parseGitHubRepo,
-  parseBilibiliBvid,
-  formatGitHubPayload,
-  formatBilibiliPayload,
-} from "../../domain/sniffer";
 import { saveSnapshot } from "../../shell/store";
 import { EmbeddingEngine, syncCardEmbeddings, syncNoteChunkEmbeddings } from "../../domain/embeddingEngine";
 import { useModalFocus } from "./useModalFocus";
@@ -941,137 +931,16 @@ export function Workspace() {
   };
 
   const saveEntry = async (entry: Entry, title: string, text: string, category: string, entryTags: string[]) =>
-    act(async () => {
-      if (!title.trim() || !text.trim()) throw new Error("标题和正文不能为空");
-      if (entry.kind === "material") {
-        await updateMaterial({
-          ...(entry.original as RawMaterial),
-          title: title.trim(),
-          rawText: text,
-          updatedAt: Date.now(),
-        });
-      } else {
-        await updateCard({
-          ...(entry.original as KnowledgeCard),
-          headline: title.trim(),
-          details: text,
-          summary: text.slice(0, 160),
-          category,
-          tags: entryTags,
-          editedAt: Date.now(),
-        });
-      }
-      setNotice("修改已保存");
-    });
+    act(() => saveEntryAction(entry, title, text, category, entryTags, { updateMaterial, updateCard, setNotice }));
 
   const convert = async (entry: Entry) =>
-    act(async () => {
-      const m = entry.original as RawMaterial;
-      let card = cards.find((c) => c.materialId === m.id);
-      if (!card) {
-        card = materialToCard(m);
-        await updateCard(card);
-      }
-      await updateMaterial({ ...m, inboxStatus: "processed", updatedAt: Date.now() });
-      navigate("library");
-      setSelectedId(card.id);
-      setSource("card");
-      setNotice("已保存为知识卡，原始素材仍可回溯");
-    });
+    act(() => convertMaterialToCardAction(entry, { cards, updateCard, updateMaterial, navigate, setSelectedId, setSource, setNotice }));
 
   const aiTransform = async (entry: Entry) =>
-    act(async () => {
-      const m = entry.original as RawMaterial;
-      const result = await askModel(m.sourceType === "email" ? emailBodyForAi(m) : m.rawText, file.settings, apiKey);
-      if (!result.length) throw new Error("没有生成有效卡片，素材未改动，请稍后重试");
-      const mapped = result.map((c) => ({
-        ...c,
-        materialId: m.id,
-        links: m.sourceUrl
-          ? [{ title: "原始素材", url: m.sourceUrl }, ...c.links]
-          : c.links,
-      }));
-      setPreview(mapped);
-      setPreviewSelectedIds(new Set(mapped.map((c) => c.id)));
-      setPreviewSource(m);
-    });
+    act(() => aiTransformEntryAction(entry, { settings: file.settings, apiKey, setPreview, setPreviewSelectedIds, setPreviewSource }));
 
   const fetchPage = async (entry: Entry) =>
-    act(async () => {
-      if (!inShell()) throw new Error("浏览器无法跨站抓取。请在桌面客户端抓取，或将正文粘贴到编辑器保存（桌面客户端下载见设置页）");
-      // 模块开关（T09）：嗅探器关闭时不发起抓取——执行层拒绝，不是只隐藏按钮
-      if (!sniffEnabled) {
-        throw new Error("链接嗅探模块已关闭（设置 → 模块管理）。请在设置中重新启用「多平台智能链接嗅探器」，或直接粘贴正文保存。");
-      }
-      const platform = identifyPlatform(entry.url);
-      if (platform === "github") {
-        const repo = parseGitHubRepo(entry.url);
-        if (repo) {
-          try {
-            const apiRes = await fetchClip(`https://api.github.com/repos/${repo.owner}/${repo.repo}`);
-            const apiJson = JSON.parse(apiRes.text);
-            let readme = "";
-            try {
-              const readmeRes = await fetchClip(`https://raw.githubusercontent.com/${repo.owner}/${repo.repo}/HEAD/README.md`);
-              readme = readmeRes.text;
-            } catch {
-              // try master
-              try {
-                const readmeRes = await fetchClip(`https://raw.githubusercontent.com/${repo.owner}/${repo.repo}/master/README.md`);
-                readme = readmeRes.text;
-              } catch { /* empty */ }
-            }
-            const sniffed = formatGitHubPayload(entry.url, apiJson, readme);
-            await updateMaterial({
-              ...(entry.original as RawMaterial),
-              title: sniffed.title,
-              rawText: sniffed.content,
-              updatedAt: Date.now(),
-            });
-            setNotice("GitHub 仓库信息与 README 已嗅探解析，可转化为知识卡");
-            return;
-          } catch {
-            // fallback to general html clip below
-          }
-        }
-      } else if (platform === "bilibili") {
-        const bvid = parseBilibiliBvid(entry.url);
-        if (bvid) {
-          try {
-            const apiRes = await fetchClip(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`);
-            const apiJson = JSON.parse(apiRes.text);
-            if (apiJson.data) {
-              const sniffed = formatBilibiliPayload(entry.url, apiJson.data);
-              await updateMaterial({
-                ...(entry.original as RawMaterial),
-                title: sniffed.title,
-                rawText: sniffed.content,
-                updatedAt: Date.now(),
-              });
-              setNotice("B站视频信息已成功解析并提取简介，可转化为知识卡");
-              return;
-            }
-          } catch {
-            // fallback
-          }
-        }
-      }
-
-      const response = await fetchClip(entry.url);
-      const page = digest(response.text, response.finalUrl);
-      if (!page) throw new Error("未抽取到正文，素材已保留。可以点击编辑粘贴正文");
-      await updateMaterial({ ...(entry.original as RawMaterial), rawText: page.aiNote, updatedAt: Date.now() });
-      // P1-2：只有这一刻手里才有网页原文。抓取成功即存快照——原页以后改版或 404，
-      // 仍能读回当时的正文。存不成不阻塞抓取结果本身，但要如实说明。
-      let snapshotNote = "";
-      try {
-        await saveSnapshot(entry.id, response.text, page.aiNote);
-        snapshotNote = "；已保存网页快照";
-      } catch (snapshotError) {
-        snapshotNote = `；快照未能保存：${userError(snapshotError)}`;
-      }
-      setNotice(`网页正文已抓取并保存${snapshotNote}，可编辑后再提炼`);
-    });
+    act(() => fetchEntryPageAction(entry, { inShell, sniffEnabled, fetchClip, updateMaterial, saveSnapshot, setNotice }));
 
   /**
    * 批量导入：逐个文件处理，一个失败不影响其余。
@@ -1291,92 +1160,36 @@ export function Workspace() {
   };
 
   /** 语音笔记：先存音频，再尝试本地转写；转写失败不影响笔记本身。 */
-  const saveVoiceNote = async (blob: Blob, durationMs: number) => {
-    if (!inShell()) {
-      // 浏览器体验没有可写库目录：音频字节只在内存里，落不了盘。
-      // 这里直接失败，不产出一条「已保存」的空壳笔记。
-      throw new Error("浏览器体验不保存录音，请在桌面客户端使用语音笔记");
-    }
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let mediaPath: string | null = null;
-    try { mediaPath = await saveMedia("audio", blob.type || "audio/webm", bytes, dir); }
-    catch (err) { throw new Error(`录音没能存到本机：${err instanceof Error ? err.message : String(err)}`); }
-    let transcript = "";
-    let transcriptNote = "";
-    if (inShell() && asrEnabled && mediaPath) {
-      try {
-        const model = (file.raw.plugins as Record<string, { preferences?: Record<string, unknown> }> | undefined)?.[
-          "official-speech-asr"
-        ]?.preferences?.model as string | undefined ?? DEFAULT_ASR_MODEL;
-        const status = await asrModelStatus(model);
-        if (!status.installed) {
-          transcriptNote = "语音模型尚未下载，录音已保存；到设置里下载模型后可再转写。";
-        } else {
-          const absolute = mediaPath.startsWith("/") ? mediaPath : `${dir}/${mediaPath}`;
-          const result = await asrTranscribe(absolute, model);
-          transcript = result.text.trim();
-          transcriptNote = transcript ? "已用本地 Whisper 转写，音频没有上传。" : "没有识别出文字，录音已保留。";
-        }
-      } catch (err) {
-        transcriptNote = `录音已保存，但转写失败：${err instanceof Error ? err.message : String(err)}`;
-      }
-    } else if (!asrEnabled) {
-      transcriptNote = "语音转写插件未启用，录音已保存。";
-    }
-    const stamp = new Date();
-    const title = transcript ? titleFromTranscript(transcript) : `语音笔记 · ${stamp.getMonth() + 1}月${stamp.getDate()}日`;
-    const body = transcript || `（语音笔记，${formatDuration(durationMs)}；音频以附件保存。）`;
-    const material = {
-      ...makeMaterial({ title, text: body, url: "" }),
-      sourceType: "audio",
-      mediaPath,
-      mediaSizeBytes: bytes.byteLength,
-      metadataJson: JSON.stringify({
-        durationMs,
-        mime: blob.type || "audio/webm",
-        transcript,
-        transcribed: !!transcript,
-      }),
-    };
-    await updateMaterial(material);
-    setNotePad(null);
-    navigate("inbox");
-    setNotice(`语音笔记已存入收件箱：${formatDuration(durationMs)}。${transcriptNote}`);
-  };
+  const saveVoiceNote = (blob: Blob, durationMs: number) =>
+    saveVoiceNoteAction(blob, durationMs, {
+      dir,
+      inShell,
+      asrEnabled,
+      rawSettings: file.raw,
+      saveMedia: (_kind, mime, bytes, d) => saveMedia("audio", mime, bytes, d),
+      asrModelStatus,
+      asrTranscribe,
+      updateMaterial: (material) => updateMaterial(material as RawMaterial),
+      closeNotePad: () => setNotePad(null),
+      navigate,
+      setNotice,
+    });
 
   const transcribeAudio = async () => {
-    await act(async () => {
-      if (!inShell()) throw new Error("语音转写只在桌面客户端可用");
-      setBusyLabel("正在转写语音…");
-      if (!asrEnabled) throw new Error("语音转写插件未启用：在设置 →「功能模块与官方插件」里开启");
-      const path = await pickAudioFile();
-      if (!path) return;
-
-      const model =
-        (file.raw.plugins as Record<string, { preferences?: Record<string, unknown> }> | undefined)?.[
-          "official-speech-asr"
-        ]?.preferences?.model as string | undefined ?? DEFAULT_ASR_MODEL;
-
-      const status = await asrModelStatus(model);
-      if (!status.installed) {
-        throw new Error(`语音模型 ${model} 尚未下载：去设置 →「功能模块与官方插件」里下载`);
-      }
-
-      const result = await asrTranscribe(path, model);
-      const text = result.text.trim();
-      if (!text) throw new Error("没有识别出文字。可以换更清晰的录音，或在设置里换更大的模型");
-
-      const material = {
-        ...makeMaterial({ title: titleFromTranscript(text), text, url: "" }),
-        sourceType: "audio",
-      };
-      await updateMaterial(material);
-      navigate("inbox");
-      setNotice(
-        `语音已转写并存入收件箱：${text.length} 字，音频 ${(result.audioMs / 1000).toFixed(1)} 秒，` +
-          `耗时 ${(result.elapsedMs / 1000).toFixed(1)} 秒（${realtimeFactor(result.audioMs, result.elapsedMs)}）`
-      );
-    });
+    await act(() =>
+      transcribeAudioFileAction({
+        inShell,
+        asrEnabled,
+        rawSettings: file.raw,
+        setBusyLabel,
+        pickAudioFile,
+        asrModelStatus,
+        asrTranscribe,
+        updateMaterial: (material) => updateMaterial(material as RawMaterial),
+        navigate,
+        setNotice,
+      }),
+    );
   };
 
   // 简报/问答/复习是 lazy chunk，首次点开要等下载。空闲时先取回，
@@ -1412,161 +1225,72 @@ export function Workspace() {
     if (!chosen) return;
     let writesStarted = false;
     try {
-      await act(async () => {
-        setBusyLabel("正在读取并预览备份…");
-        let buffer: Uint8Array = new Uint8Array(await chosen.arrayBuffer());
-        if (isEncryptedBackup(buffer)) {
-          // 口令加密的备份：先解密再恢复。口令错或文件损坏，后端给中文错误。
-          if (!backupPassphrase) {
-            throw new Error("这是口令加密的备份，请先在「设置 → 备份与恢复」里填入备份口令");
-          }
-          buffer = await e2eeDecryptBackup(backupPassphrase, buffer);
-        }
-        const isZip = /\.kfbackup$/i.test(chosen.name) || (buffer[0] === 0x50 && buffer[1] === 0x4b);
-        const restored = restoreKfBackup(isZip ? buffer : new TextDecoder().decode(buffer));
-        // noteMeta 只由桌面端产生（浏览器体验没有标签层级/视图/类型/核实记录），
-        // 所以和 R4、历史一样属于「只能在桌面壳里恢复」的那一档。
-        const desktopOnlyData = restored.r4 !== undefined || restored.noteRevisions !== undefined || restored.mail !== undefined || restored.reviewHistory !== undefined || restored.deletedRecords !== undefined || restored.noteMeta !== undefined || restored.searchHistory !== undefined && restored.manifest.profile !== "browser";
-        if (desktopOnlyData && !inShell()) throw new Error("此备份包含桌面数据，请使用桌面工作台恢复");
-        if (restored.r4 !== undefined) {
-          await backupValidateR4(restored.r4, dir);
-        }
-        if (restored.subscriptions !== undefined) await backupValidateSubscriptions(restored.subscriptions, dir);
-        if (restored.mail !== undefined) await backupValidateMail(restored.mail, dir);
-        if (restored.reviewHistory !== undefined) await backupValidateReviewHistory(restored.reviewHistory, dir);
-        const gap = restored.manifest.profile === "browser" ? BACKUP_BROWSER_FORMAT_GAP : restored.deletedRecords !== undefined ? (restored.r4 === undefined ? BACKUP_V11_NO_R4_GAP : BACKUP_V11_FORMAT_GAP) : restored.searchHistory !== undefined ? (restored.r4 === undefined ? BACKUP_V10_NO_R4_GAP : BACKUP_V10_FORMAT_GAP) : restored.reviewHistory !== undefined ? (restored.r4 === undefined ? BACKUP_V9_NO_R4_GAP : BACKUP_V9_FORMAT_GAP) : restored.mail !== undefined ? (restored.r4 === undefined ? BACKUP_V8_NO_R4_GAP : BACKUP_V8_FORMAT_GAP) : restored.subscriptions !== undefined ? (restored.r4 === undefined ? BACKUP_V7_NO_R4_GAP : BACKUP_V7_FORMAT_GAP) : restored.noteRevisions !== undefined ? (restored.r4 === undefined ? BACKUP_V6_NO_R4_GAP : BACKUP_V6_FORMAT_GAP) : (restored.r4 === undefined ? BACKUP_FORMAT_GAP : BACKUP_V5_FORMAT_GAP);
-        const mailSourceGaps = mailSourcesWithoutOriginal(restored.mail, restored.deletedRecords);
-        const scopeWarning = `${gap}${restored.subscriptions?.excludedCount ? `；${restored.subscriptions.excludedCount} 条订阅未纳入备份` : ""}${mailSourceGaps ? `；${mailSourceGaps} 条邮件去重记录所指素材已删除或缺失且原件未纳入备份` : ""}${restored.mail ? "；邮箱密码不在备份中，恢复后需重新输入；自动同步账号可能联网" : ""}${restored.manifest.schemaVersion === 1 ? "；旧版备份可能还不含笔记、知识库和附件" : ""}${restored.uncheckedMediaPaths?.length ? `；${restored.uncheckedMediaPaths.length} 个旧版附件没有字节校验和，完整性未验证` : ""}`;
-        const exportedText = restored.manifest.exportedAt
-          ? new Date(restored.manifest.exportedAt).toLocaleString("zh-CN")
-          : "未知时间";
-        const previewLines = [
-          `确认从「${chosen.name}」恢复？`,
-          `格式：v${restored.manifest.schemaVersion}${restored.manifest.profile === "browser" ? "（浏览器版）" : ""} · 备份时间：${exportedText}`,
-          `内容：笔记 ${restored.notes.length} 篇 · 卡片 ${restored.cards.length} 张 · 素材 ${restored.materials.length} 条 · 产物 ${restored.artifacts.length} 个 · 附件 ${restored.media.size} 个`,
-          `设置：${restored.settings ? "包含设置，将替换当前设置" : "不含设置，当前设置保留"}`,
-          `提示：${scopeWarning}`,
-          "这是合并恢复：同标识记录保留本地内容并报告冲突。此操作不可撤销。",
-        ];
-        // 恢复是不可逆动作（替换设置、写库），展示解析后的真实预览并经用户确认后才开始写入。
-        if (!(await confirmDialog({
-          title: previewLines[0],
-          message: previewLines.slice(1).join("\n"),
-          confirmLabel: "确认恢复",
-          destructive: true,
-        }))) {
-          return;
-        }
-        setBusyLabel("正在恢复备份…");
-        const historyByNote = new Map<string, NonNullable<typeof restored.noteRevisions>>();
-        for (const revision of restored.noteRevisions ?? []) {
-          const history = historyByNote.get(revision.noteId) ?? [];
-          history.push(revision);
-          historyByNote.set(revision.noteId, history);
-        }
-        // T05（KF-007）：恢复走一致性服务——附件先暂存、素材逐条处置、
-        // 失败逐条记录，回执区分完整恢复与部分恢复（不再一律写「未受影响」）。
-        const stager = async (rel: string, bytes: Uint8Array): Promise<string> => {
-          if (!inShell()) throw new Error("浏览器模式不支持恢复本地附件，请使用桌面工作台");
-          return backupRestoreMedia(rel, bytes, dir);
-        };
-        writesStarted = true;
-        const report = await executeRestore(restored, dir, stager, {
-          updateMaterial: !inShell() ? restoreBrowserMaterial : (m) => backupRestoreMaterial(restored.r4 === undefined ? { protected: false, fingerprint: null } : r4SourceBinding(restored.r4, "material", m.id), m, dir),
-          updateCard: !inShell() ? restoreBrowserCard : (c) => backupRestoreCard(restored.r4 === undefined ? { protected: false, fingerprint: null } : r4SourceBinding(restored.r4, "card", c.id), c, dir),
+      await act(() =>
+        runBackupRestoreFlow(chosen, {
+          dir,
+          backupPassphrase,
+          inShell,
+          setBusyLabel,
+          setError,
+          setStickyNotice,
+          isEncryptedBackup,
+          decryptBackup: e2eeDecryptBackup,
+          validateR4: backupValidateR4,
+          validateSubscriptions: backupValidateSubscriptions,
+          validateMail: backupValidateMail,
+          validateReviewHistory: backupValidateReviewHistory,
+          stageMedia: async (rel, bytes) => {
+            if (!inShell()) throw new Error("浏览器模式不支持恢复本地附件，请使用桌面工作台");
+            return backupRestoreMedia(rel, bytes, dir);
+          },
+          updateMaterial: !inShell()
+            ? (_binding, m) => restoreBrowserMaterial(m)
+            : (binding, m) => backupRestoreMaterial(binding, m, dir),
+          updateCard: !inShell()
+            ? (_binding, c) => restoreBrowserCard(c)
+            : (binding, c) => backupRestoreCard(binding, c, dir),
           saveArtifact: !inShell() ? restoreBrowserArtifact : (a) => backupRestoreArtifact(a, dir),
-          saveSettings: restored.settings ? (s) => storePreferences(s, apiKey, dir) : undefined,
-          restoreR4: restored.r4 !== undefined ? (snapshot) => backupRestoreR4(snapshot, dir) : undefined,
-          restoreSubscriptions: restored.subscriptions !== undefined ? async (snapshot) => {
+          saveSettings: (s) => storePreferences(s, apiKey, dir),
+          restoreR4: (snapshot) => backupRestoreR4(snapshot, dir),
+          restoreSubscriptions: async (snapshot) => {
             const written = await backupRestoreSubscriptions(snapshot, dir);
             const rows = await dbListSubscriptions(dir);
             setSubscriptions(rows.map((row) => ({ ...row, type: row.type as Subscription["type"] })));
             return written;
-          } : undefined,
-          restoreMail: restored.mail !== undefined ? async (snapshot) => {
+          },
+          restoreMail: async (snapshot) => {
             const counts = await backupRestoreMail(snapshot, dir);
             window.dispatchEvent(new Event("knowflick:mail-accounts-changed"));
             return counts;
-          } : undefined,
-          restoreReviewHistory: restored.reviewHistory !== undefined ? (snapshot) => backupRestoreReviewHistory(snapshot, dir) : undefined,
-          restoreSearchHistory: restored.searchHistory !== undefined ? async (imported) => {
-            let existing: string[];
-            try {
-              if (inShell()) {
-                const store = await loadStore(dir);
-                existing = store.searchHistory === null ? [] : validateSearchHistorySnapshot(JSON.parse(store.searchHistory) as unknown);
-              } else {
-                const raw = localStorage.getItem(SEARCH_HISTORY_STORAGE_KEY);
-                existing = raw === null ? [] : validateSearchHistorySnapshot(JSON.parse(raw) as unknown);
-              }
-            } catch {
-              throw new Error("本机搜索历史损坏或无法读取，未覆盖本机记录");
-            }
-            const merged = mergeSearchHistory(existing, imported);
-            try {
-              await persistSearchHistory(merged.history);
-            } catch {
-              throw new Error("搜索历史合并写入失败");
-            }
-            searchHistoryState.replace(merged.history);
-            return { added: merged.added, skipped: merged.skipped, alreadyPresent: merged.alreadyPresent, overLimit: merged.overLimit };
-          } : undefined,
-          restoreDeletedRecords: restored.deletedRecords !== undefined ? (snapshot) => backupRestoreDeletedRecords(snapshot, dir) : undefined,
-          // 快照行必须在正文文件落盘之后再写：Go 侧会校验文件真的在，缺文件就拒绝，
-          // 避免恢复成「行在、正文读不回」的空壳。附件循环在上面已经跑完。
-          restoreSnapshots: restored.snapshots !== undefined ? (snapshot) => backupRestoreSnapshots(snapshot, dir) : undefined,
-          // 纠错不需要附件字节（Go 侧按生效文本重建 FTS），所以不依赖 stager。
-          restoreOcrCorrections: restored.ocrCorrections !== undefined ? (snapshot) => backupRestoreOcrCorrections(snapshot, dir) : undefined,
-          restoreProperties: restored.noteProperties !== undefined ? (snapshot) => backupRestoreProperties(snapshot, dir) : undefined,
-          restoreNoteMeta: restored.noteMeta !== undefined ? (snapshot) => backupRestoreNoteMeta(snapshot, dir) : undefined,
-          restoreNote: restored.noteRevisions !== undefined
-            ? (note) => backupRestoreNoteHistory(restored.r4 === undefined ? { protected: false, fingerprint: null } : r4SourceBinding(restored.r4, "note", note.id), note, historyByNote.get(note.id) ?? [], dir)
-            : restored.r4 !== undefined ? (note) => backupRestoreNote(r4SourceBinding(restored.r4, "note", note.id), note, dir) : undefined,
-        });
-        const summary = summarizeRestore(report);
-        try {
-          setArtifacts((await readArtifacts(dir)).filter((item) => !item.isDeleted));
-        } catch {
-          // 保留当前缓存；产物页和下次备份会显示仓储读取错误。
-        }
-        if (report.failures.length > 0) {
-          console.warn("[备份恢复] 部分条目未能写入：", report.failures);
-        }
-        if (report.partial) {
-          setError(
-            `备份恢复是部分完成：${summary}。${report.failures.length} 条未能写入。${scopeWarning}` +
-            "——本地内容已经改变，不会自动回滚。失败明细已复制到剪贴板（也可在控制台查看）。",
-          );
-          // 失败明细要给用户能带走的东西：复制到剪贴板 + 存进本地文件供下载
-          try {
-            const md = restoreFailuresToMarkdown(report);
-            await navigator.clipboard?.writeText(md);
-          } catch {
-            /* 剪贴板不可用时不阻断 */
-          }
-          try {
-            const blob = new Blob([restoreFailuresToMarkdown(report)], { type: "text/markdown" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "knowflick-restore-failures.md";
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 2000);
-          } catch {
-            /* 下载不可用时至少还有剪贴板与控制台 */
-          }
-        } else {
-          setStickyNotice(`备份恢复完成：${summary}。${scopeWarning}，这些内容无法从此包恢复。`);
-        }
-        if (restored.settings) {
-          // 设置已由恢复服务写入；同步界面状态
-          const next = await readWorkspace();
-          setFile(next.file);
-          setApiKey(next.apiKey);
-        }
-        await load(true);
-        return;
-      });
+          },
+          restoreReviewHistory: (snapshot) => backupRestoreReviewHistory(snapshot, dir),
+          readExistingSearchHistory: async () => {
+            if (inShell()) return (await loadStore(dir)).searchHistory;
+            return localStorage.getItem(SEARCH_HISTORY_STORAGE_KEY);
+          },
+          persistSearchHistory,
+          replaceSearchHistory: (history) => searchHistoryState.replace(history),
+          restoreDeletedRecords: (snapshot) => backupRestoreDeletedRecords(snapshot, dir),
+          restoreSnapshots: (snapshot) => backupRestoreSnapshots(snapshot, dir),
+          restoreOcrCorrections: (snapshot) => backupRestoreOcrCorrections(snapshot, dir),
+          restoreProperties: (snapshot) => backupRestoreProperties(snapshot, dir),
+          restoreNoteMeta: (snapshot) => backupRestoreNoteMeta(snapshot, dir),
+          restoreNote: (binding, note) => backupRestoreNote(binding, note, dir),
+          restoreNoteHistory: (binding, note, revisions) => backupRestoreNoteHistory(binding, note, revisions, dir),
+          refreshArtifacts: async () => {
+            setArtifacts((await readArtifacts(dir)).filter((item) => !item.isDeleted));
+          },
+          reloadSettings: async () => {
+            const next = await readWorkspace();
+            setFile(next.file);
+            setApiKey(next.apiKey);
+          },
+          reloadWorkspace: () => load(true),
+          onMarkWritesStarted: () => {
+            writesStarted = true;
+          },
+        }),
+      );
     } catch (e) {
       setError(`备份恢复失败：${String(e)}（${writesStarted ? "部分内容可能已写入，请检查本地数据" : "尚未写入任何内容"}）`);
     }
