@@ -186,7 +186,11 @@ func syncedShardPayload(ctx context.Context, tx *sql.Tx, kind, id string) (json.
 			return nil, true, err
 		}
 		item.Subjects = []string{}
-		_ = json.Unmarshal([]byte(subjectsJSON), &item.Subjects)
+		if subjectsJSON != "" && subjectsJSON != "[]" {
+			if err := json.Unmarshal([]byte(subjectsJSON), &item.Subjects); err != nil {
+				return nil, true, errtext.Wrap("解析学习目标科目列表失败", err)
+			}
+		}
 		if item.Subjects == nil {
 			item.Subjects = []string{}
 		}
@@ -209,15 +213,23 @@ func syncedShardPayload(ctx context.Context, tx *sql.Tx, kind, id string) (json.
 		}
 		item.Options = []questions.Option{}
 		if optionsJSON != "" && optionsJSON != "[]" {
-			_ = json.Unmarshal([]byte(optionsJSON), &item.Options)
+			if err := json.Unmarshal([]byte(optionsJSON), &item.Options); err != nil {
+				return nil, true, errtext.Wrap("解析题目选项失败", err)
+			}
 		}
 		if item.Options == nil {
 			item.Options = []questions.Option{}
 		}
-		_ = json.Unmarshal([]byte(answerJSON), &item.Answer)
+		if answerJSON != "" && answerJSON != "{}" {
+			if err := json.Unmarshal([]byte(answerJSON), &item.Answer); err != nil {
+				return nil, true, errtext.Wrap("解析题目答案失败", err)
+			}
+		}
 		item.NodeIDs = []string{}
 		if nodesJSON != "" && nodesJSON != "[]" {
-			_ = json.Unmarshal([]byte(nodesJSON), &item.NodeIDs)
+			if err := json.Unmarshal([]byte(nodesJSON), &item.NodeIDs); err != nil {
+				return nil, true, errtext.Wrap("解析题目关联知识点失败", err)
+			}
 		}
 		if item.NodeIDs == nil {
 			item.NodeIDs = []string{}
@@ -245,14 +257,18 @@ func syncedShardPayload(ctx context.Context, tx *sql.Tx, kind, id string) (json.
 		}
 		item.SourceCardIDs = []string{}
 		if cardsJSON != "" && cardsJSON != "[]" {
-			_ = json.Unmarshal([]byte(cardsJSON), &item.SourceCardIDs)
+			if err := json.Unmarshal([]byte(cardsJSON), &item.SourceCardIDs); err != nil {
+				return nil, true, errtext.Wrap("解析产物来源卡片列表失败", err)
+			}
 		}
 		if item.SourceCardIDs == nil {
 			item.SourceCardIDs = []string{}
 		}
 		item.SourceNoteIDs = []string{}
 		if notesJSON != "" && notesJSON != "[]" {
-			_ = json.Unmarshal([]byte(notesJSON), &item.SourceNoteIDs)
+			if err := json.Unmarshal([]byte(notesJSON), &item.SourceNoteIDs); err != nil {
+				return nil, true, errtext.Wrap("解析产物来源笔记列表失败", err)
+			}
 		}
 		if item.SourceNoteIDs == nil {
 			item.SourceNoteIDs = []string{}
