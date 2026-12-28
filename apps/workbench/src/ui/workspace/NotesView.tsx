@@ -6,15 +6,6 @@ import {
   deleteNoteById,
   duplicateNoteById,
   exportNoteMarkdown,
-  exportNotesBundle,
-  bulkReplaceInNotes,
-  bulkUndoInNotes,
-  writeNoteBodies,
-  addTagsToNotesById,
-  removeTagsFromNotesById,
-  renameTagInNotes,
-  deleteTagInNotes,
-  moveNotesToNotebookById,
   readNoteHistory,
   readNoteRevision,
   readIgnoredDue,
@@ -24,6 +15,24 @@ import {
   saveNote,
   writeIgnoredDue,
 } from "./repository";
+import {
+  applyBulkReplaceAction,
+  deleteTagInNotesAction,
+  exportSelectedNotesAction,
+  moveSelectedNotesAction,
+  previewBulkReplaceAction,
+  redoBulkReplaceAction,
+  renameTagInNotesAction,
+  tagSelectedNotesAction,
+  undoBulkReplaceAction,
+  untagSelectedNotesAction,
+} from "./noteBulkActions";
+import {
+  applyDueItemAction,
+  markVerifiedItemAction,
+  removeAuditIssueAction,
+  rescheduleDueItemAction,
+} from "./noteInboxActions";
 import {
   archivedNotes,
   createNoteDraft,
@@ -64,19 +73,17 @@ import {
 } from "../../domain/noteReference";
 import { MARKDOWN_ACTIONS, applyMarkdownAction, type MarkdownAction } from "../../domain/markdownEdit";
 import { findBacklinks } from "../../domain/noteBacklink";
-import { auditReferences, referenceIssueText, removeReferenceFromBody, type ReferenceIssue } from "../../domain/referenceAudit";
+import { auditReferences, referenceIssueText, type ReferenceIssue } from "../../domain/referenceAudit";
 import { NOTE_SORT_LABELS, sortNotes, type NoteSortMode } from "../../domain/noteSort";
 import { insertLink, insertTable, type TextSelection } from "../../domain/markdownBlocks";
 import { noteFromMarkdown } from "../../domain/noteImport";
 import { collectNoteTags, filterByTag } from "../../domain/noteTags";
 import { TagAdmin } from "./TagAdmin";
 import { countNoteText, findMatches, replaceAllMatches } from "../../domain/noteFind";
-import { bulkReplaceTotals, planBulkReplace, type BulkReplaceHit } from "../../domain/noteBulkReplace";
-import { bulkRedoTotals, bulkUndoTotals, planBulkRedo, planBulkUndo } from "../../domain/noteBulkUndo";
+import { type BulkReplaceHit } from "../../domain/noteBulkReplace";
 import { countNoteTodos, parseNoteTodos, toggleNoteTodo } from "../../domain/noteTodo";
 import { dueStateOf, dueSummary, todoTextWithoutDue, todosWithDue } from "../../domain/noteDue";
 import { collectDueTodos, type DueTodoItem } from "../../domain/dueInbox";
-import { rescheduleTodoInBody, snoozeTodoInBody } from "../../domain/noteDueAction";
 import { addIgnoredDue, pruneIgnoredDue, removeIgnoredDue, splitIgnoredDue } from "../../domain/dueIgnore";
 import { attachmentKindOf } from "../../domain/attachmentKind";
 import { insertAttachmentRef, insertMarkdownBlock } from "../../domain/noteAttachmentInsert";
@@ -111,7 +118,6 @@ import { NoteHistoryPanel } from "./NoteHistoryPanel";
 import { NoteKnowledgeBasesBar } from "./NoteKnowledgeBasesBar";
 import { VerifyInbox } from "./VerifyInbox";
 import { collectVerifyItems, type VerifyInboxItem } from "../../domain/verifyInbox";
-import { markLineVerified } from "../../domain/noteVerify";
 
 /**
  * 笔记工作面（R1 首个纵向切片）——契约见 docs/NOTES_MODEL.md「界面契约」：
@@ -594,30 +600,18 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
    * 打开的笔记走会话（正常自动保存 + 推进修订）；没打开的走 `saveNote`，同样产生新修订——
    * 删除是可回退的：旧内容仍在修订历史里。
    */
-  const removeAuditIssue = async (issue: ReferenceIssue) => {
-    const note = state.notes.find((n) => n.id === issue.noteId);
-    if (!note) return;
-    const { body: nextBody, removed } = removeReferenceFromBody(note.bodyMd, issue.targetId, issue.referenceKey);
-    if (removed === 0) {
-      setViewError("没有找到这条引用——可能已经被删掉了。");
-      return;
-    }
-    const session = sessionsRef.current.get(note.id);
-    if (session) {
-      session.edit(note.title, nextBody);
-      if (selectedId === note.id) {
-        setTitle(note.title);
-        setBody(nextBody);
-      }
-      return;
-    }
-    try {
-      await saveNote({ ...note, bodyMd: nextBody }, note.currentRevision, dirRef.current);
-      await refresh();
-    } catch (e) {
-      setViewError(`删除这条引用失败：${String(e)}`);
-    }
-  };
+  const removeAuditIssue = (issue: ReferenceIssue) =>
+    removeAuditIssueAction({
+      issue,
+      notes: state.notes,
+      dir: dirRef.current,
+      sessions: sessionsRef.current,
+      selectedId,
+      setTitle,
+      setBody,
+      refresh,
+      setViewError,
+    });
 
   const patchNoteMeta = async (id: string, patch: { isPinned?: boolean; archivedAt?: number | null }) => {
     const session = sessionsRef.current.get(id);
@@ -802,227 +796,88 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
 
 /** 批量移动：只改笔记本，不追加修订；结果如实说清移动了几篇、几篇没找到。 */
   /** 批量导出为一份 Markdown 合集（B02）：顺序就是列表当前顺序。 */
-  const exportSelected = async () => {
-    // 当前这篇有未保存草稿时用草稿导出：列表快照是上次保存的内容，
-    // 导出它等于把用户刚写的东西静默丢掉（2026-12-15 审查）。
-    const session = currentSession();
-    const picked = visible
-      .filter((n) => batchIds.has(n.id))
-      .map((n) => noteForExport(n, n.id === session?.noteId ? session : null));
-    if (picked.length === 0) return;
-    try {
-      const where = await exportNotesBundle(picked);
-      if (where) setViewNotice(`已导出一份合集（${picked.length} 篇）`);
-    } catch (e) {
-      setViewError(`导出合集失败：${String(e)}`);
-    }
+  const resetBulkSessions = () => {
+    sessionsRef.current.forEach((s) => s.disposeTimer());
+    sessionsRef.current.clear();
+    selectedIdRef.current = null;
+    setSelectedId(null);
   };
 
-  /**
-   * 跨笔记批量替换（B01）：先算，再把命中摊成清单让用户过目，确认后才写库。
-   *
-   * 为什么不直接用 `confirm`：确认框只有「改 12 篇 37 处」这一个数字，用户没法判断搜的是不是
-   * 自己想的那个词，也没机会在写库前逐篇看一眼。清单里每篇带第一处上下文与高亮。
-   */
-  const replaceAcrossNotes = async () => {
-    const q = findQuery.trim();
-    if (!q) {
-      setViewError("先在查找框里填要替换的词。");
-      return;
-    }
-    // 预览必须建立在**已落库的正文**上：脏草稿没冲掉时，预览是旧内容，
-    // 用户看到的「会改 N 处」和实际写回的不是同一份（2026-12-15 审查）。
-    if (!(await flushAllDirtySessions())) {
-      setViewError("有笔记没能保存（冲突或保存失败），先处理那条笔记再预览替换。");
-      return;
-    }
-    const fresh = await refresh();
-    if (!fresh) return;
-    const hits = planBulkReplace(fresh.notes, q, replaceText);
-    if (hits.length === 0) {
-      setViewNotice(`没有笔记包含「${q}」，什么都没改。`);
-      return;
-    }
-    setBulkPreview({ hits, query: q });
+  const lineWritePorts = {
+    notes: state.notes,
+    dir: dirRef.current,
+    sessions: sessionsRef.current,
+    selectedId: selectedIdRef.current,
+    editorTitle: title,
+    onEdit,
+    refresh,
+    setViewNotice,
+    setViewError,
   };
 
-  /** 用户在清单里点了「确认替换」才真正写库；成功后留一份撤销凭据。 */
-  const applyBulkReplace = async () => {
-    const pending = bulkPreview;
-    if (!pending) return;
-    // 预览到确认之间用户可能又改过正文：先落草稿，再按**当前正文**重算命中。
-    // 用预览时的旧正文写回，会把这几分钟内新写的内容冲掉（2026-12-15 审查）。
-    if (!(await flushAllDirtySessions())) {
-      setViewError("有笔记没能保存（冲突或保存失败），先处理那条笔记再替换——直接替换会丢掉未保存的内容。");
-      return;
-    }
-    const fresh = await refresh();
-    if (!fresh) return;
-    setBulkPreview(null);
-    const hits = planBulkReplace(fresh.notes, pending.query, replaceText);
-    if (hits.length === 0) {
-      setViewNotice(`这些笔记里已经没有「${pending.query}」，什么都没改。`);
-      return;
-    }
-    const totals = bulkReplaceTotals(hits);
-    // 撤销凭据要在写库**之前**取：写完之后正文已经是新内容了。
-    const undoEntries = hits.map((hit) => {
-      const before = fresh.notes.find((n) => n.id === hit.id);
-      return { id: hit.id, previousBody: before?.bodyMd ?? "" };
+  const exportSelected = () =>
+    exportSelectedNotesAction({
+      visible,
+      batchIds,
+      currentSession: currentSession(),
+      setViewNotice,
+      setViewError,
     });
-    try {
-      const result = await bulkReplaceInNotes(hits, fresh.notes, dirRef.current);
-      // 打开的这篇可能也被改了：重读库并让会话以新基线重开，避免编辑器里还是旧正文。
-      sessionsRef.current.forEach((s) => s.disposeTimer());
-      sessionsRef.current.clear();
-      selectedIdRef.current = null;
-      setSelectedId(null);
-      await refresh();
-      const tail = result.failed > 0 ? `，${result.failed} 篇失败` : "";
-      setViewNotice(`已在 ${result.saved} 篇笔记里替换 ${totals.matches} 处${tail}。可以点「撤销替换」恢复`);
-      if (result.saved > 0) setBulkUndo(undoEntries);
-    } catch (e) {
-      setViewError(`批量替换失败：${String(e)}`);
-    }
-  };
 
-  /** 撤销上一次批量替换：把每篇写回替换前的正文（又形成一条修订，可再撤销）。 */
-  const undoBulkReplace = async () => {
-    const entries = bulkUndo;
-    if (!entries) return;
-    if (!(await flushAllDirtySessions())) {
-      setViewError("有笔记没能保存（冲突或保存失败），先处理那条笔记再撤销——直接撤销会丢掉未保存的内容。");
-      return;
-    }
-    const fresh = await refresh();
-    if (!fresh) return;
-    const plans = planBulkUndo(fresh.notes, entries);
-    const totals = bulkUndoTotals(entries, plans);
-    if (plans.length === 0) {
-      setBulkUndo(null);
-      setViewNotice(`这 ${totals.skipped} 篇已经不在原状（改过或删了），没有可撤销的内容。`);
-      return;
-    }
-    // 重做凭据要在写库**之前**取：撤销之后就只剩「撤销结果」了，替换后的正文没处拿。
-    const redoEntries = plans.map((plan) => {
-      const before = fresh.notes.find((n) => n.id === plan.id);
-      return { id: plan.id, undoBody: before?.bodyMd ?? "", restoredBody: plan.body };
+  const replaceAcrossNotes = () =>
+    previewBulkReplaceAction({
+      findQuery,
+      replaceText,
+      flushAllDirtySessions,
+      refresh,
+      setBulkPreview,
+      setViewNotice,
+      setViewError,
     });
-    try {
-      const result = await bulkUndoInNotes(plans, fresh.notes, dirRef.current);
-      sessionsRef.current.forEach((s) => s.disposeTimer());
-      sessionsRef.current.clear();
-      selectedIdRef.current = null;
-      setSelectedId(null);
-      await refresh();
-      setBulkUndo(null);
-      setBulkRedo(redoEntries);
-      const tail = result.failed > 0 ? `，${result.failed} 篇失败` : "";
-      const skipped = totals.skipped > 0 ? `，${totals.skipped} 篇已不在原状` : "";
-      setViewNotice(`已撤销 ${result.saved} 篇${tail}${skipped}。可以点「重做替换」恢复`);
-    } catch (e) {
-      setViewError(`撤销替换失败：${String(e)}`);
-    }
-  };
 
-  /**
-   * 重做上一次批量替换（B01）：把撤销写回的那一版再换回替换后的正文。
-   *
-   * 只对**还停在撤销结果上**的笔记生效。撤销之后用户又改过这篇，再写回替换后的正文
-   * 会把他刚写的东西冲掉——那比不能重做更糟。
-   */
-  const redoBulkReplace = async () => {
-    const entries = bulkRedo;
-    if (!entries) return;
-    if (!(await flushAllDirtySessions())) {
-      setViewError("有笔记没能保存（冲突或保存失败），先处理那条笔记再重做——直接重做会丢掉未保存的内容。");
-      return;
-    }
-    const fresh = await refresh();
-    if (!fresh) return;
-    const plans = planBulkRedo(fresh.notes, entries);
-    const totals = bulkRedoTotals(entries, plans);
-    if (plans.length === 0) {
-      setBulkRedo(null);
-      setViewNotice(`这 ${totals.skipped} 篇已经不在撤销结果上（改过或删了），没有可重做的内容。`);
-      return;
-    }
-    // 重做也要能再撤销：凭据同样在写库之前取。
-    const undoEntries = plans.map((plan) => {
-      const before = fresh.notes.find((n) => n.id === plan.id);
-      return { id: plan.id, previousBody: before?.bodyMd ?? "" };
+  const applyBulkReplace = () =>
+    applyBulkReplaceAction({
+      pending: bulkPreview,
+      replaceText,
+      dir: dirRef.current,
+      flushAllDirtySessions,
+      refresh,
+      resetSessions: resetBulkSessions,
+      setBulkPreview,
+      setBulkUndo,
+      setViewNotice,
+      setViewError,
     });
-    try {
-      const result = await bulkUndoInNotes(plans, fresh.notes, dirRef.current);
-      sessionsRef.current.forEach((s) => s.disposeTimer());
-      sessionsRef.current.clear();
-      selectedIdRef.current = null;
-      setSelectedId(null);
-      await refresh();
-      setBulkRedo(null);
-      setBulkUndo(undoEntries);
-      const tail = result.failed > 0 ? `，${result.failed} 篇失败` : "";
-      const skipped = totals.skipped > 0 ? `，${totals.skipped} 篇已不在撤销结果上` : "";
-      setViewNotice(`已重做 ${result.saved} 篇${tail}${skipped}`);
-    } catch (e) {
-      setViewError(`重做替换失败：${String(e)}`);
-    }
-  };
 
-  /**
-   * 到期待办的就地处理（B10）：完成、推迟三天，都**写回正文那一行**。
-   *
-   * 两条写入路径各用其所：这篇正开着就走编辑会话（会话里有未保存的输入，直接写盘会被覆盖），
-   * 没开着就走批量写正文——与批量替换同一条路，一篇一次修订。
-   */
-  /**
-   * 把某条断言标为「已核实」（C05）：只去掉那一行的 `❓`，正文其余一个字符不动。
-   *
-   * 写入路径与待办处理同一条：这篇正开着走 onEdit（同时更新会话与编辑器），
-   * 后台开着只写会话，没开着走 writeNoteBodies——一篇一次修订。
-   */
-  const markVerified = async (item: VerifyInboxItem) => {
-    const note = state.notes.find((n) => n.id === item.noteId);
-    if (!note) {
-      setViewError("这篇笔记已经不在列表里了。");
-      return;
-    }
-    const out = markLineVerified(note.bodyMd, item.line);
-    if (!out.changed) {
-      setViewError("这一行的待验证标记已经没了，刷新后再试。");
-      return;
-    }
-    setViewError("");
-    try {
-      const session = sessionsRef.current.get(note.id);
-      if (session && selectedIdRef.current === note.id) {
-        onEdit(title, out.body);
-        await session.flush();
-      } else if (session) {
-        session.edit(note.title, out.body);
-        await session.flush();
-      } else {
-        await writeNoteBodies([{ id: note.id, body: out.body }], state.notes, dirRef.current);
-      }
-      await refresh();
-      setViewNotice(`已核实：${item.text.slice(0, 40)}${item.text.length > 40 ? "…" : ""}`);
-    } catch (e) {
-      setViewError(`标记已核实失败：${String(e)}`);
-    }
-  };
+  const undoBulkReplace = () =>
+    undoBulkReplaceAction({
+      entries: bulkUndo,
+      dir: dirRef.current,
+      flushAllDirtySessions,
+      refresh,
+      resetSessions: resetBulkSessions,
+      setBulkUndo,
+      setBulkRedo,
+      setViewNotice,
+      setViewError,
+    });
 
-  /**
-   * 把某条待办改到指定日期（B10）：只改那一行的 `📅` 标记，其余不动。
-   *
-   * 写入路径与「完成 / 推迟」一致：正开着的走 onEdit，后台开着只写会话，
-   * 没开着走 writeNoteBodies——一篇一次修订。
-   */
-  /**
-   * 忽略 / 撤销忽略一条到期提醒（B10）。
-   *
-   * 只改本地偏好，**不动正文**：忽略是「看的人」的选择，不是这条待办的属性。
-   * 写进正文会把「我不想看」变成对内容的修改，备份与导出都会被污染。
-   */
+  const redoBulkReplace = () =>
+    redoBulkReplaceAction({
+      entries: bulkRedo,
+      dir: dirRef.current,
+      flushAllDirtySessions,
+      refresh,
+      resetSessions: resetBulkSessions,
+      setBulkUndo,
+      setBulkRedo,
+      setViewNotice,
+      setViewError,
+    });
+
+  const markVerified = (item: VerifyInboxItem) =>
+    markVerifiedItemAction(item, lineWritePorts);
+
   const setDueIgnored = (item: DueTodoItem, ignored: boolean) => {
     const next = ignored
       ? addIgnoredDue(ignoredDueRef.current, item)
@@ -1036,196 +891,73 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
     setViewNotice(ignored ? `已忽略：${item.text}` : `已恢复提醒：${item.text}`);
   };
 
-  const rescheduleDue = async (item: DueTodoItem, date: string) => {
-    const note = state.notes.find((n) => n.id === item.noteId);
-    if (!note) {
-      setViewError("这篇笔记已经不在列表里了。");
-      return;
-    }
-    const out = rescheduleTodoInBody(note.bodyMd, item.line, date);
-    if (!out.changed) {
-      // 静默失败最糟：用户以为改好了，清单里那条却不再出现。
-      setViewError(out.reason === "invalid" ? `${date} 不是有效日期，没改。` : "日期没变，没有改动。");
-      return;
-    }
-    setViewError("");
-    try {
-      const session = sessionsRef.current.get(note.id);
-      if (session && selectedIdRef.current === note.id) {
-        onEdit(title, out.body);
-        await session.flush();
-      } else if (session) {
-        session.edit(note.title, out.body);
-        await session.flush();
-      } else {
-        await writeNoteBodies([{ id: note.id, body: out.body }], state.notes, dirRef.current);
-      }
-      await refresh();
-      setViewNotice(`已改到 ${out.due}：${item.text}`);
-    } catch (e) {
-      setViewError(`改截止日期失败：${String(e)}`);
-    }
-  };
+  const rescheduleDue = (item: DueTodoItem, date: string) =>
+    rescheduleDueItemAction(item, date, lineWritePorts);
 
-  const applyDueAction = async (item: DueTodoItem, action: "done" | "snooze") => {
-    const note = state.notes.find((n) => n.id === item.noteId);
-    if (!note) {
-      setViewError("这篇笔记已经不在列表里了。");
-      return;
-    }
-    const out = action === "done"
-      ? toggleNoteTodo(note.bodyMd, item.line)
-      : snoozeTodoInBody(note.bodyMd, item.line, 3);
-    if (!out.changed) {
-      setViewError("这一行已经变了，刷新后再试。");
-      return;
-    }
-    setViewError("");
-    try {
-      const session = sessionsRef.current.get(note.id);
-      if (session && selectedIdRef.current === note.id) {
-        // 这篇正开着：走 onEdit——它同时更新会话与编辑器里的正文。
-        // 只调 session.edit 不动 React 状态的话，库已经改了、屏幕上还是旧日期，
-        // 用户会以为没生效（冒烟当场抓到过）。
-        onEdit(title, out.body);
-        await session.flush();
-      } else if (session) {
-        // 在后台开着（不是当前这篇）：只写会话，不碰编辑器状态。
-        session.edit(note.title, out.body);
-        await session.flush();
-      } else {
-        await writeNoteBodies([{ id: note.id, body: out.body }], state.notes, dirRef.current);
-      }
-      await refresh();
-      const where = action === "done"
-        ? `已完成：${item.text}`
-        : `已推迟到 ${"due" in out && out.due ? out.due : "三天后"}：${item.text}`;
-      setViewNotice(where);
-    } catch (e) {
-      setViewError(`处理待办失败：${String(e)}`);
-    }
-  };
+  const applyDueAction = (item: DueTodoItem, action: "done" | "snooze") =>
+    applyDueItemAction(item, action, lineWritePorts);
 
-  /**
-   * 批量给选中的笔记加标签（B03）。
-   *
-   * 与批量移动并列：同样只动元数据、不追加修订；清空选择后就收工。
-   * 一篇都没有新增标签时如实说「没有变化」，而不是笼统的「已完成」——
-   * 用户打的标签本来就都在，他该知道这一点。
-   */
-  /**
-   * 批量去掉标签（B03）。与加标签对称：只动元数据，一篇都没变就如实说没有改动。
-   */
-  const untagSelected = async () => {
-    if (batchIds.size === 0) return;
-    const count = batchIds.size;
-    setViewError("");
-    try {
-      const result = await removeTagsFromNotesById([...batchIds], batchTags, dirRef.current);
-      await refresh();
-      setBatchIds(new Set());
-      setBatchTags("");
-      if (result.changed === 0) {
-        setViewNotice(`这 ${count} 篇里没有可去掉的标签，没有改动。`);
-        return;
-      }
-      const list = result.removed.length ? `（${result.removed.join("、")}）` : "";
-      const tail = result.missing ? `，另有 ${result.missing} 篇没找到` : "";
-      setViewNotice(`已从 ${result.changed} 篇去掉标签${list}${tail}`);
-    } catch (e) {
-      setViewError(`批量去标签失败：${String(e)}`);
-    }
-  };
+  const untagSelected = () =>
+    untagSelectedNotesAction({
+      batchIds,
+      batchTags,
+      dir: dirRef.current,
+      refresh,
+      clearBatch: () => {
+        setBatchIds(new Set());
+        setBatchTags("");
+      },
+      setViewNotice,
+      setViewError,
+    });
 
-  /**
-   * 重命名一个标签（B03）：库里所有带这个标签的笔记一起改。
-   *
-   * 改写后筛选里的旧名字要跟着换成新的，否则用户还停在旧值上、列表看起来是空的。
-   */
-  const renameTagNow = async (from: string, to: string) => {
-    setViewError("");
-    try {
-      const result = await renameTagInNotes(from, to, dirRef.current);
-      if (result.reason === "invalid") {
-        setViewError("新名字不能是空的。");
-        return;
-      }
-      if (result.changed === 0) {
-        setViewNotice(`库里没有「${from}」这个标签，没有改动。`);
-        return;
-      }
-      const nextTag = to.trim().replace(/^#/, "").trim();
-      if (tagFilter === from) setTagFilter(nextTag);
-      await refresh();
-      const merged = result.merged > 0 ? `，其中 ${result.merged} 篇与原标签合并` : "";
-      setViewNotice(`已把「${from}」改成「${nextTag}」：${result.changed} 篇${merged}`);
-    } catch (e) {
-      setViewError(`重命名标签失败：${String(e)}`);
-    }
-  };
+  const renameTagNow = (from: string, to: string) =>
+    renameTagInNotesAction({
+      from,
+      to,
+      tagFilter,
+      dir: dirRef.current,
+      setTagFilter,
+      refresh,
+      setViewNotice,
+      setViewError,
+    });
 
-  /**
-   * 删除一个标签（B03）：库里所有带它的笔记一起摘掉。
-   *
-   * 不弹二次确认：这是批量改标签，不是删笔记——笔记一个字都没少，撤销成本只是重新打一遍标签。
-   * 但如果筛选正停在这个标签上，要复位到「全部标签」，否则列表会变成空的。
-   */
-  const deleteTagNow = async (tag: string) => {
-    setViewError("");
-    try {
-      const result = await deleteTagInNotes(tag, dirRef.current);
-      if (result.reason === "invalid") {
-        setViewError("没有选中要删除的标签。");
-        return;
-      }
-      if (result.changed === 0) {
-        setViewNotice(`库里没有笔记带「${tag}」这个标签，没有改动。`);
-        return;
-      }
-      if (tagFilter === tag) setTagFilter("");
-      await refresh();
-      setViewNotice(`已删除标签「${tag}」：${result.changed} 篇摘掉了它`);
-    } catch (e) {
-      setViewError(`删除标签失败：${String(e)}`);
-    }
-  };
+  const deleteTagNow = (tag: string) =>
+    deleteTagInNotesAction({
+      tag,
+      tagFilter,
+      dir: dirRef.current,
+      setTagFilter,
+      refresh,
+      setViewNotice,
+      setViewError,
+    });
 
-  const tagSelected = async () => {
-    if (batchIds.size === 0) return;
-    // 先取总数：下面 `setBatchIds` 之后这个闭包里的 size 仍是旧值，读它容易写错。
-    const count = batchIds.size;
-    setViewError("");
-    try {
-      const result = await addTagsToNotesById([...batchIds], batchTags, dirRef.current);
-      await refresh();
-      setBatchIds(new Set());
-      setBatchTags("");
-      if (result.tagged === 0) {
-        setViewNotice(`这 ${count} 篇里没有需要新增的标签，没有改动。`);
-        return;
-      }
-      const list = result.added.length ? `（${result.added.join("、")}）` : "";
-      const tail = result.missing ? `，另有 ${result.missing} 篇没找到` : "";
-      setViewNotice(`已给 ${result.tagged} 篇加上标签${list}${tail}`);
-    } catch (e) {
-      setViewError(`批量加标签失败：${String(e)}`);
-    }
-  };
+  const tagSelected = () =>
+    tagSelectedNotesAction({
+      batchIds,
+      batchTags,
+      dir: dirRef.current,
+      refresh,
+      clearBatch: () => {
+        setBatchIds(new Set());
+        setBatchTags("");
+      },
+      setViewNotice,
+      setViewError,
+    });
 
-  const moveSelected = async () => {
-    if (batchIds.size === 0) return;
-    setViewError("");
-    try {
-      const result = await moveNotesToNotebookById([...batchIds], batchNotebook, dirRef.current);
-      await refresh();
-      setBatchIds(new Set());
-      const where = result.notebook ? `「${result.notebook}」` : "未分组";
-      const tail = result.missing ? `，另有 ${result.missing} 篇没找到` : "";
-      setViewNotice(`已把 ${result.moved} 篇移到${where}${tail}`);
-    } catch (e) {
-      setViewError(`批量移动失败：${String(e)}`);
-    }
-  };
+  const moveSelected = () =>
+    moveSelectedNotesAction({
+      batchIds,
+      batchNotebook,
+      dir: dirRef.current,
+      refresh,
+      clearBatchIds: () => setBatchIds(new Set()),
+      setViewNotice,
+      setViewError,
+    });
 
 /** 展开历史时再读：不给每次进笔记都加一次 IPC。 */
   const loadHistory = async () => {
