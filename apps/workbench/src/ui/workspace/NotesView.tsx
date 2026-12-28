@@ -59,10 +59,6 @@ import {
   noteForExport,
 } from "./notesEditorGuards";
 import { registerNotesDraftFlusher } from "./backupCollect";
-import { OCRPanel } from "./OCRPanel";
-import { NoteAliasesPanel } from "./NoteAliasesPanel";
-import { VerificationPanel } from "./VerificationPanel";
-import { LocalGraphPanel } from "./LocalGraphPanel";
 import { enqueueOCR, type RawMaterial } from "../../shell/store";
 import { userError } from "./userError";
 import {
@@ -74,49 +70,37 @@ import {
 import { MARKDOWN_ACTIONS, applyMarkdownAction, type MarkdownAction } from "../../domain/markdownEdit";
 import { findBacklinks } from "../../domain/noteBacklink";
 import { auditReferences, referenceIssueText, type ReferenceIssue } from "../../domain/referenceAudit";
-import { NOTE_SORT_LABELS, sortNotes, type NoteSortMode } from "../../domain/noteSort";
+import { sortNotes, type NoteSortMode } from "../../domain/noteSort";
 import { insertLink, insertTable, type TextSelection } from "../../domain/markdownBlocks";
 import { noteFromMarkdown } from "../../domain/noteImport";
 import { collectNoteTags, filterByTag } from "../../domain/noteTags";
-import { TagAdmin } from "./TagAdmin";
 import { countNoteText, findMatches, replaceAllMatches } from "../../domain/noteFind";
 import { type BulkReplaceHit } from "../../domain/noteBulkReplace";
 import { countNoteTodos, parseNoteTodos, toggleNoteTodo } from "../../domain/noteTodo";
-import { dueStateOf, dueSummary, todoTextWithoutDue, todosWithDue } from "../../domain/noteDue";
+import { dueSummary, todosWithDue } from "../../domain/noteDue";
 import { collectDueTodos, type DueTodoItem } from "../../domain/dueInbox";
 import { addIgnoredDue, pruneIgnoredDue, removeIgnoredDue, splitIgnoredDue } from "../../domain/dueIgnore";
-import { attachmentKindOf } from "../../domain/attachmentKind";
 import { insertAttachmentRef, insertMarkdownBlock } from "../../domain/noteAttachmentInsert";
 import {
   blockReferenceLine,
   blockSelection,
   pastedBlockReference,
-  rebindBlockReference,
   resolveBlockReference,
-  setBlockReferenceEmbed,
 } from "../../domain/blockReference";
 import { canRedo, canUndo, emptyHistory, recordEdit, redoEdit, undoEdit, type EditHistory } from "../../domain/editHistory";
 import { deleteTableColumn, deleteTableRow, findTableAt, insertTableColumn, insertTableRow, setTableCell, tableCellAt } from "../../domain/tableOps";
 import { parseInk, type InkDocument } from "../../domain/ink";
-import {
-  NOTE_TEMPLATES,
-  findNoteTemplate,
-  instantiateTemplate,
-  type NoteTemplateId,
-} from "../../domain/noteTemplate";
+import { findNoteTemplate, instantiateTemplate, type NoteTemplateId } from "../../domain/noteTemplate";
 import { Icon } from "./Icon";
 import { useDeleteConfirm } from "./useDeleteConfirm";
-import { MarkdownRenderer } from "./MarkdownRenderer";
-import { NoteBacklinks } from "./NoteBacklinks";
-import { ReferenceAuditControls } from "./ReferenceAuditControls";
-import { DueInbox } from "./DueInbox";
 import { NoteBatchBar, NoteEntriesList } from "./NoteBatchAndList";
+import { NoteListHeaderControls } from "./NoteListHeaderControls";
+import { NoteInsertAndPreviewRows } from "./NoteInsertAndPreviewRows";
 import { BulkReplacePreview } from "./BulkReplacePreview";
 import { NoteFindBar } from "./NoteFindBar";
 import { NoteBlockToolbar } from "./NoteBlockToolbar";
 import { NoteHistoryPanel } from "./NoteHistoryPanel";
 import { NoteKnowledgeBasesBar } from "./NoteKnowledgeBasesBar";
-import { VerifyInbox } from "./VerifyInbox";
 import { collectVerifyItems, type VerifyInboxItem } from "../../domain/verifyInbox";
 
 /**
@@ -1332,181 +1316,53 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
   return (
     <div className="nv-root" data-page="notes" data-notes-list={listShown ? "expanded" : "collapsed"}>
       <section id="notes-list" className="nv-list" aria-label="笔记列表">
-        <div className="nv-list-head">
-          <h1>笔记</h1>
-          <button className="ws-primary" type="button" onClick={() => createNote()} disabled={!loaded}>
-            <Icon name="plus" size={14} /> 新建笔记
-          </button>
-          <input
-            ref={importInputRef}
-            type="file"
-            className="nv-import-input"
-            aria-label="导入 Markdown 文件"
-            accept=".md,.markdown,.txt,text/markdown,text/plain"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              // 先取文件再清空 input：同一个文件连导两次也要能触发 change。
-              if (file) void importMarkdown(file);
-              e.target.value = "";
-            }}
-          />
-          <button
-            className="ws-bordered"
-            type="button"
-            onClick={() => importInputRef.current?.click()}
-            disabled={!loaded}
-            title="把 .md / .txt 文件当作笔记导入"
-          >
-            导入 Markdown
-          </button>
-        </div>
-        <label className="nv-template">
-          <span className="ws-hint">从模板新建</span>
-          <select
-            aria-label="从模板新建笔记"
-            value=""
-            disabled={!loaded}
-            onChange={(e) => { if (e.target.value) createNote(e.target.value as NoteTemplateId); }}
-          >
-            <option value="">选择模板…</option>
-            {NOTE_TEMPLATES.filter((t) => t.id !== "blank").map((t) => (
-              <option key={t.id} value={t.id}>{t.label}</option>
-            ))}
-          </select>
-        </label>
-        <VerifyInbox
-          items={verifyInbox}
-          onOpen={(item) => {
-            const target = state.notes.find((n) => n.id === item.noteId);
-            if (target) openNote(target);
-          }}
-          onVerified={(item) => void markVerified(item)}
-        />
-        <DueInbox
-          items={dueInbox}
-          ignored={dueSplit.ignored}
-          onIgnore={(item) => setDueIgnored(item, true)}
-          onUnignore={(item) => setDueIgnored(item, false)}
-          onOpen={(noteId) => {
+        <NoteListHeaderControls
+          dir={dir}
+          loaded={loaded}
+          notesReady={notesReadFor === dir}
+          notes={state.notes}
+          activeNotes={activeNotes}
+          trashedCount={trashedNotes.length}
+          archivedCount={archivedList.length}
+          importInputRef={importInputRef}
+          verifyInbox={verifyInbox}
+          dueInbox={dueInbox}
+          ignoredDueItems={dueSplit.ignored}
+          allAuditIssues={allAuditIssues}
+          listQuery={listQuery}
+          tagOptions={tagOptions}
+          tagFilter={tagFilter}
+          sortMode={sortMode}
+          notebookFilter={notebookFilter}
+          showTrash={showTrash}
+          showArchived={showArchived}
+          viewError={viewError}
+          viewNotice={viewNotice}
+          hasBulkUndo={Boolean(bulkUndo)}
+          hasBulkRedo={Boolean(bulkRedo)}
+          onCreateNote={(tpl) => createNote(tpl)}
+          onImportMarkdown={(file) => void importMarkdown(file)}
+          onOpenNoteById={(noteId) => {
             const target = state.notes.find((n) => n.id === noteId);
             if (target) openNote(target);
           }}
-          onDone={(item) => void applyDueAction(item, "done")}
-          onSnooze={(item) => void applyDueAction(item, "snooze")}
-          onReschedule={(item, date) => void rescheduleDue(item, date)}
-        />
-        <ReferenceAuditControls
-          key={dir}
-          scope={dir}
-          ready={notesReadFor === dir}
-          issues={allAuditIssues}
-          onOpen={(noteId) => {
-            const target = state.notes.find((n) => n.id === noteId);
-            if (target) openNote(target);
-          }}
-          onRemove={(issue) => void removeAuditIssue(issue)}
+          onMarkVerified={(item) => void markVerified(item)}
+          onSetDueIgnored={setDueIgnored}
+          onApplyDueAction={(item, action) => void applyDueAction(item, action)}
+          onRescheduleDue={(item, date) => void rescheduleDue(item, date)}
+          onRemoveAuditIssue={(issue) => void removeAuditIssue(issue)}
           onNotice={setViewNotice}
+          onListQueryChange={setListQuery}
+          onRenameTag={(from, to) => void renameTagNow(from, to)}
+          onDeleteTag={(tag) => void deleteTagNow(tag)}
+          onTagFilterChange={setTagFilter}
+          onSortModeChange={setSortMode}
+          onNotebookFilterChange={setNotebookFilter}
+          onToggleTrash={() => { setShowTrash(!showTrash); setShowArchived(false); setListQuery(""); }}
+          onToggleArchived={() => { setShowArchived(!showArchived); setShowTrash(false); setListQuery(""); }}
+          onUndoBulkReplace={() => void undoBulkReplace()}
+          onRedoBulkReplace={() => void redoBulkReplace()}
         />
-        <label className="ws-search">
-          <Icon name="search" />
-          <input
-            aria-label="搜索笔记"
-            placeholder="搜索标题或正文"
-            value={listQuery}
-            onChange={(e) => setListQuery(e.target.value)}
-          />
-        </label>
-        {tagOptions.length > 0 ? (
-          <TagAdmin
-            tags={tagOptions}
-            onRename={(from, to) => void renameTagNow(from, to)}
-            onDelete={(tag) => void deleteTagNow(tag)}
-          />
-        ) : null}
-        {tagOptions.length > 0 ? (
-          <select
-            className="nv-tag-filter"
-            aria-label="按标签筛选"
-            value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
-          >
-            <option value="">全部标签</option>
-            {tagOptions.map((t) => (
-              <option key={t.tag} value={t.tag}>{`#${t.tag}（${t.count}）`}</option>
-            ))}
-          </select>
-        ) : null}
-        <label className="nv-sort">
-          <span className="ws-hint">排序</span>
-          <select
-            aria-label="排序方式"
-            value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as NoteSortMode)}
-          >
-            {(Object.keys(NOTE_SORT_LABELS) as NoteSortMode[]).map((mode) => (
-              <option key={mode} value={mode}>{NOTE_SORT_LABELS[mode]}</option>
-            ))}
-          </select>
-        </label>
-        <select
-          className="nv-notebook-filter"
-          aria-label="按笔记本筛选"
-          value={notebookFilter}
-          onChange={(e) => setNotebookFilter(e.target.value)}
-        >
-          <option value="">全部笔记本</option>
-          {[...new Set(activeNotes.map((n) => n.notebook).filter(Boolean))].map((nb) => (
-            <option key={nb} value={nb ?? ""}>{nb}</option>
-          ))}
-        </select>
-        <div className="nv-view-toggles" role="group" aria-label="笔记视图">
-          <button
-            type="button"
-            className="nv-trash-toggle"
-            aria-pressed={showTrash}
-            onClick={() => { setShowTrash(!showTrash); setShowArchived(false); setListQuery(""); }}
-          >
-            {showTrash ? `回收站（${trashedNotes.length}）· 点回笔记` : `回收站（${trashedNotes.length}）`}
-          </button>
-          <button
-            type="button"
-            className="nv-archive-toggle"
-            aria-pressed={showArchived}
-            onClick={() => { setShowArchived(!showArchived); setShowTrash(false); setListQuery(""); }}
-          >
-            {showArchived ? `已归档（${archivedList.length}）· 点回笔记` : `已归档（${archivedList.length}）`}
-          </button>
-        </div>
-        {viewError ? <p className="nv-error" role="alert">{viewError}</p> : null}
-        {viewNotice || bulkUndo || bulkRedo ? (
-          <p className="nv-notice" role="status">
-            {viewNotice}
-            {/* 撤销入口放在**常驻的通知行**里，不放在查找条里：
-                批量替换后编辑器会被关掉（会话重开），查找条随之消失——
-                撤销按钮跟着一起没，用户就再也点不到了。 */}
-            {bulkUndo ? (
-              <button
-                type="button"
-                className="nv-undo-replace"
-                aria-label="撤销上一次批量替换"
-                onClick={() => void undoBulkReplace()}
-              >
-                撤销替换
-              </button>
-            ) : null}
-            {/* 重做与撤销并列：撤销点错了也能回来，不用把替换手动再做一遍（往往跨几十篇）。 */}
-            {bulkRedo ? (
-              <button
-                type="button"
-                className="nv-undo-replace"
-                aria-label="重做上一次批量替换"
-                onClick={() => void redoBulkReplace()}
-              >
-                重做替换
-              </button>
-            ) : null}
-          </p>
-        ) : null}
         {batchIds.size > 0 ? (
           <NoteBatchBar
             batchCount={batchIds.size}
@@ -1783,151 +1639,38 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
                 {`待办 ${todoCount.done} / ${todoCount.total} 已完成`}
               </p>
             ) : null}
-            {due.overdue > 0 || due.today > 0 ? (
-                <div className="nv-due" aria-label="到期提醒">
-                  <span className="nv-due-count">
-                    {[
-                      due.overdue > 0 ? `逾期 ${due.overdue} 件` : "",
-                      due.today > 0 ? `今天到期 ${due.today} 件` : "",
-                    ].filter(Boolean).join(" · ")}
-                  </span>
-                  <ul className="nv-due-list">
-                    {dueItems.map((item) => {
-                      const state = dueStateOf(item.due);
-                      if (state === "upcoming") return null;
-                      return (
-                        <li key={`${item.todo.line}-${item.due}`} className={`nv-due-item nv-due-${state}`}>
-                          {`${state === "overdue" ? "逾期" : "今天"} · ${todoTextWithoutDue(item.todo.text)} · ${item.due}`}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-            ) : null}
-            <div className="nv-insert-row" aria-label="引用其它笔记">
-              <span className="nv-kbs-label">引用：</span>
-              <button
-                type="button"
-                className="ws-bordered"
-                onClick={() => setRefPickerOpen(!refPickerOpen)}
-              >
-                {refPickerOpen ? "收起引用列表" : "引用另一篇笔记"}
-              </button>
-              {refPickerOpen ? (
-                <span className="nv-ref-picker">
-                  <input
-                    aria-label="搜索要引用的笔记"
-                    placeholder="搜索笔记标题或正文…"
-                    value={refQuery}
-                    onChange={(e) => setRefQuery(e.target.value)}
-                  />
-                  {referenceCandidates.length === 0 ? (
-                    <span className="ws-hint">没有可引用的笔记（库里只有这一篇，或没有匹配）。</span>
-                  ) : (
-                    referenceCandidates.map((n) => (
-                      <button
-                        key={`${n.kind}-${n.id}`}
-                        type="button"
-                        className="nv-ref-item"
-                        onClick={() => insertNoteReference(n)}
-                      >
-                        《{n.title || (n.kind === "material" ? "无标题素材" : "无标题笔记")}》
-                        <span className="ws-hint">{n.kind === "material" ? "素材" : "笔记"}</span>
-                        <span className="ws-hint">{excerptOf(n, 40)}</span>
-                      </button>
-                    ))
-                  )}
-                </span>
-              ) : null}
-            </div>
-            <NoteBacklinks
-              links={backlinks}
-              onOpen={(noteId) => {
+            <NoteInsertAndPreviewRows
+              dir={dirRef.current}
+              title={title}
+              body={body}
+              due={due}
+              dueItems={dueItems}
+              refPickerOpen={refPickerOpen}
+              refQuery={refQuery}
+              referenceCandidates={referenceCandidates}
+              backlinks={backlinks}
+              attachableMedia={attachableMedia}
+              hasAddAttachment={Boolean(onAddAttachment)}
+              activeSessionNoteId={noteSession?.noteId ?? null}
+              noteImages={noteImages}
+              ocrEnabled={ocrEnabled}
+              inkDocs={inkDocs}
+              objectUrls={objectUrls}
+              onToggleRefPicker={() => setRefPickerOpen(!refPickerOpen)}
+              onRefQueryChange={setRefQuery}
+              onInsertReference={insertNoteReference}
+              onOpenNoteById={(noteId) => {
                 const target = state.notes.find((n) => n.id === noteId);
                 if (target) openNote(target);
               }}
+              onInsertAttachment={insertAttachment}
+              onAddImageAttachment={() => void addImageAttachment()}
+              onToggleTodo={toggleTodo}
+              onOpenReference={openReference}
+              sourceBodyOf={sourceBodyOf}
+              onEdit={onEdit}
+              onStatusNote={setStatusNote}
             />
-            {attachableMedia.length > 0 || onAddAttachment ? (
-              <div className="nv-insert-row" aria-label="插入附件引用">
-                <span className="nv-kbs-label">插入附件引用：</span>
-                {attachableMedia.length > 0 ? (
-                  <select
-                    className="nv-kb-select"
-                    aria-label="选择要引用的附件"
-                    value=""
-                    onChange={(e) => { if (e.target.value) { insertAttachment(e.target.value); } }}
-                  >
-                    <option value="">选择素材附件…</option>
-                    {attachableMedia.map((m) => (
-                      <option key={m.path} value={m.path}>{m.label}</option>
-                    ))}
-                  </select>
-                ) : null}
-                {onAddAttachment ? (
-                  <button
-                    type="button"
-                    className="ws-bordered"
-                    onClick={() => void addImageAttachment()}
-                  >
-                    添加图片
-                  </button>
-                ) : null}
-                <span className="ws-hint">插入后以 `![附件](media/…)` 引用，保存即随笔记全文可搜。</span>
-              </div>
-            ) : null}
-            {/* 笔记内图片的识别（P1-1）：归属当前笔记，图片取正文里的 media/image 引用。
-                关掉模块时面板只说「去哪开」，不给点了没反应的按钮。 */}
-            {noteSession && noteImages.length > 0 ? (
-              <OCRPanel key={noteSession.noteId} ownerKind="note" ownerID={noteSession.noteId} attachments={noteImages} enabled={ocrEnabled} />
-            ) : null}
-            {/* 别名与图片无关：只要有打开的笔记会话就该能加别名。 */}
-            {noteSession ? <NoteAliasesPanel key={noteSession.noteId} noteId={noteSession.noteId} /> : null}
-            {/* 核实状态与别名无关，同样只守「有笔记会话」这一个条件。 */}
-            {noteSession ? <VerificationPanel key={"verify-" + noteSession.noteId} targetKind="note" targetId={noteSession.noteId} /> : null}
-            {/* 关联与核实无关，同样只守「有笔记会话」这一个条件。 */}
-            {noteSession ? <LocalGraphPanel key={"graph-" + noteSession.noteId} noteId={noteSession.noteId} /> : null}
-            <details className="nv-preview" aria-label="正文预览">
-              <summary>预览</summary>
-              <MarkdownRenderer
-                text={body}
-                onToggleTodo={(line) => toggleTodo(line)}
-                resolveAttachment={(p) => {
-                  const kind = attachmentKindOf(p);
-                  if (!kind) return null;
-                  if (kind === "document") return { kind, path: p, dir: dirRef.current };
-                  if (kind === "ink") {
-                    const doc = inkDocs.get(p);
-                    return doc ? { kind: "ink" as const, doc } : null;
-                  }
-                  const url = objectUrls.get(p);
-                  return url ? { kind, url } : null;
-                }}
-                onOpenReference={openReference}
-                blockRef={{
-                  resolve: (ref) => resolveBlockReference(sourceBodyOf(ref.noteId), ref.blockFingerprint ?? "", ref.excerpt),
-                  onOpen: (ref) => openReference(ref.noteId, ref.kind, ref.blockFingerprint),
-                  content: (noteId) => sourceBodyOf(noteId),
-                  onRebind: (ref, candidate) => {
-                    const next = rebindBlockReference(body, ref, candidate.block);
-                    if (!next) {
-                      setStatusNote("这条引用已不在当前正文里，没有改动。");
-                      return;
-                    }
-                    onEdit(title, next);
-                    setStatusNote(`已重绑到第 ${candidate.block.index + 1} 块，引用现在指向改后的内容。`);
-                  },
-                  onToggleEmbed: (ref, embed) => {
-                    const next = setBlockReferenceEmbed(body, ref, embed);
-                    if (!next) {
-                      setStatusNote("这条引用已不在当前正文里，没有改动。");
-                      return;
-                    }
-                    onEdit(title, next);
-                    setStatusNote(embed ? "已改为嵌入显示，源块更新后这里跟着变。" : "已改回只显示引用时的摘录。");
-                  },
-                }}
-              />
-            </details>
             {selected ? (
               <div className="nv-meta-row" aria-label="笔记属性">
                 <label className="nv-meta-field">
