@@ -237,6 +237,8 @@ export function Workspace() {
     setErrorIsReloadable(false);
   }, []);
   const [notice, setNotice] = useState("");
+  // 高风险操作回执（备份 / 恢复 / 批量转换）不自动消失，避免范围警告或失败汇总被 4 秒定时器吞掉。
+  const [stickyNotice, setStickyNotice] = useState("");
   // 最近搜索（批 2-C2）：4 个 state + 4 个 ref 收敛进 useSearchHistory，
   // 三条不变量（写盘串行、edited 后不许迟到加载覆盖、失败只通知）都在那里自证。
   // notify 用 useCallback 包一层，避免每次渲染都传新函数、把 hook 里的 callback 反复重建。
@@ -356,13 +358,13 @@ export function Workspace() {
       const [snapshot, currentFile] = await Promise.all([collectBackupSnapshot(dir), readCurrentSettings(dir)]);
       const bytes = kfBackupBytes(...backupArchiveArgs(snapshot, currentFile));
       await writeFileBytes(dest, bytes);
-      setNotice(`已导出备份：${dest}`);
+      setStickyNotice(`已导出备份：${dest}`);
       return;
     }
     // 附件字节必须随包带走，所以导出是异步的；取附件失败只丢附件，不能让整份备份导不出来。
     const [snapshot, currentFile] = await Promise.all([collectBackupSnapshot(dir), readCurrentSettings(dir)]);
     downloadKfBackup(...backupArchiveArgs(snapshot, currentFile));
-    setNotice(backupReceipt(snapshot, detailed ? { detailed: true } : undefined));
+    setStickyNotice(backupReceipt(snapshot, detailed ? { detailed: true } : undefined));
   };
   // 「笔记转知识卡」与「导入文件」是两种意图：前者把攒下的笔记变成可复习的卡，
   // 后者把文件收进收件箱。分开入口，用户不必猜。
@@ -1109,10 +1111,10 @@ export function Workspace() {
         if (!ok.length && failed.length) {
           setError(`没有转成知识卡：${failed.map(f => `${f.name}（${f.reason}）`).join("；")}`);
         } else if (failed.length) {
-          setNotice(`已转换 ${ok.length} 个文件；${failed.length} 个失败：${failed.map(f => f.name).join("、")}`);
+          setStickyNotice(`已转换 ${ok.length} 个文件；${failed.length} 个失败：${failed.map(f => f.name).join("、")}`);
           setError(`以下文件没有转换：${failed.map(f => `${f.name}（${f.reason}）`).join("；")}`);
         } else {
-          setNotice(`已转换 ${ok.length} 个文件：${ok.join("、")}`);
+          setStickyNotice(`已转换 ${ok.length} 个文件：${ok.join("、")}`);
         }
       });
     } catch (e) {
@@ -1400,24 +1402,17 @@ export function Workspace() {
   /**
    * 从 `.kfbackup` 恢复：同 id 的不同记录报告冲突并保留本地数据；
    * 设置只在备份里带了 settings.json 时替换，附件与数据库分别报告失败。
+   *
+   * 流程：先只读解析与校验（坏包直接报错、不弹无效确认），再展示结构化恢复预览
+   * （来源/时间/格式版本/条数/是否替换设置/范围警告）经用户确认后才开始写入。
    */
   const restoreFromBackup = async (picked: FileList | File[] | null) => {
     const chosen = picked?.[0];
     if (!chosen) return;
-    // 恢复是不可逆动作（替换设置、写库），必须先确认。
-    // 覆盖两条入口：把 .kfbackup 拖进窗口（无任何提示就直接开始恢复）、文件选择器。
-    // 文案说清两件容易误解的事：① 不是清库重写，是按 id 合并且报告冲突；
-    // ② 设置会被备份里的 settings.json 替换。
-    if (!window.confirm(
-      `从「${chosen.name}」恢复？这是合并恢复：同标识的记录保留本地内容并报告冲突，` +
-      "但备份里带了设置会替换当前设置。此操作不可撤销。"
-    )) {
-      return;
-    }
     let writesStarted = false;
     try {
       await act(async () => {
-        setBusyLabel("正在恢复备份…");
+        setBusyLabel("正在读取并预览备份…");
         let buffer: Uint8Array = new Uint8Array(await chosen.arrayBuffer());
         if (isEncryptedBackup(buffer)) {
           // 口令加密的备份：先解密再恢复。口令错或文件损坏，后端给中文错误。
@@ -1441,6 +1436,22 @@ export function Workspace() {
         const gap = restored.manifest.profile === "browser" ? BACKUP_BROWSER_FORMAT_GAP : restored.deletedRecords !== undefined ? (restored.r4 === undefined ? BACKUP_V11_NO_R4_GAP : BACKUP_V11_FORMAT_GAP) : restored.searchHistory !== undefined ? (restored.r4 === undefined ? BACKUP_V10_NO_R4_GAP : BACKUP_V10_FORMAT_GAP) : restored.reviewHistory !== undefined ? (restored.r4 === undefined ? BACKUP_V9_NO_R4_GAP : BACKUP_V9_FORMAT_GAP) : restored.mail !== undefined ? (restored.r4 === undefined ? BACKUP_V8_NO_R4_GAP : BACKUP_V8_FORMAT_GAP) : restored.subscriptions !== undefined ? (restored.r4 === undefined ? BACKUP_V7_NO_R4_GAP : BACKUP_V7_FORMAT_GAP) : restored.noteRevisions !== undefined ? (restored.r4 === undefined ? BACKUP_V6_NO_R4_GAP : BACKUP_V6_FORMAT_GAP) : (restored.r4 === undefined ? BACKUP_FORMAT_GAP : BACKUP_V5_FORMAT_GAP);
         const mailSourceGaps = mailSourcesWithoutOriginal(restored.mail, restored.deletedRecords);
         const scopeWarning = `${gap}${restored.subscriptions?.excludedCount ? `；${restored.subscriptions.excludedCount} 条订阅未纳入备份` : ""}${mailSourceGaps ? `；${mailSourceGaps} 条邮件去重记录所指素材已删除或缺失且原件未纳入备份` : ""}${restored.mail ? "；邮箱密码不在备份中，恢复后需重新输入；自动同步账号可能联网" : ""}${restored.manifest.schemaVersion === 1 ? "；旧版备份可能还不含笔记、知识库和附件" : ""}${restored.uncheckedMediaPaths?.length ? `；${restored.uncheckedMediaPaths.length} 个旧版附件没有字节校验和，完整性未验证` : ""}`;
+        const exportedText = restored.manifest.exportedAt
+          ? new Date(restored.manifest.exportedAt).toLocaleString("zh-CN")
+          : "未知时间";
+        const previewLines = [
+          `确认从「${chosen.name}」恢复？`,
+          `格式：v${restored.manifest.schemaVersion}${restored.manifest.profile === "browser" ? "（浏览器版）" : ""} · 备份时间：${exportedText}`,
+          `内容：笔记 ${restored.notes.length} 篇 · 卡片 ${restored.cards.length} 张 · 素材 ${restored.materials.length} 条 · 产物 ${restored.artifacts.length} 个 · 附件 ${restored.media.size} 个`,
+          `设置：${restored.settings ? "包含设置，将替换当前设置" : "不含设置，当前设置保留"}`,
+          `提示：${scopeWarning}`,
+          "这是合并恢复：同标识记录保留本地内容并报告冲突。此操作不可撤销。",
+        ];
+        // 恢复是不可逆动作（替换设置、写库），展示解析后的真实预览并经用户确认后才开始写入。
+        if (!window.confirm(previewLines.join("\n"))) {
+          return;
+        }
+        setBusyLabel("正在恢复备份…");
         const historyByNote = new Map<string, NonNullable<typeof restored.noteRevisions>>();
         for (const revision of restored.noteRevisions ?? []) {
           const history = historyByNote.get(revision.noteId) ?? [];
@@ -1539,7 +1550,7 @@ export function Workspace() {
             /* 下载不可用时至少还有剪贴板与控制台 */
           }
         } else {
-          setNotice(`备份恢复完成：${summary}。${scopeWarning}，这些内容无法从此包恢复。`);
+          setStickyNotice(`备份恢复完成：${summary}。${scopeWarning}，这些内容无法从此包恢复。`);
         }
         if (restored.settings) {
           // 设置已由恢复服务写入；同步界面状态
@@ -1871,6 +1882,24 @@ export function Workspace() {
             <Icon name="close" />
           </button>
         </div>
+        {stickyNotice ? (
+          <div className="ws-feedback ws-feedback-sticky" role="status" aria-label="操作回执">
+            <Icon name="check" />
+            <span>{stickyNotice}</span>
+            <button
+              type="button"
+              aria-label="复制回执"
+              onClick={() => {
+                void navigator.clipboard?.writeText(stickyNotice).then(() => setNotice("已复制回执")).catch(() => setNotice("当前环境无法访问剪贴板"));
+              }}
+            >
+              复制
+            </button>
+            <button type="button" aria-label="关闭持久回执" onClick={() => setStickyNotice("")}>
+              <Icon name="close" />
+            </button>
+          </div>
+        ) : null}
         {error ? (
           <div className="ws-feedback" role="alert">
             <span>{error}</span>
