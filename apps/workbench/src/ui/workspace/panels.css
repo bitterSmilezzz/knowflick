@@ -416,6 +416,30 @@ summary.ws-group-label {
   font-weight: 600;
 }
 .ws-fields-2 { display: grid; gap: 12px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* ---------- 高风险持久回执 & AI 问答发送前范围清单（2026-12-28） ---------- */
+.ws-feedback-sticky {
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--accent), var(--shadow-popover);
+}
+.ws-feedback-sticky > span {
+  overflow-wrap: anywhere;
+}
+.ws-brain-scope-preview {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ws-brain-scope-preview strong {
+  color: var(--ink);
+  font-weight: 600;
+}
 @media (max-width: 640px) {
   .ws-panel .ws-row:not(.ws-fields-2),
   .ws-fields-2 { grid-template-columns: minmax(0, 1fr); }

@@ -317,15 +317,10 @@ try {
   await check(`${JSON.stringify(unpinnedTitles)}.join('|') === ${JSON.stringify(sortedTitles)}.join('|')`, "按标题排序后非置顶条目是标题序");
   await b("eval", "(()=>{const sel=document.querySelector('[aria-label=\"排序方式\"]');sel.value='recent';sel.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
 
-  // 9. 拖放备份包走恢复（不是导入）：坏包要说清且本地内容不受影响
-  //
-  // 恢复现在会先弹 window.confirm（不可逆动作）。浏览器自动化里原生确认框无法点，
-  // 所以在这里换成一个**会记数的存根**——并且断言它真的被调用过：
-  // 只把 confirm 换成恒真而不检查调用，就分不清「产品根本没确认」与「测试自己吞掉了」。
-  await b("eval", "(()=>{window.__confirms=0;window.confirm=(m)=>{window.__confirms++;window.__confirmMsg=m;return true};return true})()");
+  // 9. 拖放备份包走恢复（不是导入）：坏包在写入前直接拒绝且不弹无效确认
+  await b("eval", "(()=>{window.__confirms=0;window.__confirmMsg='';window.confirm=(m)=>{window.__confirms++;window.__confirmMsg=m;return true};return true})()");
   await b("eval", "(()=>{const dt=new DataTransfer();dt.items.add(new File(['这不是一个合法备份包'],'恢复探针.kfbackup',{type:'application/zip'}));const drop=new DragEvent('drop',{bubbles:true,cancelable:true});Object.defineProperty(drop,'dataTransfer',{value:dt});document.querySelector('.ws').dispatchEvent(drop);return true})()");
-  await check("window.__confirms === 1", "恢复前确实弹了一次确认（不可逆动作不静默执行）");
-  await check("typeof window.__confirmMsg === 'string' && window.__confirmMsg.includes('不可撤销')", "确认文案说清这是不可撤销的合并恢复");
+  await check("window.__confirms === 0", "坏包在解析阶段即被拒绝，不弹无效恢复确认");
   await check(
     // T05（KF-007）：坏包在**写入之前**就被校验拦下，回执如实说明「尚未写入任何内容」——
     // 不再笼统写「本地内容未受影响」（那一说法在写入中途失败时是假的）。
@@ -333,6 +328,12 @@ try {
     "拖放 .kfbackup 走恢复路径：坏包报错且说明尚未写入任何内容"
   );
   await check("JSON.parse(localStorage.getItem('knowflick.notes.v1')).notes.length >= 1", "失败的恢复不破坏现有笔记");
+
+  // 合法备份包：先解析出真实预览（含格式版本与条数），确认框取消时不写入任何内容
+  await b("eval", "(()=>{window.__confirms=0;window.__confirmMsg='';window.confirm=(m)=>{window.__confirms++;window.__confirmMsg=m;return false};return true})()");
+  await b("eval", "(async()=>{const {kfBackupBytes}=await import('/src/domain/systemBackup.ts');const {parseSettings}=await import('/src/domain/settings.ts');const bytes=kfBackupBytes([],[],parseSettings(null));const dt=new DataTransfer();dt.items.add(new File([bytes],'合法预览.kfbackup',{type:'application/zip'}));const drop=new DragEvent('drop',{bubbles:true,cancelable:true});Object.defineProperty(drop,'dataTransfer',{value:dt});document.querySelector('.ws').dispatchEvent(drop);return true})()");
+  await check("window.__confirms === 1", "合法备份包恢复前确实弹了一次预览确认");
+  await check("typeof window.__confirmMsg === 'string' && window.__confirmMsg.includes('不可撤销') && window.__confirmMsg.includes('笔记') && window.__confirmMsg.includes('卡片')", "确认文案含不可撤销提示与恢复预览条数");
 
   // 10. 附件引用进正文：选择器只列有附件的素材（无则整行不出现——此处库为空），语法落进正文可搜
   await b("eval", "(()=>{const ta=document.querySelector('.nv-body');const p=window.HTMLTextAreaElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(ta,ta.value+'\\n\\n![附件](media/image/noted-attach.png)');ta.dispatchEvent(new Event('input',{bubbles:true}));return true})()");

@@ -913,6 +913,29 @@ export function BrainAssistantDrawer({
           </>
         ) : null}
 
+        <div className="ws-brain-scope-preview" role="status" aria-label="本次发送范围摘要">
+          {(() => {
+            const scopedCardSet = selectedKnowledgeScope ? new Set(selectedKnowledgeScope.cardIds) : null;
+            const scopedNoteSet = selectedKnowledgeScope ? new Set(selectedKnowledgeScope.noteIds) : null;
+            const scopeCardCount = scopedCardSet ? cards.filter((c) => scopedCardSet.has(c.id)).length : cards.length;
+            const scopeNoteCount = scopedNoteSet ? notes.filter((n) => scopedNoteSet.has(n.id)).length : notes.length;
+            const scopeArtifactCount = selectedProject ? 0 : artifacts.filter((a) => !a.isDeleted).length;
+            const memoryParts: string[] = [];
+            if (inShell() && useProfileMemory) memoryParts.push("含全局记忆");
+            if (inShell() && useProjectMemory && selectedProject) memoryParts.push("含项目记忆");
+            const memoryLabel = memoryParts.length > 0 ? memoryParts.join(" + ") : "不含个人记忆";
+            const scopeLabel = selectedProject ? `项目「${selectedProject.name}」` : "全部知识";
+            return (
+              <>
+                <strong>本次将发送：</strong>
+                <span>{scopeLabel}（{scopeCardCount} 张卡片 · {scopeNoteCount} 篇笔记{selectedProject ? "" : ` · ${scopeArtifactCount} 个产物`}）</span>
+                <span> · {memoryLabel}</span>
+                <span> · 模型：{settings.model || "未配置"}</span>
+              </>
+            );
+          })()}
+        </div>
+
         <div className="ws-brain-input-box">
           <input
             type="text"
