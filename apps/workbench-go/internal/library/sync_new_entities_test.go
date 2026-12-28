@@ -142,3 +142,137 @@ func TestSyncV2IncludesLearningQuestionsFragmentsAndFeedSaved(t *testing.T) {
 }
 
 func boolPtr(value bool) *bool { return &value }
+
+func TestSyncedShardPayloadRejectsCorruptJSON(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name    string
+		setup   func(t *testing.T, lib *Library) (kind, id string)
+		wantErr string
+	}{
+		{
+			name: "learning_goal subjects_json",
+			setup: func(t *testing.T, lib *Library) (string, string) {
+				goal, err := lib.CreateLearningGoal(ctx, learning.GoalInput{
+					ExamName: "考试", ExamDate: 1900000000000, Subjects: []string{"科目"},
+				}, 1000)
+				if err != nil {
+					t.Fatalf("创建学习目标失败：%v", err)
+				}
+				if _, err := lib.db.ExecContext(ctx, "UPDATE learning_goals SET subjects_json = '{bad' WHERE id = ?", goal.ID); err != nil {
+					t.Fatalf("注入损坏科目 JSON 失败：%v", err)
+				}
+				return SyncKindLearningGoal, goal.ID
+			},
+			wantErr: "解析学习目标科目列表失败",
+		},
+		{
+			name: "question options_json",
+			setup: func(t *testing.T, lib *Library) (string, string) {
+				q, err := lib.SaveQuestion(ctx, questions.QuestionInput{
+					Type: questions.TypeJudge, Stem: "题干", Answer: questions.Answer{Bool: boolPtr(true)},
+					Difficulty: 1, SourceKind: questions.SourceUser,
+				}, 1000)
+				if err != nil {
+					t.Fatalf("保存题目失败：%v", err)
+				}
+				if _, err := lib.db.ExecContext(ctx, "UPDATE questions SET options_json = '{bad' WHERE id = ?", q.ID); err != nil {
+					t.Fatalf("注入损坏选项 JSON 失败：%v", err)
+				}
+				return SyncKindQuestion, q.ID
+			},
+			wantErr: "解析题目选项失败",
+		},
+		{
+			name: "question answer_json",
+			setup: func(t *testing.T, lib *Library) (string, string) {
+				q, err := lib.SaveQuestion(ctx, questions.QuestionInput{
+					Type: questions.TypeJudge, Stem: "题干", Answer: questions.Answer{Bool: boolPtr(true)},
+					Difficulty: 1, SourceKind: questions.SourceUser,
+				}, 1000)
+				if err != nil {
+					t.Fatalf("保存题目失败：%v", err)
+				}
+				if _, err := lib.db.ExecContext(ctx, "UPDATE questions SET answer_json = '{bad' WHERE id = ?", q.ID); err != nil {
+					t.Fatalf("注入损坏答案 JSON 失败：%v", err)
+				}
+				return SyncKindQuestion, q.ID
+			},
+			wantErr: "解析题目答案失败",
+		},
+		{
+			name: "question node_ids_json",
+			setup: func(t *testing.T, lib *Library) (string, string) {
+				q, err := lib.SaveQuestion(ctx, questions.QuestionInput{
+					Type: questions.TypeJudge, Stem: "题干", Answer: questions.Answer{Bool: boolPtr(true)},
+					Difficulty: 1, SourceKind: questions.SourceUser,
+				}, 1000)
+				if err != nil {
+					t.Fatalf("保存题目失败：%v", err)
+				}
+				if _, err := lib.db.ExecContext(ctx, "UPDATE questions SET node_ids_json = '{bad' WHERE id = ?", q.ID); err != nil {
+					t.Fatalf("注入损坏知识点 JSON 失败：%v", err)
+				}
+				return SyncKindQuestion, q.ID
+			},
+			wantErr: "解析题目关联知识点失败",
+		},
+		{
+			name: "artifact source_card_ids",
+			setup: func(t *testing.T, lib *Library) (string, string) {
+				if err := lib.SaveArtifact(ctx, artifacts.Artifact{
+					ID: "art-bad-cards", ArtifactType: "meeting_minutes", Title: "纪要",
+					ContentMarkdown: "内容", SourceCardIDs: []string{}, SourceNoteIDs: []string{},
+					Status: artifacts.StatusReady, GeneratedAt: 1000, CreatedAt: 1000, UpdatedAt: 1000,
+				}); err != nil {
+					t.Fatalf("保存产物失败：%v", err)
+				}
+				if _, err := lib.db.ExecContext(ctx, "UPDATE artifacts SET source_card_ids = '{bad' WHERE id = 'art-bad-cards'"); err != nil {
+					t.Fatalf("注入损坏来源卡片 JSON 失败：%v", err)
+				}
+				return SyncKindArtifact, "art-bad-cards"
+			},
+			wantErr: "解析产物来源卡片列表失败",
+		},
+		{
+			name: "artifact source_note_ids",
+			setup: func(t *testing.T, lib *Library) (string, string) {
+				if err := lib.SaveArtifact(ctx, artifacts.Artifact{
+					ID: "art-bad-notes", ArtifactType: "meeting_minutes", Title: "纪要",
+					ContentMarkdown: "内容", SourceCardIDs: []string{}, SourceNoteIDs: []string{},
+					Status: artifacts.StatusReady, GeneratedAt: 1000, CreatedAt: 1000, UpdatedAt: 1000,
+				}); err != nil {
+					t.Fatalf("保存产物失败：%v", err)
+				}
+				if _, err := lib.db.ExecContext(ctx, "UPDATE artifacts SET source_note_ids = '{bad' WHERE id = 'art-bad-notes'"); err != nil {
+					t.Fatalf("注入损坏来源笔记 JSON 失败：%v", err)
+				}
+				return SyncKindArtifact, "art-bad-notes"
+			},
+			wantErr: "解析产物来源笔记列表失败",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lib, err := Create(ctx, filepath.Join(t.TempDir(), "knowflick.db"))
+			if err != nil {
+				t.Fatalf("建库失败：%v", err)
+			}
+			defer func() { _ = lib.Close() }()
+			kind, id := tc.setup(t, lib)
+			tx, err := lib.db.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatalf("开启事务失败：%v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			_, handled, err := syncedShardPayload(ctx, tx, kind, id)
+			if !handled {
+				t.Fatalf("期望 handled=true，kind=%s", kind)
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("期望包含 %q 的错误，得到：%v", tc.wantErr, err)
+			}
+		})
+	}
+}
