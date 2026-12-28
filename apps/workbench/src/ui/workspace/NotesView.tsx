@@ -212,8 +212,6 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [previewRevision, setPreviewRevision] = useState<NoteRevision | null>(null);
-  // 两段式恢复：先点「恢复」，按钮变成「确认恢复」，再点才真的覆盖当前内容。
-  const [restoreArmed, setRestoreArmed] = useState<number | null>(null);
   // 查找替换（B01）：在正文里找得到、跳得到、改得掉，比「自己按 Ctrl+F 找浏览器搜索」强。
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
@@ -1238,7 +1236,6 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
       setHistoryUnavailable(entries === null);
       setHistoryEntries(entries ?? []);
       setPreviewRevision(null);
-      setRestoreArmed(null);
     } catch (e) {
       setViewError(`读取修订历史失败：${String(e)}`);
     } finally {
@@ -1251,7 +1248,6 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
     try {
       const full = await readNoteRevision(dirRef.current, selected.id, revision);
       setPreviewRevision(full);
-      setRestoreArmed(null);
       if (!full) setViewError(`第 ${revision} 版的内容读不到了`);
     } catch (e) {
       setViewError(`读取修订内容失败：${String(e)}`);
@@ -1267,12 +1263,10 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
    */
   const restoreRevision = async (revision: number) => {
     if (!selected || !previewRevision) return;
-    if (restoreArmed !== revision) { setRestoreArmed(revision); return; }
     const session = sessionsRef.current.get(selected.id);
     if (!session) { setViewError("这篇笔记没有打开的编辑会话，请先点开它再恢复历史版本"); return; }
     session.edit(previewRevision.title, previewRevision.bodyMd);
     await session.flush();
-    setRestoreArmed(null);
     setPreviewRevision(null);
     setViewNotice(`已恢复到第 ${revision} 版（当前内容仍保留在历史里）`);
     await refresh();
@@ -2334,7 +2328,6 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
                 historyBusy={historyBusy}
                 historyUnavailable={historyUnavailable}
                 previewRevision={previewRevision}
-                restoreArmed={restoreArmed}
                 onLoadHistory={() => void loadHistory()}
                 onOpenRevision={(rev) => void openRevision(rev)}
                 onRestoreRevision={(rev) => void restoreRevision(rev)}
