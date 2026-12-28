@@ -3,8 +3,8 @@
 KnowFlick Workbench 以 **MITNC-1.0**（MIT + NO CLAUDE）分发（见 [LICENSE](LICENSE)）。该许可不是 OSI 开源许可。安装包内含 Go 二进制（Wails v3 桌面壳）
 与内嵌的前端 bundle（React），本文件列出其中每一个第三方组件、其许可，以及**许可原文实际放在安装包的哪里**。
 
-本表按 **0.9.0-rc1** 的构建记录整理。版本以 [go.mod](apps/workbench-go/go.mod) / [go.sum](apps/workbench-go/go.sum)
-与 [package-lock.json](apps/workbench/package-lock.json) 为准；依赖升级后本表必须同步更新。
+本表按 **0.9.0-rc4（2026-12-28 依赖同步后，commit `527cfc27`）** 的 `go.mod` / `package-lock.json` 与 `go list -deps -tags production`（darwin/arm64）结果核对更新。
+依赖升级后本表应同步更新；安装包内的最终许可原文仍由构建脚本自动收集，不会与 `go.sum` / `package-lock.json` 脱节。
 
 ## 许可文本如何随安装包分发
 
@@ -26,32 +26,33 @@ macOS 包没有这两个；Go 标准库的许可来自构建机上的 Go 工具�
 
 | 组件 | 版本 | 许可 | 平台 | 随包分发的许可文本 |
 | --- | --- | --- | --- | --- |
-| [Wails v3](https://github.com/wailsapp/wails)（桌面壳，含内置 WebView 运行时） | v3.1.0 | MIT | macOS / Windows / Linux | `LICENSE` |
-| [modernc.org/sqlite](https://modernc.org/sqlite)（纯 Go SQLite） | v1.62.0 | BSD-3-Clause；内含 SQLite（公有领域）与 sqlite-vec（MIT） | 三平台 | `LICENSE`、`LICENSE-3RD-PARTY.md`、`LICENSE-SQLITE`、`LICENSE-SQLITE_VEC` |
+| [Wails v3](https://github.com/wailsapp/wails)（桌面壳，含内置 WebView 运行时） | v3.2.0 | MIT | macOS / Windows / Linux | `LICENSE` |
+| [modernc.org/sqlite](https://modernc.org/sqlite)（纯 Go SQLite） | v1.64.0 | BSD-3-Clause；内含 SQLite（公有领域）与 sqlite-vec（MIT） | 三平台 | `LICENSE`、`LICENSE-3RD-PARTY.md`、`LICENSE-SQLITE`、`LICENSE-SQLITE_VEC` |
 | [modernc.org/libc](https://modernc.org/libc) | v1.80.1 | BSD-3-Clause；内含 musl 等第三方（见其 3RD-PARTY 文件） | 三平台 | `LICENSE`、`LICENSE-3RD-PARTY.md` |
 | [modernc.org/memory](https://modernc.org/memory) | v1.12.1 | BSD-3-Clause | 三平台 | `LICENSE`、`LICENSE-GO`、`LICENSE-LOGO`、`LICENSE-MMAP-GO` |
 | [modernc.org/mathutil](https://modernc.org/mathutil) | v1.7.1 | BSD-3-Clause | 三平台 | `LICENSE` |
 | [dustin/go-humanize](https://github.com/dustin/go-humanize) | v1.1.0 | MIT | 三平台 | `LICENSE` |
+| [ebitengine/purego](https://github.com/ebitengine/purego) | v0.11.3 | Apache-2.0 | macOS / Linux | `LICENSE` |
 | [google/uuid](https://github.com/google/uuid) | v1.6.0 | BSD-3-Clause | 三平台 | `LICENSE` |
 | [remyoudompheng/bigfft](https://github.com/remyoudompheng/bigfft) | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | 三平台 | `LICENSE` |
 | [mattn/go-isatty](https://github.com/mattn/go-isatty) | v0.0.24 | MIT | macOS / Windows | `LICENSE` |
 | [ncruces/go-strftime](https://github.com/ncruces/go-strftime) | v1.1.0 | MIT | macOS / Windows | `LICENSE` |
 | [go-ole/go-ole](https://github.com/go-ole/go-ole) | v1.3.0 | MIT | Windows | `LICENSE` |
 | [godbus/dbus/v5](https://github.com/godbus/dbus) | v5.2.2 | BSD-2-Clause | Linux | `LICENSE` |
-| [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | v0.49.0 | BSD-3-Clause + PATENTS | 三平台 | `LICENSE`、`PATENTS` |
-| [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | v0.42.0 | BSD-3-Clause + PATENTS | 三平台 | `LICENSE`、`PATENTS` |
-| Go 标准库 | go1.27 系列（0.9.0-rc1 构建为 go1.27.4） | BSD-3-Clause + PATENTS | 三平台 | 构建机 `GOROOT/LICENSE`、`GOROOT/PATENTS` |
+| [golang.org/x/crypto](https://pkg.go.dev/golang.org/x/crypto) | v0.62.0 | BSD-3-Clause + PATENTS | 三平台 | `LICENSE`、`PATENTS` |
+| [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) | v0.65.0 | BSD-3-Clause + PATENTS | 三平台 | `LICENSE`、`PATENTS` |
+| [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys) | v0.51.0 | BSD-3-Clause + PATENTS | 三平台 | `LICENSE`、`PATENTS` |
+| [golang.org/x/term](https://pkg.go.dev/golang.org/x/term) | v0.49.0 | BSD-3-Clause + PATENTS | 三平台 | `LICENSE`、`PATENTS` |
+| [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | v0.45.0 | BSD-3-Clause + PATENTS | 三平台 | `LICENSE`、`PATENTS` |
+| Go 标准库 | go1.27 系列（本机核对为 go1.27.4） | BSD-3-Clause + PATENTS | 三平台 | 构建机 `GOROOT/LICENSE`、`GOROOT/PATENTS` |
 
 补充说明：
 
 - **SQLite 是公有领域**（`LICENSE-SQLITE`），不要求署名；这里登记它是为了把「二进制里有一份 SQLite」写清楚。
 - `modernc.org/sqlite` 自带的 `LICENSE-3RD-PARTY.md` 已逐一列出其传递依赖（含 `go-humanize`、`uuid`、`bigfft`、
   `go-strftime`、`x/sys`）与内嵌 C 代码的来源，原文照收，不做摘要。
-- 二进制里只有**上表列出的模块**：用 `go version -m` 读 0.9.0-rc1 的 macOS 二进制可复核（12 个 dep），
-  Windows / Linux 的差别仅在上表标注的三行。
-  **当前（2026-12-09）本机构建是 13 个 dep**——比 rc1 多一个，是因为后来引入了
-  `git.sr.ht/~jackmordaunt/go-toast/v2`（通知横幅要用）。这条数字随构建变化，
-  复核时以 `go version -m` 的实际输出为准，不要拿本文档的旧数字当判据。
+- `go list -deps -tags production`（darwin/arm64，2026-12-28）共列出 **16 个** 外部模块（不含 `go-ole`、`godbus` 与 Windows 通知依赖 `git.sr.ht/~jackmordaunt/go-toast/v2`）。
+  实际二进制包含哪些模块随目标平台与构建标签变化，复核时以 `go version -m` 或 `go list -deps -tags production` 的实际输出为准。
 
 ## 随前端 bundle 分发的 npm 包
 
@@ -61,9 +62,11 @@ macOS 包没有这两个；Go 标准库的许可来自构建机上的 Go 工具�
 
 | 组件 | 版本 | 许可 | 说明 |
 | --- | --- | --- | --- |
-| [React](https://react.dev/) | 19.3.0 | MIT | `react.production` / `react-jsx-runtime` |
-| [React DOM](https://react.dev/) | 19.3.0 | MIT | `react-dom.production` / `react-dom-client` |
+| [React](https://react.dev/) | 19.3.1 | MIT | `react.production` / `react-jsx-runtime` |
+| [React DOM](https://react.dev/) | 19.3.1 | MIT | `react-dom.production` / `react-dom-client` |
 | [scheduler](https://www.npmjs.com/package/scheduler) | 0.28.0 | MIT | React DOM 的运行时依赖，**同样是随包分发的第三方代码** |
+| [KaTeX](https://katex.org/) | 0.19.1 | MIT | 数学公式渲染（按需加载） |
+| [Mermaid](https://mermaid.js.org/) | 12.4.0 | MIT | 图表渲染（`MermaidBlock.tsx` 动态加载，含其传递依赖） |
 
 以上三个包的许可原文取自 `node_modules/<包>/LICENSE`，与 Go 模块一起拼进 `KnowFlick-Licenses.txt`。
 React 系列的版权声明是 `Copyright (c) Meta Platforms, Inc. and affiliates.`
@@ -75,7 +78,7 @@ React 系列的版权声明是 `Copyright (c) Meta Platforms, Inc. and affiliate
 | [Vite](https://vite.dev/) | 6.4.4 | MIT |
 | [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react) | 4.7.0 | MIT |
 | [TypeScript](https://www.typescriptlang.org/) | 5.9.3 | Apache-2.0 |
-| [Vitest](https://vitest.dev/) | 5.0.5 | MIT |
+| [Vitest](https://vitest.dev/) | 5.1.2 | MIT |
 | `@types/*`（node / react / react-dom） | 见 lock | MIT |
 
 这些包只出现在构建机与 CI 上，不进安装包，因此不需要随包分发许可文本；列在这里是为了让「仓库里有哪些第三方代码」一眼可查。

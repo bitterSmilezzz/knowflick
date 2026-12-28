@@ -1,4 +1,4 @@
-import { useEffect, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
 import { moveCursor, shiftSelection } from "./keyboardSelection";
 import type { Entry } from "./model";
 import type { WorkspacePage } from "./workspaceRoutes";
@@ -56,6 +56,10 @@ export function useWorkspaceShortcuts({
   toggleNavigation,
   focusSearch,
 }: UseWorkspaceShortcutsOptions) {
+  // Non-memoized callbacks change identity on every render; read through a ref
+  // so keydown always sees fresh closures without re-subscribing the listener.
+  const callbacksRef = useRef({ closeNavigation, toggleNavigation, focusSearch });
+  callbacksRef.current = { closeNavigation, toggleNavigation, focusSearch };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return;
@@ -64,28 +68,28 @@ export function useWorkspaceShortcuts({
       const typing = !!target?.closest("input, textarea, select, [contenteditable=true]");
       if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape" && layout.navMode === "overlay") {
-        e.preventDefault(); closeNavigation(); return;
+        e.preventDefault(); callbacksRef.current.closeNavigation(); return;
       }
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (!isCollection) setPage("library");
-        focusSearch();
+        callbacksRef.current.focusSearch();
         return;
       }
       if (mod && e.key.toLowerCase() === "n") {
         e.preventDefault();
-        if (!loading && !busy) { closeNavigation(); setCapture(true); }
+        if (!loading && !busy) { callbacksRef.current.closeNavigation(); setCapture(true); }
         return;
       }
       if ((e.metaKey && e.ctrlKey && e.key.toLowerCase() === "s") ||
           (mod && e.shiftKey && e.key.toLowerCase() === "s")) {
-        e.preventDefault(); toggleNavigation(); return;
+        e.preventDefault(); callbacksRef.current.toggleNavigation(); return;
       }
       if (mod && e.key.toLowerCase() === "e" && selected && isCollection && !typing && !busy) {
         e.preventDefault(); window.dispatchEvent(new CustomEvent("knowflick:edit-entry")); return;
       }
       if (typing || mod || e.altKey || !isCollection) return;
-      if (e.key === "/") { e.preventDefault(); focusSearch(); return; }
+      if (e.key === "/") { e.preventDefault(); callbacksRef.current.focusSearch(); return; }
       const inReader = !!target?.closest('[data-workspace-pane="inspector"]');
       // summary（侧栏分组开关）必须排除在外：它靠浏览器默认行为展开/收起，
       // 被这里 preventDefault 掉的话，键盘用户就再也打不开「应用」「筛选」这些分组，
@@ -132,8 +136,7 @@ export function useWorkspaceShortcuts({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, loading, busy, isCollection, filtered, selected, layout]);
+  }, [page, loading, busy, isCollection, filtered, selected, layout, setPage, setCapture, setVisibleCount, setBatchIds, setSelectedId, workspaceRef, readerRef, cursorIndexRef]);
 
   /**
    * 渲染真正完成后，把光标 ref 校准回**真实**的选中位置。
