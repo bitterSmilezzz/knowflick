@@ -98,7 +98,6 @@ import type { NotesState } from "../../domain/note";
 import type { Goal } from "../../shell/store";
 import type { DroppedFile } from "../../shell/store";
 import { dropTargetOf, isBackupFile } from "./dropTarget";
-import { moveCursor, shiftSelection } from "./keyboardSelection";
 import { executeRestore, restoreFailuresToMarkdown, summarizeRestore } from "./backupRestore";
 import { e2eeDecryptBackup, isEncryptedBackup } from "../../shell/store";
 import { activeGoals, ensureNoteFromMaterial, readLastImportReport, readNotes, saveLastImportReport } from "./repository";
@@ -114,7 +113,7 @@ import {
   type ReviewReminder,
   type ReviewSchedule,
 } from "../../domain/reviewReminder";
-import { buildImportReport, reportLines, type ImportReport } from "../../domain/importReport";
+import { buildImportReport, type ImportReport } from "../../domain/importReport";
 import { MailboxView } from "./MailboxView";
 import { ArtifactsView } from "./ArtifactsView";
 import { StatsView } from "./StatsView";
@@ -159,10 +158,10 @@ import { useSearchHistory } from "./useSearchHistory";
 import { useSubscriptionActions } from "./useSubscriptionActions";
 import { inkSavedNotice, saveInkMaterial } from "./inkNote";
 import { archiveDisposition, archiveNotice } from "./batchArchive";
-import { RecordModes } from "./RecordModes";
-import { NavCount, NavRow } from "./NavRow";
-import { NavResizer } from "./NavResizer";
 import { ReaderEmpty } from "./ReaderEmpty";
+import { PAGE_TITLES, type WorkspacePage as Page } from "./workspaceRoutes";
+import { WorkspaceSidebar } from "./WorkspaceSidebar";
+import { useWorkspaceShortcuts } from "./useWorkspaceShortcuts";
 import { ModuleDisabledNotice } from "./ModuleDisabledNotice";
 import { QuizPage } from "./QuizPage";
 import { useAttachmentMatch } from "./useAttachmentMatch";
@@ -182,72 +181,6 @@ const CreativeView = lazy(() => import("./CreativeView").then((m) => ({ default:
 const Assistant = lazy(() => import("../BrainViews").then((m) => ({ default: m.BrainAssistantDrawer })));
 const Quiz = lazy(() => import("../StudyViews").then((m) => ({ default: m.QuizView })));
 const ReviewOverviewPanel = lazy(() => import("../StudyViews").then((m) => ({ default: m.ReviewOverviewPanel })));
-
-type Page = Collection | "settings" | "notes" | "briefing" | "review-facts" | "profile" | "goals" | "projects" | "creative" | "brain" | "review" | "quiz" | "subscriptions" | "mail" | "artifacts" | "stats" | "feeds" | "exam" | "meeting" | "media" | "practice" | "fragments";
-
-/** 应用段的第一层（2026-12-16 第一层减法）：10 个功能收进四组，组内才是具体页面。 */
-const APP_NAV_GROUPS: ReadonlyArray<{
-  label: string;
-  items: ReadonlyArray<{ page: Page; icon: string; label: string }>;
-}> = [
-  {
-    label: "学习",
-    items: [
-      { page: "brain", icon: "sparkles", label: "知识问答" },
-      { page: "quiz", icon: "quiz", label: "知识测验" },
-      { page: "exam", icon: "exam", label: "备考计划" },
-      { page: "practice", icon: "practice", label: "题库练习" },
-    ],
-  },
-  {
-    label: "洞察",
-    items: [
-      { page: "briefing", icon: "brief", label: "认知简报" },
-      { page: "review-facts", icon: "history", label: "复盘" },
-      { page: "stats", icon: "chart", label: "统计" },
-      { page: "feeds", icon: "rss", label: "信息流" },
-    ],
-  },
-  {
-    label: "记忆",
-    items: [
-      { page: "profile", icon: "profile", label: "我的记忆" },
-      { page: "goals", icon: "goals", label: "目标" },
-      { page: "projects", icon: "projects", label: "项目记忆" },
-    ],
-  },
-  {
-    label: "产出",
-    items: [
-      { page: "artifacts", icon: "layers", label: "产物库" },
-      { page: "creative", icon: "creative", label: "创作台" },
-      { page: "meeting", icon: "meeting", label: "会议" },
-      { page: "media", icon: "media", label: "媒体存储" },
-    ],
-  },
-];
-const APP_PAGES = APP_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.page));
-
-const PAGE_TITLES: Record<string, string> = {
-  settings: "设置",
-  "review-facts": "复盘",
-  profile: "我的记忆",
-  goals: "目标",
-  projects: "项目记忆",
-  creative: "创作台",
-  notes: "笔记",
-  briefing: "认知简报",
-  brain: "知识问答",
-  review: "温故复习",
-  subscriptions: "订阅源",
-  mail: "邮箱",
-  feeds: "信息流",
-  exam: "备考计划",
-  meeting: "会议",
-  media: "媒体存储",
-  practice: "题库练习",
-  fragments: "碎片收件箱",
-};
 
 export function Workspace() {
   const [materials, setMaterials] = useState<RawMaterial[]>([]);
@@ -852,93 +785,26 @@ export function Workspace() {
   const batchCards = cards.filter((card) => batchIds.has(card.id));
   const batchMaterials = materials.filter((material) => batchIds.has(material.id));
 
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.isComposing || e.defaultPrevented) return;
-      const mod = e.metaKey || e.ctrlKey;
-      const target = e.target instanceof HTMLElement ? e.target : null;
-      const typing = !!target?.closest("input, textarea, select, [contenteditable=true]");
-      if (document.querySelector("dialog[open]")) return;
-      if (e.key === "Escape" && layout.navMode === "overlay") {
-        e.preventDefault(); closeNavigation(); return;
-      }
-      if (mod && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        if (!isCollection) setPage("library");
-        focusSearch();
-        return;
-      }
-      if (mod && e.key.toLowerCase() === "n") {
-        e.preventDefault();
-        if (!loading && !busy) { closeNavigation(); setCapture(true); }
-        return;
-      }
-      if ((e.metaKey && e.ctrlKey && e.key.toLowerCase() === "s") ||
-          (mod && e.shiftKey && e.key.toLowerCase() === "s")) {
-        e.preventDefault(); toggleNavigation(); return;
-      }
-      if (mod && e.key.toLowerCase() === "e" && selected && isCollection && !typing && !busy) {
-        e.preventDefault(); window.dispatchEvent(new CustomEvent("knowflick:edit-entry")); return;
-      }
-      if (typing || mod || e.altKey || !isCollection) return;
-      if (e.key === "/") { e.preventDefault(); focusSearch(); return; }
-      const inReader = !!target?.closest('[data-workspace-pane="inspector"]');
-      // summary（侧栏分组开关）必须排除在外：它靠浏览器默认行为展开/收起，
-      // 被这里 preventDefault 掉的话，键盘用户就再也打不开「应用」「筛选」这些分组，
-      // 组内的「知识测验」「统计」等入口也就永远 Tab 不到。
-      if (e.key === "Enter" && selected && !inReader &&
-          (!target?.closest("button, a, summary, [role=separator]") || target.closest(".ws-entry"))) {
-        e.preventDefault();
-        layout.showCompactReader();
-        requestAnimationFrame(() => readerRef.current?.focus());
-        return;
-      }
-      if (inReader || !layout.listShown || target?.closest(".ws-nav, [role=separator]")) return;
-      if (["ArrowDown", "ArrowUp", "j", "k"].includes(e.key) && filtered.length) {
-        e.preventDefault();
-        const down = e.key === "ArrowDown" || e.key === "j";
-        // 基准位置取自 ref：渲染快照只能给出**起点**，连按时要能累加
-        // ——见 cursorIndexRef 的说明。
-        const current = cursorIndexRef.current;
-        const index = moveCursor(current, down, filtered.length);
-        cursorIndexRef.current = index;
-        setVisibleCount(n => Math.max(n, index + 1));
-        // Shift+方向键 = 范围多选。没有这条，键盘用户完全无法进入批量模式
-        // ——多选只能靠 ⌘/Ctrl 鼠标点击。
-        if (e.shiftKey) {
-          // 区间规则走 keyboardSelection（纯函数、有单测）：它算出的集合会直接喂给
-          // 批量操作（runOnSelectedCards 真的写库），端点错一个就改错一整段数据。
-          setBatchIds(previous => shiftSelection({
-            ids: filtered.map(it => it.id),
-            index,
-            previous,
-            selectedId: selected?.id,
-          }));
-        } else {
-          setBatchIds(new Set());
-        }
-        if (layout.compact) layout.showList();
-        setSelectedId(filtered[index].id);
-        requestAnimationFrame(() => {
-          const row = workspaceRef.current?.querySelector<HTMLElement>(`.ws-entry[data-entry-id="${CSS.escape(filtered[index].id)}"]`);
-          row?.focus({ preventScroll: true });
-          row?.scrollIntoView({ block: "nearest" });
-        });
-      }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [page, loading, busy, isCollection, filtered, selected, layout]);
-  /**
-   * 渲染真正完成后，把光标 ref 校准回**真实**的选中位置。
-   *
-   * 方向键按下的瞬间 ref 会先累加（用于连按），但如果用户改用鼠标点了别的条目、
-   * 或者换了筛选条件，ref 就该跟着回到真实位置——否则下一次按方向键会从旧位置跳。
-   */
-  useEffect(() => {
-    const index = filtered.findIndex(it => it.id === selected?.id);
-    cursorIndexRef.current = index < 0 ? 0 : index;
-  }, [filtered, selected]);
+  useWorkspaceShortcuts({
+    page,
+    loading,
+    busy,
+    isCollection,
+    filtered,
+    selected,
+    layout,
+    workspaceRef,
+    readerRef,
+    cursorIndexRef,
+    setPage,
+    setCapture,
+    setVisibleCount,
+    setBatchIds,
+    setSelectedId,
+    closeNavigation,
+    toggleNavigation,
+    focusSearch,
+  });
   // 分类按「用得多的在前」排，同量再按名称；纯字母序对使用频率没有信息量。
   const tagCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -1933,181 +1799,48 @@ export function Workspace() {
         </div>
       </header>
 
-      <aside
-        id="workspace-nav"
-        ref={navRef}
-        tabIndex={-1}
-        className="ws-nav"
-        data-workspace-pane="sidebar"
-        aria-label="知识库导航"
-        onBlur={event => {
-          const next = event.relatedTarget;
-          if (navMode === "overlay" && next && next !== navToggleRef.current && !event.currentTarget.contains(next)) {
-            layout.closeNavOverlay();
-          }
+      <WorkspaceSidebar
+        navRef={navRef}
+        navToggleRef={navToggleRef}
+        navMode={navMode}
+        onCloseNavOverlay={() => layout.closeNavOverlay()}
+        loading={loading}
+        busy={busy}
+        asrEnabled={asrEnabled}
+        reviewEnabled={reviewEnabled}
+        page={page}
+        tag={tag}
+        tags={tags}
+        tagCounts={tagCounts}
+        counts={{
+          notes: notesState.notes.filter((n) => !n.isDeleted && n.archivedAt === null).length,
+          inbox: counts.inbox,
+          mailInbox: materials.filter((m) => m.sourceType === "email" && m.inboxStatus === "inbox").length,
+          subscriptions: subscriptions.length,
+          library: counts.library,
+          favorites: counts.favorites,
+          archive: counts.archive,
         }}
-      >
-        <div className="ws-nav-scroll">
-          <RecordModes
-            loading={loading}
-            busy={busy}
-            asrEnabled={asrEnabled}
-            onInk={() => setNotePad("ink")}
-            onVoice={() => setNotePad("voice")}
-            onTranscribe={() => void transcribeAudio()}
-            onPickNotesFile={() => notesRef.current?.click()}
-            onFragment={() => { closeNavigation(); setFragmentCapture(true); }}
-            explain={(message) => setNotice(message)}
-          />
-
-          <nav className="ws-nav-group" aria-label="笔记">
-            <p className="ws-group-label">笔记</p>
-            {/* 徽标数要与列表一致：归档的笔记不显示在列表里，就不该算进这个数。 */}
-            <NavRow
-              icon="edit"
-              label="全部笔记"
-              current={page === "notes"}
-              count={notesState.notes.filter(n => !n.isDeleted && n.archivedAt === null).length}
-              onClick={() => navigate("notes")}
-            />
-            <NavRow icon="inbox" label="收件箱" current={page === "inbox"} count={counts.inbox} onClick={() => navigate("inbox")} />
-            <NavRow icon="card" label="碎片收件箱" current={page === "fragments"} onClick={() => navigate("fragments")} />
-            <NavRow
-              icon="mail"
-              label="邮箱"
-              current={page === "mail"}
-              count={materials.filter(m => m.sourceType === "email" && m.inboxStatus === "inbox").length}
-              onClick={() => navigate("mail")}
-            />
-            <NavRow
-              icon="inbox"
-              label="订阅源"
-              current={page === "subscriptions"}
-              count={subscriptions.length}
-              onClick={() => navigate("subscriptions")}
-            />
-            {/* 导入是动作不是目的地；样式区别于导航行。 */}
-            <NavRow
-              action
-              icon="upload"
-              label="导入文件"
-              disabled={loading || busy}
-              onClick={() => importRef.current?.click()}
-            />
-            {lastImportReport ? (
-              <details className="ws-nav-details nv-import-report">
-                <summary className="ws-nav-summary">上次导入报告<NavCount count={lastImportReport.ok.length + lastImportReport.skipped.length + lastImportReport.failed.length} /></summary>
-                {reportLines(lastImportReport).map((line, i) => (
-                  <p key={i} className={`nv-report-line nv-report-${line.kind}`}>{line.text}</p>
-                ))}
-                <p className="ws-hint">{new Date(lastImportReport.at).toLocaleString("zh-CN")}</p>
-              </details>
-            ) : null}
-          </nav>
-
-          <nav className="ws-nav-group" aria-label="知识库">
-            <p className="ws-group-label">知识库</p>
-            <NavRow icon="library" label="全部知识" current={page === "library"} count={counts.library} onClick={() => navigate("library")} />
-            {/* 收藏与归档是「库」的筛选，不是并列的一级目的地。 */}
-            <details className="ws-nav-details" open={page === "favorites" || page === "archive"}>
-              <summary className="ws-nav-summary">
-                筛选
-                <NavCount count={counts.favorites + counts.archive} />
-              </summary>
-              <NavRow icon="star" label="收藏" current={page === "favorites"} count={counts.favorites} onClick={() => navigate("favorites")} />
-              <NavRow icon="archive" label="已归档" current={page === "archive"} count={counts.archive} onClick={() => navigate("archive")} />
-            </details>
-            {tags.length ? (
-              <details className="ws-nav-details">
-                <summary className="ws-nav-summary">分类<NavCount count={tags.length} /></summary>
-                {tags.slice(0, 8).map((t) => (
-                  <NavRow
-                    key={t}
-                    icon="folder"
-                    iconSize={14}
-                    ellipsis
-                    label={t}
-                    current={tag === t}
-                    count={tagCounts.get(t) ?? 0}
-                    onClick={() => {
-                      // 走 navigate 而不是只改 page/tag：否则从「收藏」等集合点进来时
-                      // selectedId 留着上一屏的条目，右栏面包屑会显示成「收藏 / 计算机」。
-                      navigate("library");
-                      setTag(tag === t ? "" : t);
-                    }}
-                  />
-                ))}
-              </details>
-            ) : null}
-          </nav>
-
-        {/* 「应用」是产品主线（对知识做应用），不能被滚动藏起来：
-            侧栏空间不够时，多出来的那一行会正好把「知识测验」挤出可视区，
-            用户根本看不到这个功能。放在滚动区之外，来源/收件箱/知识库
-            那些流入管道仍然可以滚动。 */}
-<nav className="ws-nav-group" aria-label="应用">
-            {/* 「应用」段收进可折叠区：一级入口（各组里直接可见的行）要控制在六个
-                以内（见 17834ea 的四段收敛），我新增「统计」「知识测验」后一度到 9。
-                但**当前就在应用页时自动展开**——折叠着的「知识问答」会让用户
-                以为自己没在那一段。
-                summary 带 ws-group-label 类：它同时就是这一段的组标签。 */}
-            <details
-              className="ws-nav-details"
-              open={APP_PAGES.includes(page)}
-            >
-              <summary className="ws-nav-summary ws-group-label">应用</summary>
-              {/* 第一层只看到四组（学习 / 洞察 / 记忆 / 产出）；具体入口在组内。
-                  当前页所在组自动展开——否则用户会以为自己没在「应用」这一段。 */}
-              {APP_NAV_GROUPS.map((group) => {
-                const currentGroup = group.items.some((item) => item.page === page);
-                return (
-                  <details
-                    key={group.label}
-                    className="ws-nav-details ws-nav-subgroup"
-                    open={currentGroup}
-                  >
-                    <summary
-                      className={"ws-nav-summary ws-subgroup-summary" + (currentGroup ? " is-current" : "")}
-                    >
-                      {group.label}
-                    </summary>
-                    {group.items.map((item) => (
-                      <NavRow
-                        key={item.page}
-                        icon={item.icon}
-                        label={item.label}
-                        current={page === item.page}
-                        onClick={() => navigate(item.page)}
-                      />
-                    ))}
-                  </details>
-                );
-              })}
-            </details>
-            {/* 温故复习是**高频入口**（每天都要用），不跟着「应用」一起折叠——
-                折叠起来用户就找不到每天要点开的那个按钮了。 */}
-            {reviewEnabled ? (
-              <NavRow icon="layers" label="温故复习" current={page === "review"} onClick={() => navigate("review")} />
-            ) : null}
-          </nav>
-
-          
-          {/* 内容超过可视高度时，底部渐隐提示「还能往下滚」——
-              否则最后一行被硬切一半，看起来像布局坏了。 */}
-          <div className="ws-nav-fade" aria-hidden="true" />
-        </div>
-
-        <div className="ws-nav-bottom">
-          <NavRow icon="settings" label="设置" current={page === "settings"} onClick={() => navigate("settings")} />
-        </div>
-        <NavResizer
-          width={layout.widths.nav}
-          min={160}
-          max={360}
-          onStartResize={(e) => layout.startResize("nav", e)}
-          onResetWidth={() => layout.resetWidth("nav")}
-          onNudge={(delta) => layout.nudgeWidth("nav", delta)}
-        />      </aside>
+        lastImportReport={lastImportReport}
+        navWidth={layout.widths.nav}
+        onOpenInk={() => setNotePad("ink")}
+        onOpenVoice={() => setNotePad("voice")}
+        onTranscribe={() => void transcribeAudio()}
+        onPickNotesFile={() => notesRef.current?.click()}
+        onOpenFragment={() => { closeNavigation(); setFragmentCapture(true); }}
+        onPickImportFile={() => importRef.current?.click()}
+        onNotice={(message) => setNotice(message)}
+        onNavigate={(next) => navigate(next)}
+        onSelectTag={(t) => {
+          // 走 navigate 而不是只改 page/tag：否则从「收藏」等集合点进来时
+          // selectedId 留着上一屏的条目，右栏面包屑会显示成「收藏 / 计算机」。
+          navigate("library");
+          setTag(tag === t ? "" : t);
+        }}
+        onStartResize={(e) => layout.startResize("nav", e)}
+        onResetWidth={() => layout.resetWidth("nav")}
+        onNudgeWidth={(delta) => layout.nudgeWidth("nav", delta)}
+      />
 
       {layout.navMode === "overlay" ? (
         <button
