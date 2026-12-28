@@ -112,6 +112,7 @@ import {
 import { buildImportReport, type ImportReport } from "../../domain/importReport";
 import { MailboxView } from "./MailboxView";
 import { ArtifactsView } from "./ArtifactsView";
+import { AiPreviewDialog } from "./AiPreviewDialog";
 import { AppDialogHost } from "./AppDialog";
 import { aiTransformEntryAction, convertMaterialToCardAction, fetchEntryPageAction, saveEntryAction } from "./entryActions";
 import { saveVoiceNoteAction, transcribeAudioFileAction } from "./mediaCaptureActions";
@@ -2132,123 +2133,42 @@ export function Workspace() {
       ) : null}
 
       {preview.length > 0 ? (
-        <dialog
-          ref={previewRef}
-          className="ws-dialog"
-          style={{ maxWidth: 640 }}
-          aria-label="检查 AI 提炼结果"
-          onCancel={(e) => {
-            if (busy) e.preventDefault();
-            else setPreview([]);
+        <AiPreviewDialog
+          dialogRef={previewRef}
+          preview={preview}
+          selectedIds={previewSelectedIds}
+          busy={busy}
+          onToggleId={(id, checked) => {
+            setPreviewSelectedIds((prev) => {
+              const next = new Set(prev);
+              if (checked) next.add(id);
+              else next.delete(id);
+              return next;
+            });
           }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2>检查 AI 提炼卡片</h2>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>
-              已勾选 {previewSelectedIds.size} / {preview.length} 张
-            </span>
-          </div>
-          <p style={{ fontSize: 12, color: "var(--muted)", margin: "4px 0 12px" }}>
-            勾选需要保留的原子知识卡，确认后写入知识库；原始素材会完整保留。
-          </p>
-          <div style={{ maxHeight: "55vh", overflowY: "auto", display: "grid", gap: 10 }}>
-            {preview.map((c) => {
-              const isChecked = previewSelectedIds.has(c.id);
-              return (
-                <label
-                  key={c.id}
-                  style={{
-                    display: "flex",
-                    gap: 12,
-                    alignItems: "flex-start",
-                    padding: 12,
-                    border: `1px solid ${isChecked ? "var(--accent)" : "var(--line)"}`,
-                    borderRadius: 6,
-                    background: isChecked ? "var(--sunken)" : "var(--surface)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={(e) => {
-                      setPreviewSelectedIds((prev) => {
-                        const next = new Set(prev);
-                        if (e.target.checked) next.add(c.id);
-                        else next.delete(c.id);
-                        return next;
-                      });
-                    }}
-                    style={{ marginTop: 3 }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
-                      <span className="ws-tag-chip" style={{ fontSize: "var(--text-meta)", padding: "1px 6px" }}>
-                        {c.category}
-                      </span>
-                      <strong style={{ fontSize: 14 }}>{c.headline}</strong>
-                    </div>
-                    <p style={{ fontSize: "var(--text-meta)", color: "var(--muted)", margin: "0 0 4px" }}>
-                      {c.summary}
-                    </p>
-                    <p style={{ fontSize: "var(--text-meta)", margin: 0, opacity: 0.85, whiteSpace: "pre-wrap" }}>
-                      {c.details}
-                    </p>
-                    {c.tags && c.tags.length > 0 ? (
-                      <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                        {c.tags.map((t) => (
-                          <span key={t} style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                            #{t}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-          <div className="ws-actions" style={{ marginTop: 14, display: "flex", justifyContent: "space-between" }}>
-            <button
-              type="button"
-              className="ws-bordered"
-              onClick={() => {
-                if (previewSelectedIds.size === preview.length) setPreviewSelectedIds(new Set());
-                else setPreviewSelectedIds(new Set(preview.map((c) => c.id)));
-              }}
-            >
-              {previewSelectedIds.size === preview.length ? "取消全选" : "全选"}
-            </button>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button disabled={busy} onClick={() => setPreview([])}>
-                取消
-              </button>
-              <button
-                className="ws-primary"
-                disabled={busy || previewSelectedIds.size === 0}
-                onClick={() => {
-                  void act(async () => {
-                    const toSave = preview.filter((c) => previewSelectedIds.has(c.id));
-                    for (const c of toSave) await updateCard(c);
-                    if (previewSource) {
-                      await updateMaterial({
-                        ...previewSource,
-                        inboxStatus: "processed",
-                        updatedAt: Date.now(),
-                      });
-                    }
-                    setPreview([]);
-                    navigate("library");
-                    setSource("card");
-                    setNotice(`已存入 ${toSave.length} 张原子知识卡`);
-                  }).catch((e) => setError(userError(e)));
-                }}
-              >
-                确认保存 ({previewSelectedIds.size} 张)
-              </button>
-            </div>
-          </div>
-        </dialog>
+          onToggleAll={() => {
+            if (previewSelectedIds.size === preview.length) setPreviewSelectedIds(new Set());
+            else setPreviewSelectedIds(new Set(preview.map((c) => c.id)));
+          }}
+          onCancel={() => setPreview([])}
+          onConfirmSave={() => {
+            void act(async () => {
+              const toSave = preview.filter((c) => previewSelectedIds.has(c.id));
+              for (const c of toSave) await updateCard(c);
+              if (previewSource) {
+                await updateMaterial({
+                  ...previewSource,
+                  inboxStatus: "processed",
+                  updatedAt: Date.now(),
+                });
+              }
+              setPreview([]);
+              navigate("library");
+              setSource("card");
+              setNotice(`已存入 ${toSave.length} 张原子知识卡`);
+            }).catch((e) => setError(userError(e)));
+          }}
+        />
       ) : null}
       <AppDialogHost />
     </div>
