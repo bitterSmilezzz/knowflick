@@ -4,6 +4,7 @@ import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 import { generateMcpConfigSnippet } from "../../domain/mcpServer";
 import { auditClientLabel, auditOperationLabel, auditOutcomeLabel } from "./mcpAuditMessage";
+import { confirmDialog } from "./AppDialog";
 
 /** 封存项目不能继续使用；保留撤销入口以清理该连接。 */
 export function grantStatus(grant: McpGrant, projects: Project[]): string {
@@ -57,7 +58,12 @@ export function McpGrantPanel({ dir, enabled }: { dir: string; enabled: boolean 
     finally { setBusy(false); }
   }
   async function revoke(grant: McpGrant) {
-    if (!window.confirm(`撤销「${grant.clientLabel}」的访问？已复制到外部的内容无法收回。`)) return;
+    if (!(await confirmDialog({
+      title: "撤销访问授权？",
+      message: `撤销「${grant.clientLabel}」的访问？已复制到外部的内容无法收回。`,
+      confirmLabel: "撤销授权",
+      destructive: true,
+    }))) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const found = await mcpGrantRevoke(grant.id, dir);

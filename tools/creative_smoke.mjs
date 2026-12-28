@@ -93,19 +93,25 @@ await check(
   "切换模板保留正文"
 );
 await b("eval", `(()=>{
-  const original=window.confirm; window.confirm=()=>false;
   [...document.querySelectorAll('button')].find(x=>x.textContent.includes('按证据生成大纲')).click();
-  window.confirm=original;
 })()`);
+await new Promise((r) => setTimeout(r, 250));
+await check(
+  "!!document.querySelector('dialog[data-dialog=\"confirm\"]') && document.querySelector('dialog[data-dialog=\"confirm\"]').textContent.includes('替换')",
+  "替换正文前弹出应用内确认框"
+);
+await b("eval", `document.querySelector('dialog[data-dialog="confirm"] [data-dialog-action="cancel"]')?.click()`);
+await new Promise((r) => setTimeout(r, 200));
 await check(
   "document.querySelector('textarea[aria-label=\"草稿正文\"]').value.includes('我自己的论点')",
   "取消替换保留正文"
 );
 await b("eval", `(()=>{
-  const original=window.confirm; window.confirm=()=>true;
   [...document.querySelectorAll('button')].find(x=>x.textContent.includes('按证据生成大纲')).click();
-  window.confirm=original;
 })()`);
+await new Promise((r) => setTimeout(r, 250));
+await b("eval", `document.querySelector('dialog[data-dialog="confirm"] [data-dialog-action="confirm"]')?.click()`);
+await new Promise((r) => setTimeout(r, 250));
 await check(
   "(()=>{const text=document.querySelector('textarea[aria-label=\"草稿正文\"]').value; return text.includes('## 研究问题') && text.includes('创作证据笔记')})()",
   "确认替换后按模板和证据生成大纲"

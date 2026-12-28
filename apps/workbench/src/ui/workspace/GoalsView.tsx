@@ -12,6 +12,7 @@ import {
   type Goal,
   type Project,
 } from "../../shell/store";
+import { confirmDialog } from "./AppDialog";
 
 /** 目标视图（R4/D04）：用户明确设定的目标、完成条件与证据关联。
  *
@@ -201,7 +202,17 @@ export function GoalsView({ dir, materials, notes, onGoalsChange }: {
                 <button
                   type="button"
                   className="ws-bordered gl-abandon"
-                  onClick={() => { if (window.confirm(`放弃目标「${g.title}」？放弃会记录你写的一句话回顾。`)) void abandon(g.id); }}
+                  onClick={() => {
+                    void (async () => {
+                      if (!(await confirmDialog({
+                        title: "放弃目标？",
+                        message: `放弃目标「${g.title}」？放弃会记录你写的一句话回顾。`,
+                        confirmLabel: "放弃目标",
+                        destructive: true,
+                      }))) return;
+                      await abandon(g.id);
+                    })();
+                  }}
                 >
                   放弃
                 </button>

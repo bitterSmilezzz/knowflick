@@ -1410,6 +1410,64 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   justify-content: flex-end;
 }
 
+.ws-app-dialog {
+  width: min(460px, calc(100vw - 40px));
+}
+
+.ws-app-dialog-form {
+  display: grid;
+  gap: 14px;
+}
+
+.ws-app-dialog-body {
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-body);
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.ws-app-dialog-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ws-app-dialog-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.ws-app-dialog-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ws-app-dialog-danger {
+  padding: 7px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ws-app-dialog-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 20%, var(--surface));
+}
+
+.ws-app-dialog-danger:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+
 /* ---------- feedback ---------- */
 
 /* [hidden] 的默认 display:none 会被下面 .ws-feedback 的 display:flex 覆盖——

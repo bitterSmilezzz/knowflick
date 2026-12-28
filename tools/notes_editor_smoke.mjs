@@ -318,9 +318,9 @@ try {
   await b("eval", "(()=>{const sel=document.querySelector('[aria-label=\"排序方式\"]');sel.value='recent';sel.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
 
   // 9. 拖放备份包走恢复（不是导入）：坏包在写入前直接拒绝且不弹无效确认
-  await b("eval", "(()=>{window.__confirms=0;window.__confirmMsg='';window.confirm=(m)=>{window.__confirms++;window.__confirmMsg=m;return true};return true})()");
   await b("eval", "(()=>{const dt=new DataTransfer();dt.items.add(new File(['这不是一个合法备份包'],'恢复探针.kfbackup',{type:'application/zip'}));const drop=new DragEvent('drop',{bubbles:true,cancelable:true});Object.defineProperty(drop,'dataTransfer',{value:dt});document.querySelector('.ws').dispatchEvent(drop);return true})()");
-  await check("window.__confirms === 0", "坏包在解析阶段即被拒绝，不弹无效恢复确认");
+  await new Promise((res) => setTimeout(res, 400));
+  await check("!document.querySelector('dialog[data-dialog=\"confirm\"]')", "坏包在解析阶段即被拒绝，不弹无效恢复确认");
   await check(
     // T05（KF-007）：坏包在**写入之前**就被校验拦下，回执如实说明「尚未写入任何内容」——
     // 不再笼统写「本地内容未受影响」（那一说法在写入中途失败时是假的）。
@@ -330,10 +330,13 @@ try {
   await check("JSON.parse(localStorage.getItem('knowflick.notes.v1')).notes.length >= 1", "失败的恢复不破坏现有笔记");
 
   // 合法备份包：先解析出真实预览（含格式版本与条数），确认框取消时不写入任何内容
-  await b("eval", "(()=>{window.__confirms=0;window.__confirmMsg='';window.confirm=(m)=>{window.__confirms++;window.__confirmMsg=m;return false};return true})()");
   await b("eval", "(async()=>{const {kfBackupBytes}=await import('/src/domain/systemBackup.ts');const {parseSettings}=await import('/src/domain/settings.ts');const bytes=kfBackupBytes([],[],parseSettings(null));const dt=new DataTransfer();dt.items.add(new File([bytes],'合法预览.kfbackup',{type:'application/zip'}));const drop=new DragEvent('drop',{bubbles:true,cancelable:true});Object.defineProperty(drop,'dataTransfer',{value:dt});document.querySelector('.ws').dispatchEvent(drop);return true})()");
-  await check("window.__confirms === 1", "合法备份包恢复前确实弹了一次预览确认");
-  await check("typeof window.__confirmMsg === 'string' && window.__confirmMsg.includes('不可撤销') && window.__confirmMsg.includes('笔记') && window.__confirmMsg.includes('卡片')", "确认文案含不可撤销提示与恢复预览条数");
+  await new Promise((res) => setTimeout(res, 500));
+  await check("!!document.querySelector('dialog[data-dialog=\"confirm\"]')", "合法备份包恢复前确实弹出了应用内预览确认");
+  await check("(()=>{const t=document.querySelector('dialog[data-dialog=\"confirm\"]')?.textContent||'';return t.includes('不可撤销') && t.includes('笔记') && t.includes('卡片')})()", "确认文案含不可撤销提示与恢复预览条数");
+  await b("eval", "document.querySelector('dialog[data-dialog=\"confirm\"] [data-dialog-action=\"cancel\"]')?.click()");
+  await new Promise((res) => setTimeout(res, 200));
+  await check("!document.querySelector('dialog[data-dialog=\"confirm\"]')", "取消预览后关闭确认对话框");
 
   // 10. 附件引用进正文：选择器只列有附件的素材（无则整行不出现——此处库为空），语法落进正文可搜
   await b("eval", "(()=>{const ta=document.querySelector('.nv-body');const p=window.HTMLTextAreaElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(ta,ta.value+'\\n\\n![附件](media/image/noted-attach.png)');ta.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
@@ -514,8 +517,6 @@ try {
   await check(`${JSON.stringify(bundle)}.split('## ').length >= 3`, "合集里至少两篇笔记各一个二级标题");
 
   // 19. 跨笔记批量替换（B01）：先给两篇都放一个独特词，再在全库把它替换掉。
-  // 浏览器里 window.confirm 会阻塞，先换成恒真，确认后再验结果。
-  await b("eval", "(()=>{window.__kfConfirms=[];window.confirm=(m)=>{window.__kfConfirms.push(m);return true};return true})()");
   await setNative('[aria-label="搜索笔记"]', "");
   await new Promise((res) => setTimeout(res, 300));
   // 当前这篇写入独特词

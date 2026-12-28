@@ -18,6 +18,7 @@
  */
 import type { RefObject } from "react";
 import { Icon } from "./Icon";
+import { confirmDialog } from "./AppDialog";
 
 export interface ListHeaderProps {
   /** 标题：标签优先，否则当前集合名。 */
@@ -90,10 +91,16 @@ export function ListHeader({
                       <button
                         type="button"
                         // 清空最近搜索不可撤销（实现直接 persist([])），先确认一次。
-                        // 这里只是搜索历史、不是用户内容，所以用轻确认，不引入额外状态。
                         onClick={() => {
-                          if (!window.confirm("清空最近搜索记录？清空后无法恢复。")) return;
-                          onClearSearchHistory();
+                          void (async () => {
+                            if (!(await confirmDialog({
+                              title: "清空最近搜索？",
+                              message: "清空最近搜索记录？清空后无法恢复。",
+                              confirmLabel: "清空",
+                              destructive: true,
+                            }))) return;
+                            onClearSearchHistory();
+                          })();
                         }}
                       >清空</button>
                     </div>

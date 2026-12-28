@@ -4,6 +4,7 @@ import { ActionMenu } from "./ActionMenu";
 import type { Artifact } from "../../shell/store";
 import { deleteArtifact, readArtifacts } from "./repository";
 import { userError } from "./userError";
+import { confirmDialog } from "./AppDialog";
 
 /**
  * 产物库：认知简报等「生成物」的存放处。
@@ -47,7 +48,12 @@ export function ArtifactsView({ dir, cards, notes = [], onOpenCard, onOpenNote, 
 
   const remove = async (artifact: Artifact) => {
     // 产物是可再生的（简报随时能重新分析），但删除不可撤销，所以要确认。
-    if (!window.confirm(`删除产物「${artifact.title}」？`)) return;
+    if (!(await confirmDialog({
+      title: "删除产物？",
+      message: `删除产物「${artifact.title}」？此操作不可撤销。`,
+      confirmLabel: "删除",
+      destructive: true,
+    }))) return;
     try {
       await deleteArtifact(artifact.id, dir);
       setArtifacts((current) => current.filter((item) => item.id !== artifact.id));

@@ -4,6 +4,7 @@ import type { Artifact, Project } from "../../shell/store";
 import { storeArtifact } from "./repository";
 import { Icon } from "./Icon";
 import { ActionMenu } from "./ActionMenu";
+import { confirmDialog } from "./AppDialog";
 import type { KnowledgeCard } from "../../domain/card";
 import type { Note } from "../../domain/note";
 
@@ -215,10 +216,24 @@ export function CreativeView({
       setError("先选至少一条证据——大纲是从证据长出来的，不是凭空生成。");
       return;
     }
-    if (body.trim() && !window.confirm("生成大纲会替换当前草稿正文。确定替换吗？")) return;
-    setError("");
-    setBody(buildOutlineFromEvidence(inScopePickedEvidence, template));
-    setSavedHint("已按证据生成大纲，可以直接改。");
+    const applyOutline = () => {
+      setError("");
+      setBody(buildOutlineFromEvidence(inScopePickedEvidence, template));
+      setSavedHint("已按证据生成大纲，可以直接改。");
+    };
+    if (body.trim()) {
+      void (async () => {
+        if (!(await confirmDialog({
+          title: "替换当前草稿正文？",
+          message: "生成大纲会替换当前草稿正文。确定替换吗？",
+          confirmLabel: "替换",
+          destructive: true,
+        }))) return;
+        applyOutline();
+      })();
+      return;
+    }
+    applyOutline();
   };
 
   const doExport = () => {
@@ -282,22 +297,43 @@ export function CreativeView({
 
   const switchScope = (nextProjectId: string) => {
     if (nextProjectId === selectedProjectId) return;
-    if ((title.trim() || body.trim() || evidence.length > 0) && !window.confirm("切换创作范围会清空当前草稿和已选证据，避免把旧范围内容带入新范围。继续吗？")) return;
-    setSelectedProjectId(nextProjectId);
-    setEvidence([]);
-    setTitle("");
-    setBody("");
-    setError("");
-    setSavedHint(nextProjectId ? "已切换项目范围，候选仅包含该项目的成员笔记与来源卡片。" : "已切换为全部知识范围。");
+    const applySwitch = () => {
+      setSelectedProjectId(nextProjectId);
+      setEvidence([]);
+      setTitle("");
+      setBody("");
+      setError("");
+      setSavedHint(nextProjectId ? "已切换项目范围，候选仅包含该项目的成员笔记与来源卡片。" : "已切换为全部知识范围。");
+    };
+    if (title.trim() || body.trim() || evidence.length > 0) {
+      void (async () => {
+        if (!(await confirmDialog({
+          title: "切换创作范围？",
+          message: "切换创作范围会清空当前草稿和已选证据，避免把旧范围内容带入新范围。继续吗？",
+          confirmLabel: "切换并清空",
+          destructive: true,
+        }))) return;
+        applySwitch();
+      })();
+      return;
+    }
+    applySwitch();
   };
 
   const clearDraft = () => {
-    if (!window.confirm("清空当前草稿标题、正文和已选证据？")) return;
-    setEvidence([]);
-    setTitle("");
-    setBody("");
-    setError("");
-    setSavedHint("已清空草稿与已选证据。");
+    void (async () => {
+      if (!(await confirmDialog({
+        title: "清空草稿？",
+        message: "清空当前草稿标题、正文和已选证据？",
+        confirmLabel: "清空",
+        destructive: true,
+      }))) return;
+      setEvidence([]);
+      setTitle("");
+      setBody("");
+      setError("");
+      setSavedHint("已清空草稿与已选证据。");
+    })();
   };
 
   return (
