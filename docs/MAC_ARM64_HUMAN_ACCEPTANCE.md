@@ -44,9 +44,9 @@ open dist/workbench/KnowFlick.app          # 首次打开会要求确认
 **它刻意不弹的情况**（都不算缺陷）：频率为「关」、已暂停、处于安静时段、
 同一周期内已经弹过一次、**页面可见**。
 
-> **2026-12-12 更正两处**：
+> **2026-12-12 更正两处（2026-12-28 更新代码位置）**：
 > ① 原文写「窗口在前台」，实现里判的是 **`document.visibilityState === "visible"`**
->    （`Workspace.tsx` 每 60 秒轮询一次，可见时不发）。两者在 Wails 里**不完全等价**：
+>    （现位于 `useReviewNotifications.ts`，每 60 秒轮询一次，可见时不发）。两者在 Wails 里**不完全等价**：
 >    窗口被别的应用遮挡时页面通常仍算可见，所以「点别的应用」未必能触发；
 >    验收时若等不到横幅，**先试着最小化**窗口而不是继续点别的应用。
 > ② 原文说这四条「在 `shouldSendSystemReviewNotification` 里有单测钉着」——
@@ -55,7 +55,7 @@ open dist/workbench/KnowFlick.app          # 首次打开会要求确认
 >
 > **同轮已补上这个未覆盖面**：新增 `shouldDeliverSystemReviewNotification`
 > （`src/domain/reviewReminder.ts`）把「在桌面壳里 / 页面不可见 / 有可处理提醒 / 配置与周期允许」
-> 串成一处判定，`Workspace.tsx` 的两处调用点都改走它；`reviewReminderDelivery.test.ts`
+> 串成一处判定，`useReviewNotifications.ts` 的两处调用点都改走它；`reviewReminderDelivery.test.ts`
 > 按单条否决 + 全满足 + 安静时段 + 周期闩锁共 10 条钉住，并有一条静态契约盯着
 > 轮询 effect 里不许再内联环境判定。三处变异（删壳判、删可见性判、删空提醒判）各自报红。
 
@@ -88,9 +88,9 @@ bundle id 或通知权限登记，**不是横幅样式**。安装版的 bundle i
 > `Workspace.tsx` 按扩展名分流到 `restoreFromBackup`，该函数直接解密、校验、落库，
 > **没有二次确认对话框**，所以拖入就会立刻开始恢复。
 >
-> ② **同日已补上确认**：`restoreFromBackup` 入口现在先弹一次 `window.confirm`（带文件名），
+> ② **同日已补上确认（2026-12-28 已迁至应用内 `<dialog>` 弹窗 `AppDialog.tsx`）**：`backupRestoreRunner.ts` 的 `restoreFromBackup` 入口现在先弹一次 `confirmDialog`（带文件名），
 > 文案写明「合并恢复、同标识保留本地内容并报告冲突、备份里带设置会替换当前设置、不可撤销」。
-> 所以现在的行为是**先确认、再恢复**；不确认则什么都不写。设置页「从备份包恢复…」
+> 所以现在的行为是**先确认、再恢复**；不确认则什么都不写。设置页「从备份包恢复…」（`SettingsDataSection.tsx`）
 > 按钮也各有一道（先问要不要开始，选完文件再按文件名问一次）。
 >
 > 它始终不是「清库重写」：**按 id 合并且报告冲突**（`FEATURE_COMPLETION_TRACKER` 记为
