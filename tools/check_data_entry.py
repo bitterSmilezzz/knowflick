@@ -40,7 +40,8 @@ REPOSITORY_ONLY = {
 
 # 允许直接调用的界面文件（每处写明依据）。
 ALLOWED = {
-    "ui/workspace/repository.ts": "领域层本身，当然要直接调底层命令",
+    "ui/workspace/repository/workspace.ts": "领域仓储层（工作台/卡片/素材/产物）",
+    "ui/workspace/repository/notes.ts": "领域仓储层（笔记/知识库/成员关系）",
     "ui/workspace/Workspace.tsx": "壳层聚合入口；后续步骤会逐步收敛（见 C3 计划）",
 }
 # 仍从 shell/store 取 inShell 的文件：**应当为空**。加一条等于承认有人又把平台判定
@@ -97,7 +98,11 @@ STORE_IMPORT_ALLOWED: dict[str, str] = {
     "ui/workspace/backupRestore.ts": "待迁（C3 后续批次）",
     "ui/workspace/batchArchive.ts": "待迁（C3 后续批次）",
     "ui/workspace/model.ts": "待迁（C3 后续批次）",
-    "ui/workspace/repository.ts": "待迁（C3 后续批次）",
+    "ui/workspace/repository/workspace.ts": "领域仓储层（工作台/卡片/素材/产物）",
+    "ui/workspace/repository/notes.ts": "领域仓储层（笔记/知识库/成员关系）",
+    "ui/workspace/repository/feeds.ts": "领域仓储层（信息流）",
+    "ui/workspace/repository/learning.ts": "领域仓储层（备考/题库/模考）",
+    "ui/workspace/repository/media.ts": "领域仓储层（会议/媒体/录音/碎片）",
     "ui/workspace/useAttachmentMatch.ts": "待迁（C3 后续批次）",
     "ui/workspace/useSearchHistory.ts": "待迁（C3 后续批次）",
 }
