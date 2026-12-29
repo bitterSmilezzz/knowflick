@@ -31,7 +31,8 @@
 /* ---------- 画像治理视图（R4/D05） ---------- */
 .pg-root { display: flex; flex-direction: column; gap: 12px; padding: 16px 22px; overflow-y: auto; height: 100%; }
 .pg-head h1 { font-size: 18px; margin: 0 0 4px; }
-.pg-learning { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 12px; }
+.pg-learning { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 14px 16px; }
+.pg-learning > .ws-primary { align-self: flex-start; }
 .pg-learning-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .pg-learning-head h2, .pg-drafts h3 { font-size: var(--text-body); margin: 0 0 4px; }
 .pg-learning-head p { margin: 0; }
@@ -177,14 +178,14 @@
 }
 .ws-creative-draft-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ws-creative-title {
-  flex: 1; min-width: 160px; height: var(--control-h); padding: 0 8px;
+  flex: 1; min-width: 160px; height: var(--control-h); padding: 0 10px;
   border: 1px solid var(--line); border-radius: var(--radius-control);
   background: var(--surface); color: inherit; font: inherit; font-size: var(--text-body);
 }
 .ws-creative-body-editor {
-  flex: 1; min-height: 320px; resize: vertical; padding: 10px;
+  flex: 1; min-height: 320px; resize: vertical; padding: 12px 14px;
   border: 1px solid var(--line); border-radius: var(--radius-control);
-  background: var(--surface); color: inherit; font-family: inherit; font-size: var(--text-body); line-height: 1.6;
+  background: var(--surface); color: inherit; font-family: inherit; font-size: var(--text-body); line-height: 1.65;
 }
 .ws-creative-hint { font-size: var(--text-meta); color: var(--muted); margin: 0; }
 

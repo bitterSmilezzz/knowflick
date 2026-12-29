@@ -103,7 +103,7 @@ export function SubscriptionsView({ subscriptions, busy, available, onAdd, onTog
   return (
     <>
       <div className="ws-reader-scroll">
-        <div className="ws-reader-inner" data-page="subscriptions" style={{ maxWidth: 720 }}>
+        <div className="ws-reader-inner" data-page="subscriptions" style={{ maxWidth: 780 }}>
           <header className="ws-settings-header">
             <div>
               <h1>订阅源</h1>
@@ -178,7 +178,7 @@ export function SubscriptionsView({ subscriptions, busy, available, onAdd, onTog
                   onChange={(e) => setTarget(e.target.value)}
                 />
               </label>
-              <label className="ws-field">
+              <label className="ws-field" style={{ maxWidth: 200 }}>
                 轮询间隔（分钟）
                 <input
                   value={interval}

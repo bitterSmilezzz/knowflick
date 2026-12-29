@@ -139,7 +139,7 @@
 .mail-digest-source > button { flex-shrink: 0; }
 .mail-empty { display: flex; align-items: center; flex-direction: column; justify-content: center; min-height: 180px; padding: 24px 16px; text-align: center; gap: 10px; color: var(--muted); }
 .mail-empty h3 { color: var(--ink); }
-.mail-empty p { font-size: var(--text-meta); line-height: 1.6; max-width: 320px; }
+.mail-empty p { font-size: var(--text-meta); line-height: 1.6; max-width: 420px; }
 @container (max-width: 620px) {
   .mail-selection > .mail-actions { margin-left: 0; }
   .mail-account > .mail-actions { gap: 4px; }
