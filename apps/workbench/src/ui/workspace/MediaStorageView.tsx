@@ -53,16 +53,19 @@ export function MediaStoragePanel(props: MediaStoragePanelProps) {
             <p className="ws-hint">清理只删除未引用的派生件（如缩略图），不会动原件。</p>
           </div>
         </div>
-        <div className="ws-fields-2">
-          <label className="ws-field-label">
-            <span>配额上限（字节，0 表示不限额）</span>
-            <input aria-label="配额上限" inputMode="numeric" value={props.limit} onChange={(e) => props.onLimitChange(e.target.value)} />
-          </label>
-          <div className="ws-step-actions ws-step-side">
-            <button type="button" className="ws-primary" onClick={props.onRefresh} disabled={busy}>刷新用量</button>
-            <button type="button" className="ws-bordered" onClick={props.onCleanup} disabled={busy}>清理未引用派生媒体</button>
-          </div>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-primary" onClick={props.onRefresh} disabled={busy}>刷新用量</button>
+          <button type="button" className="ws-bordered" onClick={props.onCleanup} disabled={busy}>清理未引用派生媒体</button>
         </div>
+        <details className="ws-adv">
+          <summary>高级：设置配额上限（字节，0 表示不限额）</summary>
+          <div className="ws-fields-2">
+            <label className="ws-field-label">
+              <span>配额上限（字节）</span>
+              <input aria-label="配额上限" inputMode="numeric" value={props.limit} onChange={(e) => props.onLimitChange(e.target.value)} />
+            </label>
+          </div>
+        </details>
         {usage ? (
           <>
             <p className="ws-hint">已用 {formatBytes(usage.usedBytes)} · 原件 {formatBytes(usage.originalBytes)} · 派生 {formatBytes(usage.derivedBytes)} · 配额占用 {mediaUsagePercent(usage)}%{usage.exceeded ? "（已超出配额）" : ""}</p>
@@ -83,22 +86,25 @@ export function MediaStoragePanel(props: MediaStoragePanelProps) {
           <span className="ws-step-no" aria-hidden="true">2</span>
           <div>
             <h3>生成图片缩略图</h3>
-            <p className="ws-hint">按原图 SHA-256 生成派生缩略图，默认最长边 320px。</p>
+            <p className="ws-hint">通常自动按需生成；如需为指定原图手动补生成，再展开填写。</p>
           </div>
         </div>
-        <div className="ws-fields-2">
-          <label className="ws-field-label">
-            <span>原图 SHA-256</span>
-            <input aria-label="原图 SHA-256" placeholder="原图 blob 的 SHA-256" value={props.sha} onChange={(e) => props.onShaChange(e.target.value)} />
-          </label>
-          <label className="ws-field-label">
-            <span>缩略图最长边</span>
-            <input aria-label="缩略图边长" inputMode="numeric" placeholder="最长边（默认 320）" value={props.maxSide} onChange={(e) => props.onMaxSideChange(e.target.value)} />
-          </label>
-        </div>
-        <div className="ws-step-actions">
-          <button type="button" className="ws-primary" onClick={props.onGenerateThumbnail} disabled={busy}>生成缩略图</button>
-        </div>
+        <details className="ws-adv">
+          <summary>高级：按原图 SHA-256 手动生成缩略图</summary>
+          <div className="ws-fields-2">
+            <label className="ws-field-label">
+              <span>原图 SHA-256</span>
+              <input aria-label="原图 SHA-256" placeholder="原图 blob 的 SHA-256" value={props.sha} onChange={(e) => props.onShaChange(e.target.value)} />
+            </label>
+            <label className="ws-field-label">
+              <span>缩略图最长边</span>
+              <input aria-label="缩略图边长" inputMode="numeric" placeholder="最长边（默认 320）" value={props.maxSide} onChange={(e) => props.onMaxSideChange(e.target.value)} />
+            </label>
+          </div>
+          <div className="ws-step-actions" style={{ marginTop: 10 }}>
+            <button type="button" className="ws-primary" onClick={props.onGenerateThumbnail} disabled={busy}>生成缩略图</button>
+          </div>
+        </details>
       </section>
 
       <section className="ws-panel ws-step" aria-label="音频转码">
@@ -106,21 +112,21 @@ export function MediaStoragePanel(props: MediaStoragePanelProps) {
           <span className="ws-step-no" aria-hidden="true">3</span>
           <div>
             <h3>音频转码任务</h3>
-            <p className="ws-hint">填入库内相对路径入队后台转码，编码参数可按需展开调整。</p>
+            <p className="ws-hint">长录音通常自动处理；如需手动指定库内路径转码，再展开填写。</p>
           </div>
         </div>
-        <div className="ws-fields-2">
-          <label className="ws-field-label">
-            <span>待转码音频路径</span>
-            <input aria-label="待转码音频路径" placeholder="如 media/audio/in.m4a" value={props.transcodeInput} onChange={(e) => props.onTranscodeInputChange(e.target.value)} />
-          </label>
-          <label className="ws-field-label">
-            <span>转码输出路径</span>
-            <input aria-label="转码输出路径" placeholder="如 media/audio/out.ogg" value={props.transcodeOutput} onChange={(e) => props.onTranscodeOutputChange(e.target.value)} />
-          </label>
-        </div>
         <details className="ws-adv">
-          <summary>高级：编码参数（码率 / 采样率 / 声道数）</summary>
+          <summary>高级：手动指定路径与编码参数（码率 / 采样率 / 声道数）</summary>
+          <div className="ws-fields-2">
+            <label className="ws-field-label">
+              <span>待转码音频路径</span>
+              <input aria-label="待转码音频路径" placeholder="如 media/audio/in.m4a" value={props.transcodeInput} onChange={(e) => props.onTranscodeInputChange(e.target.value)} />
+            </label>
+            <label className="ws-field-label">
+              <span>转码输出路径</span>
+              <input aria-label="转码输出路径" placeholder="如 media/audio/out.ogg" value={props.transcodeOutput} onChange={(e) => props.onTranscodeOutputChange(e.target.value)} />
+            </label>
+          </div>
           <div className="ws-fields-2">
             <label className="ws-field-label">
               <span>码率（kbps）</span>
@@ -135,10 +141,10 @@ export function MediaStoragePanel(props: MediaStoragePanelProps) {
               <input aria-label="转码声道数" inputMode="numeric" placeholder="声道数" value={props.transcodeChannels} onChange={(e) => props.onTranscodeChannelsChange(e.target.value)} />
             </label>
           </div>
+          <div className="ws-step-actions" style={{ marginTop: 10 }}>
+            <button type="button" className="ws-primary" onClick={props.onEnqueueTranscode} disabled={busy}>加入转码任务</button>
+          </div>
         </details>
-        <div className="ws-step-actions">
-          <button type="button" className="ws-primary" onClick={props.onEnqueueTranscode} disabled={busy}>加入转码任务</button>
-        </div>
       </section>
     </div>
   );
