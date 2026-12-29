@@ -25,7 +25,7 @@
 }
 .nv-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .nv-list-head h1 { font-size: 16px; margin: 0; }
-.nv-list select { height: 28px; padding: 0 6px; font-size: var(--text-meta); max-width: 100%; }
+.nv-list select { height: 28px; padding: 0 26px 0 8px; font-size: var(--text-meta); max-width: 100%; }
 .nv-trash-toggle {
   align-self: flex-start;
   background: none;
@@ -90,7 +90,7 @@
 }
 .ws button.nv-format:hover {
   background: var(--hover);
-  border-color: var(--control);
+  border-color: var(--border-control-hover);
   color: var(--accent-text);
 }
 .ws button.nv-format:active { transform: scale(0.97); }
@@ -110,7 +110,7 @@
   height: 28px;
   font-size: var(--text-meta);
   padding: 0 8px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
@@ -323,9 +323,10 @@
   text-align: left;
   background: none;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  padding: 9px 11px;
   cursor: pointer;
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease);
 }
 /* 列表行不是控件：退出 `.ws button` 的固定高度（否则整行被压成 30px，
    标题与摘要跟着塌掉——笔记列表里只剩一条日期细缝）。与 `.ws button.ws-entry`
@@ -338,7 +339,11 @@
   align-items: stretch;
   justify-content: flex-start;
 }
-.nv-entry[aria-selected="true"] { border-color: var(--line); background: var(--sunken); }
+.nv-entry[aria-selected="true"] {
+  border-color: var(--border-subtle);
+  background: var(--selected);
+  box-shadow: var(--shadow-control);
+}
 /* 标题/摘要不能被压扁：overflow:hidden 让它们成为滚动容器，
    flex 列布局里自动最小尺寸归零 → 整行塌成 0 高（列表里标题全消失）。
    flex-shrink:0 保留省略号行为，同时保证行按内容高度排布。 */
@@ -473,7 +478,7 @@
   outline: none;
   transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
 }
-.ws textarea.nv-body:hover { border-color: var(--control); }
+.ws textarea.nv-body:hover { border-color: var(--border-control-hover); }
 .ws textarea.nv-body:focus-visible {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);

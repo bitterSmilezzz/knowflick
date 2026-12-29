@@ -19,6 +19,28 @@
   font-size: var(--text-sm);
 }
 
+.ws-settings-feedback {
+  margin-bottom: 14px;
+  padding: 9px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--ink);
+  animation: ws-step-enter var(--duration) var(--ease);
+}
+
+.ws-settings-feedback[data-status="success"] {
+  border-color: color-mix(in srgb, var(--success) 32%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+  color: var(--success);
+}
+
+.ws-settings-feedback[data-status="error"] {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+}
+
 .ws-settings-nav {
   display: flex;
   flex-direction: column;
@@ -38,9 +60,10 @@
   width: 100%;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
+  box-shadow: var(--shadow-inset);
   color: var(--ink);
   font-size: var(--text-sm);
   transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
@@ -59,9 +82,10 @@
 .ws-settings-nav button {
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   background: var(--surface);
+  box-shadow: var(--shadow-control);
   color: var(--muted);
   font-size: var(--text-meta);
   font-weight: 500;
@@ -72,7 +96,7 @@
 
 .ws-settings-nav button:hover {
   background: var(--hover);
-  border-color: var(--control);
+  border-color: var(--border-control-hover);
   color: var(--ink);
 }
 

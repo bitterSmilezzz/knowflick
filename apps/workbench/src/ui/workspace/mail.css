@@ -23,11 +23,14 @@
 .mail-view input, .mail-view select { min-width: 0; max-width: 100%; }
 .mail-view input:not([type="checkbox"]), .mail-view select {
   height: var(--control-h-lg);
-  padding: 4px 8px;
-  border: 1px solid var(--control);
+  padding: 0 10px;
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
+}
+.mail-view select {
+  padding-right: 28px;
 }
 .mail-view input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
 /* 与 workspace.css 同一口径：outline 承担焦点可见性（forced-colors 下 box-shadow 会被丢弃）。 */

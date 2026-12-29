@@ -151,11 +151,12 @@ summary.ws-group-label {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-5) var(--space-5);
+  padding: var(--space-5);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-card);
+  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
 }
 /* 面板标题：统一 17px/600，不再吃浏览器默认 h3 */
 .ws-panel > :is(h2, h3) {
@@ -192,18 +193,19 @@ summary.ws-group-label {
   align-self: flex-start;
   height: var(--control-h);
   padding: 0 12px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--text-control);
   font-weight: 500;
-  transition: background-color var(--duration-fast) linear, border-color var(--duration-fast) linear;
+  box-shadow: var(--shadow-control);
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease), transform var(--duration-press) var(--ease);
 }
 .ws-panel > button:hover:not(:disabled),
 .ws-panel .ws-row > button:hover:not(:disabled) {
   background: var(--hover);
-  border-color: var(--accent);
+  border-color: var(--border-control-hover);
 }
 .ws-panel > button:disabled,
 .ws-panel .ws-row > button:disabled {
@@ -259,11 +261,14 @@ summary.ws-group-label {
   min-width: 0;
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
   font-size: var(--text-sm);
+}
+.ws-panel .ws-row select {
+  padding-right: 28px;
 }
 .ws-panel .ws-row > span {
   font-size: var(--text-meta);
@@ -299,28 +304,32 @@ summary.ws-group-label {
   min-width: 128px;
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
   font-size: var(--text-sm);
+}
+.ws-toolbar-inline select {
+  padding-right: 28px;
 }
 
 .ws-toolbar-inline button {
   height: var(--control-h);
   padding: 0 12px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--text-control);
+  box-shadow: var(--shadow-control);
   cursor: pointer;
-  transition: background 140ms var(--ease), border-color 140ms var(--ease), transform 100ms var(--ease);
+  transition: background 120ms var(--ease), border-color 120ms var(--ease), transform var(--duration-press) var(--ease);
 }
 
 .ws-toolbar-inline button:hover:not(:disabled) {
   background: var(--hover);
-  border-color: var(--muted);
+  border-color: var(--border-control-hover);
 }
 
 .ws-toolbar-inline button:active:not(:disabled) {
@@ -430,22 +439,26 @@ summary.ws-group-label {
   min-width: 0;
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
   font-size: var(--text-sm);
 }
+.ws-field-label select,
+.ws-select {
+  padding-right: 28px;
+}
 .ws-textarea {
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--control);
+  padding: 10px 12px;
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: var(--text-sm);
-  line-height: 1.6;
+  line-height: 1.65;
   resize: vertical;
 }
 .ws-select { width: auto; min-width: 120px; }
@@ -459,13 +472,17 @@ summary.ws-group-label {
 .ws-step-actions .ws-bordered {
   height: var(--control-h);
   padding: 0 12px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--text-control);
+  box-shadow: var(--shadow-control);
 }
-.ws-step-actions .ws-bordered:hover:not(:disabled) { background: var(--hover); }
+.ws-step-actions .ws-bordered:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-control-hover);
+}
 .ws-step-side {
   display: flex;
   align-items: center;
@@ -488,27 +505,6 @@ summary.ws-group-label {
   transform: scale(0.97);
 }
 
-.ws-adv > summary {
-  cursor: pointer;
-  list-style: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: color 140ms var(--ease);
-}
-
-.ws-adv > summary::-webkit-details-marker { display: none; }
-.ws-adv > summary::before {
-  content: "▸";
-  font-size: 12px;
-  display: inline-block;
-  transition: transform 150ms var(--ease);
-}
-.ws-adv[open] > summary::before { transform: rotate(90deg); }
-.ws-adv > summary:hover { color: var(--ink); }
-.ws-adv[open] > :not(summary) {
-  animation: ws-step-enter 160ms var(--ease) both;
-}
 .ws-adv { padding: 2px 0; }
 .ws-adv summary { font-size: var(--text-meta); color: var(--muted); }
 .ws-adv .ws-row,
