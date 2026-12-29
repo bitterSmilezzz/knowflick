@@ -47,18 +47,19 @@ export function useWorkspaceBackgroundSync(params: {
   onImportFiles: (files: File[]) => Promise<void>;
   menuDeps: unknown;
 }): void {
+  const { inShell, dir, dbLibrarySignature, mailSyncDueAccounts } = params;
   const paramsRef = useRef(params);
   paramsRef.current = params;
 
   // 发现外部进程（如 MCP server）直接写 SQLite 导致的改动
   useEffect(() => {
-    if (!params.inShell() || !params.dir) return;
+    if (!inShell() || !dir) return;
     let cancelled = false;
     let last = "";
     const check = async () => {
       if (cancelled) return;
       try {
-        const signature = await params.dbLibrarySignature(params.dir);
+        const signature = await dbLibrarySignature(dir);
         if (cancelled) return;
         if (externalChangeDetected(last, signature)) {
           last = signature;
@@ -76,7 +77,7 @@ export function useWorkspaceBackgroundSync(params: {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [params.dir, params.inShell]);
+  }, [dir, inShell, dbLibrarySignature]);
 
   // 后台静默同步未生成向量的卡片至 SQLite 向量表（不阻塞界面）
   useEffect(() => {
@@ -106,12 +107,12 @@ export function useWorkspaceBackgroundSync(params: {
 
   // 后台邮件轮询（间隔与退避由 Go 侧决定）
   useEffect(() => {
-    if (!params.inShell() || !params.dir) return;
+    if (!inShell() || !dir) return;
     let cancelled = false;
     const tick = async () => {
       if (cancelled || document.hidden) return;
       try {
-        const outcomes = await params.mailSyncDueAccounts(params.dir);
+        const outcomes = await mailSyncDueAccounts(dir);
         if (!cancelled && outcomes.length) {
           window.dispatchEvent(new CustomEvent("knowflick:library-changed"));
         }
@@ -124,7 +125,7 @@ export function useWorkspaceBackgroundSync(params: {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [params.dir, params.inShell]);
+  }, [dir, inShell, mailSyncDueAccounts]);
 
   // 桌面宿主将原生菜单与系统通知动作转为 DOM 事件
   useEffect(() => {

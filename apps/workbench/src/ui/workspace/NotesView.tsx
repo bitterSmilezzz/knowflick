@@ -366,7 +366,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
     };
     window.addEventListener("knowflick:library-changed", onChange);
     return () => window.removeEventListener("knowflick:library-changed", onChange);
-  }, [currentSession]);
+  }, [currentSession, refresh]);
 
   // 卸载 / 关窗前尽力冲一次未保存的改动。beforeunload 里的异步保存不是
   // 已持久化证明——每次编辑都已写 localStorage 草稿镜像，意外退出后

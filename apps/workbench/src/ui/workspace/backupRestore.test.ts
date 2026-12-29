@@ -8,7 +8,7 @@ import {
 } from "./backupRestore";
 import type { DeletedRecordsSnapshot, RestoredBackup } from "../../domain/systemBackup";
 import type { RawMaterial } from "../../shell/store";
-import { cardFromJson } from "../../domain/card";
+import { cardFromJson, type KnowledgeCard } from "../../domain/card";
 
 /**
  * 整份恢复的一致性与失败报告（T05，收口审计 KF-007）。
@@ -435,9 +435,9 @@ describe("executeRestore 失败报告（KF-007）", () => {
       backup({
         materials: [],
         cards: [
-          { id: "c1", headline: "h1", summary: "s", details: "d", category: "c", tags: [], links: [], source: "", seenAt: null, swiped: null, isFavorite: false, favoritedAt: null, reviewCount: 0, masteryLevel: 0, lastReviewedAt: null, repetition: 0, intervalDays: 0, easeFactor: 2.5, stability: 0, difficulty: 0, createdAt: 1, editedAt: null, updatedAt: 1, version: 1 } as any,
-          { id: "c2", headline: "h2", summary: "s", details: "d", category: "c", tags: [], links: [], source: "", seenAt: null, swiped: null, isFavorite: false, favoritedAt: null, reviewCount: 0, masteryLevel: 0, lastReviewedAt: null, repetition: 0, intervalDays: 0, easeFactor: 2.5, stability: 0, difficulty: 0, createdAt: 1, editedAt: null, updatedAt: 1, version: 1 } as any,
-          { id: "c3", headline: "h3", summary: "s", details: "d", category: "c", tags: [], links: [], source: "", seenAt: null, swiped: null, isFavorite: false, favoritedAt: null, reviewCount: 0, masteryLevel: 0, lastReviewedAt: null, repetition: 0, intervalDays: 0, easeFactor: 2.5, stability: 0, difficulty: 0, createdAt: 1, editedAt: null, updatedAt: 1, version: 1 } as any,
+          { id: "c1", headline: "h1", summary: "s", details: "d", category: "c", tags: [], links: [], source: "", seenAt: null, swiped: null, isFavorite: false, favoritedAt: null, reviewCount: 0, masteryLevel: 0, lastReviewedAt: null, repetition: 0, intervalDays: 0, easeFactor: 2.5, stability: 0, difficulty: 0, createdAt: 1, editedAt: null, updatedAt: 1, version: 1 } as unknown as KnowledgeCard,
+          { id: "c2", headline: "h2", summary: "s", details: "d", category: "c", tags: [], links: [], source: "", seenAt: null, swiped: null, isFavorite: false, favoritedAt: null, reviewCount: 0, masteryLevel: 0, lastReviewedAt: null, repetition: 0, intervalDays: 0, easeFactor: 2.5, stability: 0, difficulty: 0, createdAt: 1, editedAt: null, updatedAt: 1, version: 1 } as unknown as KnowledgeCard,
+          { id: "c3", headline: "h3", summary: "s", details: "d", category: "c", tags: [], links: [], source: "", seenAt: null, swiped: null, isFavorite: false, favoritedAt: null, reviewCount: 0, masteryLevel: 0, lastReviewedAt: null, repetition: 0, intervalDays: 0, easeFactor: 2.5, stability: 0, difficulty: 0, createdAt: 1, editedAt: null, updatedAt: 1, version: 1 } as unknown as KnowledgeCard,
         ],
       }),
       "",

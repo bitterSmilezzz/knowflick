@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { addStroke, clearInk, emptyInk, isEmptyInk, normalizePoint, parseInk, undoStroke, INK_COLORS, INK_WIDTHS, type InkColor, type InkDocument, type InkStroke } from "../../domain/ink";
@@ -29,7 +29,7 @@ export function InkPad({ initial, onCancel, onSave }: {
   const confirmClear = useDeleteConfirm(() => setDoc(clearInk));
   const clearLabels = deleteConfirmLabels("手写笔迹", confirmClear.isArmed("ink"));
 
-  const draw = () => {
+  const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ratio = window.devicePixelRatio || 1;
@@ -60,9 +60,9 @@ export function InkPad({ initial, onCancel, onSave }: {
       });
       ctx.stroke();
     }
-  };
+  }, [doc]);
 
-  useEffect(() => { draw(); }, [doc]);
+  useEffect(() => { draw(); }, [draw]);
   useEffect(() => {
     const onResize = () => draw();
     window.addEventListener("resize", onResize);

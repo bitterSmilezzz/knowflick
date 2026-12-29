@@ -59,10 +59,11 @@ export function OCRPanel({ ownerKind, ownerID, attachments, enabled }: Props) {
   }, [desktop, ownerKind, ownerID]);
 
   useEffect(() => {
+    const requestCounter = statusRequest;
     void load();
     return () => {
       cancelled.current = true;
-      statusRequest.current++;
+      requestCounter.current++;
     };
   }, [load]);
 

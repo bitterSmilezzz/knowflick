@@ -116,7 +116,7 @@ function renderInline(
         </a>
       );
     }
-    return renderMathInline(part, budget);
+    return <React.Fragment key={idx}>{renderMathInline(part, budget)}</React.Fragment>;
   });
 }
 

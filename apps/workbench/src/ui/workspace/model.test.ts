@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { entriesFor, filterEntries, subscriptionIdOf } from "./model";
 import type { RawMaterial } from "../../shell/store";
-import { cardFromJson } from "../../domain/card";
+import { cardFromJson, type KnowledgeCard } from "../../domain/card";
+import type { Note } from "../../domain/note";
 
 const NOW = Date.now();
 function material(extra: Partial<RawMaterial>): RawMaterial {
@@ -13,7 +14,7 @@ const card = (extra: Record<string, unknown>) => cardFromJson({
   id: "c1", headline: "标题", summary: "一句话结论", details: "详细正文", category: "计算机",
   createdAt: NOW, ...extra });
 
-const search = (materials: RawMaterial[], cards: any[], query: string) =>
+const search = (materials: RawMaterial[], cards: KnowledgeCard[], query: string) =>
   filterEntries(entriesFor(materials, cards, "library"), query).map(entry => entry.id);
 
 describe("正文与搜索字段", () => {
@@ -91,7 +92,7 @@ describe("笔记进入全局检索", () => {
     isPinned: false, isFavorite: false, archivedAt: null, sourceMaterialId: null,
     currentRevision: 1, createdAt: NOW, updatedAt: NOW, isDeleted: false, deletedAt: null,
     excludeFromProfile: false, ...extra,
-  }) as any;
+  }) as unknown as Note;
 
   it("活跃笔记能被全局检索命中", () => {
     const entries = entriesFor([], [], "library", [note({})]);

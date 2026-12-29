@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { ActionMenu } from "./ActionMenu";
 import type { Artifact } from "../../shell/store";
@@ -31,7 +31,7 @@ export function ArtifactsView({ dir, cards, notes = [], onOpenCard, onOpenNote, 
   const [openId, setOpenId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
@@ -42,9 +42,9 @@ export function ArtifactsView({ dir, cards, notes = [], onOpenCard, onOpenNote, 
     } finally {
       setLoading(false);
     }
-  };
+  }, [dir]);
 
-  useEffect(() => { void load(); }, [dir]);
+  useEffect(() => { void load(); }, [load]);
 
   const remove = async (artifact: Artifact) => {
     // 产物是可再生的（简报随时能重新分析），但删除不可撤销，所以要确认。

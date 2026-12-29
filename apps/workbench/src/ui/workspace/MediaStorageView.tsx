@@ -164,11 +164,11 @@ export function MediaStorageView({ dir, onNotice, onError }: { dir?: string; onN
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const reportNotice = (message: string) => { setNotice(message); onNotice?.(message); };
-  const reportError = (err: unknown) => {
+  const reportError = useCallback((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
     setError(message);
     onError?.(message);
-  };
+  }, [onError]);
   const parsedLimit = Number.parseInt(limit, 10);
   const refresh = useCallback(async () => {
     if (!inShell()) return;
@@ -176,7 +176,7 @@ export function MediaStorageView({ dir, onNotice, onError }: { dir?: string; onN
       setUsage(await loadMediaUsage(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 0, dir));
       setError("");
     } catch (err) { reportError(err); }
-  }, [dir, parsedLimit]);
+  }, [dir, parsedLimit, reportError]);
   useEffect(() => { void refresh(); }, [refresh]);
   const run = async (action: () => Promise<string>) => {
     setBusy(true);

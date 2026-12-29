@@ -165,6 +165,9 @@ export function QuizView({
       .finally(() => setSavingReview(false));
   };
 
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -176,21 +179,21 @@ export function QuizView({
         }
       } else if (e.key === "1") {
         e.preventDefault();
-        rate("again");
+        rateRef.current("again");
       } else if (e.key === "2") {
         e.preventDefault();
-        rate("hard");
+        rateRef.current("hard");
       } else if (e.key === "3") {
         e.preventDefault();
-        rate("good");
+        rateRef.current("good");
       } else if (e.key === "4") {
         e.preventDefault();
-        rate("easy");
+        rateRef.current("easy");
       }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [session, revealed, ids, cards]);
+  }, [session.kind, revealed]);
 
   if (session.kind === "empty") {
     const total = cards.length;
