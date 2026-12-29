@@ -351,7 +351,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 /* 裸 input 归一：未被 .ws-field / 组件类显式设底色的 input，不要落回 Chromium color-scheme 默认的 rgb(59,59,59)，
    否则在深色卡片里会比卡片本身还亮，像一块禁用块。 */
-.ws input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ws-switch-input):not(.ws-search input):not(.ws-brain-input),
+.ws input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ws-switch-input):not(.ws-search input):not(.ws-brain-input):not(.nv-title),
 .ws textarea {
   background-color: var(--surface);
   color: var(--ink);

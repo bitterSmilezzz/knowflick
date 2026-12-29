@@ -72,28 +72,36 @@ export function SettingsSyncSection({
   onRestoreMergeSnapshot,
 }: SettingsSyncSectionProps) {
   return (
-    <section data-section="sync" aria-label="多端同步" style={{ display: "grid", gap: 8, marginTop: 16 }}>
-      <h4 style={{ margin: 0 }}>多端同步</h4>
-      <p className="ws-hint" style={{ margin: 0 }}>
-        与上面的「上传备份」不是一回事：同步是双向的，会把远端的改动合到本机。
-        开始编辑后才有同步身份；每次同步前会在库目录的 sync-snapshots 里留一份可回退的 .kfbackup。
-        {syncPassphrase ? (
-          <>
-            已启用<b>通道加密</b>：分片以密文上行，服务端只见密文。
-            口令丢失后远端密文无法解开——<b>本机库不受影响</b>，但换设备需要同一口令。
-          </>
-        ) : (
-          <>
-            目前是<b>明文同步</b>——分片不以密文上行。
-            在下面设置同步口令即可开启加密。<b>注意</b>：远端已有的明文分片不会被自动改写
-            （对象名按明文内容寻址，同名就跳过），所以它们是<b>边读边迁</b>：只读不改的内容仍是明文，
-            改动过的实体会以新版本号上传为密文。要让远端已有的明文<b>一次全部</b>变成密文，用下面的
-            「加密远端已有分片」：它把远端现有分片<b>就地加密、同名覆盖</b>，
-            所以别的设备上传的、更早历史修订的分片都一并覆盖。
-            同步目录里不属于同步分片的文件（例如备份包）原样不动。
-          </>
-        )}
-      </p>
+    <section className="mail-section" data-section="sync" aria-label="多端同步" style={{ display: "grid", gap: 10, marginTop: 4 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <h4 style={{ margin: 0 }}>多端同步</h4>
+        <span className="ws-sync-status-pill" data-encrypted={syncPassphrase ? "true" : "false"}>
+          {syncPassphrase ? "已启用通道加密" : "明文同步（设置口令即可加密）"}
+        </span>
+      </div>
+      <details className="ws-adv">
+        <summary>同步与通道加密说明</summary>
+        <p className="ws-hint" style={{ margin: "8px 0 0" }}>
+          与上面的「上传备份」不是一回事：同步是双向的，会把远端的改动合到本机。
+          开始编辑后才有同步身份；每次同步前会在库目录的 sync-snapshots 里留一份可回退的 .kfbackup。
+          {syncPassphrase ? (
+            <>
+              已启用<b>通道加密</b>：分片以密文上行，服务端只见密文。
+              口令丢失后远端密文无法解开——<b>本机库不受影响</b>，但换设备需要同一口令。
+            </>
+          ) : (
+            <>
+              目前是<b>明文同步</b>——分片不以密文上行。
+              在下面设置同步口令即可开启加密。<b>注意</b>：远端已有的明文分片不会被自动改写
+              （对象名按明文内容寻址，同名就跳过），所以它们是<b>边读边迁</b>：只读不改的内容仍是明文，
+              改动过的实体会以新版本号上传为密文。要让远端已有的明文<b>一次全部</b>变成密文，用下面的
+              「加密远端已有分片」：它把远端现有分片<b>就地加密、同名覆盖</b>，
+              所以别的设备上传的、更早历史修订的分片都一并覆盖。
+              同步目录里不属于同步分片的文件（例如备份包）原样不动。
+            </>
+          )}
+        </p>
+      </details>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <input
           type="password"
@@ -106,6 +114,7 @@ export function SettingsSyncSection({
         />
         <button
           type="button"
+          className="ws-bordered"
           data-action="sync-save-passphrase"
           disabled={!inShell() || webdavBusy}
           onClick={onSaveSyncPassphrase}
@@ -113,7 +122,7 @@ export function SettingsSyncSection({
           保存口令
         </button>
         {syncPassphrase ? (
-          <button type="button" data-action="sync-clear-passphrase" disabled={!inShell() || webdavBusy} onClick={onClearSyncPassphrase}>
+          <button type="button" className="ws-bordered" data-action="sync-clear-passphrase" disabled={!inShell() || webdavBusy} onClick={onClearSyncPassphrase}>
             关闭通道加密
           </button>
         ) : null}
@@ -124,13 +133,14 @@ export function SettingsSyncSection({
         撤销设备只能停掉同步通道，撤不掉已经下载到那台机器上的内容。
       </p>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <button type="button" data-action="sync-run" disabled={!inShell() || !webdavReady || webdavBusy} onClick={onRunSyncNow}>
+        <button type="button" className="ws-primary" data-action="sync-run" disabled={!inShell() || !webdavReady || webdavBusy} onClick={onRunSyncNow}>
           立即同步
         </button>
         {/* 始终渲染：入口「有时出现有时消失」比「灰着但说明原因」更难理解。
             未设口令时禁用并给出下一步（与「立即同步」同一口径）。 */}
         <button
           type="button"
+          className="ws-bordered"
           data-action="sync-repush-all"
           disabled={!inShell() || !webdavReady || webdavBusy || !syncPassphrase}
           title={syncPassphrase ? "把远端已有的明文分片就地加密：跨设备、历史修订一次全覆盖；名字不合规的文件原样不碰" : "先设置同步口令才能加密——没有口令加不了密，加完也读不回来"}
@@ -138,10 +148,10 @@ export function SettingsSyncSection({
         >
           加密远端已有分片
         </button>
-        <button type="button" data-action="sync-refresh" disabled={!inShell() || !webdavReady} onClick={onRefreshSyncState}>
+        <button type="button" className="ws-bordered" data-action="sync-refresh" disabled={!inShell() || !webdavReady} onClick={onRefreshSyncState}>
           刷新同步状态
         </button>
-        <button type="button" data-action="import-android-notes" disabled={!inShell() || androidImportBusy} onClick={onImportFromAndroid}>
+        <button type="button" className="ws-bordered" data-action="import-android-notes" disabled={!inShell() || androidImportBusy} onClick={onImportFromAndroid}>
           {androidImportBusy ? "正在导入…" : "从安卓导入笔记"}
         </button>
         {syncMessage ? <span className="ws-hint" role="status">{syncMessage}</span> : null}
@@ -160,8 +170,8 @@ export function SettingsSyncSection({
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <code>{item.entityKind}/{item.entityId}</code>
                   <span className="ws-hint">本机 r{item.localRev} / 远端 r{item.remoteRev}</span>
-                  <button type="button" disabled={!inShell()} onClick={() => onResolveSyncConflict(item.id, "keep_local")}>保留本机</button>
-                  <button type="button" disabled={!inShell()} onClick={() => onResolveSyncConflict(item.id, "keep_remote")}>采用远端</button>
+                  <button type="button" className="ws-bordered" disabled={!inShell()} onClick={() => onResolveSyncConflict(item.id, "keep_local")}>保留本机</button>
+                  <button type="button" className="ws-bordered" disabled={!inShell()} onClick={() => onResolveSyncConflict(item.id, "keep_remote")}>采用远端</button>
                 </div>
                 <label className="ws-hint" style={{ display: "grid", gap: 4 }}>
                   合并后的标题（留空则沿用本机标题）
@@ -185,6 +195,7 @@ export function SettingsSyncSection({
                 <div>
                   <button
                     type="button"
+                    className="ws-primary"
                     disabled={!inShell()}
                     onClick={() => onResolveSyncConflict(item.id, "merged", conflictDrafts.current.get(item.id) ?? "", conflictTitles.current.get(item.id) ?? "")}
                   >
@@ -211,7 +222,7 @@ export function SettingsSyncSection({
               <code>{device.id}</code>
               <span className="ws-hint">{device.revokedAt ? "已撤销" : "可同步"}</span>
               {device.revokedAt ? null : (
-                <button type="button" disabled={!inShell()} onClick={() => onRevokeSyncDevice(device.id)}>撤销</button>
+                <button type="button" className="ws-bordered" disabled={!inShell()} onClick={() => onRevokeSyncDevice(device.id)}>撤销</button>
               )}
             </div>
           ))}

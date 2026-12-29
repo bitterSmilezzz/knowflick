@@ -434,8 +434,9 @@ try {
   await setNative('[aria-label="搜索笔记"]', "");
   await new Promise((res) => setTimeout(res, 300));
 
-  // 17. 表格与链接（B01）：插表格 → 正文里出现规范表格；插链接 → 选中文字变链接。
+  // 17. 表格与链接（B01）：展开高级块工具栏 → 插表格 → 正文里出现规范表格；插链接 → 选中文字变链接。
   // 受控输入要用原生 setter 写值（直接 inp.value= 不会触发 React 的 onChange）。
+  await b("eval", "(()=>{const d=document.querySelector('details.nv-block-adv');if(d)d.open=true;return true})()");
   await setNative('[aria-label="表格列名"]', "项目, 状态");
   await new Promise((res) => setTimeout(res, 200));
   await b("eval", "(()=>{document.querySelector('[aria-label=\"插入表格\"]').click();return true})()");
@@ -776,7 +777,9 @@ try {
     };
     return true;
   })()`);
+  await b("eval", "(()=>{const d=document.querySelector('details.nv-block-adv');if(d)d.open=true;return true})()");
   await clickButton("复制块引用");
+  await b("eval", "(()=>{const d=document.querySelector('details.nv-block-adv');if(d)d.open=false;return true})()");
   await check("document.body.innerText.includes('已复制块引用')", "选区复制得到块引用");
   await check("window.__kfCopiedText?.includes('knowflick://note/') && window.__kfCopiedText.includes('?bfp=')", "复制写入了带块指纹的引用");
   await clickButton("新建笔记");
@@ -799,6 +802,7 @@ try {
   })()`, "块引用粘贴到光标位置，保留原正文");
   await b("eval", `document.querySelector(".nv-preview").open = true`);
   await check(`document.querySelector(".ws-md-block-reference")?.innerText.includes("引用有效")`, "预览显示有效块引用");
+  await b("eval", `document.querySelector(".ws-md-block-reference button")?.scrollIntoView({ block: "center" }); true`);
   await b("click", ".ws-md-block-reference button");
   await check(`(() => {
     const el = document.querySelector(".nv-body");
