@@ -2,10 +2,86 @@
 
 .ws-settings-form {
   display: grid;
-  gap: 26px;
-  max-width: 560px;
-  margin-top: 20px;
-  padding-bottom: 32px;
+  gap: 20px;
+  max-width: 720px;
+  margin-top: 16px;
+  padding-bottom: 72px;
+}
+
+.ws-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 720px;
+  margin-bottom: 6px;
+}
+
+.ws-settings-nav .ws-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-settings-nav input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
+}
+
+.ws-settings-nav input:hover {
+  border-color: var(--muted);
+}
+
+.ws-settings-nav input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+
+.ws-settings-nav button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 100ms var(--ease);
+}
+
+.ws-settings-nav button:hover {
+  background: var(--hover);
+  border-color: var(--control);
+  color: var(--ink);
+}
+
+.ws-settings-nav button:active {
+  transform: scale(0.97);
+}
+
+.ws-settings-control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .ws-settings-form section {

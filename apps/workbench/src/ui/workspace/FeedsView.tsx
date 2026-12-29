@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { inShell } from "../../shell/platform";
 import { describeFeedFilters, parseFeedFiltersJson } from "../../domain/feeds";
 import type { FeedItem, FeedItemCounts, FeedItemState, FeedSource } from "../../domain/feeds";
 import { feedSourceKindLabel, feedStatusLabel, formatTimestamp } from "../../domain/scenes";
@@ -66,6 +67,7 @@ export function FeedsPanel(props: FeedsPanelProps) {
         <h2>信息流</h2>
         <p className="ws-hint">未读 {counts.unread} · 已读 {counts.read} · 已收藏 {counts.saved} · 已归档 {counts.archived}</p>
       </div>
+      {!inShell() ? <div className="ws-desktop-banner">桌面客户端专属功能：浏览器体验模式不抓取订阅源，请打开桌面客户端管理信息流。</div> : null}
       {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
       {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
 
@@ -221,6 +223,7 @@ export function FeedsView({ dir, onNotice, onError }: { dir?: string; onNotice?:
     onError?.(message);
   }, [onError]);
   const refresh = useCallback(async () => {
+    if (!inShell()) return;
     try {
       const loaded = await loadFeedsData(dir);
       setSources(loaded.sources);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { MEETING_TEMPLATES, meetingTemplateLabel } from "../../domain/scenes";
 import {
   exportMeetingPackAction,
@@ -13,6 +13,7 @@ export {
 } from "./repository";
 
 export interface MeetingPanelProps {
+  recorder?: ReactNode;
   noteId: string;
   audioPath: string;
   sourceRef: string;
@@ -62,6 +63,7 @@ export function MeetingPanel(props: MeetingPanelProps) {
       </div>
       {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
       {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
+      {props.recorder}
 
       <section className="ws-panel ws-step" aria-label="第一步：转写音频">
         <div className="ws-step-head">
@@ -170,16 +172,14 @@ export function MeetingView({ dir, onNotice, onError }: { dir?: string; onNotice
     selection, noteId, mode: selectionMode, model,
   }, dir));
   return (
-    <>
-      <MeetingRecorder dir={dir} onSaved={setAudioPath} onNotice={reportNotice} onError={reportError} />
-      <MeetingPanel
-        noteId={noteId} audioPath={audioPath} sourceRef={sourceRef} model={model} templateId={templateId}
+    <MeetingPanel
+      recorder={<MeetingRecorder dir={dir} onSaved={setAudioPath} onNotice={reportNotice} onError={reportError} />}
+      noteId={noteId} audioPath={audioPath} sourceRef={sourceRef} model={model} templateId={templateId}
       selection={selection} selectionMode={selectionMode} busy={busy} error={error} notice={notice}
       onNoteIdChange={setNoteId} onAudioPathChange={setAudioPath} onSourceRefChange={setSourceRef}
       onModelChange={setModel} onTemplateChange={setTemplateId}
       onSelectionChange={setSelection} onSelectionModeChange={setSelectionMode}
-        onTranscribe={transcribe} onMinutes={minutes} onExportPack={exportPack} onSelectionAssist={selectionAssist}
-      />
-    </>
+      onTranscribe={transcribe} onMinutes={minutes} onExportPack={exportPack} onSelectionAssist={selectionAssist}
+    />
   );
 }

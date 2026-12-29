@@ -282,6 +282,91 @@ summary.ws-group-label {
   flex-direction: column;
   gap: var(--space-4);
   max-width: 720px;
+  padding-bottom: 40px;
+}
+
+.ws-toolbar-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-toolbar-inline select,
+.ws-toolbar-inline input {
+  width: auto;
+  min-width: 128px;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.ws-toolbar-inline button {
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-control);
+  cursor: pointer;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), transform 100ms var(--ease);
+}
+
+.ws-toolbar-inline button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--muted);
+}
+
+.ws-toolbar-inline button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ws-toolbar-inline button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ws-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--danger);
+  color: var(--danger);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.ws-desktop-banner {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+@keyframes ws-step-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ws-flow > .ws-panel {
+  animation: ws-step-enter 200ms var(--ease) both;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+.ws-flow > .ws-panel:nth-of-type(2) { animation-delay: 35ms; }
+.ws-flow > .ws-panel:nth-of-type(3) { animation-delay: 70ms; }
+.ws-flow > .ws-panel:nth-of-type(4) { animation-delay: 105ms; }
+
+.ws-flow > .ws-panel:hover {
+  border-color: var(--control);
 }
 .ws-flow-head h2 {
   margin: 0 0 4px;
@@ -381,10 +466,47 @@ summary.ws-group-label {
 }
 .ws-step-actions .ws-bordered:hover:not(:disabled) { background: var(--hover); }
 .ws-step-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-h);
   font-size: var(--text-meta);
   color: var(--muted);
   align-self: end;
-  padding-bottom: 6px;
+}
+
+.ws-primary,
+.ws-step-actions .ws-bordered,
+.ws-panel > button {
+  transition: background 140ms var(--ease), border-color 140ms var(--ease), box-shadow 140ms var(--ease), transform 100ms var(--ease);
+}
+
+.ws-primary:active:not(:disabled),
+.ws-step-actions .ws-bordered:active:not(:disabled),
+.ws-panel > button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ws-adv > summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 140ms var(--ease);
+}
+
+.ws-adv > summary::-webkit-details-marker { display: none; }
+.ws-adv > summary::before {
+  content: "▸";
+  font-size: 12px;
+  display: inline-block;
+  transition: transform 150ms var(--ease);
+}
+.ws-adv[open] > summary::before { transform: rotate(90deg); }
+.ws-adv > summary:hover { color: var(--ink); }
+.ws-adv[open] > :not(summary) {
+  animation: ws-step-enter 160ms var(--ease) both;
 }
 .ws-adv { padding: 2px 0; }
 .ws-adv summary { font-size: var(--text-meta); color: var(--muted); }

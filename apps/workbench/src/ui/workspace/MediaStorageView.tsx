@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { inShell } from "../../shell/platform";
 import type { MediaUsageReport } from "../../domain/media";
 import { authorityKindLabel, formatBytes, mediaUsagePercent } from "../../domain/media";
 import { cleanupDerivedMediaWithNotice, enqueueMediaTranscodeFromForm, generateImageThumbnailWithNotice, loadMediaUsage } from "./repository";
@@ -40,6 +41,7 @@ export function MediaStoragePanel(props: MediaStoragePanelProps) {
         <h2>媒体存储</h2>
         <p className="ws-hint">查看媒体原件与派生件占用、清理无引用派生件，或提交缩略图与音频转码任务。</p>
       </div>
+      {!inShell() ? <div className="ws-desktop-banner">桌面客户端专属功能：浏览器体验模式不读取本地媒体库，请打开桌面客户端管理媒体存储。</div> : null}
       {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
       {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
 
@@ -163,6 +165,7 @@ export function MediaStorageView({ dir, onNotice, onError }: { dir?: string; onN
   };
   const parsedLimit = Number.parseInt(limit, 10);
   const refresh = useCallback(async () => {
+    if (!inShell()) return;
     try {
       setUsage(await loadMediaUsage(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 0, dir));
       setError("");
