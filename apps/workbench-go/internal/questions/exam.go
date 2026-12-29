@@ -320,7 +320,7 @@ func SubmitMockExam(ctx context.Context, db *sql.DB, examID string, answers []Mo
 	result := make([]MockAnswer, 0, len(exam.QuestionIDs))
 	total := 0.0
 	for _, qid := range exam.QuestionIDs {
-		q, err := GetQuestion(ctx, db, qid)
+		q, err := getQuestionRow(ctx, tx, qid)
 		if err != nil {
 			return nil, err
 		}
