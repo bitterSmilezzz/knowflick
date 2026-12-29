@@ -171,8 +171,8 @@ export function FeedsPanel(props: FeedsPanelProps) {
         <div className="ws-step-head">
           <span className="ws-step-no" aria-hidden="true">3</span>
           <div>
-            <h3>生成摘要与凭据设置</h3>
-            <p className="ws-hint">按日或按周汇总信息流；X 官方 API 令牌仅存入本机凭据库。</p>
+            <h3>生成摘要</h3>
+            <p className="ws-hint">按日或按周汇总信息流；如需接入 X 官方 API，请展开高级选项。</p>
           </div>
         </div>
         <div className="ws-step-actions">

@@ -98,19 +98,22 @@ export function PracticePanel(props: PracticePanelProps) {
             </div>
           </>
         )}
-        <div className="ws-fields-2">
-          <label className="ws-field-label">
-            <span>判断题题干</span>
-            <input aria-label="判断题题干" placeholder="输入判断题题干" value={props.stem} onChange={(e) => props.onStemChange(e.target.value)} />
-          </label>
-          <label className="ws-step-side">
-            <input aria-label="判断题答案" type="checkbox" checked={props.judgeAnswer} onChange={(e) => props.onJudgeAnswerChange(e.target.checked)} />{" "}
-            答案为正确
-          </label>
-        </div>
-        <div className="ws-step-actions">
-          <button type="button" className="ws-bordered" onClick={props.onCreateQuestion} disabled={busy}>新建判断题</button>
-        </div>
+        <details className="ws-adv" open={questions.length === 0}>
+          <summary>手动出题：新建判断题</summary>
+          <div className="ws-fields-2">
+            <label className="ws-field-label">
+              <span>判断题题干</span>
+              <input aria-label="判断题题干" placeholder="输入判断题题干" value={props.stem} onChange={(e) => props.onStemChange(e.target.value)} />
+            </label>
+            <label className="ws-step-side">
+              <input aria-label="判断题答案" type="checkbox" checked={props.judgeAnswer} onChange={(e) => props.onJudgeAnswerChange(e.target.checked)} />{" "}
+              答案为正确
+            </label>
+          </div>
+          <div className="ws-step-actions" style={{ marginTop: 10 }}>
+            <button type="button" className="ws-bordered" onClick={props.onCreateQuestion} disabled={busy}>新建判断题</button>
+          </div>
+        </details>
       </section>
 
       <section className="ws-panel ws-step" aria-label="第二步：模拟考试">

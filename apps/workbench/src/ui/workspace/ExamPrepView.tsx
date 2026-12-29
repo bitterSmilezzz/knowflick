@@ -168,49 +168,52 @@ export function ExamPrepPanel(props: ExamPrepPanelProps) {
         <div className="ws-step-actions">
           <button type="button" className="ws-bordered" onClick={props.onAddNode} disabled={busy || !selectedGoalId}>添加大纲节点</button>
         </div>
-        <div className="ws-fields-2">
-          <label className="ws-field-label">
-            <span>覆盖节点</span>
-            <select aria-label="覆盖节点" value={props.coverageNodeId} onChange={(e) => props.onCoverageNodeChange(e.target.value)}>
-              <option value="">选择节点</option>
-              {nodes.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}
-            </select>
-          </label>
-          <label className="ws-field-label">
-            <span>覆盖状态</span>
-            <select aria-label="覆盖状态" value={props.coverageState} onChange={(e) => props.onCoverageStateChange(e.target.value)}>
-              <option value="saved">已保存</option>
-              <option value="learned">已学习</option>
-              <option value="practiced">已练习</option>
-              <option value="mastered">已掌握</option>
-              <option value="due">待复习</option>
-            </select>
-          </label>
-          <label className="ws-field-label">
-            <span>覆盖来源类型</span>
-            <select aria-label="覆盖来源类型" value={props.coverageRefKind} onChange={(e) => props.onCoverageRefKindChange(e.target.value)}>
-              <option value="note">笔记</option>
-              <option value="material">素材</option>
-              <option value="card">卡片</option>
-            </select>
-          </label>
-          <label className="ws-field-label">
-            <span>覆盖来源</span>
-            {props.refOptions.length > 0 ? (
-              <select aria-label="覆盖来源" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)}>
-                <option value="">选择来源</option>
-                {props.refOptions.filter((option) => option.kind === props.coverageRefKind).map((option) => (
-                  <option key={option.id} value={option.id}>{option.title}</option>
-                ))}
+        <details className="ws-adv">
+          <summary>高级：手动关联学习覆盖来源</summary>
+          <div className="ws-fields-2">
+            <label className="ws-field-label">
+              <span>覆盖节点</span>
+              <select aria-label="覆盖节点" value={props.coverageNodeId} onChange={(e) => props.onCoverageNodeChange(e.target.value)}>
+                <option value="">选择节点</option>
+                {nodes.map((node) => <option key={node.id} value={node.id}>{node.title}</option>)}
               </select>
-            ) : (
-              <input aria-label="覆盖来源标识" placeholder="来源 ID（笔记/素材/卡片）" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)} />
-            )}
-          </label>
-        </div>
-        <div className="ws-step-actions">
-          <button type="button" className="ws-primary" onClick={props.onSaveCoverage} disabled={busy || !selectedGoalId}>记录学习覆盖</button>
-        </div>
+            </label>
+            <label className="ws-field-label">
+              <span>覆盖状态</span>
+              <select aria-label="覆盖状态" value={props.coverageState} onChange={(e) => props.onCoverageStateChange(e.target.value)}>
+                <option value="saved">已保存</option>
+                <option value="learned">已学习</option>
+                <option value="practiced">已练习</option>
+                <option value="mastered">已掌握</option>
+                <option value="due">待复习</option>
+              </select>
+            </label>
+            <label className="ws-field-label">
+              <span>覆盖来源类型</span>
+              <select aria-label="覆盖来源类型" value={props.coverageRefKind} onChange={(e) => props.onCoverageRefKindChange(e.target.value)}>
+                <option value="note">笔记</option>
+                <option value="material">素材</option>
+                <option value="card">卡片</option>
+              </select>
+            </label>
+            <label className="ws-field-label">
+              <span>覆盖来源</span>
+              {props.refOptions.length > 0 ? (
+                <select aria-label="覆盖来源" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)}>
+                  <option value="">选择来源</option>
+                  {props.refOptions.filter((option) => option.kind === props.coverageRefKind).map((option) => (
+                    <option key={option.id} value={option.id}>{option.title}</option>
+                  ))}
+                </select>
+              ) : (
+                <input aria-label="覆盖来源标识" placeholder="来源 ID（笔记/素材/卡片）" value={props.coverageRefId} onChange={(e) => props.onCoverageRefIdChange(e.target.value)} />
+              )}
+            </label>
+          </div>
+          <div className="ws-step-actions" style={{ marginTop: 10 }}>
+            <button type="button" className="ws-primary" onClick={props.onSaveCoverage} disabled={busy || !selectedGoalId}>记录学习覆盖</button>
+          </div>
+        </details>
       </section>
 
       <section className="ws-panel ws-step" aria-label="第三步：权威候选资料">

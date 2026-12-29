@@ -69,22 +69,29 @@ export function MeetingPanel(props: MeetingPanelProps) {
         <div className="ws-step-head">
           <span className="ws-step-no" aria-hidden="true">1</span>
           <div>
-            <h3>录音与转写</h3>
-            <p className="ws-hint">把音频变成文字。录好后填入路径，点开始转写。</p>
+            <h3>转写音频</h3>
+            <p className="ws-hint">
+              {props.audioPath
+                ? `已关联音频：${props.audioPath}${props.noteId ? `（笔记：${props.noteId}）` : ""}，直接点「开始转写」。`
+                : "录好音会自动填入音频与会议标识，然后直接点「开始转写」。"}
+            </p>
           </div>
         </div>
-        <div className="ws-row ws-fields-2">
-          <label className="ws-field-label">
-            <span>归属笔记</span>
-            <input aria-label="会议笔记标识" placeholder="会议笔记 ID" value={props.noteId} onChange={(e) => props.onNoteIdChange(e.target.value)} />
-          </label>
-          <label className="ws-field-label">
-            <span>音频路径</span>
-            <input aria-label="音频路径" placeholder="media/audio/…" value={props.audioPath} onChange={(e) => props.onAudioPathChange(e.target.value)} />
-          </label>
+        <div className="ws-step-actions">
+          <button type="button" className="ws-primary" onClick={props.onTranscribe} disabled={busy}>开始转写</button>
         </div>
         <details className="ws-adv">
-          <summary>高级：来源引用与模型</summary>
+          <summary>高级：手动指定笔记 ID / 音频路径 / 来源引用 / 模型</summary>
+          <div className="ws-row ws-fields-2">
+            <label className="ws-field-label">
+              <span>归属笔记</span>
+              <input aria-label="会议笔记标识" placeholder="会议笔记 ID" value={props.noteId} onChange={(e) => props.onNoteIdChange(e.target.value)} />
+            </label>
+            <label className="ws-field-label">
+              <span>音频路径</span>
+              <input aria-label="音频路径" placeholder="media/audio/…" value={props.audioPath} onChange={(e) => props.onAudioPathChange(e.target.value)} />
+            </label>
+          </div>
           <div className="ws-row ws-fields-2">
             <label className="ws-field-label">
               <span>来源引用（可选）</span>
@@ -96,9 +103,6 @@ export function MeetingPanel(props: MeetingPanelProps) {
             </label>
           </div>
         </details>
-        <div className="ws-step-actions">
-          <button type="button" className="ws-primary" onClick={props.onTranscribe} disabled={busy}>开始转写</button>
-        </div>
       </section>
 
       <section className="ws-panel ws-step" aria-label="第二步：生成纪要">
@@ -171,9 +175,16 @@ export function MeetingView({ dir, onNotice, onError }: { dir?: string; onNotice
   const selectionAssist = () => void run(() => triggerSelectionAssistAction({
     selection, noteId, mode: selectionMode, model,
   }, dir));
+  const handleRecordingSaved = (savedPath: string) => {
+    setAudioPath(savedPath);
+    if (!noteId.trim()) {
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+      setNoteId(`meeting-${stamp}`);
+    }
+  };
   return (
     <MeetingPanel
-      recorder={<MeetingRecorder dir={dir} onSaved={setAudioPath} onNotice={reportNotice} onError={reportError} />}
+      recorder={<MeetingRecorder dir={dir} onSaved={handleRecordingSaved} onNotice={reportNotice} onError={reportError} />}
       noteId={noteId} audioPath={audioPath} sourceRef={sourceRef} model={model} templateId={templateId}
       selection={selection} selectionMode={selectionMode} busy={busy} error={error} notice={notice}
       onNoteIdChange={setNoteId} onAudioPathChange={setAudioPath} onSourceRefChange={setSourceRef}
