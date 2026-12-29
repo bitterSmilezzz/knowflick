@@ -1,7 +1,7 @@
 /**
  * 本地语音转写的界面侧约定。
  *
- * 引擎在 Rust（`src-tauri/src/asr.rs`，whisper.cpp via whisper-rs）。这里只放
+ * 引擎在 Go 宿主（`apps/workbench-go/internal/asr/asr.go`，调用外部 `whisper-cli`）。这里只放
  * 模型目录、可用性判断与把转写结果落成素材时的默认值——刻意不复制任何推理逻辑，
  * 免得两份「支持哪些模型」的清单漂移。
  */
@@ -16,11 +16,11 @@ export interface AsrModelSpec {
   note: string;
 }
 
-/** 与 `asr.rs` 的 `MODEL_CATALOG` 对应；改动时两边一起改。 */
+/** 与 Go `internal/asr/asr.go` 的 `Catalog` 对应；改动时两边一起改。 */
 export const ASR_MODELS: readonly AsrModelSpec[] = [
-  { id: "tiny", label: "tiny（最快）", approxBytes: 77_700_000, note: "75 MB 左右，速度快但准确率一般，适合口述备忘" },
-  { id: "base", label: "base", approxBytes: 147_900_000, note: "140 MB 左右，速度与准确率折中" },
-  { id: "small", label: "small（推荐）", approxBytes: 487_600_000, note: "470 MB 左右，准确率明显更好，内存占用也更高" },
+  { id: "tiny", label: "tiny（最快）", approxBytes: 77_700_000, note: "75 MB 左右，速度快但中文识别错字多（会议与专有名词易失真），仅建议短英文测试；中文请优先选 small" },
+  { id: "base", label: "base", approxBytes: 147_900_000, note: "140 MB 左右，速度与准确率折中；中文会议与专有名词仍建议选 small" },
+  { id: "small", label: "small（推荐）", approxBytes: 487_600_000, note: "470 MB 左右，中文准确率明显更好（推荐），内存占用也更高" },
 ];
 
 export const DEFAULT_ASR_MODEL: AsrModelId = "small";

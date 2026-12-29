@@ -138,9 +138,9 @@ export const OFFICIAL_PLUGINS: readonly PluginManifest[] = [
         title: "识别模型",
         default: "small",
         options: [
-          { label: "tiny（最快，准确率低）", value: "tiny" },
-          { label: "small（均衡，推荐）", value: "small" },
-          { label: "medium（最准，最慢）", value: "medium" },
+          { label: "tiny（最快，中文错字多，仅建议短英文测试）", value: "tiny" },
+          { label: "base（均衡，中文会议仍建议选 small）", value: "base" },
+          { label: "small（中文推荐，内存占用更高）", value: "small" },
         ],
       },
     ],

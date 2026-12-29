@@ -22,7 +22,7 @@ interface Props {
 /**
  * 语音模型管理（official-speech-asr 的「按需下载」部分）。
  *
- * 只负责「装没装、要不要下、下到哪一步」；真正推理在 Rust 侧。
+ * 只负责「装没装、要不要下、下到哪一步」；真正推理在 Go 宿主（调用外部 `whisper-cli`）。
  * 下载走宿主命令，进度靠 `knowflick:asr-progress` 事件。
  */
 export function AsrModelPanel({ model, onModelChange }: Props) {
@@ -125,6 +125,11 @@ export function AsrModelPanel({ model, onModelChange }: Props) {
       </div>
 
       <p className="ws-plugin-note">{spec.note}</p>
+      {spec.id === "tiny" ? (
+        <p className="ws-hint" role="note" data-asr-warning="tiny-zh" style={{ margin: 0, color: "var(--warning)" }}>
+          警告：实测 tiny 模型在中文会议与专有名词上容易严重错字，仅建议用于短英文测试或快速验证流程。
+        </p>
+      ) : null}
 
       {inShell() && !status?.installed ? (
         <div className="ws-asr-actions">
