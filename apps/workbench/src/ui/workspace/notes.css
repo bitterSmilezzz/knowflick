@@ -148,9 +148,24 @@
 .nv-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.nv-actions .ws-bordered {
+  height: 26px;
+  padding: 0 9px;
+  font-size: var(--text-meta);
+}
+.nv-actions .ws-icon-button {
+  width: 26px;
+  height: 26px;
+}
+.nv-stats-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 /* 批量替换预览：写库前先让用户过目，逐篇给出处数与第一处上下文。 */
 .nv-bulk-replace { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px; margin: 6px 0; font-size: var(--text-meta); background: var(--surface); }
@@ -348,13 +363,22 @@
 }
 .nv-editor-head {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
 }
+.nv-editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 26px;
+}
 .ws input.nv-title {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   height: auto;
   font-size: 24px;
@@ -436,7 +460,7 @@
 .ws-mermaid-error, .ws-mermaid-note { color: var(--danger); font-size: var(--text-meta); }
 .ws textarea.nv-body {
   flex: 1;
-  min-height: 160px;
+  min-height: 200px;
   resize: none;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
@@ -487,12 +511,46 @@
 
 .nv-restore { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }
 .nv-entry-trash { cursor: default; }
-.nv-meta-row { display: flex; gap: 12px; flex-wrap: wrap; }
-.nv-meta-field { display: flex; align-items: center; gap: 6px; font-size: var(--text-meta); color: var(--muted); }
-.nv-meta-field input { font-size: var(--text-meta); width: 150px; }
-.nv-profile-exclude { display: flex; align-items: flex-start; gap: 7px; color: var(--ink); font-size: var(--text-meta); cursor: pointer; }
-.nv-profile-exclude input { margin: 2px 0 0; }
-.nv-profile-exclude span { display: flex; flex-direction: column; gap: 2px; }
+.nv-meta-row {
+  display: flex;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+}
+.nv-meta-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-meta);
+  color: var(--muted);
+  flex: 1 1 200px;
+  min-width: 180px;
+}
+.nv-meta-field span { white-space: nowrap; }
+.nv-meta-field input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--text-meta);
+}
+.nv-profile-exclude {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: var(--text-meta);
+  cursor: pointer;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.nv-profile-exclude input { margin: 0; flex: none; }
+.nv-profile-exclude span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .nv-profile-exclude small { color: var(--muted); font-size: var(--text-meta); }
 .nv-notebook-filter { font-size: var(--text-meta); }
 .nv-notebook-badge { font-size: var(--text-meta); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 4px; margin-right: 6px; color: var(--muted); }

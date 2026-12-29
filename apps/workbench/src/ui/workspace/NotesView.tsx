@@ -392,11 +392,13 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
     return () => registerNotesDraftFlusher(null);
   }, []);
 
+  const editorRef = useRef<HTMLElement | null>(null);
   const openNote = useCallback(
     (note: Note) => {
       onOpenEditor?.();
       // 点的是正打开的这篇：什么都不动——重置会把未保存的草稿盖回旧内容。
       if (note.id === selectedIdRef.current) return;
+      if (editorRef.current) editorRef.current.scrollTop = 0;
       // 切走前冲掉上一篇的脏草稿（后台冲刷；结果与冲突都留在那个会话里）。
       const prev = currentSession();
       if (prev && prev.isDirty && prev.snapshot().phase !== "conflict") void prev.flush();
@@ -1404,7 +1406,7 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
         />
       </section>
 
-      <section className="nv-editor" aria-label="笔记编辑器">
+      <section ref={editorRef} className="nv-editor" aria-label="笔记编辑器">
         {!selectedId ? (
           <div className="ws-empty-guide">
             <p style={{ fontWeight: 500 }}>选一篇笔记，或新建一篇</p>
@@ -1413,6 +1415,72 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
         ) : (
           <>
             <div className="nv-editor-head">
+              <div className="nv-editor-toolbar">
+                <span className={`nv-status nv-status-${STATUS_ATTR[status]}`} role="status" data-save-status={STATUS_ATTR[status]}>
+                  {STATUS_LABEL[status]}
+                </span>
+                <div className="nv-actions">
+                  {selected ? (
+                    <>
+                      <button
+                        type="button"
+                        className={`ws-icon-button${selected.isPinned ? " nv-is-active" : ""}`}
+                        aria-label={selected.isPinned ? "取消置顶" : "置顶笔记"}
+                        aria-pressed={selected.isPinned}
+                        title={selected.isPinned ? "取消置顶" : "置顶笔记（始终排在列表最前）"}
+                        onClick={() => void patchNoteMeta(selected.id, { isPinned: !selected.isPinned })}
+                      >
+                        <Icon name="pin" />
+                      </button>
+                      <button
+                        type="button"
+                        className={`ws-icon-button${selected.isFavorite ? " nv-is-active" : ""}`}
+                        aria-label={selected.isFavorite ? "取消收藏" : "收藏笔记"}
+                        aria-pressed={selected.isFavorite}
+                        title={selected.isFavorite ? "取消收藏" : "收藏笔记"}
+                        onClick={toggleFavorite}
+                      >
+                        <Icon name="star" />
+                      </button>
+                      <button
+                        type="button"
+                        className="ws-bordered"
+                        aria-label="复制这篇笔记"
+                        title="复制成一篇新笔记（新修订号，保留正文、笔记本与标签）"
+                        onClick={() => void duplicateCurrent()}
+                      >
+                        复制
+                      </button>
+                      <button
+                        type="button"
+                        className="ws-bordered"
+                        aria-label="导出为 Markdown"
+                        title="导出正文原样为 .md 文件"
+                        onClick={() => void exportCurrent()}
+                      >
+                        导出
+                      </button>
+                      <button
+                        type="button"
+                        className="ws-bordered"
+                        aria-label={selected.archivedAt !== null ? "移出归档" : "归档这篇笔记"}
+                        aria-pressed={selected.archivedAt !== null}
+                        title="归档只是收起来：不删除、不丢修订，随时能在「已归档」里移回"
+                        onClick={() => void patchNoteMeta(selected.id, { archivedAt: selected.archivedAt !== null ? null : Date.now() })}
+                      >
+                        {selected.archivedAt !== null ? "移出归档" : "归档"}
+                      </button>
+                      <button
+                        type="button"
+                        className={`ws-bordered${del.isArmed(selected.id) ? " nv-confirm" : ""}`}
+                        onClick={() => del.request(selected.id)}
+                      >
+                        {del.isArmed(selected.id) ? "再点一次移入回收站" : "移入回收站"}
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
               <input
                 className="nv-title"
                 aria-label="笔记标题"
@@ -1420,70 +1488,6 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
                 value={title}
                 onChange={(e) => onEdit(e.target.value, body)}
               />
-              <span className={`nv-status nv-status-${STATUS_ATTR[status]}`} role="status" data-save-status={STATUS_ATTR[status]}>
-                {STATUS_LABEL[status]}
-              </span>
-              <div className="nv-actions">
-                {selected ? (
-                  <>
-                    <button
-                      type="button"
-                      className={`ws-icon-button${selected.isPinned ? " nv-is-active" : ""}`}
-                      aria-label={selected.isPinned ? "取消置顶" : "置顶笔记"}
-                      aria-pressed={selected.isPinned}
-                      title={selected.isPinned ? "取消置顶" : "置顶笔记（始终排在列表最前）"}
-                      onClick={() => void patchNoteMeta(selected.id, { isPinned: !selected.isPinned })}
-                    >
-                      <Icon name="pin" />
-                    </button>
-                    <button
-                      type="button"
-                      className={`ws-icon-button${selected.isFavorite ? " nv-is-active" : ""}`}
-                      aria-label={selected.isFavorite ? "取消收藏" : "收藏笔记"}
-                      aria-pressed={selected.isFavorite}
-                      title={selected.isFavorite ? "取消收藏" : "收藏笔记"}
-                      onClick={toggleFavorite}
-                    >
-                      <Icon name="star" />
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-bordered"
-                      aria-label="复制这篇笔记"
-                      title="复制成一篇新笔记（新修订号，保留正文、笔记本与标签）"
-                      onClick={() => void duplicateCurrent()}
-                    >
-                      复制
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-bordered"
-                      aria-label="导出为 Markdown"
-                      title="导出正文原样为 .md 文件"
-                      onClick={() => void exportCurrent()}
-                    >
-                      导出
-                    </button>
-                    <button
-                      type="button"
-                      className="ws-bordered"
-                      aria-label={selected.archivedAt !== null ? "移出归档" : "归档这篇笔记"}
-                      aria-pressed={selected.archivedAt !== null}
-                      title="归档只是收起来：不删除、不丢修订，随时能在「已归档」里移回"
-                      onClick={() => void patchNoteMeta(selected.id, { archivedAt: selected.archivedAt !== null ? null : Date.now() })}
-                    >
-                      {selected.archivedAt !== null ? "移出归档" : "归档"}
-                    </button>
-                    <button
-                      type="button"
-                      className={`ws-bordered${del.isArmed(selected.id) ? " nv-confirm" : ""}`}
-                      onClick={() => del.request(selected.id)}
-                    >
-                      {del.isArmed(selected.id) ? "再点一次移入回收站" : "移入回收站"}
-                    </button>
-                  </>
-                ) : null}
-              </div>
             </div>
             {referenceIssues.length > 0 ? (
               <div className="nv-ref-issues" role="status" aria-label="引用状态">
@@ -1602,44 +1606,46 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
                 }
               }}
             />
-            {(() => {
-              const c = countNoteText(body);
-              return (
-                <p className="nv-count" aria-label="正文字数">
-                  {`字数 ${c.chars} · 段落 ${c.paragraphs}`}
-                  {/* 撤销/重做入口：键盘可用，但看得见才有人知道能用。 */}
-                  {canUndo(editHistory) ? (
-                    <button
-                      type="button"
-                      className="nv-undo-replace"
-                      aria-label="撤销正文改动"
-                      title="撤销（Ctrl/Cmd+Z）"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => undoEditStep()}
-                    >
-                      撤销
-                    </button>
-                  ) : null}
-                  {canRedo(editHistory) ? (
-                    <button
-                      type="button"
-                      className="nv-undo-replace"
-                      aria-label="重做正文改动"
-                      title="重做（Ctrl/Cmd+Shift+Z）"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => redoEditStep()}
-                    >
-                      重做
-                    </button>
-                  ) : null}
+            <div className="nv-stats-bar">
+              {(() => {
+                const c = countNoteText(body);
+                return (
+                  <p className="nv-count" aria-label="正文字数">
+                    {`字数 ${c.chars} · 段落 ${c.paragraphs}`}
+                    {/* 撤销/重做入口：键盘可用，但看得见才有人知道能用。 */}
+                    {canUndo(editHistory) ? (
+                      <button
+                        type="button"
+                        className="nv-undo-replace"
+                        aria-label="撤销正文改动"
+                        title="撤销（Ctrl/Cmd+Z）"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => undoEditStep()}
+                      >
+                        撤销
+                      </button>
+                    ) : null}
+                    {canRedo(editHistory) ? (
+                      <button
+                        type="button"
+                        className="nv-undo-replace"
+                        aria-label="重做正文改动"
+                        title="重做（Ctrl/Cmd+Shift+Z）"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => redoEditStep()}
+                      >
+                        重做
+                      </button>
+                    ) : null}
+                  </p>
+                );
+              })()}
+              {todoCount.total > 0 ? (
+                <p className="nv-count" aria-label="待办进度">
+                  {`待办 ${todoCount.done} / ${todoCount.total} 已完成`}
                 </p>
-              );
-            })()}
-            {todoCount.total > 0 ? (
-              <p className="nv-count" aria-label="待办进度">
-                {`待办 ${todoCount.done} / ${todoCount.total} 已完成`}
-              </p>
-            ) : null}
+              ) : null}
+            </div>
             <NoteInsertAndPreviewRows
               dir={dirRef.current}
               title={title}
