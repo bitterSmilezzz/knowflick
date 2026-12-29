@@ -21,9 +21,11 @@ body {
   margin: 0;
   font-family: var(--font-ui);
   font-size: var(--text-body);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   line-height: 1.65;
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
@@ -80,7 +82,6 @@ select {
 .ws[data-list="collapsed"] .ws-list,
 .ws[data-compact][data-view="collection"][data-list="expanded"] .ws-reader,
 .ws[data-compact] .ws-resizer-list {
-  display: none;
   display: none;
 }
 
@@ -274,8 +275,10 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   font-size: var(--text-control);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--duration) var(--ease),
-    border-color var(--duration) var(--ease),
+  transition: background-color 120ms var(--ease),
+    border-color 120ms var(--ease),
+    color 120ms var(--ease),
+    box-shadow 120ms var(--ease),
     transform var(--duration-press) var(--ease);
 }
 
@@ -320,12 +323,14 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   display: flex;
   flex-direction: column;
   gap: 2px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
   background: var(--glass-floating-bg);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
   backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
   box-shadow: var(--shadow-popover);
+  transform-origin: top right;
+  animation: ws-popover-enter 140ms var(--ease) both;
 }
 .ws-action-menu[hidden] { display: none; }
 .ws .ws-action-menu-item {
@@ -343,11 +348,61 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
    于是「选择模板」这类下拉框在深色模式下白底白字。这里给 .ws 里的 select
    兜底主题底色；.ws-field 等更具体的规则仍按各自样式生效。 */
 .ws select {
+  appearance: none;
+  -webkit-appearance: none;
   background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%235f6672' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px 12px;
   color: var(--ink);
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
-  padding: 0 8px;
+  box-shadow: var(--shadow-control);
+  padding: 0 28px 0 10px;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+}
+.ws select:hover:not(:disabled) {
+  border-color: var(--border-control-hover);
+  background-color: var(--hover);
+}
+.ws[data-appearance="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%239aa2b2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+}
+
+/* 自定义原生复选框：保持键盘与无障碍语义，去掉粗糙浏览器默认框。 */
+.ws input[type="checkbox"]:not(.ws-switch-input) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-inset);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+}
+.ws input[type="checkbox"]:not(.ws-switch-input):hover:not(:disabled) {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+.ws input[type="checkbox"]:not(.ws-switch-input):checked {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 4.9 8.6 9.5 3.6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 11px 11px;
+  box-shadow: none;
+}
+.ws input[type="checkbox"]:not(.ws-switch-input):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* 裸 input 归一：未被 .ws-field / 组件类显式设底色的 input，不要落回 Chromium color-scheme 默认的 rgb(59,59,59)，
@@ -356,27 +411,43 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws textarea {
   background-color: var(--surface);
   color: var(--ink);
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
+  box-shadow: var(--shadow-inset);
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+}
+.ws input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ws-switch-input):not(.ws-search input):not(.ws-brain-input):not(.nv-title):hover:not(:disabled):not(:focus),
+.ws textarea:hover:not(:disabled):not(:focus) {
+  border-color: var(--border-control-hover);
 }
 .ws .ws-search input {
   background-color: transparent;
   border: 0;
 }
 
-/* Tone UI 双环焦点：2px 底色隔断 + 2px accent 外环（--shadow-focus）。
-   贴边的拖拽条 / 阅读区 / 胶囊窗口仍用内缩 outline，避免被 overflow 裁掉。 */
-/* 焦点环必须用 outline 承担可见性：box-shadow 在 Windows 高对比度（forced-colors）下会被系统丢弃，
-   只留 box-shadow 等于高对比度用户看不到焦点。outline 走 --accent-text（深色下自动换亮蓝），
-   柔光 box-shadow 仅作视觉增强。贴边元素仍用内缩 outline（见各规则）。 */
+/* 焦点环：表单控件用精致单环（border-color + --shadow-focus 柔光），
+   按钮/折叠标题保留清晰 outline；forced-colors 高对比度模式下统一退回系统轮廓。 */
 .ws button:focus-visible,
-.ws summary:focus-visible,
+.ws summary:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
 .ws input:focus-visible,
 .ws textarea:focus-visible,
 .ws select:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  border-color: var(--accent);
   box-shadow: var(--shadow-focus);
+}
+
+@media (forced-colors: active) {
+  .ws input:focus-visible,
+  .ws textarea:focus-visible,
+  .ws select:focus-visible {
+    outline: 2px solid var(--accent-text);
+  }
 }
 
 .ws .ws-icon-button {
@@ -386,21 +457,30 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 .ws .ws-primary {
-  /* Tone UI 主操作 = 纯墨填充，不用彩色；accent 只留给焦点环与文字链接。 */
-  background: var(--primary);
-  border-color: var(--primary);
+  background-color: var(--primary);
+  background-image: linear-gradient(180deg, color-mix(in srgb, white 10%, var(--primary)), var(--primary));
+  border-color: color-mix(in srgb, black 10%, var(--primary));
   color: var(--primary-ink);
-  font-weight: 500;
+  font-weight: 550;
+  box-shadow: var(--shadow-primary);
 }
 
 .ws .ws-primary:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--primary-hover);
+  background-color: var(--primary-hover);
+  background-image: linear-gradient(180deg, color-mix(in srgb, white 14%, var(--primary-hover)), var(--primary-hover));
   border-color: var(--primary-hover);
 }
 
 .ws .ws-bordered {
-  border-color: var(--control);
+  border-color: var(--border-control);
   background: var(--surface);
+  box-shadow: var(--shadow-control);
+  font-weight: 500;
+}
+
+.ws .ws-bordered:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--hover);
+  border-color: var(--border-control-hover);
 }
 
 /* ---------- sidebar ---------- */
@@ -463,7 +543,12 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 .ws-nav-row[aria-current="page"] {
   background: var(--selected);
+  color: var(--accent-text);
   font-weight: 600;
+}
+
+.ws-nav-row[aria-current="page"]:hover {
+  background: var(--selected-hover);
 }
 
 .ws-group-label {
@@ -1344,12 +1429,16 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-field input,
 .ws-field textarea,
 .ws-field select {
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
-  padding: 6px 9px;
-  font-size: var(--text-body);
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+}
+.ws-field select {
+  height: var(--control-h-lg);
+  padding: 0 28px 0 10px;
 }
 
 .ws-field textarea {
@@ -1367,32 +1456,37 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 .ws-dialog {
   width: min(520px, calc(100vw - 40px));
-  padding: 20px;
-  border: 1px solid var(--line);
+  padding: 20px 22px;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
-  /* Tone glass · floating：原生 dialog 顶层的模态。 */
   background: var(--glass-floating-bg);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
   color: var(--ink);
-  box-shadow: 0 20px 60px rgb(0 0 0 / 28%);
+  box-shadow: var(--shadow-popover);
 }
 
 .ws-dialog::backdrop {
-  background: rgb(0 0 0 / 28%);
+  background: rgb(15 18 24 / 32%);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: ws-backdrop-fade 160ms var(--ease) both;
 }
 
 .ws-dialog h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 650;
+  letter-spacing: -0.015em;
 }
 
 .ws-dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-bottom: 12px;
   margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .ws-dialog form {
@@ -1544,13 +1638,75 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 @keyframes ws-dialog-enter {
-  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  from { opacity: 0; transform: translateY(8px) scale(0.975); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ws-popover-enter {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ws-backdrop-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes ws-toast-enter {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 统一全部折叠面板（导航段除外）的精细 chevron 与展开动画。 */
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup) > summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+  transition: color 120ms var(--ease);
+}
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup) > summary::-webkit-details-marker {
+  display: none;
+}
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup) > summary::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  flex: none;
+  background-color: currentColor;
+  opacity: 0.65;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5 8 6 4.5 9.5'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5 8 6 4.5 9.5'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  transition: transform 150ms var(--ease), opacity 120ms var(--ease);
+}
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup)[open] > summary::before {
+  transform: rotate(90deg);
+  opacity: 0.9;
+}
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup) > summary:hover {
+  color: var(--ink);
+}
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup)[open] > :not(summary) {
+  animation: ws-step-enter 160ms var(--ease) both;
+}
+
+.ws-reader h1,
+.ws-settings-header h1,
+.ws-flow-head h1 {
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.ws-empty-guide h2,
+.ws-list-empty h2,
+.ws-review-done-card h2 {
+  text-wrap: balance;
+  letter-spacing: -0.015em;
+}
+.ws-hint,
+.ws-reader p {
+  text-wrap: pretty;
 }
 
 .ws-dialog[open] {

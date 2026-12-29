@@ -65,17 +65,18 @@
 }
 
 .ws-settings-card {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-card);
   overflow: hidden;
+  transition: border-color 140ms var(--ease);
 }
 
 .ws-settings-card-head {
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--line);
-  background: var(--sunken);
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--sunken) 70%, var(--surface));
   display: flex;
   align-items: center;
   gap: 10px;

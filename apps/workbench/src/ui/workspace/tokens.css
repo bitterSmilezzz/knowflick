@@ -17,6 +17,9 @@
   --sunken: #f1f2f6;
   --line: #e7e9ee;          /* decorative separators only */
   --control: #8a909c;       /* control boundaries, >=3:1 on light surfaces */
+  --border-subtle: rgb(24 26 32 / 7%);
+  --border-control: rgb(24 26 32 / 14%);
+  --border-control-hover: rgb(24 26 32 / 26%);
   --ink: #181a20;
   --muted: #4d5563;         /* >=6.5:1 on all light surfaces above */
   --tertiary: #5f6672;      /* timestamps, counters (>=4.7:1 on every light surface incl. hover-selected) */
@@ -74,8 +77,11 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --duration-press: 90ms;
   --scale-press: 0.98;
-  --shadow-card: 0 1px 2px rgb(24 26 32 / 4%), 0 4px 12px rgb(24 26 32 / 4%);
-  --shadow-popover: 0 12px 32px -8px rgb(24 26 32 / 14%), 0 2px 8px -2px rgb(24 26 32 / 8%), 0 0 0 1px rgb(24 26 32 / 5%);
+  --shadow-card: 0 1px 2px rgb(24 26 32 / 4%), 0 4px 14px -4px rgb(24 26 32 / 6%), inset 0 1px 0 rgb(255 255 255 / 72%);
+  --shadow-control: 0 1px 2px rgb(24 26 32 / 5%), inset 0 1px 0 rgb(255 255 255 / 80%);
+  --shadow-primary: 0 1px 2px rgb(43 75 203 / 28%), 0 3px 8px -2px rgb(59 91 219 / 28%), inset 0 1px 0 rgb(255 255 255 / 24%);
+  --shadow-inset: inset 0 1px 2px rgb(24 26 32 / 4%);
+  --shadow-popover: 0 16px 40px -10px rgb(24 26 32 / 16%), 0 4px 12px -4px rgb(24 26 32 / 8%), 0 0 0 1px rgb(24 26 32 / 6%);
   /* Focus ring: soft halo + crisp outline (forced-colors fallback in workspace.css) */
   --shadow-focus: 0 0 0 3px rgb(59 91 219 / 20%);
 
@@ -107,6 +113,9 @@
   --sunken: #21252c;
   --line: #282d36;
   --control: #757d8c;       /* >=3:1 against dark surfaces */
+  --border-subtle: rgb(255 255 255 / 7%);
+  --border-control: rgb(255 255 255 / 14%);
+  --border-control-hover: rgb(255 255 255 / 26%);
   --ink: #eceef2;
   --muted: #a4acb9;         /* >=7.3:1 on --surface */
   --tertiary: #9aa2b2;      /* >=4.59:1 on every dark surface incl. hover-selected */
@@ -127,8 +136,11 @@
   --success: #6bcb99;
   --warning: #e5b567;
 
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 25%);
-  --shadow-popover: 0 16px 40px -8px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 8%);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 32%), 0 6px 18px -6px rgb(0 0 0 / 32%), inset 0 1px 0 rgb(255 255 255 / 5%);
+  --shadow-control: 0 1px 2px rgb(0 0 0 / 30%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  --shadow-primary: 0 1px 2px rgb(0 0 0 / 36%), 0 3px 10px -2px rgb(74 104 232 / 36%), inset 0 1px 0 rgb(255 255 255 / 18%);
+  --shadow-inset: inset 0 1px 2px rgb(0 0 0 / 28%);
+  --shadow-popover: 0 20px 48px -10px rgb(0 0 0 / 55%), 0 0 0 1px rgb(255 255 255 / 9%);
   --shadow-focus: 0 0 0 3px rgb(124 151 255 / 32%);
 
   --glass-bar-bg: rgb(19 21 25 / 88%);

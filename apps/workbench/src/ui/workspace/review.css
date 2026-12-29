@@ -183,8 +183,9 @@
 }
 
 .ws-rating-btn:hover {
-  border-color: var(--control) !important;
+  border-color: var(--border-control-hover) !important;
   background: var(--hover) !important;
+  box-shadow: var(--shadow-control);
 }
 
 .ws-rating-btn .rating-num {
@@ -216,8 +217,9 @@
    先前这里写成 accent 背景 + accent 文字，四个按钮里它永远高亮，
    看上去像「已经替你选了良好」——评分是用户动作，界面不该先替他选。 */
 .ws-rating-btn.rating-good:not(:disabled) {
-  border-color: var(--control) !important;
+  border-color: var(--border-control) !important;
   background: var(--surface) !important;
+  box-shadow: var(--shadow-control);
 }
 
 .ws-rating-btn.rating-good:not(:disabled):hover {

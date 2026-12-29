@@ -433,9 +433,8 @@ export function WorkspaceSettings({
           {saveStatus !== "idle" && saveMessage ? (
             <div
               role={saveStatus === "error" ? "alert" : "status"}
-              className="ws-feedback"
+              className="ws-feedback ws-settings-feedback"
               data-status={saveStatus}
-              style={{ border: 0, padding: "8px 0", marginBottom: 12 }}
             >
               <span>{saveMessage}</span>
             </div>

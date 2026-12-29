@@ -37,12 +37,18 @@
 
 .ws-briefing-kpi-card {
   padding: 16px 18px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   gap: 4px;
+  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease), transform 140ms var(--ease);
+}
+.ws-briefing-kpi-card:hover {
+  border-color: var(--border-control);
+  transform: translateY(-1px);
 }
 
 .ws-briefing-kpi-card .kpi-label {
@@ -289,7 +295,7 @@
 
 .ws-suggestion-chip:hover {
   background: var(--hover) !important;
-  border-color: var(--control) !important;
+  border-color: var(--border-control-hover) !important;
 }
 
 .ws-brain-input-box {
@@ -334,11 +340,13 @@
   flex: 1;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
+  box-shadow: var(--shadow-inset);
   color: var(--ink);
   font-size: var(--text-sm);
+  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
 }
 
 .ws-brain-input:focus-visible {
