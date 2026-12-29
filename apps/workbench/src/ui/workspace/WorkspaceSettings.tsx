@@ -422,7 +422,7 @@ export function WorkspaceSettings({
   return (
     <>
       <div className="ws-reader-scroll">
-        <div className="ws-reader-inner" data-page="settings" style={{ maxWidth: 720 }}>
+        <div className="ws-reader-inner" data-page="settings" style={{ maxWidth: 780, marginInline: "auto" }}>
           <header className="ws-settings-header">
             <div>
               <h1>工作台设置</h1>
@@ -558,21 +558,32 @@ export function WorkspaceSettings({
               onRestoreMergeSnapshot={(p) => void restoreMergeSnapshot(p)}
             />
 
-            <SnapshotUsagePanel />
+            <section className="ws-settings-card" data-group="advanced-tools">
+              <div className="ws-settings-card-head">
+                <Icon name="database" size={15} />
+                <div>
+                  <h2>存储维护与笔记结构</h2>
+                  <p className="ws-hint">网页快照、文档/OCR 索引、自定义字段、标签层级、视图与筛选（仅桌面客户端）</p>
+                </div>
+              </div>
+              <div className="ws-settings-body ws-settings-subpanels">
+                <SnapshotUsagePanel />
 
-            <AttachmentIndexPanel dir={dir} />
+                <AttachmentIndexPanel dir={dir} />
 
-            <OCRBackfillPanel dir={dir} enabled={pluginEnabledIn(file.raw, "official-image-ocr")} />
+                <OCRBackfillPanel dir={dir} enabled={pluginEnabledIn(file.raw, "official-image-ocr")} />
 
-            <PropertySchemaPanel />
+                <PropertySchemaPanel />
 
-            <TagTreePanel />
+                <TagTreePanel />
 
-            <ViewsPanel />
+                <ViewsPanel />
 
-            <NoteTypesPanel />
+                <NoteTypesPanel />
 
-            <NoteFilterPanel />
+                <NoteFilterPanel />
+              </div>
+            </section>
 
             <LocalEmbedPanel />
 

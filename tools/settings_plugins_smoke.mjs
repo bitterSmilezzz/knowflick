@@ -53,6 +53,10 @@ try {
 
   await clickButton("设置");
   await check('!!document.querySelector(\'[data-page="settings"]\')', "settings page renders");
+  await browser(
+    "eval",
+    "(()=>{const d=[...document.querySelectorAll('details.ws-adv')].find(x=>x.querySelector('summary')?.textContent?.includes('查看备份与导出格式说明'));if(d)d.open=true;return !!d})()"
+  );
   await check('document.body.innerText.includes("浏览器备份包含最近搜索历史") && document.body.innerText.includes("不含桌面项目、目标、画像")', "备份前说明浏览器格式与范围");
 
   // 浏览器体验里多处写着「需要桌面客户端」，但**没告诉用户怎么去**——
@@ -517,6 +521,10 @@ try {
   await check(
     '!!document.querySelector(\'[data-section="sync"]\') && document.querySelector(\'[data-section="sync"]\').innerText.includes("明文同步")',
     "同步区存在并说明当前是明文同步"
+  );
+  await browser(
+    "eval",
+    "(()=>{const d=document.querySelector('[data-section=\"sync\"] details.ws-adv');if(d)d.open=true;return !!d})()"
   );
   await check(
     'document.querySelector(\'[data-section="sync"]\').innerText.includes("双向") && document.querySelector(\'[data-section="sync"]\').innerText.includes("回退")',

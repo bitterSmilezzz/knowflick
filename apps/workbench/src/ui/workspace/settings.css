@@ -3,16 +3,27 @@
 .ws-settings-form {
   display: grid;
   gap: 20px;
-  max-width: 720px;
+  max-width: 780px;
   margin-top: 16px;
   padding-bottom: 72px;
+}
+
+.ws-settings-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.ws-switch-input) {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
+}
+
+.ws-settings-form textarea {
+  padding: 8px 10px;
+  font-size: var(--text-sm);
 }
 
 .ws-settings-nav {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 720px;
+  max-width: 780px;
   margin-bottom: 6px;
 }
 
@@ -82,6 +93,44 @@
   gap: 10px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
+}
+
+.ws-sync-status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+.ws-sync-status-pill[data-encrypted="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent-text);
+}
+
+.ws-settings-subpanels {
+  gap: 12px;
+}
+
+.ws-settings-subpanels > .ws-hint,
+.ws-settings-subpanels > p {
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  margin: 0;
+}
+
+.ws-settings-subpanels h2,
+.ws-settings-subpanels h3 {
+  font-size: var(--text-body);
+  font-weight: 600;
+  margin: 6px 0 2px;
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .ws-settings-form section {

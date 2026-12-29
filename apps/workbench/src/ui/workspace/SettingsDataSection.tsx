@@ -181,13 +181,14 @@ export function SettingsDataSection({
             <button type="button" className="ws-bordered" data-action="export-cards-json" onClick={onExportCardsJson}>
               导出 cards.json（给安卓用）
             </button>
-          ) : (
-            <>
-              <span className="ws-hint">导出 cards.json 需要桌面客户端（浏览器体验没有本地文件系统）。</span>
-              <DesktopOnlyHint text="" />
-            </>
-          )}
+          ) : null}
         </div>
+        {!onExportCardsJson ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span className="ws-hint">导出 cards.json 需要桌面客户端（浏览器体验没有本地文件系统）。</span>
+            <DesktopOnlyHint text="" />
+          </div>
+        ) : null}
         {onWebdavUpload ? (
           <div className="mail-section" data-section="webdav" style={{ marginTop: 12 }}>
             <div className="mail-section-heading"><h3>WebDAV 备份目标</h3></div>
@@ -269,12 +270,15 @@ export function SettingsDataSection({
           syncSnapshotBusy={syncSnapshotBusy}
           onRestoreMergeSnapshot={onRestoreMergeSnapshot}
         />
-        <p className="ws-hint" style={{ margin: 0 }}>
-          Markdown 归档带 YAML Frontmatter，按分类与收件箱分目录，可直接在 Obsidian 打开；
-          `.kfbackup` 包含素材、卡片、设置、认知产物、笔记当前版本与知识库关系。桌面 v10 前置快照齐全时包含搜索历史，v11 还包含回收站；浏览器 v12 分支包含最近搜索历史，不含桌面项目、目标、画像、逐次复习、订阅、邮箱和回收站数据。搜索词、订阅名称及邮箱地址、用户名、服务器、文件夹和邮件标识可能含私人信息；带查询参数、片段或账号密码的订阅地址不会入包。邮箱密码和可能含服务器内容的错误文本不会迁移，恢复后需重新输入密码；已启用的订阅和邮箱自动同步可能联网。被排除的记录和素材缺口会写入回执。恢复会替换当前设置；同标识的不同素材、卡片及桌面产物会保留本地内容并报告冲突。{inShell() ? BACKUP_V11_FORMAT_GAP : BACKUP_BROWSER_FORMAT_GAP}，不能作为完整备份。新包最高采用桌面 v11 或浏览器 v12 格式，旧版工作台无法恢复。「备份到指定目录」生成带日期序号的文件与 SHA-256 校验文件（这是备份，不是双向同步）；
-          `cards.json` 是与安卓端同一份线格式，拷过去就能打开；
-          `.tsv` 是 Anki 可直接导入的词表（正面主张 / 背面解析 / 分类）。
-        </p>
+        <details className="ws-adv">
+          <summary>查看备份与导出格式说明</summary>
+          <p className="ws-hint" style={{ margin: "8px 0 0" }}>
+            Markdown 归档带 YAML Frontmatter，按分类与收件箱分目录，可直接在 Obsidian 打开；
+            .kfbackup 包含素材、卡片、设置、认知产物、笔记当前版本与知识库关系。桌面 v10 前置快照齐全时包含搜索历史，v11 还包含回收站；浏览器 v12 分支包含最近搜索历史，不含桌面项目、目标、画像、逐次复习、订阅、邮箱和回收站数据。搜索词、订阅名称及邮箱地址、用户名、服务器、文件夹和邮件标识可能含私人信息；带查询参数、片段或账号密码的订阅地址不会入包。邮箱密码和可能含服务器内容的错误文本不会迁移，恢复后需重新输入密码；已启用的订阅和邮箱自动同步可能联网。被排除的记录和素材缺口会写入回执。恢复会替换当前设置；同标识的不同素材、卡片及桌面产物会保留本地内容并报告冲突。{inShell() ? BACKUP_V11_FORMAT_GAP : BACKUP_BROWSER_FORMAT_GAP}，不能作为完整备份。新包最高采用桌面 v11 或浏览器 v12 格式，旧版工作台无法恢复。「备份到指定目录」生成带日期序号的文件与 SHA-256 校验文件（这是备份，不是双向同步）；
+            cards.json 是与安卓端同一份线格式，拷过去就能打开；
+            .tsv 是 Anki 可直接导入的词表（正面主张 / 背面解析 / 分类）。
+          </p>
+        </details>
       </div>
     </section>
   );

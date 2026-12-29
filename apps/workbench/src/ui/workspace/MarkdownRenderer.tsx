@@ -239,16 +239,6 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
           ) : (
             <p>《{ref.title}》：{ref.excerpt}</p>
           )}
-          {/* 悬浮预览（P1-4）：不必跳走就能看清源块现在是什么样。
-              常驻 DOM、由 CSS 在 hover 与 focus-within 时显示——这样键盘用户也够得着，
-              服务端渲染也能断言内容真的在。文案由 domain 的 blockPreview 决定。
-              嵌入模式不显示：源块已经整段内联渲染，再弹一次同一内容只是重复。 */}
-          {embeddedBody === undefined ? (
-            <div className="ws-md-block-preview" role="note" aria-label="源块预览">
-              <span className="ws-md-block-preview-label">{preview.label}</span>
-              <div className="ws-md-block-preview-body">{preview.text}</div>
-            </div>
-          ) : null}
           <div className="ws-md-block-reference-actions">
             {status ? <span>{blockReferenceStatusLabel(status)}</span> : null}
             {/* 嵌入位置取不到源块时，占位说明必须说清「看到的是引用时的摘录」。 */}
@@ -281,6 +271,16 @@ export function MarkdownRenderer({ text, resolveAttachment, onOpenReference, blo
                 ))
               : null}
           </div>
+          {/* 悬浮预览（P1-4）：放在操作栏下方，避免悬停点击「回原件」时把按钮顶下移。
+              常驻 DOM、由 CSS 在 hover 与 focus-within 时显示——这样键盘用户也够得着，
+              服务端渲染也能断言内容真的在。文案由 domain 的 blockPreview 决定。
+              嵌入模式不显示：源块已经整段内联渲染，再弹一次同一内容只是重复。 */}
+          {embeddedBody === undefined ? (
+            <div className="ws-md-block-preview" role="note" aria-label="源块预览">
+              <span className="ws-md-block-preview-label">{preview.label}</span>
+              <div className="ws-md-block-preview-body">{preview.text}</div>
+            </div>
+          ) : null}
         </blockquote>
       );
       i = found.linkLine + 1;
