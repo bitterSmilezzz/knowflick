@@ -25,6 +25,7 @@ export function useSubscriptionAutoPoll(params: {
   pollSubscription: (sub: Subscription) => Promise<void>;
   setNotice: (message: string) => void;
 }): void {
+  const { dir, busy, inShell, subscriptions, listSubscriptions, setSubscriptions } = params;
   const autoPollLock = useRef(false);
   const pollRef = useRef(params.pollSubscription);
   pollRef.current = params.pollSubscription;
@@ -32,12 +33,12 @@ export function useSubscriptionAutoPoll(params: {
   notifyRef.current = params.setNotice;
 
   useEffect(() => {
-    if (!params.inShell()) return;
+    if (!inShell()) return;
     let disposed = false;
 
     const tick = async () => {
-      if (disposed || autoPollLock.current || params.busy) return;
-      const due = params.subscriptions.filter((s) => isDue(s));
+      if (disposed || autoPollLock.current || busy) return;
+      const due = subscriptions.filter((s) => isDue(s));
       if (due.length === 0) return;
 
       autoPollLock.current = true;
@@ -57,14 +58,13 @@ export function useSubscriptionAutoPoll(params: {
       disposed = true;
       window.clearInterval(timer);
     };
-  }, [params.subscriptions, params.busy, params.dir, params.inShell]);
+  }, [subscriptions, busy, inShell]);
 
   useEffect(() => {
-    if (!params.inShell()) return;
-    void params
-      .listSubscriptions(params.dir)
+    if (!inShell()) return;
+    void listSubscriptions(dir)
       .then((rows) => {
-        params.setSubscriptions(
+        setSubscriptions(
           rows.map((r) => ({
             id: r.id,
             type: r.type as Subscription["type"],
@@ -78,5 +78,5 @@ export function useSubscriptionAutoPoll(params: {
         );
       })
       .catch((err) => console.warn("读取订阅源失败:", err));
-  }, [params.dir, params.inShell]);
+  }, [dir, inShell, listSubscriptions, setSubscriptions]);
 }

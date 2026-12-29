@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inShell } from "../../shell/platform";
 import type { RecordingUploadInfo } from "./repository";
 import {
@@ -128,18 +128,18 @@ export function MeetingRecorder({ dir, onSaved, onNotice, onError }: {
     streamRef.current = null;
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
   };
-  const refreshPending = async () => {
+  const refreshPending = useCallback(async () => {
     if (!inShell()) return;
     try {
       setPendingUploads(await loadPendingRecordings(dir));
     } catch {
       setPendingUploads([]);
     }
-  };
+  }, [dir]);
   useEffect(() => {
     void refreshPending();
     return () => { stopTracks(); };
-  }, [dir]);
+  }, [refreshPending]);
   const reportError = (err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
     setError(message);

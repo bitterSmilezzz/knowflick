@@ -87,11 +87,11 @@ export function FragmentsInboxView({ dir, onNotice, onError }: { dir?: string; o
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const reportNotice = (message: string) => { setNotice(message); onNotice?.(message); };
-  const reportError = (err: unknown) => {
+  const reportError = useCallback((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
     setError(message);
     onError?.(message);
-  };
+  }, [onError]);
   const refresh = useCallback(async () => {
     if (!inShell()) return;
     try {
@@ -100,7 +100,7 @@ export function FragmentsInboxView({ dir, onNotice, onError }: { dir?: string; o
       setSelected({});
       setError("");
     } catch (err) { reportError(err); }
-  }, [dir, filterKind, filterStatus]);
+  }, [dir, filterKind, filterStatus, reportError]);
   useEffect(() => { void refresh(); }, [refresh]);
   const run = async (action: () => Promise<string>) => {
     setBusy(true);

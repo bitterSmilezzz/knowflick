@@ -70,7 +70,15 @@ export function EntryInspector({
     setTitle(entry.title); setText(entry.text); setCategory(entry.category); setTags(entry.tags.join(", "));
   };
   useEffect(() => {
-    const edit = () => { if (!busy) { resetDraft(); setEditing(true); } };
+    const edit = () => {
+      if (!busy) {
+        setTitle(entry.title);
+        setText(entry.text);
+        setCategory(entry.category);
+        setTags(entry.tags.join(", "));
+        setEditing(true);
+      }
+    };
     window.addEventListener("knowflick:edit-entry", edit);
     return () => window.removeEventListener("knowflick:edit-entry", edit);
   }, [entry, busy]);
@@ -125,7 +133,7 @@ export function EntryInspector({
       })
       .catch(() => { if (!disposed) { setMediaUrl(null); setMediaMissing(true); } });
     return () => { disposed = true; if (created) URL.revokeObjectURL(created); };
-  }, [dir, documentPath, material?.id, material?.mediaPath, material?.sourceType, material?.metadataJson]);
+  }, [dir, documentPath, material]);
   /** 手写笔记的笔迹（存盘时内嵌一份），用于只读重绘，不做回写。 */
   const inkDoc: InkDocument | null = useMemo(() => {
     if (!material || material.sourceType !== "ink") return null;

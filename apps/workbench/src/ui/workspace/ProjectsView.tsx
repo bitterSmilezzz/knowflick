@@ -77,8 +77,11 @@ export function ProjectsView({ dir, notes }: Props) {
   }, [selectedId, dir, memberVersion]);
 
   const selected = useMemo(() => projects.find((p) => p.id === selectedId) ?? null, [projects, selectedId]);
-  const visibleMembers = memberOwner === `${dir}\n${selectedId}` ? members : [];
-  const memberIds = new Set(visibleMembers.map((m) => m.noteId));
+  const visibleMembers = useMemo(
+    () => (memberOwner === `${dir}\n${selectedId}` ? members : []),
+    [memberOwner, dir, selectedId, members],
+  );
+  const memberIds = useMemo(() => new Set(visibleMembers.map((m) => m.noteId)), [visibleMembers]);
   const addable = useMemo(
     () => notes.filter((n) => !memberIds.has(n.id)).slice(0, 50),
     [notes, memberIds]

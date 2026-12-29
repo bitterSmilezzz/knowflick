@@ -8,7 +8,7 @@ import {
   syncCardEmbeddings,
   syncNoteChunkEmbeddings,
 } from "./embeddingEngine";
-import { cardFromJson } from "./card";
+import { cardFromJson, type KnowledgeCard } from "./card";
 
 describe("向量嵌入引擎 (EmbeddingEngine)", () => {
   it("端点 URL 正规化解析正确", () => {
@@ -125,7 +125,7 @@ describe("向量嵌入引擎 (EmbeddingEngine)", () => {
         source: "",
         created_at: 100,
         links: [],
-      } as any));
+      } as unknown as KnowledgeCard));
 
       let staleIds = cards.map((c) => c.id);
       const savedBatches: string[][] = [];
@@ -137,7 +137,7 @@ describe("向量嵌入引擎 (EmbeddingEngine)", () => {
         return batch;
       });
       vi.spyOn(await import("../shell/store"), "dbSaveCardEmbeddingsBatch").mockImplementation(async (items) => {
-        const ids = items.map((it: any) => it.cardId);
+        const ids = items.map((it) => it.cardId);
         savedBatches.push(ids);
         staleIds = staleIds.filter((id) => !ids.includes(id));
       });

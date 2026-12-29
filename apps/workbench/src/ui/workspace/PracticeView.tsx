@@ -212,11 +212,11 @@ export function PracticeView({ dir, onNotice, onError }: { dir?: string; onNotic
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const reportNotice = (message: string) => { setNotice(message); onNotice?.(message); };
-  const reportError = (err: unknown) => {
+  const reportError = useCallback((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
     setError(message);
     onError?.(message);
-  };
+  }, [onError]);
   const refresh = useCallback(async () => {
     if (!inShell()) return;
     try {
@@ -228,7 +228,7 @@ export function PracticeView({ dir, onNotice, onError }: { dir?: string; onNotic
       setSelectedQuestionId((current) => current || loaded.questions[0]?.id || "");
       setError("");
     } catch (err) { reportError(err); }
-  }, [dir, onError]);
+  }, [dir, reportError]);
   useEffect(() => { void refresh(); }, [refresh]);
   const run = async (action: () => Promise<string>) => {
     setBusy(true);

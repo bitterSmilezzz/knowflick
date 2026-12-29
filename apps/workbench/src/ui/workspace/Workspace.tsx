@@ -412,6 +412,9 @@ export function Workspace() {
     return () => { active = false; };
   }, [dir]);
 
+  const searchHistoryRef = useRef(searchHistoryState);
+  searchHistoryRef.current = searchHistoryState;
+
   const load = useCallback(async (quiet = false) => {
     const current = ++revision.current;
     if (!quiet) { setLoading(true); setError(""); }
@@ -438,7 +441,7 @@ export function Workspace() {
       setApiKey(data.apiKey);
       setDir(data.dir);
       // 迟到的加载不能撤销用户已经做过的清空/删除（判断搬进 useSearchHistory）。
-      searchHistoryState.adoptFromLibrary(data.searchHistory);
+      searchHistoryRef.current.adoptFromLibrary(data.searchHistory);
       setLastImportReport(await readLastImportReport(data.dir));
       try { setGoalsState(await activeGoals(data.dir)); } catch { /* 目标读取失败不阻断 */ }
     } catch (e) {
@@ -449,12 +452,13 @@ export function Workspace() {
     } finally {
       if (current === revision.current) setLoading(false);
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
+    const revRef = revision;
     void load();
     return () => {
-      revision.current++;
+      revRef.current++;
     };
   }, [load]);
 

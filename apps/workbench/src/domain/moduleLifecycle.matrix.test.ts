@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPluginEnabled, OFFICIAL_PLUGINS } from "./pluginRegistry";
+import { isPluginEnabled, OFFICIAL_PLUGINS, type PluginSettingsMap } from "./pluginRegistry";
 import { readPluginSettings, writePluginSettings } from "./pluginSettings";
 import { handleMcpRequest } from "./mcpServer";
 
@@ -50,7 +50,7 @@ describe("T09 官方模块开关行为矩阵（KF-012）", () => {
       expect(isPluginEnabled("official-review-fsrs", {}, true)).toBe(true);
       expect(isPluginEnabled("official-review-fsrs", {}, false)).toBe(false);
       // 显式插件设置优先级高于旧字段
-      expect(isPluginEnabled("official-review-fsrs", { "official-review-fsrs": { enabled: false } } as any, true)).toBe(false);
+      expect(isPluginEnabled("official-review-fsrs", { "official-review-fsrs": { enabled: false } } as unknown as PluginSettingsMap, true)).toBe(false);
     });
   });
 
