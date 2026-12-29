@@ -327,8 +327,10 @@ func boolInt(value bool) int {
 	return 0
 }
 
-func GetQuestion(ctx context.Context, db *sql.DB, id string) (*Question, error) {
-	item, err := scanQuestion(db.QueryRowContext(ctx, "SELECT "+questionColumns+" FROM questions WHERE id = ?", id))
+func getQuestionRow(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, id string) (*Question, error) {
+	item, err := scanQuestion(q.QueryRowContext(ctx, "SELECT "+questionColumns+" FROM questions WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -336,6 +338,10 @@ func GetQuestion(ctx context.Context, db *sql.DB, id string) (*Question, error) 
 		return nil, err
 	}
 	return &item, nil
+}
+
+func GetQuestion(ctx context.Context, db *sql.DB, id string) (*Question, error) {
+	return getQuestionRow(ctx, db, id)
 }
 
 func ListQuestions(ctx context.Context, db *sql.DB, filter Filter) ([]Question, error) {
