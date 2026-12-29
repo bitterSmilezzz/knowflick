@@ -6,6 +6,7 @@ import {
   setPluginEnabled,
   getPluginPreferenceValues,
 } from "./pluginRegistry";
+import { ASR_MODELS } from "./asr";
 
 describe("插件架构与注册表 (PluginRegistry)", () => {
   it("包含 PLUGIN_SPECIFICATION §4 的全部官方插件且都有清单与权限声明", () => {
@@ -42,6 +43,9 @@ describe("插件架构与注册表 (PluginRegistry)", () => {
     expect(asr?.defaultEnabled).toBe(false);
     // 运行时已随宿主链接，模型按需下载由设置页的模型面板呈现
     expect(asr?.availability).toBe("ready");
+    const modelPref = asr?.preferences?.find((pref) => pref.name === "model");
+    expect(modelPref?.options?.map((opt) => opt.value)).toEqual(ASR_MODELS.map((m) => m.id));
+    expect(modelPref?.options?.find((opt) => opt.value === "tiny")?.label).toContain("中文错字多");
 
     for (const plugin of OFFICIAL_PLUGINS.filter((p) => p.availability === "ready")) {
       expect(plugin.availabilityNote).toBeUndefined();
