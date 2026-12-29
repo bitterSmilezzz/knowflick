@@ -281,7 +281,8 @@ summary.ws-group-label {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: 720px;
+  max-width: 780px;
+  margin-inline: auto;
   padding-bottom: 40px;
 }
 
@@ -520,6 +521,60 @@ summary.ws-group-label {
   flex-direction: column;
   gap: 8px;
 }
+.ws-snapshot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+}
+.ws-snapshot-text {
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ws-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: var(--text-meta);
+  line-height: 1.4;
+}
+.ws-attachment-missing {
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--ink);
+}
+.ws-kb-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-meta);
+  color: var(--muted);
+}
+.ws-md-document {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  font-size: var(--text-meta);
+  color: var(--ink);
+}
+.ws-action-menu-trigger {
+  flex: none;
+}
+
 .ws-flow-list > li {
   display: flex;
   flex-direction: column;

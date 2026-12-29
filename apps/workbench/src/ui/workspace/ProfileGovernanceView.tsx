@@ -68,6 +68,12 @@ export function ProfileGovernanceView({
   const [notice, setNotice] = useState("");
 
   const refresh = useCallback(async () => {
+    if (!inShell()) {
+      setClaims([]);
+      setError("");
+      setLoaded(true);
+      return;
+    }
     try {
       setClaims(await profileClaimsAll(dir));
       setError("");
@@ -305,7 +311,7 @@ export function ProfileGovernanceView({
 
         {!inShell() ? <p className="ws-hint">个人记忆治理需要桌面客户端；浏览器体验模式不读取或写入画像。</p> : null}
         {notesStatus === "loading" || projectIndexStatus === "loading" ? <p className="ws-hint">正在读取笔记范围…</p> : null}
-        {notesStatus === "error" || projectIndexStatus === "error" || projectIndexStatus === "unavailable" ? (
+        {inShell() && (notesStatus === "error" || projectIndexStatus === "error" || projectIndexStatus === "unavailable") ? (
           <p className="nv-error" role="alert">笔记或项目归属读取失败，暂时不能生成建议。</p>
         ) : null}
         {scopeReady ? (

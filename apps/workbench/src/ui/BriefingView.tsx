@@ -171,7 +171,9 @@ export function BriefingView({ cards, onOpenCard, loadArtifacts, saveArtifact }:
                 <h2>{sec.title}</h2>
               </div>
               <div className="ws-briefing-card-body">
-                {sec.items.map((it, itemIdx) => (
+                {sec.items.length === 0 ? (
+                  <p className="ws-hint" style={{ margin: "10px 0" }}>暂无数据，积累更多卡片或完成复习后将自动生成。</p>
+                ) : sec.items.map((it, itemIdx) => (
                   <div key={itemIdx} className="ws-briefing-item">
                     <div className="ws-briefing-item-info">
                       <strong>{it.title}</strong>

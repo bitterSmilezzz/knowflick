@@ -347,6 +347,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   color: var(--ink);
   border: 1px solid var(--control);
   border-radius: var(--radius-control);
+  padding: 0 8px;
 }
 
 /* 裸 input 归一：未被 .ws-field / 组件类显式设底色的 input，不要落回 Chromium color-scheme 默认的 rgb(59,59,59)，
@@ -1189,8 +1190,8 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 /* 知识测验：从全库随机抽卡来答，与「温故复习」分开。 */
-.ws-quiz-head h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
-.ws-quiz-head { margin-bottom: 12px; }
+.ws-quiz-head h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.ws-quiz-head { width: 100%; max-width: 640px; margin: 0 0 12px; }
 
 /* 统计：把库的状态摆在明处。 */
 .ws-stats {

@@ -219,4 +219,5 @@
 /* Sub-pages have one content pane and the same navigation behavior. */
 .ws[data-view="page"] .ws-page { grid-column: 2 / -1; }
 .ws-page .ws-reader-scroll { padding: 26px 40px 32px; }
+.ws-page .ws-reader-inner { max-width: 780px; margin-inline: auto; }
 

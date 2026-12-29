@@ -213,6 +213,7 @@
 .nv-due-inbox { font-size: var(--text-meta); margin: 6px 0; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 8px; }
 .nv-due-inbox summary { cursor: pointer; color: var(--ink); }
 .nv-due-inbox-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.nv-due-item { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; line-height: 1.5; }
 .nv-due-open { font-size: var(--text-meta); padding: 0 4px; border: none; background: none; cursor: pointer; color: inherit; font-weight: 600; text-decoration: underline; }
 /* 正文里的表格：细边框、紧凑一点，别抢正文的读。 */
 .ws-md-table { border-collapse: collapse; margin: 6px 0; font-size: var(--text-sm); }
