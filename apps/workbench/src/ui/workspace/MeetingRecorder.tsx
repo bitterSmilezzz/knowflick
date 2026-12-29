@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { inShell } from "../../shell/platform";
 import type { RecordingUploadInfo } from "./repository";
 import {
   discardRecordingUploadAction,
@@ -58,37 +59,43 @@ export function MeetingRecorderPanel(props: MeetingRecorderPanelProps) {
   const { status, elapsedMs, savedPath } = props;
   const busy = status === "saving";
   return (
-    <section className="ws-panel" aria-label="会议录音">
-      <h3>会议录音</h3>
-      <p>状态：{STATUS_LABELS[status]} · 已录 {formatRecordingElapsed(elapsedMs)}</p>
-      {props.notice ? <div role="status">{props.notice}</div> : null}
-      {props.error ? <div role="alert">{props.error}</div> : null}
-      <div className="ws-row">
+    <section className="ws-panel ws-step" aria-label="会议录音">
+      <div className="ws-step-head">
+        <div>
+          <h3>会议录音</h3>
+          <p className="ws-hint">状态：{STATUS_LABELS[status]} · 已录 {formatRecordingElapsed(elapsedMs)}</p>
+        </div>
+      </div>
+      {props.notice ? <div role="status" className="ws-flow-status">{props.notice}</div> : null}
+      {props.error ? <div role="alert" className="ws-flow-alert">{props.error}</div> : null}
+      <div className="ws-step-actions">
         {status === "idle" || status === "saving" ? (
-          <button onClick={props.onStart} disabled={busy}>开始录音</button>
+          <button type="button" className="ws-bordered" onClick={props.onStart} disabled={busy}>开始录音</button>
         ) : (
           <>
-            <button onClick={props.onStop} disabled={busy}>停止并保存</button>
-            {status === "recording" ? <button onClick={props.onPause}>暂停</button> : <button onClick={props.onResume}>继续录音</button>}
+            <button type="button" className="ws-primary" onClick={props.onStop} disabled={busy}>停止并保存</button>
+            {status === "recording" ? <button type="button" className="ws-bordered" onClick={props.onPause}>暂停</button> : <button type="button" className="ws-bordered" onClick={props.onResume}>继续录音</button>}
           </>
         )}
       </div>
-      {savedPath ? <p>已保存音频附件：{savedPath}（已填入下方音频路径，可直接开始转写）</p> : null}
+      {savedPath ? <p className="ws-hint">已保存音频附件：{savedPath}（已填入下方音频路径，可直接开始转写）</p> : null}
       {props.pendingUploads.length > 0 ? (
         <div aria-label="未完成录音">
-          <p>发现未完成的录音上传（应用重启后可恢复合并）：</p>
-          <ul>
+          <p className="ws-hint">发现未完成的录音上传（应用重启后可恢复合并）：</p>
+          <ul className="ws-flow-list">
             {props.pendingUploads.map((item) => (
               <li key={item.uploadId}>
-                {item.uploadId} · {item.chunks} 个分片 · {item.totalBytes} 字节
-                <button onClick={() => props.onResumePending(item)} disabled={busy}>恢复合并</button>
-                <button onClick={() => props.onDiscardPending(item.uploadId)} disabled={busy}>丢弃</button>
+                <span>{item.uploadId} · {item.chunks} 个分片 · {item.totalBytes} 字节</span>
+                <div className="ws-step-actions">
+                  <button type="button" className="ws-bordered" onClick={() => props.onResumePending(item)} disabled={busy}>恢复合并</button>
+                  <button type="button" className="ws-bordered" onClick={() => props.onDiscardPending(item.uploadId)} disabled={busy}>丢弃</button>
+                </div>
               </li>
             ))}
           </ul>
         </div>
       ) : null}
-      <p>提示：长录音每 5 秒分片上传，最多可录约 3 小时；浏览器或桌面 WebView 需要麦克风权限。</p>
+      <p className="ws-hint">提示：长录音每 5 秒分片上传，最多可录约 3 小时；浏览器或桌面 WebView 需要麦克风权限。</p>
     </section>
   );
 }
@@ -122,6 +129,7 @@ export function MeetingRecorder({ dir, onSaved, onNotice, onError }: {
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
   };
   const refreshPending = async () => {
+    if (!inShell()) return;
     try {
       setPendingUploads(await loadPendingRecordings(dir));
     } catch {

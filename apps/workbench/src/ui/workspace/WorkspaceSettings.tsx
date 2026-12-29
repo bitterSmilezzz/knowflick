@@ -422,7 +422,7 @@ export function WorkspaceSettings({
   return (
     <>
       <div className="ws-reader-scroll">
-        <div className="ws-reader-inner" data-page="settings" style={{ maxWidth: 680 }}>
+        <div className="ws-reader-inner" data-page="settings" style={{ maxWidth: 720 }}>
           <header className="ws-settings-header">
             <div>
               <h1>工作台设置</h1>

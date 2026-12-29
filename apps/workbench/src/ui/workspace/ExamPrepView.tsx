@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { inShell } from "../../shell/platform";
 import type { LearningGoal, LearningPlan, ReadinessReport, StoredAuthorityCandidate, SyllabusNode } from "../../domain/learning";
 import { authorityLabel } from "../../domain/learning";
 import { candidateStatusLabel, readinessSummary } from "../../domain/scenes";
@@ -72,6 +73,7 @@ export function ExamPrepPanel(props: ExamPrepPanelProps) {
         <h2>备考计划</h2>
         <p className="ws-hint">截至考试日倒排学习计划、估算就绪度，并为学习缺口查找可追溯的权威候选资料（确认后导入笔记）。</p>
       </div>
+      {!inShell() ? <div className="ws-desktop-banner">桌面客户端专属功能：浏览器体验模式不读取本地备考目标，请打开桌面客户端使用备考计划。</div> : null}
       {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
       {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
 
@@ -277,6 +279,7 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
     onError?.(message);
   }, [onError]);
   const refreshGoals = useCallback(async () => {
+    if (!inShell()) return;
     try {
       const list = await loadLearningGoals(dir);
       setGoals(list);
@@ -285,7 +288,7 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
     } catch (err) { reportError(err); }
   }, [dir, reportError]);
   const refreshGoal = useCallback(async (goalId: string) => {
-    if (!goalId) { setNodes([]); setReadiness(null); setPlans([]); setCandidates([]); setCoverage({}); return; }
+    if (!inShell() || !goalId) { setNodes([]); setReadiness(null); setPlans([]); setCandidates([]); setCoverage({}); return; }
     try {
       const loaded = await loadExamGoalDetails(goalId, dir);
       setNodes(loaded.nodes); setReadiness(loaded.readiness); setPlans(loaded.plans);
@@ -296,6 +299,7 @@ export function ExamPrepView({ dir, onNotice, onError }: { dir?: string; onNotic
   useEffect(() => { void refreshGoals(); }, [refreshGoals]);
   useEffect(() => { void refreshGoal(selectedGoalId); }, [selectedGoalId, refreshGoal]);
   useEffect(() => {
+    if (!inShell()) return;
     let active = true;
     void loadCoverageRefs(dir).then((options) => { if (active) setRefOptions(options); }).catch(() => { if (active) setRefOptions([]); });
     return () => { active = false; };

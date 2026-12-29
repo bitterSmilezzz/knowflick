@@ -1534,10 +1534,30 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ws * {
+  .ws *,
+  dialog[open],
+  dialog::backdrop {
     transition: none !important;
     animation: none !important;
   }
+}
+
+@keyframes ws-dialog-enter {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ws-toast-enter {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.ws-dialog[open] {
+  animation: ws-dialog-enter 170ms var(--ease) both;
+}
+
+.ws-feedback-host > * {
+  animation: ws-toast-enter 180ms var(--ease) both;
 }
 
 /* Tone glass 的退化出口：不支持 backdrop-filter 或用户要求减少透明时，

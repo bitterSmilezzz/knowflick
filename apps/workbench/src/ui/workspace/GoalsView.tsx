@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { inShell } from "../../shell/platform";
 import type { Note } from "../../domain/note";
 import type { RawMaterial } from "../../shell/store";
 import {
@@ -41,6 +42,7 @@ export function GoalsView({ dir, materials, notes, onGoalsChange }: {
   const [reviewText, setReviewText] = useState("");
 
   const refresh = useCallback(async () => {
+    if (!inShell()) return;
     try {
       const [current, projectListWithArchived] = await Promise.all([goalListActive(dir), projectList(true, dir)]);
       setGoals(current);
@@ -165,7 +167,9 @@ export function GoalsView({ dir, materials, notes, onGoalsChange }: {
         </div>
       ) : null}
 
-      {!loaded ? (
+      {!inShell() ? (
+        <div className="ws-desktop-banner">桌面客户端专属功能：浏览器体验模式不读取本地目标库，请打开桌面客户端管理目标。</div>
+      ) : !loaded ? (
         <p className="ws-hint">{error ? "目标暂不可用。" : "正在读取目标…"}</p>
       ) : goals.length === 0 ? (
         <div className="ws-list-empty">

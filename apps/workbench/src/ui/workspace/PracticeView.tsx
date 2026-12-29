@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { inShell } from "../../shell/platform";
 import type { MockExam, QuizQuestion } from "../../domain/learning";
 import type { Artifact } from "./repository";
 import { mockExamSummary } from "../../domain/practice";
@@ -62,6 +63,7 @@ export function PracticePanel(props: PracticePanelProps) {
         <h2>题库练习</h2>
         <p className="ws-hint">题目 {questions.length} 道 · 错题本 {wrongIds.length} 道 · 模考 {exams.length} 场</p>
       </div>
+      {!inShell() ? <div className="ws-desktop-banner">桌面客户端专属功能：浏览器体验模式不读取本地题库，请打开桌面客户端进行练习与模考。</div> : null}
       {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
       {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
 
@@ -213,6 +215,7 @@ export function PracticeView({ dir, onNotice, onError }: { dir?: string; onNotic
     onError?.(message);
   };
   const refresh = useCallback(async () => {
+    if (!inShell()) return;
     try {
       const loaded = await loadPracticeData(dir);
       setQuestions(loaded.questions);

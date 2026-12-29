@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { inShell } from "../../shell/platform";
 import type { FragmentKind, FragmentRecord, FragmentStatus } from "../../domain/fragment";
 import { FRAGMENT_KIND_OPTIONS, fragmentKindLabel } from "../../domain/fragment";
 import { formatTimestamp } from "../../domain/scenes";
@@ -30,45 +31,50 @@ export function FragmentsInboxPanel(props: FragmentsInboxPanelProps) {
   const { fragments, selected, busy, error, notice } = props;
   const selectedCount = fragments.filter((item) => selected[item.noteId]).length;
   return (
-    <section className="ws-panel" aria-label="碎片收件箱">
-      <h2>碎片收件箱</h2>
-      <p>所有剪藏与捕获碎片集中在这里，可按类型/状态筛选并批量归档。</p>
-      {notice ? <div role="status">{notice}</div> : null}
-      {error ? <div role="alert">{error}</div> : null}
-      <div className="ws-row">
-        <select aria-label="碎片类型筛选" value={props.filterKind} onChange={(e) => props.onFilterKindChange(e.target.value)}>
-          <option value="">全部类型</option>
-          {FRAGMENT_KIND_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </select>
-        <select aria-label="碎片状态筛选" value={props.filterStatus} onChange={(e) => props.onFilterStatusChange(e.target.value)}>
-          <option value="">全部状态</option>
-          <option value="inbox">收件箱</option>
-          <option value="active">活跃</option>
-          <option value="archived">已归档</option>
-        </select>
-        <button onClick={props.onRefresh} disabled={busy}>刷新</button>
-        <button onClick={props.onToggleAll} disabled={busy || fragments.length === 0}>{selectedCount === fragments.length && fragments.length > 0 ? "取消全选" : "全选"}</button>
-        <button onClick={() => props.onBatchStatus("archived")} disabled={busy || selectedCount === 0}>批量归档</button>
-        <button onClick={() => props.onBatchStatus("active")} disabled={busy || selectedCount === 0}>批量设为活跃</button>
+    <div className="ws-flow" aria-label="碎片收件箱">
+      <div className="ws-flow-head">
+        <h2>碎片收件箱</h2>
+        <p className="ws-hint">所有剪藏与捕获碎片集中在这里，可按类型/状态筛选并批量归档。</p>
       </div>
-      <p>共 {fragments.length} 个碎片，已选 {selectedCount} 个。</p>
-      {fragments.length === 0 ? <p>没有符合条件的碎片：可先在「存碎片」里捕获。</p> : (
-        <VirtualizedList
-          items={fragments}
-          rowHeight={64}
-          ariaLabel="碎片列表"
-          itemKey={(item) => item.noteId}
-          renderItem={(item) => (
-            <>
-              <input type="checkbox" aria-label={`选择碎片 ${item.noteId}`} checked={!!selected[item.noteId]} onChange={() => props.onToggleSelect(item.noteId)} />
-              <span>【{fragmentKindLabel(item.kind)}】{item.site || item.sourceUrl || "本地碎片"}</span>
-              <span> · {item.intent || "未填写意图"} · {STATUS_LABELS[item.status] ?? item.status} · {formatTimestamp(item.capturedAt)}</span>
-              {item.status !== "archived" ? <button onClick={() => props.onSetStatus(item.noteId, "archived")} disabled={busy}>归档</button> : <button onClick={() => props.onSetStatus(item.noteId, "inbox")} disabled={busy}>移回收件箱</button>}
-            </>
-          )}
-        />
-      )}
-    </section>
+      {!inShell() ? <div className="ws-desktop-banner">桌面客户端专属功能：浏览器体验模式不读取本地碎片库，请打开桌面客户端查看与批量整理。</div> : null}
+      {notice ? <div role="status" className="ws-flow-status">{notice}</div> : null}
+      {error ? <div role="alert" className="ws-flow-alert">{error}</div> : null}
+      <section className="ws-panel ws-step" aria-label="碎片筛选与列表">
+        <div className="ws-toolbar-inline">
+          <select aria-label="碎片类型筛选" value={props.filterKind} onChange={(e) => props.onFilterKindChange(e.target.value)}>
+            <option value="">全部类型</option>
+            {FRAGMENT_KIND_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </select>
+          <select aria-label="碎片状态筛选" value={props.filterStatus} onChange={(e) => props.onFilterStatusChange(e.target.value)}>
+            <option value="">全部状态</option>
+            <option value="inbox">收件箱</option>
+            <option value="active">活跃</option>
+            <option value="archived">已归档</option>
+          </select>
+          <button type="button" onClick={props.onRefresh} disabled={busy}>刷新</button>
+          <button type="button" onClick={props.onToggleAll} disabled={busy || fragments.length === 0}>{selectedCount === fragments.length && fragments.length > 0 ? "取消全选" : "全选"}</button>
+          <button type="button" onClick={() => props.onBatchStatus("archived")} disabled={busy || selectedCount === 0}>批量归档</button>
+          <button type="button" onClick={() => props.onBatchStatus("active")} disabled={busy || selectedCount === 0}>批量设为活跃</button>
+        </div>
+        <p className="ws-hint">共 {fragments.length} 个碎片，已选 {selectedCount} 个。</p>
+        {fragments.length === 0 ? <p className="ws-hint">没有符合条件的碎片：可先在「存碎片」里捕获。</p> : (
+          <VirtualizedList
+            items={fragments}
+            rowHeight={64}
+            ariaLabel="碎片列表"
+            itemKey={(item) => item.noteId}
+            renderItem={(item) => (
+              <>
+                <input type="checkbox" aria-label={`选择碎片 ${item.noteId}`} checked={!!selected[item.noteId]} onChange={() => props.onToggleSelect(item.noteId)} />
+                <span>【{fragmentKindLabel(item.kind)}】{item.site || item.sourceUrl || "本地碎片"}</span>
+                <span> · {item.intent || "未填写意图"} · {STATUS_LABELS[item.status] ?? item.status} · {formatTimestamp(item.capturedAt)}</span>
+                {item.status !== "archived" ? <button type="button" onClick={() => props.onSetStatus(item.noteId, "archived")} disabled={busy}>归档</button> : <button type="button" onClick={() => props.onSetStatus(item.noteId, "inbox")} disabled={busy}>移回收件箱</button>}
+              </>
+            )}
+          />
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -87,6 +93,7 @@ export function FragmentsInboxView({ dir, onNotice, onError }: { dir?: string; o
     onError?.(message);
   };
   const refresh = useCallback(async () => {
+    if (!inShell()) return;
     try {
       const list = await loadFragmentsAction({ kind: filterKind as FragmentKind | "", status: filterStatus as FragmentStatus | "" }, dir);
       setFragments(list);
