@@ -34,17 +34,22 @@ export function ReaderEmpty({ hasEntries, query, tag, onClearFilters, onNavigate
       <div className="ws-empty">
         {hasEntries ? (
           <div className="ws-empty-guide">
-            <Icon name="library" size={28} style={{ opacity: 0.35, marginBottom: 8 }} />
-            <p style={{ fontWeight: 500, color: "var(--ink)" }}>选择一条内容，开始阅读</p>
+            <span className="ws-empty-icon" aria-hidden="true">
+              <Icon name="library" size={22} />
+            </span>
+            <p className="ws-empty-title">选择一条内容，开始阅读</p>
+            <span className="ws-empty-sub">从左侧列表点选任意条目查看正文与提炼操作</span>
           </div>
         ) : (
           /* 空列表时右栏不能是一片空白：首次打开的用户会不知道下一步做什么。 */
           <div className="ws-empty-guide" data-empty-onboarding="">
-            <Icon name="inbox" size={26} style={{ opacity: 0.35, marginBottom: 8 }} />
-            <p style={{ fontWeight: 500, color: "var(--ink)" }}>
+            <span className="ws-empty-icon" aria-hidden="true">
+              <Icon name="inbox" size={22} />
+            </span>
+            <p className="ws-empty-title">
               {filteredOut ? "这个条件下没有内容" : "从一个想法开始"}
             </p>
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+            <span className="ws-empty-sub">
               {filteredOut ? "换个关键词，或清空筛选看看全部内容" : "点击「记录」、拖入文件或粘贴链接"}
             </span>
             {filteredOut ? (
@@ -58,10 +63,10 @@ export function ReaderEmpty({ hasEntries, query, tag, onClearFilters, onNavigate
             ) : (
               <div className="ws-empty-actions">
                 <button className="ws-bordered" type="button" onClick={() => onNavigate("mail")}>
-                  连接邮箱
+                  <Icon name="mail" size={14} /> 连接邮箱
                 </button>
                 <button className="ws-bordered" type="button" onClick={() => onNavigate("subscriptions")}>
-                  添加订阅
+                  <Icon name="rss" size={14} /> 添加订阅
                 </button>
               </div>
             )}

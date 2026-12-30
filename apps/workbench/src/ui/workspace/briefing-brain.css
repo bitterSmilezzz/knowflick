@@ -378,30 +378,49 @@
   font-weight: 650;
 }
 
-/* ---------- 记录方式：手写 / 语音 ---------- */
+/* ---------- 记录方式：手写 / 语音 / 转写 / 笔记转卡 / 存碎片 ---------- */
 
 .ws-capture-modes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  padding: 0 2px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 0 6px;
 }
-.ws-capture-mode {
-  display: inline-flex;
+.ws .ws-capture-mode {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: var(--control-h);
-  border: 1px solid var(--line);
+  justify-content: flex-start;
+  width: 100%;
+  gap: 9px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px 0 24px;
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: transparent;
   color: var(--muted);
   font-size: var(--text-meta);
+  font-weight: 400;
+  box-shadow: none;
   cursor: pointer;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+  transition: background-color var(--duration-fast) linear, color var(--duration-fast) linear;
 }
-.ws-capture-mode:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--hover); color: var(--ink); }
-.ws-capture-mode:disabled { opacity: .5; cursor: not-allowed; }
+.ws .ws-capture-mode svg {
+  flex: none;
+  color: var(--muted);
+}
+.ws .ws-capture-mode:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ws .ws-capture-mode:hover:not(:disabled):not([aria-disabled="true"]) svg {
+  color: var(--ink);
+}
+.ws .ws-capture-mode:disabled,
+.ws .ws-capture-mode[aria-disabled="true"] {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
 
 .ws-note-backdrop {
   position: fixed;
