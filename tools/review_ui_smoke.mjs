@@ -135,7 +135,9 @@ try {
   // 知识测验使用同一组件，但评分只推进练习，不能改卡片的复习安排。
   await seed([card({ id: "practice", headline: "测验专用卡" })]);
   const beforePractice = await ev("localStorage.getItem('knowflick.workspace.v1')");
-  await ev("(() => { const entry = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('知识测验')); entry?.click(); return !!entry; })()");
+  await ev("(() => { const el = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('应用')); el?.click(); return !!el; })()");
+  await new Promise(r => setTimeout(r, 300));
+  await ev("(() => { const entry = [...document.querySelectorAll('.ws-app-card')].find(e => e.textContent.includes('知识测验')); entry?.click(); return !!entry; })()");
   await check("document.querySelector('[data-page=quiz] .ws-review-card h1')?.textContent === '测验专用卡'", "从工作台进入知识测验");
   await ev("(() => { document.querySelector('.ws-review-reveal-btn').click(); return true; })()");
   await check("document.querySelector('.ws-review-card-back')?.textContent.includes('因为获取成本')", "测验展示答案");

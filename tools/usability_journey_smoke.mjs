@@ -218,19 +218,16 @@ try {
   const focusSeq = await evaluate("window.__kfFocus");
   assert.ok(Array.isArray(focusSeq), `焦点序列应为数组，实际：${JSON.stringify(focusSeq)}`);
   assert.ok(
-    focusSeq.some((x) => x.cls.includes("ws-nav-action") && x.text.includes("导入")),
-    "Tab 应能到达「导入文件」入口",
+    focusSeq.some((x) => x.label === "更多记录方式"),
+    "Tab 应能到达「更多记录方式」（包含导入文件与全部记录入口）",
   );
-  // 「知识测验」默认收在折叠的「应用」分组里（侧栏空间不够时不展开），
-  // 键盘路径是「Tab 到分组标题 → Enter 展开 → Tab 到知识测验」，
-  // 完整路径在第 15 项断言；这里只保证**分组开关本身**能走到。
   assert.ok(
-    focusSeq.some((x) => x.tag === "SUMMARY"),
-    "Tab 应能到达侧栏分组开关（展开后才能到组内的入口）",
+    focusSeq.some((x) => x.cls.includes("ws-nav-row") && x.text.includes("应用")),
+    "Tab 应能到达侧栏「应用」入口",
   );
   assert.ok(focusSeq.some((x) => x.label === "导出备份"), "Tab 应能到达「导出备份」");
   assert.ok(focusSeq.some((x) => x.label === "搜索知识库"), "Tab 应能到达搜索框");
-  pass(13, "Tab 能到达导入/测验/导出主链路", `${focusSeq.length} 个焦点`);
+  pass(13, "Tab 能到达记录菜单/应用/导出主链路", `${focusSeq.length} 个焦点`);
 
   // 14. 每个可见按钮都要有可访问名：只有图标没有名字的按钮，VoiceOver 只会念「按钮」。
   const unnamed = await evaluate(`(()=>{
@@ -242,56 +239,34 @@ try {
   assert.deepEqual(unnamed, [], `这些可见按钮没有可访问名：${JSON.stringify(unnamed)}`);
   pass(14, "可见按钮都有可访问名");
 
-  // 15. 键盘完整走到「知识测验」：先展开「应用」分组，再 Tab 到那一行按 Enter。
-  //     断言的是**真实路径**（分组是折叠的），不是假装那一行一直可见。
+  // 15. 键盘完整走到「知识测验」：先通过侧栏「应用」进入应用中心，再 Tab 到卡片按 Enter。
   await browser(
     "eval",
-    "(()=>{const s=[...document.querySelectorAll('.ws-nav-summary')].find(x=>x.textContent.includes('应用'));if(s)s.focus();return !!s})()",
+    "(()=>{const b=[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes('应用'));if(b)b.focus();return !!b})()",
   );
   await browser("press", "Enter");
-  await new Promise((r) => setTimeout(r, 400));
-  // 键盘必须真的把分组展开——否则下面 Tab 到的就不是「组内的入口」。
-  const groupOpen = await evaluate(
-    "(()=>{const s=[...document.querySelectorAll('.ws-nav-summary')].find(x=>x.textContent.includes('应用'));return !!(s&&s.closest('details').open)})()",
-  );
-  assert.equal(groupOpen, true, "在分组标题上按 Enter 应能展开「应用」分组");
-  // 应用段现在分四组（学习 / 洞察 / 记忆 / 产出）。第一层看到的是组；要靠键盘进
-  // 「知识测验」，还得先展开它所在的「学习」子组。断言真实路径，不跳过这一步。
-  await browser(
-    "eval",
-    "(()=>{const s=[...document.querySelectorAll('.ws-subgroup-summary')].find(x=>x.textContent.trim()==='学习');if(s)s.focus();return !!s})()",
-  );
-  await browser("press", "Enter");
-  await new Promise((r) => setTimeout(r, 400));
-  const studyOpen = await evaluate(
-    "(()=>{const s=[...document.querySelectorAll('.ws-subgroup-summary')].find(x=>x.textContent.trim()==='学习');return !!(s&&s.closest('details').open)})()",
-  );
-  assert.equal(studyOpen, true, "在子组标题上按 Enter 应能展开「学习」子组");
-  // 记录器装上后**不要清焦点**：焦点此刻还在分组标题上，顺序焦点导航会从它继续，
-  // 正好走完组内那一串；一旦 blur 掉，浏览器把起点重置到文档开头，就走不到组内了。
-  // 展开之后「知识测验」就是文档里可聚焦的元素，于是按第 13 项的办法从文档开头
-  // 整体遍历一遍即可（30 次 Tab 足够走完一圈）。不依赖「焦点恰好停在分组标题上」
-  // 这种脆弱前提——浏览器的顺序焦点起点会随上一次交互漂移。
+  await new Promise((r) => setTimeout(r, 500));
+  const inAppsHub = await evaluate(`!!document.querySelector('[data-page="apps"]')`);
+  assert.equal(inAppsHub, true, "按 Enter 应能进入应用中心");
   await browser(
     "eval",
     "(()=>{window.__kfFocus2=[];" +
-      "if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();" +
       "document.addEventListener('focusin',(e)=>{const t=e.target;" +
       "window.__kfFocus2.push({text:(t.textContent||'').trim().slice(0,24),cls:String(t.className||'').slice(0,40)})},true);return 1})()",
   );
-  for (let i = 0; i < 30; i++) await browser("press", "Tab");
+  for (let i = 0; i < 12; i++) await browser("press", "Tab");
   const focusSeq2 = await evaluate("window.__kfFocus2");
   const quizReached = focusSeq2.some(
-    (x) => x.cls.includes("ws-nav-row") && x.text.includes("知识测验"),
+    (x) => x.cls.includes("ws-app-card") && x.text.includes("知识测验"),
   );
   assert.equal(
     quizReached,
     true,
-    `展开分组后 Tab 应能到达「知识测验」，实际焦点序列：${JSON.stringify(focusSeq2)}`,
+    `在应用中心按 Tab 应能到达「知识测验」卡片，实际焦点序列：${JSON.stringify(focusSeq2)}`,
   );
   await browser(
     "eval",
-    "(()=>{const el=[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes('知识测验'));if(el)el.focus();return !!el})()",
+    "(()=>{const el=[...document.querySelectorAll('.ws-app-card')].find(x=>x.textContent.includes('知识测验'));if(el)el.focus();return !!el})()",
   );
   await browser("press", "Enter");
   await new Promise((r) => setTimeout(r, 700));
@@ -352,7 +327,9 @@ try {
   await browser("open", url);
   await new Promise((r) => setTimeout(r, 1200));
   for (const [nav, keyword] of [["认知简报", "简报"], ["产物库", "产物"], ["统计", "统计"]]) {
-    await browser("eval", `(()=>{const el=[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes(${JSON.stringify(nav)}));if(el)el.click();return 1})()`);
+    await browser("eval", `(()=>{const el=[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes('应用'));if(el)el.click();return 1})()`);
+    await new Promise((r) => setTimeout(r, 400));
+    await browser("eval", `(()=>{const c=[...document.querySelectorAll('.ws-app-card')].find(x=>x.textContent.includes(${JSON.stringify(nav)}));if(c)c.click();return 1})()`);
     await new Promise((r) => setTimeout(r, 700));
     const text = await evaluate("document.body.innerText");
     assert.ok(text.includes(keyword), `${nav} 空库时应说明自己是什么（期望出现「${keyword}」）`);

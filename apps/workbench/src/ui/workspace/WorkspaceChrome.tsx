@@ -1,5 +1,6 @@
-import type { RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Icon } from "./Icon";
+import { RecordModesList } from "./RecordModes";
 
 export interface WorkspaceHeaderProps {
   navToggleRef: RefObject<HTMLButtonElement | null>;
@@ -14,13 +15,21 @@ export interface WorkspaceHeaderProps {
   pageTitle: string;
   captureShortcut: string;
   disabled: boolean;
+  asrEnabled: boolean;
   onToggleNavigation: () => void;
   onToggleList: () => void;
   onOpenCapture: () => void;
+  onOpenInk: () => void;
+  onOpenVoice: () => void;
+  onTranscribe: () => void;
+  onPickNotesFile: () => void;
+  onOpenFragment: () => void;
+  onPickImportFile: () => void;
+  onNotice: (message: string) => void;
   onExportBackup: () => void;
 }
 
-/** 工作台顶部标题栏：面板折叠开关、面包屑、记录与导出备份入口。 */
+/** 工作台顶部标题栏：面板折叠开关、面包屑、记录拆分菜单（收拢所有录入与导入方式）与导出备份。 */
 export function WorkspaceHeader({
   navToggleRef,
   addRef,
@@ -34,11 +43,48 @@ export function WorkspaceHeader({
   pageTitle,
   captureShortcut,
   disabled,
+  asrEnabled,
   onToggleNavigation,
   onToggleList,
   onOpenCapture,
+  onOpenInk,
+  onOpenVoice,
+  onTranscribe,
+  onPickNotesFile,
+  onOpenFragment,
+  onPickImportFile,
+  onNotice,
   onExportBackup,
 }: WorkspaceHeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const splitRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!splitRef.current?.contains(event.target as Node | null)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuOpen(false);
+        moreRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const runAndClose = (fn: () => void) => () => {
+    setMenuOpen(false);
+    fn();
+  };
+
   return (
     <header className="ws-header" data-tauri-drag-region="">
       <div className="ws-pane-controls">
@@ -70,18 +116,79 @@ export function WorkspaceHeader({
       </div>
       {showCrumb ? <span className="ws-crumb">{pageTitle}</span> : null}
       <div className="ws-toolbar-actions">
-        <button
-          type="button"
-          ref={addRef}
-          className="ws-capture"
-          title={`记录（${captureShortcut}）`}
-          aria-keyshortcuts={captureShortcut === "⌘N" ? "Meta+N" : "Control+N"}
-          disabled={disabled}
-          onClick={onOpenCapture}
+        <div
+          className="ws-capture-split"
+          ref={splitRef}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
+          }}
         >
-          <Icon name="plus" />
-          记录
-        </button>
+          <button
+            type="button"
+            ref={addRef}
+            className="ws-capture"
+            title={`记录（${captureShortcut}）`}
+            aria-keyshortcuts={captureShortcut === "⌘N" ? "Meta+N" : "Control+N"}
+            disabled={disabled}
+            onClick={runAndClose(onOpenCapture)}
+          >
+            <Icon name="plus" />
+            记录
+          </button>
+          <button
+            type="button"
+            ref={moreRef}
+            className="ws-capture ws-capture-more"
+            aria-label="更多记录方式"
+            title="更多记录方式与导入"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            disabled={disabled}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            <span className="ws-capture-chevron" aria-hidden="true" />
+          </button>
+          {menuOpen ? (
+            <div className="ws-record-menu" role="menu" aria-label="记录与导入方式">
+              <button
+                type="button"
+                className="ws-record-menu-item"
+                disabled={disabled}
+                onClick={runAndClose(onOpenCapture)}
+              >
+                <Icon name="plus" size={14} />
+                <span>记录闪念</span>
+                <kbd>{captureShortcut}</kbd>
+              </button>
+              <div className="ws-record-menu-sep" role="separator" />
+              <RecordModesList
+                className="ws-record-menu-modes"
+                loading={false}
+                busy={disabled}
+                asrEnabled={asrEnabled}
+                onInk={runAndClose(onOpenInk)}
+                onVoice={runAndClose(onOpenVoice)}
+                onTranscribe={runAndClose(onTranscribe)}
+                onPickNotesFile={runAndClose(onPickNotesFile)}
+                onFragment={runAndClose(onOpenFragment)}
+                explain={(message) => {
+                  setMenuOpen(false);
+                  onNotice(message);
+                }}
+              />
+              <div className="ws-record-menu-sep" role="separator" />
+              <button
+                type="button"
+                className="ws-record-menu-item ws-record-menu-import"
+                disabled={disabled}
+                onClick={runAndClose(onPickImportFile)}
+              >
+                <Icon name="upload" size={14} />
+                <span>导入文件</span>
+              </button>
+            </div>
+          ) : null}
+        </div>
         <button
           className="ws-icon-button"
           aria-label="导出备份"

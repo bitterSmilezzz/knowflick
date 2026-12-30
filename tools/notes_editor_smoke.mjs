@@ -65,10 +65,10 @@ try {
   await b("open", url);
   await b("eval", "(()=>{localStorage.removeItem('knowflick.notes.v1');localStorage.removeItem('knowflick.workspace.v1');return true})()");
   await b("open", url);
-  await check("document.querySelector('.ws-nav-group[aria-label=笔记] .ws-nav-row') !== null", "侧栏出现「笔记」入口");
+  await check("([...document.querySelectorAll('.ws-nav-row')].some(e => e.textContent.includes('笔记')))", "侧栏出现「笔记」入口");
 
   // 1. 打开笔记页 + 新建
-  await b("click", ".ws-nav-group[aria-label=笔记] .ws-nav-row");
+  await ev("(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('笔记'))?.click(); return true; })()");
   await check("document.querySelector('[data-page=notes]') !== null", "笔记工作面打开");
   await b("eval", "(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent.includes('新建笔记')).click();return true})()");
   await check("document.querySelector('.nv-title') !== null && document.querySelector('.nv-body') !== null", "新建直接得到可写笔记（标题+正文）");
@@ -80,7 +80,7 @@ try {
 
   // 3. 刷新（重启恢复的浏览器等价物：同一存储键重新加载）
   await b("open", url);
-  await b("click", ".ws-nav-group[aria-label=笔记] .ws-nav-row");
+  await ev("(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('笔记'))?.click(); return true; })()");
   await check("(()=>{const t=document.querySelector('.nv-entry-title');return t && t.textContent.includes('冒烟笔记')})()", "刷新后笔记还在列表");
   // **可见性**，不只是「DOM 里有这段字」。
   // 列表行曾被 `.ws button` 的固定高度压成 30px，标题里的 overflow:hidden
@@ -590,7 +590,7 @@ try {
   count++; console.log('PASS 忽略不改正文及修订');
 
   await b('open', url);
-  await b('click', '.ws-nav-group[aria-label=笔记] .ws-nav-row');
+  await ev("(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('笔记'))?.click(); return true; })()");
   await check("document.querySelector('.nv-audit > summary')?.textContent.includes('全部 1 处已忽略')", "刷新并重新加载笔记后仍记得忽略");
   await b('click', '.nv-audit > summary');
   await b('click', '.nv-audit-ignored > summary');

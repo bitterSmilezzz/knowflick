@@ -40,13 +40,15 @@ try {
   await browser("eval", "localStorage.clear();sessionStorage.clear()");
   await browser("open", url);
 
+  await browser("eval", '(()=>{const b=[...document.querySelectorAll(".ws-nav-row")].find(x=>x.textContent.includes("应用"));b.click();return true})()');
+  await new Promise(r => setTimeout(r, 300));
   await check(
-    '[...document.querySelectorAll(".ws-nav-row")].some((b) => b.textContent.includes("订阅源"))',
-    "导航里有订阅源入口"
+    '[...document.querySelectorAll(".ws-app-card-title")].some((b) => b.textContent.includes("订阅源"))',
+    "应用中心里有订阅源入口"
   );
   await browser(
     "eval",
-    '(()=>{const b=[...document.querySelectorAll(".ws-nav-row")].find(x=>x.textContent.includes("订阅源"));b.click();return true})()'
+    '(()=>{const b=[...document.querySelectorAll(".ws-app-card")].find(x=>x.textContent.includes("订阅源"));b.click();return true})()'
   );
   await check('!!document.querySelector(\'[data-page="subscriptions"]\')', "订阅源页面渲染");
   await check(

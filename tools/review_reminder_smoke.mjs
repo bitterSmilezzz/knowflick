@@ -79,8 +79,10 @@ await b("eval", `(()=>{
 await b("open", url);
 await new Promise(r => setTimeout(r, 1600));
 
-// 1. 打开复盘页
-await b("eval", "(()=>{const rows=[...document.querySelectorAll('.ws-nav-row')];const r=rows.find(x=>x.textContent.includes('复盘'));if(r){r.click();return true}return false})()");
+// 1. 打开复盘页（应用中心）
+await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes('应用'))?.click();return true})()");
+await new Promise(r => setTimeout(r, 300));
+await b("eval", "(()=>{const r=[...document.querySelectorAll('.ws-app-card')].find(x=>x.querySelector('.ws-app-card-title')?.textContent?.trim()==='复盘');if(r){r.click();return true}return false})()");
 await check("!!document.querySelector('[aria-label=\"主动回顾\"]')", "主动回顾区块存在");
 await check("!!document.querySelector('[aria-label=\"AI 建议\"]')", "复盘 AI 建议区块存在");
 await check(

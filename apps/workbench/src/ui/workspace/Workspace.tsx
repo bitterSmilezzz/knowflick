@@ -137,7 +137,9 @@ import { useSubscriptionActions } from "./useSubscriptionActions";
 import { inkSavedNotice, saveInkMaterial } from "./inkNote";
 import { archiveDisposition, archiveNotice } from "./batchArchive";
 import { ReaderEmpty } from "./ReaderEmpty";
-import { PAGE_TITLES, type WorkspacePage as Page } from "./workspaceRoutes";
+import { AppsHubView } from "./AppsHubView";
+import { reportLines } from "../../domain/importReport";
+import { APPS_SUBPAGES, PAGE_TITLES, type WorkspacePage as Page } from "./workspaceRoutes";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { useWorkspaceShortcuts } from "./useWorkspaceShortcuts";
 import { ModuleDisabledNotice } from "./ModuleDisabledNotice";
@@ -1180,9 +1182,17 @@ export function Workspace() {
         pageTitle={pageTitle}
         captureShortcut={captureShortcut}
         disabled={loading || busy}
+        asrEnabled={asrEnabled}
         onToggleNavigation={toggleNavigation}
         onToggleList={layout.toggleList}
         onOpenCapture={() => { closeNavigation(); setCapture(true); }}
+        onOpenInk={() => { closeNavigation(); setNotePad("ink"); }}
+        onOpenVoice={() => { closeNavigation(); setNotePad("voice"); }}
+        onTranscribe={() => { closeNavigation(); void transcribeAudio(); }}
+        onPickNotesFile={() => { closeNavigation(); notesRef.current?.click(); }}
+        onOpenFragment={() => { closeNavigation(); setFragmentCapture(true); }}
+        onPickImportFile={() => { closeNavigation(); importRef.current?.click(); }}
+        onNotice={(message) => setNotice(message)}
         onExportBackup={() => {
           void exportBackup(false).catch((err) => setError(`导出备份失败：${err instanceof Error ? err.message : String(err)}`));
         }}
@@ -1193,39 +1203,16 @@ export function Workspace() {
         navToggleRef={navToggleRef}
         navMode={navMode}
         onCloseNavOverlay={() => layout.closeNavOverlay()}
-        loading={loading}
-        busy={busy}
-        asrEnabled={asrEnabled}
         reviewEnabled={reviewEnabled}
         page={page}
         tag={tag}
-        tags={tags}
-        tagCounts={tagCounts}
         counts={{
           notes: notesState.notes.filter((n) => !n.isDeleted && n.archivedAt === null).length,
           inbox: counts.inbox,
-          mailInbox: materials.filter((m) => m.sourceType === "email" && m.inboxStatus === "inbox").length,
-          subscriptions: subscriptions.length,
           library: counts.library,
-          favorites: counts.favorites,
-          archive: counts.archive,
         }}
-        lastImportReport={lastImportReport}
         navWidth={layout.widths.nav}
-        onOpenInk={() => setNotePad("ink")}
-        onOpenVoice={() => setNotePad("voice")}
-        onTranscribe={() => void transcribeAudio()}
-        onPickNotesFile={() => notesRef.current?.click()}
-        onOpenFragment={() => { closeNavigation(); setFragmentCapture(true); }}
-        onPickImportFile={() => importRef.current?.click()}
-        onNotice={(message) => setNotice(message)}
         onNavigate={(next) => navigate(next)}
-        onSelectTag={(t) => {
-          // 走 navigate 而不是只改 page/tag：否则从「收藏」等集合点进来时
-          // selectedId 留着上一屏的条目，右栏面包屑会显示成「收藏 / 计算机」。
-          navigate("library");
-          setTag(tag === t ? "" : t);
-        }}
         onStartResize={(e) => layout.startResize("nav", e)}
         onResetWidth={() => layout.resetWidth("nav")}
         onNudgeWidth={(delta) => layout.nudgeWidth("nav", delta)}
@@ -1284,6 +1271,16 @@ export function Workspace() {
               onClearSearchHistory={clearSearchHistory}
             />
             <ListFilterBar
+              collection={collection}
+              onSelectCollection={(next) => { setTag(""); navigate(next); }}
+              favoritesCount={counts.favorites}
+              archiveCount={counts.archive}
+              tags={tags}
+              tag={tag}
+              onSelectTag={(nextTag) => {
+                navigate("library");
+                setTag(nextTag);
+              }}
               source={source}
               onSourceChange={setSource}
               kbScope={kbScope}
@@ -1312,6 +1309,17 @@ export function Workspace() {
               />
             ) : null}
 
+            {(page === "inbox" || page === "library") && lastImportReport ? (
+              <details className="ws-import-report-strip nv-import-report">
+                <summary>
+                  上次导入报告（{lastImportReport.ok.length + lastImportReport.skipped.length + lastImportReport.failed.length}）
+                </summary>
+                {reportLines(lastImportReport).map((line, i) => (
+                  <p key={i} className={`nv-report-line nv-report-${line.kind}`}>{line.text}</p>
+                ))}
+                <p className="ws-hint">{new Date(lastImportReport.at).toLocaleString("zh-CN")}</p>
+              </details>
+            ) : null}
             {page === "inbox" ? (
               <InboxFragmentsStrip dir={dir} onOpenFragments={() => navigate("fragments")} />
             ) : null}
@@ -1438,7 +1446,30 @@ export function Workspace() {
       ) : (
         <>
           <main key={page} className="ws-reader ws-page" aria-label={pageTitle}>
+            {APPS_SUBPAGES.includes(page) ? (
+              <div className="ws-subpage-back">
+                <button type="button" className="ws-subpage-back-btn" onClick={() => navigate("apps")}>
+                  <Icon name="back" size={14} />
+                  <span>返回应用</span>
+                </button>
+              </div>
+            ) : page === "fragments" ? (
+              <div className="ws-subpage-back">
+                <button type="button" className="ws-subpage-back-btn" onClick={() => navigate("inbox")}>
+                  <Icon name="back" size={14} />
+                  <span>返回收件箱</span>
+                </button>
+              </div>
+            ) : null}
             <Suspense fallback={<p className="ws-reader-scroll">正在加载…</p>}>
+              {page === "apps" ? (
+                <AppsHubView
+                  mailInboxCount={materials.filter((m) => m.sourceType === "email" && m.inboxStatus === "inbox").length}
+                  subscriptionsCount={subscriptions.length}
+                  reviewEnabled={reviewEnabled}
+                  onNavigate={(next) => navigate(next)}
+                />
+              ) : null}
               {page === "settings" ? (
                 <SettingsPage
                   dir={dir}

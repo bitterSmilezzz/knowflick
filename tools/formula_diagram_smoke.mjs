@@ -35,9 +35,9 @@ try {
   await b("open", url);
   await b("eval", "(()=>{localStorage.removeItem('knowflick.notes.v1');localStorage.removeItem('knowflick.workspace.v1');return true})()");
   await b("open", url);
-  const notesNav = '.ws-nav-group[aria-label="笔记"] .ws-nav-row';
+  const notesNav = '.ws-nav-row';
   await b("wait", notesNav);
-  await b("click", notesNav);
+  await ev("(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('笔记'))?.click(); return true; })()");
   await check("document.querySelector('[data-page=notes]') !== null", "笔记工作面打开");
   await ev("(() => { const b = [...document.querySelectorAll('button')].find(e => e.textContent.includes('新建笔记')); if (b) b.click(); return true; })()");
   await check("!!document.querySelector('.nv-body')", "新建可写笔记");

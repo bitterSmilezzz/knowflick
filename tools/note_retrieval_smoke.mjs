@@ -65,8 +65,8 @@ await b("eval", "(()=>{const s=JSON.parse(localStorage.getItem('knowflick.notes.
 await b("open", url);
 await new Promise(r => setTimeout(r, 1800));
 
-// 3. 切到「全部知识」集合（笔记属于库内容，不在收件箱里），再检索
-await b("eval", "(()=>{const rows=[...document.querySelectorAll('.ws-nav-row')];const r=rows.find(x=>x.textContent.includes('全部知识'));if(r){r.click();return true}return false})()");
+// 3. 切到「知识库」集合（笔记属于库内容，不在收件箱里），再检索
+await b("eval", "(()=>{const rows=[...document.querySelectorAll('.ws-nav-row')];const r=rows.find(x=>x.textContent.includes('知识库'));if(r){r.click();return true}return false})()");
 await new Promise(r => setTimeout(r, 600));
 await setNative('input[aria-label="搜索知识库"]', "分阶段上线");
 await check(

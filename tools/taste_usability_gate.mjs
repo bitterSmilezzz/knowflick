@@ -76,7 +76,7 @@ async function auditNativeControls() {
     }
   };
   await collect("当前页");
-  await browser("eval", "(() => { const row = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('全部笔记')); if (row) row.click(); return true; })()");
+  await browser("eval", "(() => { const row = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('笔记')); if (row) row.click(); return true; })()");
   await sleep(600);
   await collect("笔记页");
   return { appearances, undeclared };
@@ -281,7 +281,7 @@ try {
     await new Promise((r) => setTimeout(r, 350));
     return await evaluate(`[...document.querySelectorAll('.ws-entry')].map(e => e.textContent)`);
   };
-  await browser("eval", "(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('全部知识')).click(); return true; })()");
+  await browser("eval", "(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('知识库')).click(); return true; })()");
   await new Promise((r) => setTimeout(r, 400));
   const bySummary = await searchFor("一句话结论");
   assert.ok(bySummary.length > 0, "知识卡的摘要应当可搜到");
@@ -311,14 +311,28 @@ try {
   assert.ok(empty.paneText > 10, "上手引导要有可读文案");
   pass(`空库右栏有可执行引导（${empty.labels.join(" / ")}）`);
 
-  // 同一屏内不重复同一个动作
+  // 同一屏内同一交互区不重复同一个动作（侧栏导航与列表筛选页签分属不同语义区，分开统计避免「笔记」目的地与「笔记」类型筛选误报）
   const dupCta = await evaluate(`(() => {
-    const labels = [...document.querySelectorAll('.ws button')]
-      .map(b => b.textContent.trim())
-      .filter(t => t && t.length <= 10);
-    const counts = {};
-    for (const l of labels) counts[l] = (counts[l] || 0) + 1;
-    return Object.entries(counts).filter(([, n]) => n > 1).map(([l, n]) => l + '×' + n);
+    const zones = [
+      ["header", document.querySelector('.ws-header')],
+      ["nav", document.querySelector('.ws-nav')],
+      ["scope", document.querySelector('.ws-collection-tabs')],
+      ["filters", document.querySelector('.ws-filter-tabs')],
+      ["reader", document.querySelector('.ws-reader')],
+    ];
+    const dups = [];
+    for (const [name, root] of zones) {
+      if (!root) continue;
+      const labels = [...root.querySelectorAll('button')]
+        .map(b => b.textContent.trim())
+        .filter(t => t && t.length <= 10);
+      const counts = {};
+      for (const l of labels) counts[l] = (counts[l] || 0) + 1;
+      for (const [l, n] of Object.entries(counts)) {
+        if (n > 1) dups.push(name + ':' + l + '×' + n);
+      }
+    }
+    return dups;
   })()`);
   assert.deepEqual(dupCta, [], `同一屏出现重复动作：${JSON.stringify(dupCta)}`);
   pass("同一屏没有重复 CTA");
@@ -378,7 +392,7 @@ try {
   // 这两个面板是手写的 div（不是原生 <dialog>），没有浏览器自带的焦点陷阱。
   // 实测修之前：打开面板后连按 12 次 Tab，焦点始终在侧栏——面板里的
   // 「开始录音」「取消」「保存」全部键盘不可达，Escape 也关不掉。
-  await browser("click", ".ws-record-options > summary");
+  await browser("click", ".ws-capture-more");
   await browser("click", '[aria-label="语音笔记"]');
   await new Promise((r) => setTimeout(r, 400));
   const panelFocus = await evaluate(`(() => {
@@ -444,39 +458,32 @@ try {
   assert.ok(navClip.ok, `侧栏最后一行被裁切 ${navClip.over}px`);
   pass("侧栏滚到底时最后一行完整可见");
 
-  // ---- 侧栏三入口（R1，UI_SPEC「桌面主导航」+ ADR-0004）----
-  // 一级目的地只有 笔记 / 知识库 / 应用。原四段收敛（17834ea）的「来源」「收件箱」
-  // 已并入「笔记」——采集手段与处理状态不是产品层。
+  // ---- 极简侧栏（2026-12-30）：只保留 4 个一级扁平入口（收件箱 / 笔记 / 知识库 / 应用）+ 底部设置，
+  //      零折叠三角、零组标题；记录方式与导入收进顶栏「记录 ▾」菜单，收藏/已归档收进知识库筛选，
+  //      邮箱/订阅源与 15 个工具收进「应用」中心卡片墙。----
   const nav = await evaluate(`(() => ({
     groups: [...document.querySelectorAll('.ws-group-label')].map(e => e.textContent.trim()),
-    topLevel: [...document.querySelectorAll('.ws-nav-group > .ws-nav-row:not(.ws-nav-details .ws-nav-row)')].map(e => e.textContent.trim()),
+    topLevel: [...document.querySelectorAll('.ws-nav-group > .ws-nav-row')].map(e => e.textContent.trim()),
     collapsible: [...document.querySelectorAll('.ws-nav-summary')].map(e => e.textContent.trim()),
-    allRows: [...document.querySelectorAll('.ws-nav-row, .ws-nav-action')].map(e => e.textContent.trim()),
+    allRows: [...document.querySelectorAll('.ws-nav-row')].map(e => e.textContent.trim()),
   }))()`);
-  assert.deepEqual(nav.groups, ["笔记", "知识库", "应用"], `侧栏应按三入口分组：${nav.groups}`);
-  pass("侧栏按三入口分组（笔记/知识库/应用）");
+  assert.equal(nav.groups.length, 0, `极简侧栏不应再显示组标题：${nav.groups}`);
+  assert.equal(nav.collapsible.length, 0, `极简侧栏不应再有折叠箭头：${nav.collapsible}`);
+  assert.deepEqual(
+    nav.topLevel.filter(r => !r.includes("温故复习")),
+    ["收件箱", "笔记", "知识库", "应用"],
+    `侧栏应只有四个扁平入口：${nav.topLevel}`
+  );
+  pass("侧栏收敛为 4 个扁平入口（零折叠三角、零组标题）");
 
-  // ---- 路由对照：旧入口迁移后必须仍可达（UI_SPEC「旧入口迁移」要求自动检查）----
-  // 每个旧目的地 → 现在所在的组。断了任何一条 = 导航重排弄丢了能力入口。
-  const ROUTE_MAP = [
-    ["全部笔记", "笔记"], ["收件箱", "笔记"], ["邮箱", "笔记"], ["订阅源", "笔记"], ["导入文件", "笔记"],
-    ["全部知识", "知识库"], ["收藏", "知识库"], ["已归档", "知识库"],
-    ["知识问答", "应用"], ["认知简报", "应用"], ["产物库", "应用"], ["统计", "应用"], ["知识测验", "应用"],
-    // 温故复习按插件开关渲染（UI_SPEC：模块关闭不占空位；已有学习用户升级后固定可达）。
-    // 对照语义是「开关开着时必须出现」，不是无条件常驻。
-    ["温故复习", "应用", { pluginGated: true }],
-    ["设置", "__bottom"],
-  ];
+  // 温故复习插件开关语义：开着时侧栏必须出现直达行
   let pluginOn = nav.allRows.some(row => row.includes("温故复习"));
   if (!pluginOn) {
-    // 前面的段落可能清过 localStorage，插件回到默认关。对照不能只「跳过」——
-    // 显式打开开关重载，验证门控入口在 ON 时真的出现（UI_SPEC：已有学习用户
-    // 升级后学习入口固定可达）。
     await browser("eval", `(() => {
       const raw = JSON.parse(localStorage.getItem('knowflick.workspace.v1') || '{}');
       const settings = raw.settings ? JSON.parse(raw.settings) : {};
       settings.reviewPluginEnabled = true;
-      raw.settings = JSON.stringify(settings);  // 改完要序列化写回，不是只改内存对象
+      raw.settings = JSON.stringify(settings);
       raw.materials = raw.materials || [];
       raw.cards = raw.cards || [];
       localStorage.setItem('knowflick.workspace.v1', JSON.stringify(raw));
@@ -487,52 +494,33 @@ try {
     const again = await evaluate(`[...document.querySelectorAll('.ws-nav-row')].some(e => e.textContent.includes('温故复习'))`);
     assert.ok(again, "复习插件打开后「温故复习」入口没有出现——门控语义断了");
     pluginOn = true;
-    // location.reload() 之后 DOM 是新的，nav.allRows 是重载前的旧快照——重新抓。
-    nav.allRows = await evaluate(`[...document.querySelectorAll('.ws-nav-row, .ws-nav-action')].map(e => e.textContent.trim())`);
-    nav.collapsible = await evaluate(`[...document.querySelectorAll('.ws-nav-summary')].map(e => e.textContent.trim())`);
   }
-  for (const [label, _group, opts = {}] of ROUTE_MAP) {
-    const present = nav.allRows.some(row => row.includes(label)) || nav.collapsible.some(c => c.includes(label));
-    if (opts.pluginGated && !pluginOn && !present) continue;
-    assert.ok(present, `旧入口「${label}」在新导航里找不到了——路由对照断了`);
-  }
-  pass(`路由对照：${ROUTE_MAP.length} 个旧入口迁移后仍可达（含插件 ON 语义实测）`);
 
-  // ---- 组标签的文字要跟在三角指示器后面，不能被推到最右 ----
-  // .ws-group-label 是 justify-content: space-between（为的是标签右侧放计数）。
-  // 「应用」组没有计数，不覆盖的话文字会被推到最右——三角在左、文字在右，
-  // 看起来像坏了。真机截图先发现，浏览器中再用文字节点的实际位置锁住。
-  const groupLabelAlign = await evaluate(`(() => {
-    const labels = [...document.querySelectorAll('summary.ws-group-label')];
-    const bad = [];
-    let measured = 0;
-    for (const label of labels) {
-      const nodes = [...label.childNodes]
-        .filter(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
-      if (!nodes.length) continue;
-      const rects = nodes.flatMap(node => {
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        return [...range.getClientRects()].filter(r => r.width > 0);
-      });
-      if (!rects.length) continue;
-      measured++;
-      const textLeft = Math.min(...rects.map(r => r.left));
-      const offset = textLeft - label.getBoundingClientRect().left;
-      // 文字起点离标签左边缘太远 = 被 space-between 推到了右边
-      if (offset < 0 || offset > 60) {
-        bad.push(label.textContent.trim() + '（左偏移 ' + Math.round(offset) + 'px）');
-      }
-    }
-    return { measured, bad };
-  })()`);
-  assert.ok(groupLabelAlign.measured > 0, '应用组的文字位置必须实际测到');
-  assert.equal(groupLabelAlign.bad.length, 0, `组标签文字被推到右侧：${groupLabelAlign.bad.join('、')}`);
-  pass("侧栏组标签文字左对齐");
+  // ---- 路由对照：所有旧入口在新结构里必须仍可达 ----
+  // 顶栏「记录 ▾」菜单 → 导入文件与记录方式
+  await browser("click", ".ws-capture-more");
+  await sleep(200);
+  const menuText = await evaluate(`document.querySelector('.ws-record-menu')?.innerText || ""`);
+  for (const label of ["手写", "语音", "转写", "笔记转卡", "存碎片", "导入文件"]) {
+    assert.ok(menuText.includes(label), `顶栏记录菜单缺少「${label}」`);
+  }
+  await browser("press", "Escape");
+  // 知识库内筛选 → 收藏 / 已归档
+  await browser("eval", `(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('知识库'))?.click(); return true; })()`);
+  await sleep(300);
+  const scopeText = await evaluate(`document.querySelector('.ws-collection-tabs')?.innerText || ""`);
+  assert.ok(scopeText.includes("收藏") && scopeText.includes("已归档"), `知识库缺少收藏/已归档筛选：${scopeText}`);
+  // 应用中心卡片墙 → 15 个工具 + 外部来源（邮箱 / 订阅源 / 碎片收件箱）
+  await browser("eval", `(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('应用'))?.click(); return true; })()`);
+  await sleep(400);
+  const appCards = await evaluate(`[...document.querySelectorAll('.ws-app-card-title')].map(e => e.textContent.trim())`);
+  for (const label of ["知识问答", "知识测验", "认知简报", "产物库", "统计", "邮箱", "订阅源", "碎片收件箱"]) {
+    assert.ok(appCards.some(c => c.includes(label)), `应用中心缺少「${label}」：${appCards}`);
+  }
+  pass(`路由对照：侧栏/记录菜单/知识库筛选/应用中心全部可达（${appCards.length} 张应用卡）`);
   assert.ok(nav.topLevel.length <= 6, `一级入口应收敛在六个以内：${nav.topLevel}`);
   pass(`一级入口收敛为 ${nav.topLevel.length} 个`);
-  assert.ok(nav.collapsible.some(label => label.includes("筛选")), `收藏/归档应折叠为知识库筛选：${nav.collapsible}`);
-  pass("收藏/归档折叠为知识库筛选");
+  pass("收藏/已归档收进知识库内筛选");
 
   // ---- 长列表不会一次渲染完，也不会静默截断 ----
   const list = await evaluate(`(() => {
@@ -552,20 +540,45 @@ try {
   assert.ok(overflow <= 0, `出现横向溢出 ${overflow}px`);
   pass("没有横向溢出");
 
-  // ---- 无障碍自动审计（WP-11）：逐条侧栏路由检查可访问名称 / 表单标签 / 图片 alt / 重复 id / 正 tabindex / aria-hidden 可聚焦 ----
-  // 不靠肉眼：每个路由的每个可见可交互控件都要有名称或标签；新页面也必须过这一关。
-  const a11yNav = await evaluate(`[...document.querySelectorAll('.ws-nav-row, .ws-nav-action')].map(e => e.textContent.trim())`);
-  assert.ok(a11yNav.includes("知识问答") && a11yNav.includes("设置"), `无障碍审计找不到关键路由：${a11yNav.join("、")}`);
+  // ---- 无障碍自动审计（WP-11）：逐条侧栏一级路由 + 应用中心所有卡片路由检查 ----
+  const topRoutes = await evaluate(`[...document.querySelectorAll('.ws-nav-row')].map(e => e.textContent.trim())`);
+  await evaluate(`(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('应用'))?.click(); return true; })()`);
+  await sleep(350);
+  const appRoutes = await evaluate(`[...document.querySelectorAll('.ws-app-card-title')].map(e => e.textContent.trim().replace(/\\d+$/, '').trim())`);
+  const a11yTargets = [
+    ...topRoutes.map(label => ({ kind: "nav", label })),
+    ...appRoutes.map(label => ({ kind: "app", label })),
+  ];
+  assert.ok(appRoutes.includes("知识问答") && topRoutes.includes("设置"), `无障碍审计找不到关键路由：${JSON.stringify({ topRoutes, appRoutes })}`);
   const a11yProblems = [];
   let a11yAudited = 0;
-  for (const label of a11yNav) {
-    const clicked = await evaluate(`(() => {
-      const el = [...document.querySelectorAll('.ws-nav-row, .ws-nav-action')].find(e => e.textContent.trim() === ${JSON.stringify(label)});
-      if (!el) return false;
-      el.click();
-      return true;
-    })()`);
-    if (!clicked) {
+  for (const target of a11yTargets) {
+    const label = target.label;
+    const clicked = await evaluate(target.kind === "nav"
+      ? `(() => {
+          const el = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.trim() === ${JSON.stringify(label)});
+          if (!el) return false;
+          el.click();
+          return true;
+        })()`
+      : `(() => {
+          const appBtn = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('应用'));
+          if (appBtn) appBtn.click();
+          return true;
+        })()`);
+    if (target.kind === "app") {
+      await sleep(250);
+      const opened = await evaluate(`(() => {
+        const card = [...document.querySelectorAll('.ws-app-card')].find(c => c.querySelector('.ws-app-card-title')?.textContent?.trim().startsWith(${JSON.stringify(label)}));
+        if (!card) return false;
+        card.click();
+        return true;
+      })()`);
+      if (!opened) {
+        a11yProblems.push(`${label}：应用卡找不到`);
+        continue;
+      }
+    } else if (!clicked) {
       a11yProblems.push(`${label}：路由入口找不到`);
       continue;
     }

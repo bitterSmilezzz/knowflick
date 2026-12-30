@@ -62,8 +62,10 @@ try {
     subject: null, branch: null, level: null, track: null, orderKey: null, prereq: [], materialId: "mail-test-3" };
   await b("eval", `(()=>{localStorage.clear();sessionStorage.clear();localStorage.setItem('knowflick.workspace.v1',${JSON.stringify(JSON.stringify({ materials: messages, cards: [derived], settings: JSON.stringify({ providerId: "custom", baseURL: "https://mail-ai.example.test", model: "fixture", enableAI: true, paperTheme: "RICE_PAPER" }) }))});sessionStorage.setItem('knowflick.workspace.key','fixture-only');return true})()`);
   await b("open", url);
-  await check("[...document.querySelectorAll('.ws-nav-row')].some(b=>b.textContent.includes('邮箱'))", "导航出现邮箱入口");
-  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('应用')).click();return true})()");
+  await new Promise(r => setTimeout(r, 300));
+  await check("[...document.querySelectorAll('.ws-app-card-title')].some(b=>b.textContent.includes('邮箱'))", "应用中心出现邮箱入口");
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-app-card')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
   await check("document.querySelectorAll('.mail-row').length===3", "已导入邮件显示三封");
   await check("document.querySelectorAll('.mail-thread').length===2", "回复按主题归组为两组");
   await check("document.querySelector('[data-page=mailbox]').textContent.includes('浏览器模式')", "连接能力边界就地说明");
@@ -94,7 +96,9 @@ try {
   await check("document.querySelector('[aria-label=\"摘要来源邮件\"]').textContent.includes('[邮件 1]')", "来源按模型收到的编号标注");
   await b("eval", "(()=>{const el=[...document.querySelectorAll('[aria-label^=\"查看原邮件\"]')][0];el.click();return true})()");
   await check("document.querySelector('.ws-reader h1')?.textContent.includes('项目计划')", "从摘要可跳回原邮件");
-  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('应用')).click();return true})()");
+  await new Promise(r => setTimeout(r, 300));
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-app-card')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
   await check("!!document.querySelector('[aria-label=\"邮件摘要结果\"]')", "回到邮箱仍保留摘要");
   await clickText("保存摘要到素材库");
   await check("JSON.parse(localStorage.getItem('knowflick.workspace.v1')).materials.some(m=>m.sourceType==='email-digest')", "摘要持久化为素材");
@@ -116,7 +120,9 @@ try {
   await new Promise(r => setTimeout(r, 300));
   await b("click", ".ws-settings-foot button[type=submit]");
   await new Promise(r => setTimeout(r, 800));
-  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('应用')).click();return true})()");
+  await new Promise(r => setTimeout(r, 300));
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-app-card')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
   await new Promise(r => setTimeout(r, 900));
   const orderPlain = await ev("[...document.querySelectorAll('.mail-row-heading strong')].map(e=>e.textContent)");
   await check("JSON.stringify(" + JSON.stringify(orderPersonalised) + ")!==JSON.stringify(" + JSON.stringify(orderPlain) + ")", "关闭个性化后邮件排序改变");
@@ -129,7 +135,9 @@ try {
   await new Promise(r => setTimeout(r, 300));
   await b("click", ".ws-settings-foot button[type=submit]");
   await new Promise(r => setTimeout(r, 600));
-  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('应用')).click();return true})()");
+  await new Promise(r => setTimeout(r, 300));
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-app-card')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
   await new Promise(r => setTimeout(r, 600));
   await b("select", '[aria-label="筛选邮件状态"]', "inbox");
   await new Promise(r => setTimeout(r, 400));
@@ -147,7 +155,9 @@ try {
   await b("eval", "(()=>{const raw=JSON.parse(localStorage.getItem('knowflick.workspace.v1'));const settings=JSON.parse(raw.settings);settings.paperTheme='WARM_OBSIDIAN';raw.settings=JSON.stringify(settings);localStorage.setItem('knowflick.workspace.v1',JSON.stringify(raw));return true})()");
   await b("open", url);
   await check("document.querySelector('.ws')?.dataset.appearance==='dark'", "深色主题应用");
-  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(e=>e.textContent.includes('应用')).click();return true})()");
+  await new Promise(r => setTimeout(r, 300));
+  await b("eval", "(()=>{[...document.querySelectorAll('.ws-app-card')].find(e=>e.textContent.includes('邮箱')).click();return true})()");
   await b("select", '[aria-label="筛选邮件状态"]', "all");
   await check("document.querySelectorAll('.mail-row').length===3", "刷新后归档邮件仍可读");
   // 个性化：设置页的「来源贡献」面板与开关

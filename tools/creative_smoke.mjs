@@ -52,7 +52,9 @@ await b("open", url);
 await new Promise(r => setTimeout(r, 1600));
 
 // 1. 打开创作台
-await b("eval", "(()=>{const rows=[...document.querySelectorAll('.ws-nav-row')];const r=rows.find(x=>x.textContent.includes('创作台'));if(r){r.click();return true}return false})()");
+await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes('应用'))?.click();return true})()");
+await new Promise(r => setTimeout(r, 300));
+await b("eval", "(()=>{const r=[...document.querySelectorAll('.ws-app-card')].find(x=>x.textContent.includes('创作台'));if(r){r.click();return true}return false})()");
 await check("!!document.querySelector('[data-page=\"creative\"]')", "创作台页可打开");
 
 // 2. 检索证据
@@ -151,7 +153,9 @@ await check(
   "(()=>{const items=JSON.parse(localStorage.getItem('knowflick.workspace.artifacts')||'[]');return items.some(a=>a.title==='我的创作稿' && a.contentMarkdown.includes('## 研究问题') && a.sourceNoteIds.includes('n-creative-1'))})()",
   "浏览器产物库保存草稿、正文和笔记来源"
 );
-await b("eval", "(()=>{const rows=[...document.querySelectorAll('.ws-nav-row')];const row=rows.find(x=>x.textContent.includes('产物库'));if(row){row.click();return true}return false})()");
+await b("eval", "(()=>{[...document.querySelectorAll('.ws-nav-row')].find(x=>x.textContent.includes('应用'))?.click();return true})()");
+await new Promise(r => setTimeout(r, 300));
+await b("eval", "(()=>{const row=[...document.querySelectorAll('.ws-app-card')].find(x=>x.textContent.includes('产物库'));if(row){row.click();return true}return false})()");
 await check(
   "(()=>{const page=document.querySelector('[data-page=\"artifacts\"]');return !!page && page.innerText.includes('我的创作稿')})()",
   "浏览器产物库显示刚保存的草稿"
