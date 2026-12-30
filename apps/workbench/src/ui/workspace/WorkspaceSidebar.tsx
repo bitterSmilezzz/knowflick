@@ -112,21 +112,12 @@ export function WorkspaceSidebar({
             count={counts.notes}
             onClick={() => onNavigate("notes")}
           />
-          <NavRow icon="inbox" label="收件箱" current={page === "inbox"} count={counts.inbox} onClick={() => onNavigate("inbox")} />
-          <NavRow icon="card" label="碎片收件箱" current={page === "fragments"} onClick={() => onNavigate("fragments")} />
-          <NavRow
-            icon="mail"
-            label="邮箱"
-            current={page === "mail"}
-            count={counts.mailInbox}
-            onClick={() => onNavigate("mail")}
-          />
           <NavRow
             icon="inbox"
-            label="订阅源"
-            current={page === "subscriptions"}
-            count={counts.subscriptions}
-            onClick={() => onNavigate("subscriptions")}
+            label="收件箱"
+            current={page === "inbox" || page === "fragments"}
+            count={counts.inbox}
+            onClick={() => onNavigate("inbox")}
           />
           {/* 导入是动作不是目的地；样式区别于导航行。 */}
           <NavRow
@@ -136,6 +127,28 @@ export function WorkspaceSidebar({
             disabled={loading || busy}
             onClick={onPickImportFile}
           />
+          {/* 外部流入管道收进可折叠「来源」，避免与核心工作面并列堆满首屏；
+              碎片收件箱已收敛到「收件箱」页内的细条入口，不再双收件箱并列。 */}
+          <details className="ws-nav-details" open={page === "mail" || page === "subscriptions"}>
+            <summary className="ws-nav-summary">
+              来源
+              <NavCount count={counts.mailInbox + counts.subscriptions} />
+            </summary>
+            <NavRow
+              icon="mail"
+              label="邮箱"
+              current={page === "mail"}
+              count={counts.mailInbox}
+              onClick={() => onNavigate("mail")}
+            />
+            <NavRow
+              icon="rss"
+              label="订阅源"
+              current={page === "subscriptions"}
+              count={counts.subscriptions}
+              onClick={() => onNavigate("subscriptions")}
+            />
+          </details>
           {lastImportReport ? (
             <details className="ws-nav-details nv-import-report">
               <summary className="ws-nav-summary">上次导入报告<NavCount count={lastImportReport.ok.length + lastImportReport.skipped.length + lastImportReport.failed.length} /></summary>

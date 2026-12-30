@@ -141,18 +141,40 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-nav-details[open] > .ws-nav-summary::before { transform: rotate(45deg); }
 .ws-nav-summary:hover { background: var(--hover); color: var(--ink); }
 /* 应用段第二层（2026-12-16）：组标题与组内页行的缩进，表示层级但不加粗框线。 */
-.ws-nav-subgroup { margin-top: 2px; }
-.ws-nav-subgroup > .ws-nav-summary { font-weight: 500; }
-.ws-nav-subgroup > .ws-nav-summary.is-current { color: var(--ink); font-weight: 600; }
-.ws-nav-subgroup > .ws-nav-row { padding-left: 22px; }
+.ws-nav-subgroup {
+  margin-top: 2px;
+}
+.ws-nav-subgroup > .ws-nav-summary {
+  font-weight: 500;
+  color: var(--muted);
+}
+.ws-nav-subgroup > .ws-nav-summary.is-current {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ws-nav-subgroup > .ws-nav-row {
+  position: relative;
+  padding-left: 24px;
+}
+.ws-nav-subgroup[open] > .ws-nav-row::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--border-subtle);
+}
 .ws-nav-summary .ws-count { margin-left: auto; }
-.ws .ws-nav-details > .ws-nav-row { padding-left: 22px; }
+.ws .ws-nav-details > .ws-nav-row { padding-left: 24px; }
 
-/* 来源段内的动作（导入文件）：与导航行区分开，一级入口只数目的地。 */
+/* 来源段内的动作（导入文件）：与导航行区分开，但严格左对齐，一级入口只数目的地。 */
 .ws .ws-nav-action {
   display: flex;
+  width: 100%;
+  justify-content: flex-start;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   padding: 0 9px;
   height: var(--control-h);
   min-height: var(--control-h);
@@ -760,30 +782,40 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 .ws-list-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 16px 8px;
-  color: var(--muted);
+  gap: 6px 10px;
+  padding: 8px 14px 10px;
+  color: var(--tertiary);
   font-size: var(--text-meta);
+}
+
+.ws-list-controls > span {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .ws-filter-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
 }
 
 .ws-filter-tabs button {
   height: 24px;
-  padding: 0 7px;
+  min-height: 24px;
+  padding: 0 8px;
   font-size: var(--text-meta);
   color: var(--muted);
+  border-radius: var(--radius-control);
 }
 
 .ws-filter-tabs button[aria-pressed="true"] {
   background: var(--selected);
-  color: var(--ink);
-  font-weight: 500;
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 .ws-entries {
@@ -1106,7 +1138,49 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 8px;
+  max-width: 360px;
+  padding: 32px 36px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.ws-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-panel);
+  background: var(--sunken);
+  border: 1px solid var(--border-subtle);
+  color: var(--muted);
+}
+
+.ws-empty-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+}
+
+.ws-empty-sub {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.ws-empty-guide .ws-empty-actions {
+  margin-top: 10px;
+  gap: 8px;
+}
+
+.ws-empty-guide .ws-empty-actions button {
+  gap: 6px;
+  padding: 0 14px;
 }
 
 .ws-empty-calm {
@@ -1140,15 +1214,23 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-material-summary::after {
   content: "";
   margin-left: auto;
-  width: 0;
-  height: 0;
-  border-left: 4px solid var(--muted);
-  border-top: 3.5px solid transparent;
-  border-bottom: 3.5px solid transparent;
-  transition: transform var(--duration) var(--ease);
+  width: 12px;
+  height: 12px;
+  flex: none;
+  background-color: var(--muted);
+  opacity: 0.72;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5 8 6 4.5 9.5'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5 8 6 4.5 9.5'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  transition: transform 150ms var(--ease), opacity 120ms var(--ease);
 }
-.ws-material-box[open] > .ws-material-summary::after { transform: rotate(90deg); }
+.ws-material-box[open] > .ws-material-summary::after {
+  transform: rotate(90deg);
+  opacity: 0.95;
+}
 .ws-material-summary:hover { background: var(--hover); }
+.ws-material-box[open] > .ws-material-box-body {
+  animation: ws-step-enter 160ms var(--ease) both;
+}
 .ws-material-summary > svg { color: var(--muted); flex-shrink: 0; }
 .ws-material-summary > em {
   font-style: normal;
@@ -1657,8 +1739,8 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* 统一全部折叠面板（导航段除外）的精细 chevron 与展开动画。 */
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup) > summary {
+/* 统一全部折叠面板（导航段与提炼条除外，提炼条自带右置 chevron）的精细 chevron 与展开动画。 */
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box) > summary {
   cursor: pointer;
   list-style: none;
   display: inline-flex;
@@ -1667,10 +1749,10 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   user-select: none;
   transition: color 120ms var(--ease);
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup) > summary::-webkit-details-marker {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box) > summary::-webkit-details-marker {
   display: none;
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup) > summary::before {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box) > summary::before {
   content: "";
   width: 12px;
   height: 12px;
@@ -1681,14 +1763,14 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5 8 6 4.5 9.5'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
   transition: transform 150ms var(--ease), opacity 120ms var(--ease);
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup)[open] > summary::before {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box)[open] > summary::before {
   transform: rotate(90deg);
   opacity: 0.9;
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup) > summary:hover {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box) > summary:hover {
   color: var(--ink);
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup)[open] > :not(summary) {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box)[open] > :not(summary) {
   animation: ws-step-enter 160ms var(--ease) both;
 }
 
