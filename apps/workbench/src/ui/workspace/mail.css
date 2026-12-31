@@ -93,7 +93,23 @@
 .mail-selection > label { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h); }
 .mail-selection > .mail-actions { margin-left: auto; }
 .mail-ai-note { font-size: var(--text-meta); line-height: 1.6; color: var(--muted); flex-shrink: 0; }
-.mail-ai-note button { display: inline; padding: 0 4px; min-height: 24px; text-decoration: underline; text-underline-offset: 3px; }
+.mail-ai-note button {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  min-height: 22px;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+.mail-ai-note button:hover {
+  background: var(--hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .mail-ai-note strong { font-weight: 600; color: var(--ink); margin-left: 4px; }
 .mail-library > .mail-form-feedback:has(p:empty):not(:has(p:not(:empty))) { display: none; }
 .mail-library > .mail-form-feedback { flex-shrink: 0; }

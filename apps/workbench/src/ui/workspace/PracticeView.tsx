@@ -74,8 +74,6 @@ export function PracticePanel(props: PracticePanelProps) {
             <h3>日常练习与出题</h3>
             <p className="ws-hint">客观题自动判分，错题自动记入错题本。</p>
           </div>
-        </div>
-        <div className="ws-step-actions">
           <button type="button" className="ws-bordered" onClick={props.onRefresh} disabled={busy}>刷新</button>
         </div>
         {questions.length === 0 ? <p className="ws-hint">题库为空：先创建一道判断题。</p> : (

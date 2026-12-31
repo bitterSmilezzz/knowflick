@@ -340,9 +340,11 @@ export function ProfileGovernanceView({
           </div>
         ) : null}
 
-        <p className="pg-selection-count">已选择 {selectedNotes.length} 篇笔记（最多 12 篇）</p>
-        {!settings.enableAI ? <p className="ws-hint">AI 功能已关闭，请先到设置中开启。</p> : null}
-        {settings.enableAI && !modelReady ? <p className="ws-hint">请先在设置中检查模型地址、名称和 API 密钥。</p> : null}
+        <div className="pg-learning-status">
+          <p className="pg-selection-count">已选择 {selectedNotes.length} 篇笔记（最多 12 篇）</p>
+          {!settings.enableAI ? <p className="ws-hint">AI 功能已关闭，请先到设置中开启。</p> : null}
+          {settings.enableAI && !modelReady ? <p className="ws-hint">请先在设置中检查模型地址、名称和 API 密钥。</p> : null}
+        </div>
         <label className="pg-consent">
           <input type="checkbox" checked={consented} disabled={!scopeReady || selectedNotes.length === 0} onChange={(event) => setConsented(event.currentTarget.checked)} />
           <span>我已核对所选笔记，并同意本次将这些正文发送到 {destination} 的「{settings.model || "未配置模型"}」生成建议。模型只返回草稿，不会自动写入或确认记忆。</span>

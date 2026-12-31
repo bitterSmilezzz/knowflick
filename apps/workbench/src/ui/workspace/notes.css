@@ -21,11 +21,15 @@
   flex-direction: column;
   min-height: 0;
   padding: 12px 10px;
-  gap: 8px;
+  gap: 6px;
 }
-.nv-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.nv-list-head h1 { font-size: 16px; margin: 0; }
+.nv-list-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.nv-list-head h1 { font-size: 16px; margin: 0; flex: 1; min-width: 48px; }
 .nv-list select { height: 28px; padding: 0 26px 0 8px; font-size: var(--text-meta); max-width: 100%; }
+.nv-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.nv-filter-grid .nv-sort { margin: 0; min-width: 0; }
+.nv-filter-grid .nv-sort .ws-hint { display: none; }
+.nv-filter-grid select { width: 100%; min-width: 0; }
 .nv-trash-toggle {
   align-self: flex-start;
   background: none;
@@ -67,9 +71,10 @@
   font-size: var(--text-meta);
 }
 .nv-batch-count { color: var(--ink); }
-/* 模板选择：放在「新建笔记」下面一行，说明文字小一号。 */
-.nv-template { display: flex; align-items: center; gap: 6px; font-size: var(--text-meta); margin: 4px 0 2px; }
-.nv-template select { font-size: var(--text-meta); }
+/* 模板选择：放在「新建笔记」下面一行，下拉占满剩余宽度避免「选择模…」截断。 */
+.nv-template { display: flex; align-items: center; gap: 8px; font-size: var(--text-meta); margin: 0; }
+.nv-template > .ws-hint { flex: none; white-space: nowrap; }
+.nv-template select { flex: 1; min-width: 112px; font-size: var(--text-meta); }
 /* 反向链接：谁引用了当前这篇。一行小字链，点开跳到那篇。 */
 .nv-backlinks { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--text-meta); margin: 4px 0; }
 .nv-backlink { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }
@@ -94,7 +99,18 @@
   color: var(--accent-text);
 }
 .ws button.nv-format:active { transform: scale(0.97); }
-.nv-block-adv { width: 100%; }
+.nv-block-adv {
+  width: 100%;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+.nv-block-adv > summary {
+  cursor: pointer;
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--muted);
+}
+.nv-block-adv > summary:hover { color: var(--ink); }
 .nv-block-panel {
   display: flex;
   flex-direction: column;
@@ -124,9 +140,15 @@
   gap: 8px;
   font-size: var(--text-meta);
 }
+.nv-insert-row .ws-bordered {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: var(--text-meta);
+}
 .nv-preview {
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
   font-size: var(--text-sm);
   color: var(--ink);
 }
@@ -175,8 +197,26 @@
 .nv-bulk-replace-count { color: var(--muted); margin-right: 6px; }
 .nv-bulk-replace-snippet { color: var(--muted); }
 .nv-bulk-replace-actions { display: flex; gap: 6px; }
-/* 撤销替换：跟在通知文字后面，同一行里是个小链接按钮。 */
-.nv-undo-replace { font-size: var(--text-meta); margin-left: 8px; padding: 0 4px; border: none; background: none; color: var(--accent-text); cursor: pointer; text-decoration: underline; }
+/* 撤销/重做：跟在字数或通知后面，收成克制的次级微按钮（不用裸下划线链接）。 */
+.ws button.nv-undo-replace {
+  height: 22px;
+  min-height: 22px;
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+.ws button.nv-undo-replace:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-control);
+  color: var(--ink);
+}
 /* 到期待办的就地动作：完成 / 推迟，跟在事项后面，小而不抢眼。 */
 .nv-due-action { font-size: var(--text-meta); margin-left: 6px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
 /* 引用体检的「忽略」：与「删除这条引用」并排但更轻——它不改正文，只是收起。 */
@@ -268,8 +308,8 @@
 .nv-count { color: var(--muted); font-size: var(--text-meta); margin: 2px 0 0; }
 /* 正文里的待办：复选框 + 文字；已完成的对勾淡出但仍可点回去。 */
 .ws-md-todo { list-style: none; }
-.ws-md-todo-label { display: inline-flex; align-items: flex-start; gap: 6px; cursor: pointer; }
-.ws-md-todo-label input { margin: 2px 0 0; }
+.ws-md-todo-label { display: inline-flex; align-items: flex-start; gap: 8px; cursor: pointer; line-height: 1.65; }
+.ws-md-todo-label input { margin: 4px 0 0; }
 .ws-md-todo-done { color: var(--muted); text-decoration: line-through; }
 .nv-batch-notebook { flex: 1; min-width: 140px; font-size: var(--text-meta); }
 .nv-unarchive { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }
@@ -280,8 +320,15 @@
 /* 成功回执：与错误区分开（复制/导出做成的事不该显示成红色告警）。 */
 .nv-notice { color: var(--muted); font-size: var(--text-meta); margin: 0; white-space: pre-wrap; }
 /* 修订历史：折叠面板，展开才读——不给每次进笔记都加一次 IPC。 */
-.nv-history { font-size: var(--text-meta); color: var(--muted); }
+.nv-history {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--muted);
+}
 .nv-history summary { cursor: pointer; }
+.nv-history summary:hover { color: var(--ink); }
 .nv-history-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .nv-history-list li { display: flex; align-items: center; gap: 8px; }
 .nv-history-open { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }

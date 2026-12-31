@@ -108,10 +108,10 @@ export function SubscriptionsView({ subscriptions, busy, available, onAdd, onTog
             <div>
               <h1>订阅源</h1>
               <p className="ws-hint">
-                主动收集：按间隔拉取 RSS / GitHub Release / 趋势仓库，新条目落进收件箱等你提炼。
+                按间隔拉取 RSS / GitHub Release / 趋势仓库，新条目落进收件箱等你提炼。
                 {available
-                  ? "抓取走桌面端原生网络栈，条目按来源链接去重。"
-                  : "订阅源存在桌面端的 SQLite 里，浏览器体验模式不能添加或抓取。"}
+                  ? "条目按来源链接去重。"
+                  : "浏览器体验模式不能添加或抓取。"}
               </p>
             </div>
           </header>
@@ -136,10 +136,9 @@ export function SubscriptionsView({ subscriptions, busy, available, onAdd, onTog
               {/* 整排禁用而不给就地理由，用户只会以为是坏的。
                   这里把「为什么不能用」放在控件正上方。 */}
               {!available ? (
-                <p className="ws-hint" data-subscription-disabled-note role="status" style={{ margin: 0 }}>
-                  当前是浏览器体验模式：订阅需要桌面端的本地数据库与网络权限，请在
-                  KnowFlick 桌面应用中添加与抓取。
-                </p>
+                <div className="ws-desktop-banner" data-subscription-disabled-note role="status">
+                  桌面客户端专属功能：订阅需要本地数据库与网络权限，请在 KnowFlick 桌面应用中添加与抓取。
+                </div>
               ) : null}
               <div className="ws-field-grid">
                 <label className="ws-field">
@@ -178,17 +177,17 @@ export function SubscriptionsView({ subscriptions, busy, available, onAdd, onTog
                   onChange={(e) => setTarget(e.target.value)}
                 />
               </label>
-              <label className="ws-field" style={{ maxWidth: 200 }}>
-                轮询间隔（分钟）
-                <input
-                  value={interval}
-                  aria-label="轮询间隔"
-                  disabled={!available}
-                  inputMode="numeric"
-                  onChange={(e) => setIntervalMinutes(e.target.value)}
-                />
-              </label>
-              <div>
+              <div className="ws-sub-footer">
+                <label className="ws-field">
+                  轮询间隔（分钟）
+                  <input
+                    value={interval}
+                    aria-label="轮询间隔"
+                    disabled={!available}
+                    inputMode="numeric"
+                    onChange={(e) => setIntervalMinutes(e.target.value)}
+                  />
+                </label>
                 <button className="ws-primary" type="submit" disabled={busy || !available}>
                   添加订阅
                 </button>

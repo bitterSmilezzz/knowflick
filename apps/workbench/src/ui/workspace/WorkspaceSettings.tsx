@@ -474,8 +474,11 @@ export function WorkspaceSettings({
                     ② 主窗口选项是 ApplicationShouldTerminateAfterLastWindowClosed: true，
                       关闭主窗口就是退出应用，不是「仍可从别处呼出」。
                     改成实测成立的写法：胶囊只能靠 ⌥Space 或本页按钮打开。 */}
-                <p className="ws-hint">{inShell() ? "胶囊靠 Option+Space 或下面的按钮打开；关闭主窗口会结束应用（单窗口模型，没有常驻托盘）。" : "全局快捷键仅在桌面客户端可用。"}</p>
-                <DesktopOnlyHint text="" />
+                {inShell() ? (
+                  <p className="ws-hint">胶囊靠 Option+Space 或下面的按钮打开；关闭主窗口会结束应用（单窗口模型，没有常驻托盘）。</p>
+                ) : (
+                  <DesktopOnlyHint text="全局快捷键仅在桌面客户端可用。" />
+                )}
                 {shortcutStatus ? <p className="ws-hint" role={shortcutStatus.registered ? "status" : "alert"}>
                   {shortcutStatus.registered ? `${/Mac/.test(navigator.platform) ? "Option+Space" : shortcutStatus.shortcut} 已注册` : `全局快捷键未注册：${shortcutStatus.error ?? "快捷键可能被其他应用占用"}。可用下面的「打开闪念胶囊」按钮打开。`}
                 </p> : null}

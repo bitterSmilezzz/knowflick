@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { MEETING_TEMPLATES, meetingTemplateLabel } from "../../domain/scenes";
+import { MEETING_TEMPLATES } from "../../domain/scenes";
 import {
   exportMeetingPackAction,
   startMeetingMinutesAction,
@@ -113,15 +113,12 @@ export function MeetingPanel(props: MeetingPanelProps) {
             <p className="ws-hint">选模板生成纪要；导出会把正文、转写和附件打包。</p>
           </div>
         </div>
-        <div className="ws-row ws-fields-2">
-          <label className="ws-field-label">
-            <span>纪要模板</span>
-            <select aria-label="纪要模板" value={props.templateId} onChange={(e) => props.onTemplateChange(e.target.value)}>
-              {MEETING_TEMPLATES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-          </label>
-          <div className="ws-step-side">当前模板：{meetingTemplateLabel(props.templateId)}</div>
-        </div>
+        <label className="ws-field-label" style={{ maxWidth: 320 }}>
+          <span>纪要模板</span>
+          <select aria-label="纪要模板" value={props.templateId} onChange={(e) => props.onTemplateChange(e.target.value)}>
+            {MEETING_TEMPLATES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
         <div className="ws-step-actions">
           <button type="button" className="ws-primary" onClick={props.onMinutes} disabled={busy}>生成纪要</button>
           <button type="button" className="ws-bordered" onClick={props.onExportPack} disabled={busy}>导出会议包</button>

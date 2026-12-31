@@ -197,29 +197,31 @@ export function NoteListHeaderControls({
           ))}
         </select>
       ) : null}
-      <label className="nv-sort">
-        <span className="ws-hint">排序</span>
+      <div className="nv-filter-grid">
+        <label className="nv-sort">
+          <span className="ws-hint">排序</span>
+          <select
+            aria-label="排序方式"
+            value={sortMode}
+            onChange={(e) => onSortModeChange(e.target.value as NoteSortMode)}
+          >
+            {(Object.keys(NOTE_SORT_LABELS) as NoteSortMode[]).map((mode) => (
+              <option key={mode} value={mode}>{NOTE_SORT_LABELS[mode]}</option>
+            ))}
+          </select>
+        </label>
         <select
-          aria-label="排序方式"
-          value={sortMode}
-          onChange={(e) => onSortModeChange(e.target.value as NoteSortMode)}
+          className="nv-notebook-filter"
+          aria-label="按笔记本筛选"
+          value={notebookFilter}
+          onChange={(e) => onNotebookFilterChange(e.target.value)}
         >
-          {(Object.keys(NOTE_SORT_LABELS) as NoteSortMode[]).map((mode) => (
-            <option key={mode} value={mode}>{NOTE_SORT_LABELS[mode]}</option>
+          <option value="">全部笔记本</option>
+          {[...new Set(activeNotes.map((n) => n.notebook).filter(Boolean))].map((nb) => (
+            <option key={nb} value={nb ?? ""}>{nb}</option>
           ))}
         </select>
-      </label>
-      <select
-        className="nv-notebook-filter"
-        aria-label="按笔记本筛选"
-        value={notebookFilter}
-        onChange={(e) => onNotebookFilterChange(e.target.value)}
-      >
-        <option value="">全部笔记本</option>
-        {[...new Set(activeNotes.map((n) => n.notebook).filter(Boolean))].map((nb) => (
-          <option key={nb} value={nb ?? ""}>{nb}</option>
-        ))}
-      </select>
+      </div>
       <div className="nv-view-toggles" role="group" aria-label="笔记视图">
         <button
           type="button"

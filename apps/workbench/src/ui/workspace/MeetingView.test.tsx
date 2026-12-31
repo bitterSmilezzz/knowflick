@@ -31,7 +31,6 @@ describe("会议页面", () => {
     expect(html).toContain("结构化摘要");
     expect(html).toContain("决策与待办");
     expect(html).toContain("逐段精要");
-    expect(html).toContain("当前模板：结构化摘要");
     expect(html).toContain("开始转写");
     expect(html).toContain("生成纪要");
     expect(html).toContain("导出会议包");

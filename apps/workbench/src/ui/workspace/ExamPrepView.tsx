@@ -84,6 +84,7 @@ export function ExamPrepPanel(props: ExamPrepPanelProps) {
             <h3>考试目标与倒排计划</h3>
             <p className="ws-hint">先新建或选择一场考试，再生成分阶段学习计划。</p>
           </div>
+          <button type="button" className="ws-bordered" onClick={props.onRefresh} disabled={busy}>刷新</button>
         </div>
         <div className="ws-fields-2">
           <label className="ws-field-label">
@@ -97,9 +98,8 @@ export function ExamPrepPanel(props: ExamPrepPanelProps) {
         </div>
         <div className="ws-step-actions">
           <button type="button" className="ws-primary" onClick={props.onCreateGoal} disabled={busy}>新建学习目标</button>
-          <button type="button" className="ws-bordered" onClick={props.onRefresh} disabled={busy}>刷新</button>
         </div>
-        {goals.length === 0 ? <p className="ws-hint">还没有学习目标：先新建一个考试目标。</p> : (
+        {goals.length === 0 ? <p className="ws-step-empty">还没有学习目标：先新建一个考试目标。</p> : (
           <div className="ws-fields-2">
             <label className="ws-field-label">
               <span>当前学习目标</span>
@@ -120,7 +120,7 @@ export function ExamPrepPanel(props: ExamPrepPanelProps) {
               <li key={plan.id}>{plan.startDate} → {plan.examDate} · {plan.phases.map((p) => p.name).join(" / ")} · {plan.tasks.length} 项任务</li>
             ))}
           </ul>
-        ) : <p className="ws-hint">还没有学习计划。</p>}
+        ) : <p className="ws-step-empty">还没有学习计划。</p>}
       </section>
 
       <section className="ws-panel ws-step" aria-label="第二步：大纲与学习覆盖">
@@ -145,7 +145,7 @@ export function ExamPrepPanel(props: ExamPrepPanelProps) {
               );
             })}
           </ul>
-        ) : <p className="ws-hint">还没有大纲节点：先添加一个知识点。</p>}
+        ) : <p className="ws-step-empty">还没有大纲节点：先添加一个知识点。</p>}
         <div className="ws-fields-2">
           <label className="ws-field-label">
             <span>大纲节点标题</span>
