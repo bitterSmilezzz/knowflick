@@ -14,6 +14,7 @@ import {
   type Project,
 } from "../../shell/store";
 import { confirmDialog } from "./AppDialog";
+import { Icon } from "./Icon";
 
 /** 目标视图（R4/D04）：用户明确设定的目标、完成条件与证据关联。
  *
@@ -127,7 +128,7 @@ export function GoalsView({ dir, materials, notes, onGoalsChange }: {
       <div className="gl-head">
         <h1>目标</h1>
         <button className="ws-primary" type="button" onClick={() => setCreating(!creating)} disabled={!loaded}>
-          <span aria-hidden="true">＋</span> 新建目标
+          <Icon name="plus" size={14} /> 新建目标
         </button>
       </div>
       <p className="ws-hint" style={{ margin: 0 }}>

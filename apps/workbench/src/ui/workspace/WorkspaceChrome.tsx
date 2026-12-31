@@ -87,33 +87,37 @@ export function WorkspaceHeader({
 
   return (
     <header className="ws-header" data-tauri-drag-region="">
-      <div className="ws-pane-controls">
-        <button
-          type="button"
-          ref={navToggleRef}
-          className="ws-icon-button"
-          aria-label={navAction}
-          title={navAction}
-          aria-controls="workspace-nav"
-          aria-expanded={navShown}
-          onClick={onToggleNavigation}
-        >
-          <Icon name="panel" size={14} />
-        </button>
-        {showListToggle ? (
-          <button
-            type="button"
-            className="ws-icon-button"
-            aria-label={listAction}
-            title={listAction}
-            aria-controls={listControlsId}
-            aria-expanded={listShown}
-            onClick={onToggleList}
-          >
-            <Icon name="list" size={14} />
-          </button>
-        ) : null}
-      </div>
+      {!navShown || showListToggle ? (
+        <div className="ws-pane-controls">
+          {!navShown ? (
+            <button
+              type="button"
+              ref={navToggleRef}
+              className="ws-icon-button"
+              aria-label={navAction}
+              title={navAction}
+              aria-controls="workspace-nav"
+              aria-expanded={navShown}
+              onClick={onToggleNavigation}
+            >
+              <Icon name="panel" size={14} />
+            </button>
+          ) : null}
+          {showListToggle ? (
+            <button
+              type="button"
+              className="ws-icon-button"
+              aria-label={listAction}
+              title={listAction}
+              aria-controls={listControlsId}
+              aria-expanded={listShown}
+              onClick={onToggleList}
+            >
+              <Icon name="list" size={14} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {showCrumb ? <span className="ws-crumb">{pageTitle}</span> : null}
       <div className="ws-toolbar-actions">
         <div

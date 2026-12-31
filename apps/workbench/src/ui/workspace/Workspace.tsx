@@ -294,6 +294,7 @@ export function Workspace() {
   const [batchCategory, setBatchCategory] = useState<string | null>(null);
   const layout = usePaneLayout(selectedId !== "");
   const navToggleRef = useRef<HTMLButtonElement>(null);
+  const returnNavFocusRef = useRef(false);
   const navRef = useRef<HTMLElement>(null);
   const readerRef = useRef<HTMLElement>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -302,19 +303,17 @@ export function Workspace() {
   const importRef = useRef<HTMLInputElement>(null);
   const closeNavigation = () => {
     if (layout.navMode !== "overlay") return;
+    returnNavFocusRef.current = true;
     layout.closeNavOverlay();
-    navToggleRef.current?.focus();
   };
   const toggleNavigation = () => {
-    if (layout.navMode === "overlay") {
-      closeNavigation();
-      return;
-    }
-    if (layout.navShown && navRef.current?.contains(document.activeElement)) {
-      navToggleRef.current?.focus();
-    }
+    if (layout.navMode === "overlay") { closeNavigation(); return; }
+    if (layout.navShown && navRef.current?.contains(document.activeElement)) returnNavFocusRef.current = true;
     layout.toggleNav();
   };
+  useEffect(() => {
+    if (!layout.navShown && returnNavFocusRef.current) { returnNavFocusRef.current = false; navToggleRef.current?.focus(); }
+  }, [layout.navShown]);
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const focusSearch = () => {
     closeNavigation();
@@ -1202,6 +1201,8 @@ export function Workspace() {
         navRef={navRef}
         navToggleRef={navToggleRef}
         navMode={navMode}
+        navAction={navAction}
+        onToggleNavigation={toggleNavigation}
         onCloseNavOverlay={() => layout.closeNavOverlay()}
         reviewEnabled={reviewEnabled}
         page={page}

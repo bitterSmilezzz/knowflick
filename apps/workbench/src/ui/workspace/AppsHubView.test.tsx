@@ -54,6 +54,8 @@ describe("极简侧边栏", () => {
     navRef: createRef<HTMLElement>(),
     navToggleRef: createRef<HTMLButtonElement>(),
     navMode: "fixed",
+    navAction: "收起导航栏",
+    onToggleNavigation: () => {},
     onCloseNavOverlay: () => {},
     page: "inbox" as const,
     tag: "",
@@ -75,6 +77,8 @@ describe("极简侧边栏", () => {
     expect(html).not.toContain("<details");
     expect(html).not.toContain("ws-group-label");
     expect(html).not.toContain("温故复习");
+    expect(html).toContain('aria-label="收起导航栏"');
+    expect(html).toContain("ws-nav-collapse");
   });
 
   it("启用复习插件且处于应用子页时高亮正确", () => {
@@ -162,5 +166,35 @@ describe("顶栏拆分记录按钮", () => {
     expect(html).toContain('aria-label="更多记录方式"');
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-label="导出备份"');
+    expect(html).not.toContain('aria-label="收起导航栏"');
+    const collapsedHeader = renderToStaticMarkup(
+      <WorkspaceHeader
+        navToggleRef={createRef<HTMLButtonElement>()}
+        addRef={createRef<HTMLButtonElement>()}
+        navAction="展开导航栏"
+        navShown={false}
+        listAction="收起内容列表"
+        listShown
+        showListToggle
+        listControlsId="workspace-list"
+        showCrumb
+        pageTitle="收件箱"
+        captureShortcut="⌘N"
+        disabled={false}
+        asrEnabled={false}
+        onToggleNavigation={() => {}}
+        onToggleList={() => {}}
+        onOpenCapture={() => {}}
+        onOpenInk={() => {}}
+        onOpenVoice={() => {}}
+        onTranscribe={() => {}}
+        onPickNotesFile={() => {}}
+        onOpenFragment={() => {}}
+        onPickImportFile={() => {}}
+        onNotice={() => {}}
+        onExportBackup={() => {}}
+      />,
+    );
+    expect(collapsedHeader).toContain('aria-label="展开导航栏"');
   });
 });

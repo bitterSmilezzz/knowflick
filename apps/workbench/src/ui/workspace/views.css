@@ -235,16 +235,43 @@
 }
 
 /* ---------- 目标视图（R4/D04） ---------- */
-.gl-root { display: flex; flex-direction: column; gap: 12px; padding: 16px 22px; overflow-y: auto; height: 100%; }
-.gl-head { display: flex; align-items: center; justify-content: space-between; }
-.gl-head h1 { font-size: 18px; margin: 0; }
-.gl-form { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 12px; }
+.gl-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 16px;
+  padding: 28px max(32px, calc((100% - 780px) / 2)) 48px;
+  overflow-y: auto;
+}
+.gl-root > * { flex-shrink: 0; }
+.gl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gl-head h1 { font-size: 20px; font-weight: 650; margin: 0; }
+.gl-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  padding: 16px 18px;
+}
 .gl-form input, .gl-form textarea { font-size: var(--text-sm); }
-.gl-form textarea { min-height: 60px; resize: vertical; }
+.gl-form textarea { min-height: 72px; resize: vertical; }
 .gl-scope { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--text-meta); color: var(--muted); }
-.gl-scope select { max-width: 100%; }
-.gl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.gl-item { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.gl-scope select { max-width: 100%; height: var(--control-h); }
+.gl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.gl-item {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .gl-item-main { display: flex; flex-direction: column; gap: 3px; }
 .gl-criteria { font-size: var(--text-meta); color: var(--ink); }
 .gl-meta { font-size: var(--text-meta); color: var(--muted); }

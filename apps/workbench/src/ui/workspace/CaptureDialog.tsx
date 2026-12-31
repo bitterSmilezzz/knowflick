@@ -126,7 +126,7 @@ export function CaptureDialog({ onClose, onSave }: CaptureDialogProps) {
       </header>
 
       {error && (
-        <div role="alert" className="ws-feedback" data-error="true" style={{ border: 0, padding: "6px 0" }}>
+        <div role="alert" className="ws-dialog-error" data-error="true">
           <span>{error}</span>
         </div>
       )}

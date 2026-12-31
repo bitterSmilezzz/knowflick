@@ -306,7 +306,7 @@ try {
   );
   await browser("eval", `(() => {
     window.__compactPrev = getComputedStyle(document.querySelector(".ws-list")).display !== "none" ? "list" : "reader";
-    document.querySelector(".ws-pane-controls button:nth-child(2)").click();
+    document.querySelector('.ws-pane-controls button[aria-controls="workspace-list"]').click();
     return true;
   })()`);
   await check(
