@@ -28,7 +28,7 @@ export function InboxFragmentsPanel(props: {
       {props.loading ? (
         <p className="ws-fragments-strip-hint">正在读取碎片…</p>
       ) : props.fragments.length === 0 ? (
-        <p className="ws-fragments-strip-hint">还没有碎片：点「存碎片」或收藏信息流条目即可</p>
+        <p className="ws-fragments-strip-hint">还没有碎片：点「存碎片」或收藏信息流条目即可。</p>
       ) : (
         <ul className="ws-fragments-strip-list" aria-label="收件箱碎片列表">
           {props.fragments.slice(0, 3).map((item) => (

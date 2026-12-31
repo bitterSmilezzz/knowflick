@@ -82,14 +82,14 @@
 }
 
 .ws-review-card {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
   background: var(--surface);
   padding: 28px;
   display: flex;
   flex-direction: column;
   gap: 20px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 2%);
+  box-shadow: var(--shadow-card);
 }
 
 .ws-review-card-front h1 {
@@ -241,14 +241,14 @@
 }
 
 .ws-review-done-card {
-  max-width: 480px;
-  margin: 60px auto 0;
+  max-width: 440px;
+  margin: 48px auto 0;
   padding: 36px 32px;
   text-align: center;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
   background: var(--surface);
-  box-shadow: 0 4px 20px rgb(0 0 0 / 3%);
+  box-shadow: var(--shadow-card);
 }
 
 .ws-review-done-card h2 {
@@ -262,5 +262,6 @@
   color: var(--muted);
   font-size: 13.5px;
   line-height: 1.6;
+  text-wrap: balance;
 }
 

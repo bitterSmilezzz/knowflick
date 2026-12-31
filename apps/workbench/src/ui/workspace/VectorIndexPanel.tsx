@@ -10,6 +10,7 @@ import { EmbeddingEngine, syncNoteChunkEmbeddings } from "../../domain/embedding
 import { inShell } from "../../shell/platform";
 import { userError } from "./userError";
 import { BusyLabel } from "./BusyLabel";
+import { Icon } from "./Icon";
 
 interface Props {
   dir: string;
@@ -60,6 +61,7 @@ export function VectorIndexPanel({ dir, providerId, baseURL, apiKey }: Props) {
   return (
     <section className="ws-settings-card" data-group="embedding" data-panel="vector-index">
       <div className="ws-settings-card-head">
+        <Icon name="layers" size={15} />
         <div>
           <h2>笔记语义索引</h2>
           <p className="ws-hint">把笔记分块补成向量，让问答能按意思召回；后台会自动补，这里用于手动重建与查看进度</p>

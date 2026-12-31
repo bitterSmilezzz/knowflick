@@ -139,7 +139,7 @@ export function BriefingView({ cards, onOpenCard, loadArtifacts, saveArtifact }:
               ]}
             />
             <button type="button" className="ws-primary" onClick={() => void handleCopyMarkdown()}>
-              <Icon name="check" size={14} /> {copied ? "已复制" : "复制 Markdown"}
+              <Icon name={copied ? "check" : "copy"} size={14} /> {copied ? "已复制" : "复制 Markdown"}
             </button>
           </div>
         </header>
@@ -171,8 +171,10 @@ export function BriefingView({ cards, onOpenCard, loadArtifacts, saveArtifact }:
                 <h2>{sec.title}</h2>
               </div>
               <div className="ws-briefing-card-body">
-                {sec.items.length === 0 ? (
-                  <p className="ws-hint" style={{ margin: "10px 0" }}>暂无数据，积累更多卡片或完成复习后将自动生成。</p>
+                {sec.items.length === 0 || (sec.items.length === 1 && !sec.items[0].id && !sec.items[0].subtitle && sec.items[0].title === "近期无新收录卡片") ? (
+                  <p className="ws-hint" style={{ margin: "10px 0" }}>
+                    {sec.items.length === 1 ? sec.items[0].title : "暂无数据，积累更多卡片或完成复习后将自动生成。"}
+                  </p>
                 ) : sec.items.map((it, itemIdx) => (
                   <div key={itemIdx} className="ws-briefing-item">
                     <div className="ws-briefing-item-info">

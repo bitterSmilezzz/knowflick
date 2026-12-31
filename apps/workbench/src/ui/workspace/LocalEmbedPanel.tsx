@@ -58,7 +58,7 @@ export function LocalEmbedPanel() {
       <div className="ws-settings-body">
         <div className="ws-asr-status" data-embed-status={status?.downloaded ? "installed" : "missing"}>
           {!inShell() ? (
-            <span>本地语义模型只在桌面客户端可用（浏览器体验走关键词匹配）</span>
+            <span>本地语义模型只在桌面客户端可用（浏览器体验走关键词匹配）。</span>
           ) : status?.downloaded ? (
             <span>
               已安装 · {status.model} · {status.dim} 维

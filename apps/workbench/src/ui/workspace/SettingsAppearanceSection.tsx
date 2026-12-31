@@ -18,7 +18,7 @@ export function SettingsAppearanceSection({
   return (
     <section data-group="appearance" className="ws-settings-card">
       <div className="ws-settings-card-head">
-        <Icon name="star" size={15} />
+        <Icon name="settings" size={15} />
         <div>
           <h2>界面外观</h2>
           <p className="ws-hint">选择适合长时间阅读与整理的视觉模式</p>

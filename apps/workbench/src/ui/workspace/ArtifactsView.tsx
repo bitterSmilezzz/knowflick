@@ -99,10 +99,16 @@ export function ArtifactsView({ dir, cards, notes = [], onOpenCard, onOpenNote, 
       <p className="ws-hint" role="status">正在读取产物…</p>
     ) : artifacts.length === 0 ? (
       <div className="ws-empty">
-        <Icon name="brief" size={26} />
-        <h2>还没有产物</h2>
-        <p>在「认知简报」里点「存入产物库」，简报就会留在这里。</p>
-        <button type="button" className="ws-bordered" onClick={onBack}>去生成简报</button>
+        <div className="ws-empty-guide">
+          <div className="ws-empty-icon" aria-hidden="true">
+            <Icon name="brief" size={20} />
+          </div>
+          <p className="ws-empty-title">还没有产物</p>
+          <p className="ws-empty-sub" style={{ margin: 0 }}>在「认知简报」里点「存入产物库」，简报就会留在这里。</p>
+          <div className="ws-empty-actions">
+            <button type="button" className="ws-bordered" onClick={onBack}>去生成简报</button>
+          </div>
+        </div>
       </div>
     ) : (
       <ul className="ws-artifacts-list">
