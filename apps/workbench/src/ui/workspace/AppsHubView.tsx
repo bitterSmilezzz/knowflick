@@ -25,7 +25,8 @@ export function AppsHubView({
   };
 
   return (
-    <div className="ws-apps-hub" data-page="apps" aria-label="应用中心">
+    <div className="ws-page-scroll">
+      <div className="ws-apps-hub" data-page="apps" aria-label="应用中心">
       <header className="ws-apps-hub-head">
         <h1>应用</h1>
         <p className="ws-hint">围绕你的笔记与知识库，按场景打开工具或连接外部来源。</p>
@@ -100,6 +101,7 @@ export function AppsHubView({
           })}
         </div>
       </section>
+      </div>
     </div>
   );
 }

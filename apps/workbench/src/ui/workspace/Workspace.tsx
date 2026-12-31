@@ -1654,23 +1654,15 @@ export function Workspace() {
                   cards={cards}
                 />
               ) : null}
-              {page === "feeds" ? (
-                <FeedsView dir={dir} onNotice={setNotice} onError={setError} />
-              ) : null}
-              {page === "exam" ? (
-                <ExamPrepView dir={dir} onNotice={setNotice} onError={setError} />
-              ) : null}
-              {page === "meeting" ? (
-                <MeetingView dir={dir} onNotice={setNotice} onError={setError} />
-              ) : null}
-              {page === "media" ? (
-                <MediaStorageView dir={dir} onNotice={setNotice} onError={setError} />
-              ) : null}
-              {page === "practice" ? (
-                <PracticeView dir={dir} onNotice={setNotice} onError={setError} />
-              ) : null}
-              {page === "fragments" ? (
-                <FragmentsInboxView dir={dir} onNotice={setNotice} onError={setError} />
+              {["feeds", "exam", "meeting", "media", "practice", "fragments"].includes(page) ? (
+                <div className="ws-page-scroll">
+                  {page === "feeds" ? <FeedsView dir={dir} onNotice={setNotice} onError={setError} /> : null}
+                  {page === "exam" ? <ExamPrepView dir={dir} onNotice={setNotice} onError={setError} /> : null}
+                  {page === "meeting" ? <MeetingView dir={dir} onNotice={setNotice} onError={setError} /> : null}
+                  {page === "media" ? <MediaStorageView dir={dir} onNotice={setNotice} onError={setError} /> : null}
+                  {page === "practice" ? <PracticeView dir={dir} onNotice={setNotice} onError={setError} /> : null}
+                  {page === "fragments" ? <FragmentsInboxView dir={dir} onNotice={setNotice} onError={setError} /> : null}
+                </div>
               ) : null}
               {page === "review" && reviewEnabled ? (
                 <div className="ws-review-page-scroll">

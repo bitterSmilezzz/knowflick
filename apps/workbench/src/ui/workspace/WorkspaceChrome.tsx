@@ -98,7 +98,7 @@ export function WorkspaceHeader({
           aria-expanded={navShown}
           onClick={onToggleNavigation}
         >
-          <Icon name="panel" />
+          <Icon name="panel" size={14} />
         </button>
         {showListToggle ? (
           <button
@@ -110,7 +110,7 @@ export function WorkspaceHeader({
             aria-expanded={listShown}
             onClick={onToggleList}
           >
-            <Icon name="list" />
+            <Icon name="list" size={14} />
           </button>
         ) : null}
       </div>
