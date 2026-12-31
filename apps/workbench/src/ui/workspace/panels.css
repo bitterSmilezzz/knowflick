@@ -769,6 +769,14 @@ summary.ws-group-label {
   padding-bottom: 40px;
 }
 
+.ws-page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.ws-page-scroll > .ws-flow,
 .ws-page > .ws-flow {
   max-width: 844px;
   padding: 28px 32px 48px;

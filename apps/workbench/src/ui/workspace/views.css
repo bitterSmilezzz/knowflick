@@ -29,7 +29,7 @@
 
 
 /* ---------- 画像治理视图（R4/D05） ---------- */
-.pg-root { display: flex; flex-direction: column; gap: 12px; padding: 16px 22px; overflow-y: auto; height: 100%; }
+.pg-root { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; padding: 16px 22px 32px; overflow-y: auto; }
 .pg-head h1 { font-size: 18px; margin: 0 0 4px; }
 .pg-learning { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 14px 16px; }
 .pg-learning > .ws-primary { align-self: flex-start; }

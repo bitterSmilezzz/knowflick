@@ -233,8 +233,8 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding-inline: 10px;
+  gap: 8px;
+  padding-inline: 8px 10px;
   min-width: 0;
   height: var(--toolbar-h);
   border-bottom: 1px solid var(--line);
@@ -256,11 +256,33 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 .ws-pane-controls {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: 1px;
   flex: none;
 }
 
-.ws .ws-pane-controls button[aria-expanded="true"] {
+.ws .ws-pane-controls button {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  box-shadow: none;
+  color: var(--tertiary);
+  opacity: 0.58;
+  transition: opacity 140ms var(--ease), background-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.ws .ws-pane-controls button[aria-expanded="false"] {
+  opacity: 0.85;
+  color: var(--muted);
+}
+
+.ws .ws-pane-controls button:hover:not(:disabled),
+.ws .ws-pane-controls button:focus-visible {
+  opacity: 1;
+  color: var(--ink);
   background: var(--hover);
 }
 
