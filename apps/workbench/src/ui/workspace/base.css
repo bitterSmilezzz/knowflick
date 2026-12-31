@@ -416,7 +416,8 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%239aa2b2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
 }
 
-/* 自定义原生复选框：保持键盘与无障碍语义，去掉粗糙浏览器默认框。 */
+/* 自定义原生复选框：保持键盘与无障碍语义，去掉粗糙浏览器默认框。
+   未勾选边框使用 --control（浅/深色均满足 ≥3:1 非文本对比度），避免在浅灰或白底上几乎隐形。 */
 .ws input[type="checkbox"]:not(.ws-switch-input) {
   appearance: none;
   -webkit-appearance: none;
@@ -424,7 +425,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   width: 15px;
   height: 15px;
   margin: 0;
-  border: 1px solid var(--border-control);
+  border: 1.5px solid var(--control);
   border-radius: var(--radius-sm);
   background-color: var(--surface);
   box-shadow: var(--shadow-inset);
@@ -514,6 +515,16 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   background-color: var(--primary-hover);
   background-image: linear-gradient(180deg, color-mix(in srgb, white 14%, var(--primary-hover)), var(--primary-hover));
   border-color: var(--primary-hover);
+}
+
+.ws .ws-primary:disabled,
+.ws .ws-primary[aria-disabled="true"] {
+  background-color: var(--sunken);
+  background-image: none;
+  border-color: var(--border-subtle);
+  color: var(--tertiary);
+  box-shadow: none;
+  opacity: 1;
 }
 
 .ws .ws-bordered {
@@ -719,6 +730,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-search input {
   flex: 1;
   min-width: 0;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   font-size: var(--text-sm);
@@ -1385,10 +1397,13 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 /* 统计：把库的状态摆在明处。 */
 .ws-stats {
-  padding: 16px 20px 24px;
+  width: 100%;
+  max-width: 844px;
+  margin-inline: auto;
+  padding: 28px 32px 48px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 .ws-stats-head {
   display: flex;
@@ -1397,30 +1412,42 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   gap: 12px;
   flex-wrap: wrap;
 }
-.ws-stats-head h1 { font-size: 20px; font-weight: 600; }
+.ws-stats-head h1 { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
 .ws-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 680px) {
+  .ws-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 440px) {
+  .ws-stats-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .ws-stat {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
+  transition: border-color 140ms var(--ease), transform 140ms var(--ease);
+}
+.ws-stat:hover {
+  border-color: var(--border-control);
+  transform: translateY(-1px);
 }
 .ws-stat-value {
   font-size: 26px;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 1.15;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 .ws-stat-label { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
-.ws-stats-foot { display: flex; align-items: center; gap: 6px; }
+.ws-stats-foot { display: flex; align-items: center; gap: 6px; margin: 0; }
 
 /* 产物库：列出生成物，可展开、复制、删除。 */
 .ws-artifacts {

@@ -5,13 +5,13 @@ export interface SettingsGroupNav {
 }
 
 export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroupNav> = [
-  { id: "appearance", label: "界面外观" },
+  { id: "appearance", label: "外观" },
   { id: "capture", label: "快速记录" },
-  { id: "ai", label: "AI 模型连接", statusKey: "ai" },
-  { id: "modules", label: "功能模块与官方插件" },
-  { id: "data", label: "数据主权与开放导出", statusKey: "sync" },
-  { id: "mcp", label: "MCP 外部代理接入", statusKey: "mcp" },
-  { id: "about", label: "关于 KnowFlick" },
+  { id: "ai", label: "AI 模型", statusKey: "ai" },
+  { id: "modules", label: "模块与插件" },
+  { id: "data", label: "数据与同步", statusKey: "sync" },
+  { id: "mcp", label: "MCP 接入", statusKey: "mcp" },
+  { id: "about", label: "关于" },
 ];
 
 export interface ConnectorStatus {
@@ -66,9 +66,17 @@ export function SettingsNav(props: {
       <div className="ws-row">
         {SETTINGS_GROUPS.map((group) => {
           const status = group.statusKey ? props.statuses[group.statusKey] : "";
+          const ready = status !== "" && !status.includes("未");
           return (
-            <button key={group.id} type="button" onClick={() => props.onJump(group.id)}>
-              {group.label}{status ? `（${status}）` : ""}
+            <button
+              key={group.id}
+              type="button"
+              title={status || undefined}
+              aria-label={status ? `${group.label}（${status}）` : group.label}
+              onClick={() => props.onJump(group.id)}
+            >
+              {group.label}
+              {status ? <span className="ws-settings-nav-dot" data-ready={ready ? "true" : "false"} aria-hidden="true" /> : null}
             </button>
           );
         })}

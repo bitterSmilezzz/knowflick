@@ -82,6 +82,11 @@
   gap: 10px;
 }
 
+.ws-settings-card-head > svg {
+  flex: none;
+  color: var(--muted);
+}
+
 .ws-settings-card-head h2 {
   margin: 0;
   font-size: 13.5px;

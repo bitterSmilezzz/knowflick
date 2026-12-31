@@ -157,9 +157,14 @@ export function ProjectsView({ dir, notes }: Props) {
 
   if (!inShell()) {
     return (
-      <div className="ws-empty-guide" data-page="projects">
-        <p style={{ fontWeight: 500 }}>项目记忆需要桌面客户端</p>
-        <span style={{ fontSize: 12 }}>浏览器体验模式没有本机数据库，项目与成员关系存在那里。</span>
+      <div className="ws-empty" data-page="projects">
+        <div className="ws-empty-guide">
+          <div className="ws-empty-icon" aria-hidden="true">
+            <Icon name="projects" size={20} />
+          </div>
+          <p className="ws-empty-title">项目记忆需要桌面客户端</p>
+          <p className="ws-empty-sub">浏览器体验模式没有本机数据库，项目与成员关系存在那里。</p>
+        </div>
       </div>
     );
   }

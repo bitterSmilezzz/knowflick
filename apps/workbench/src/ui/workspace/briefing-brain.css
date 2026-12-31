@@ -504,9 +504,9 @@
 .ws-desktop-only {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-top: 6px;
 }
-.ws-desktop-only .ws-bordered { width: auto; }
+.ws-desktop-only .ws-bordered { width: auto; flex: none; }
 

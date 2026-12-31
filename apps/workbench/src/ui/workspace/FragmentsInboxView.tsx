@@ -62,7 +62,7 @@ export function FragmentsInboxPanel(props: FragmentsInboxPanelProps) {
           </div>
         </div>
         <div className="ws-fragments-meta">
-          <span>共 {fragments.length} 个碎片，已选 {selectedCount} 个。</span>
+          <span>共 {fragments.length} 个碎片，已选 {selectedCount} 个</span>
         </div>
         {fragments.length === 0 ? (
           <div className="ws-fragments-empty">

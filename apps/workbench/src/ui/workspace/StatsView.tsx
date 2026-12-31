@@ -14,10 +14,9 @@ import type { DbStats } from "../../shell/store";
  */
 export function StatsView({
   stats,
-  onBack,
 }: {
   stats: DbStats | null;
-  onBack: () => void;
+  onBack?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [stats]);
@@ -39,7 +38,6 @@ export function StatsView({
         <h1>统计</h1>
         <p className="ws-hint">这个库现在长什么样。数字来自本机数据库，不外发。</p>
       </div>
-      <button type="button" className="ws-bordered" onClick={onBack}>返回</button>
     </header>
 
     {failed ? (
