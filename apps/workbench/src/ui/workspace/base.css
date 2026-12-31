@@ -687,23 +687,23 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 42px;
+  width: 13px;
+  height: 44px;
   border-radius: var(--radius-pill);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   box-shadow: var(--shadow-control);
   color: var(--muted);
   transition:
-    width 140ms var(--ease),
-    background-color 140ms var(--ease),
-    border-color 140ms var(--ease),
-    color 140ms var(--ease),
-    box-shadow 140ms var(--ease);
+    width 130ms var(--ease),
+    background-color 130ms var(--ease),
+    border-color 130ms var(--ease),
+    color 130ms var(--ease),
+    box-shadow 130ms var(--ease);
 }
 
 .ws-edge-pill svg {
-  transition: transform 160ms var(--ease);
+  transition: transform 150ms var(--ease);
 }
 
 .ws-edge-handle[aria-expanded="true"] .ws-edge-pill svg {
@@ -712,7 +712,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 .ws button.ws-edge-handle:hover:not(:disabled) .ws-edge-pill,
 .ws button.ws-edge-handle:focus-visible .ws-edge-pill {
-  width: 18px;
+  width: 17px;
   border-color: var(--control);
   color: var(--ink);
   box-shadow: var(--shadow-card);
@@ -793,7 +793,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-list:hover ~ .ws-edge-handle-list,
 .ws-edge-handle-nav:hover,
 .ws-edge-handle-list:hover {
-  opacity: 0.62;
+  opacity: 0.72;
 }
 
 .ws button.ws-edge-handle:hover:not(:disabled),
@@ -820,8 +820,9 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   position: absolute;
   top: 0;
   bottom: 0;
-  right: -4px;
+  right: 0;
   width: 8px;
+  transform: translateX(4px);
   cursor: col-resize;
   z-index: 15;
   user-select: none;
@@ -1965,7 +1966,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 /* 统一全部折叠面板（导航段与提炼条除外，提炼条自带右置 chevron）的精细 chevron 与展开动画。 */
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box) > summary {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box):not(.ws-settings-disclosure) > summary {
   cursor: pointer;
   list-style: none;
   display: inline-flex;
@@ -1974,10 +1975,10 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   user-select: none;
   transition: color 120ms var(--ease);
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box) > summary::-webkit-details-marker {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box):not(.ws-settings-disclosure) > summary::-webkit-details-marker {
   display: none;
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box) > summary::before {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box):not(.ws-settings-disclosure) > summary::before {
   content: "";
   width: 12px;
   height: 12px;
@@ -1988,7 +1989,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5 8 6 4.5 9.5'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
   transition: transform 150ms var(--ease), opacity 120ms var(--ease);
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box)[open] > summary::before {
+.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box):not(.ws-settings-disclosure)[open] > summary::before {
   transform: rotate(90deg);
   opacity: 0.9;
 }

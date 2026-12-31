@@ -565,25 +565,42 @@ export function WorkspaceSettings({
                 <Icon name="database" size={15} />
                 <div>
                   <h2>存储维护与笔记结构</h2>
-                  <p className="ws-hint">网页快照、文档/OCR 索引、自定义字段、标签层级、视图与筛选（仅桌面客户端）</p>
+                  <p className="ws-hint">按需展开管理快照、索引、字段、标签层级、视图与筛选（仅桌面客户端）</p>
                 </div>
               </div>
               <div className="ws-settings-body ws-settings-subpanels">
-                <SnapshotUsagePanel />
-
-                <AttachmentIndexPanel dir={dir} />
-
-                <OCRBackfillPanel dir={dir} enabled={pluginEnabledIn(file.raw, "official-image-ocr")} />
-
-                <PropertySchemaPanel />
-
-                <TagTreePanel />
-
-                <ViewsPanel />
-
-                <NoteTypesPanel />
-
-                <NoteFilterPanel />
+                <details className="ws-settings-disclosure">
+                  <summary>网页快照占用与清理</summary>
+                  <div className="ws-settings-disclosure-body"><SnapshotUsagePanel /></div>
+                </details>
+                <details className="ws-settings-disclosure">
+                  <summary>文档附件索引重建</summary>
+                  <div className="ws-settings-disclosure-body"><AttachmentIndexPanel dir={dir} /></div>
+                </details>
+                <details className="ws-settings-disclosure">
+                  <summary>已有附件 OCR 补识别</summary>
+                  <div className="ws-settings-disclosure-body"><OCRBackfillPanel dir={dir} enabled={pluginEnabledIn(file.raw, "official-image-ocr")} /></div>
+                </details>
+                <details className="ws-settings-disclosure">
+                  <summary>自定义笔记字段</summary>
+                  <div className="ws-settings-disclosure-body"><PropertySchemaPanel /></div>
+                </details>
+                <details className="ws-settings-disclosure">
+                  <summary>标签层级管理</summary>
+                  <div className="ws-settings-disclosure-body"><TagTreePanel /></div>
+                </details>
+                <details className="ws-settings-disclosure">
+                  <summary>保存的笔记视图</summary>
+                  <div className="ws-settings-disclosure-body"><ViewsPanel /></div>
+                </details>
+                <details className="ws-settings-disclosure">
+                  <summary>笔记类型与模板</summary>
+                  <div className="ws-settings-disclosure-body"><NoteTypesPanel /></div>
+                </details>
+                <details className="ws-settings-disclosure">
+                  <summary>高级筛选规则</summary>
+                  <div className="ws-settings-disclosure-body"><NoteFilterPanel /></div>
+                </details>
               </div>
             </section>
 

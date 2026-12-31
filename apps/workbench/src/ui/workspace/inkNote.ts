@@ -39,7 +39,7 @@ export function inkMaterialFor(
   return {
     ...makeMaterial({
       title,
-      text: `${title}\n\n（手写笔记，${doc.strokes.length} 笔；笔迹以附件保存，可在阅读区重看。）`,
+      text: `${doc.strokes.length} 笔手写笔记`,
       url: "",
     }),
     sourceType: "ink",

@@ -1245,22 +1245,6 @@ export function Workspace() {
         </button>
       ) : null}
 
-      {!layout.compact && isCollection ? (
-        <button
-          type="button"
-          className="ws-edge-handle ws-edge-handle-list"
-          aria-label={listAction}
-          title={listAction}
-          aria-controls="workspace-list"
-          aria-expanded={layout.listShown}
-          onClick={layout.toggleList}
-        >
-          <span className="ws-edge-pill" aria-hidden="true">
-            <Icon name="chevron" size={12} />
-          </span>
-        </button>
-      ) : null}
-
       {/*
         提示区做成**常驻**的 live region。
 
@@ -1396,6 +1380,22 @@ export function Workspace() {
               aria-label="拖拽调整列表宽度"
             />
           </section>
+
+          {!layout.compact ? (
+            <button
+              type="button"
+              className="ws-edge-handle ws-edge-handle-list"
+              aria-label={listAction}
+              title={listAction}
+              aria-controls="workspace-list"
+              aria-expanded={layout.listShown}
+              onClick={layout.toggleList}
+            >
+              <span className="ws-edge-pill" aria-hidden="true">
+                <Icon name="chevron" size={12} />
+              </span>
+            </button>
+          ) : null}
 
           {selected && !loading ? (
             <EntryInspector

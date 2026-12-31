@@ -20,3 +20,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.6 syste
   min-height: 0;
   height: auto;
 }
+
+/* macOS 一体式标题栏（MacTitleBarHiddenInset）：顶栏左侧留出红黄绿灯安全区（78px）。 */
+html[data-desktop-platform="mac"] .ws-header {
+  padding-left: 84px;
+}

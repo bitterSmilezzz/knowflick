@@ -51,6 +51,8 @@ export function SnapshotPanel({ materialId, sourceUrl }: Props) {
   if (loading) return <p className="ws-hint">正在读取网页快照…</p>;
   if (error) return <p className="ws-hint" role="status">读取快照失败：{error}</p>;
   if (!info) {
+    // 无来源网址的本地素材（手写/语音/图片/手记）不显示网页快照占位说明。
+    if (!sourceUrl) return null;
     return <p className="ws-hint">{snapshotAbsenceReason(sourceUrl)}</p>;
   }
 
