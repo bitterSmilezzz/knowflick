@@ -156,13 +156,15 @@ export function EntryList({
                 <span className="ws-entry-bottom">
                   <Icon name={meta.icon} size={12} />
                   <span className="ws-entry-source">{meta.label}</span>
-                  <span className="ws-entry-summary">
-                    {highlightText(
-                      (e.kind === "note" && attachmentHits.find((hit) => hit.ownerKind === "note" && hit.materialId === e.id)?.snippet) ||
-                        extractSnippet(e.text, query, 80),
-                      query
-                    )}
-                  </span>
+                  {isMaterialEntry(e) && e.original.sourceType === "ink" ? null : (
+                    <span className="ws-entry-summary">
+                      {highlightText(
+                        (e.kind === "note" && attachmentHits.find((hit) => hit.ownerKind === "note" && hit.materialId === e.id)?.snippet) ||
+                          extractSnippet(e.text, query, 80),
+                        query
+                      )}
+                    </span>
+                  )}
                 </span>
               </button>
             );

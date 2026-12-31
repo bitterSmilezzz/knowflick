@@ -152,20 +152,100 @@
 }
 
 .ws-settings-subpanels {
-  gap: 12px;
+  gap: 0;
+  padding-top: 4px;
 }
 
-.ws-settings-subpanels > .ws-hint,
-.ws-settings-subpanels > p {
-  padding: 8px 10px;
+.ws-settings-disclosure {
+  border-top: 1px solid var(--line);
+}
+
+.ws-settings-disclosure:first-child {
+  border-top: 0;
+}
+
+.ws .ws-settings-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 2px;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: color 120ms var(--ease);
+}
+
+.ws .ws-settings-disclosure > summary::before {
+  content: none;
+  display: none;
+}
+
+.ws-settings-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-settings-disclosure > summary::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--tertiary);
+  border-bottom: 1.5px solid var(--tertiary);
+  transform: rotate(-45deg);
+  transition: transform 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.ws-settings-disclosure[open] > summary::after {
+  transform: rotate(45deg);
+  border-color: var(--ink);
+}
+
+.ws-settings-disclosure > summary:hover {
+  color: var(--accent-text);
+}
+
+.ws-settings-disclosure > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
   border-radius: var(--radius-control);
-  background: var(--sunken);
+}
+
+.ws-settings-disclosure-body {
+  padding: 4px 0 14px;
+}
+
+/* 展平嵌套卡片：消除「卡片套卡片」的多余边框与阴影 */
+.ws-settings-subpanels .ws-settings-card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ws-settings-subpanels .ws-settings-card-head {
+  padding: 0 0 6px;
+  border-bottom: 0;
+}
+
+.ws-settings-subpanels .ws-settings-card-head h2 {
+  display: none;
+}
+
+.ws-settings-subpanels .ws-hint,
+.ws-settings-subpanels > p {
   margin: 0;
 }
 
-.ws-settings-subpanels h2,
 .ws-settings-subpanels h3 {
-  font-size: var(--text-body);
+  font-size: var(--text-sm);
   font-weight: 600;
   margin: 6px 0 2px;
   border-bottom: 0;
@@ -192,9 +272,21 @@
   line-height: 1.7;
 }
 
+.ws-settings-export-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ws-settings-export-secondary {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
 .ws-checkbox {
   display: flex;
   align-items: center;
+  min-height: 28px;
   gap: 8px;
   font-size: var(--text-body);
   cursor: pointer;

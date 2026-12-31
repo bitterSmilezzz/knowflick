@@ -24,4 +24,7 @@ func TestMainWindowOptionsKeepFileDropEnabled(t *testing.T) {
 		t.Fatalf("最小尺寸大于初始尺寸：min %d×%d > %d×%d",
 			opts.MinWidth, opts.MinHeight, opts.Width, opts.Height)
 	}
+	if !opts.Mac.TitleBar.FullSizeContent || !opts.Mac.TitleBar.HideTitle || opts.Mac.InvisibleTitleBarHeight <= 0 {
+		t.Fatalf("macOS 一体式标题栏未正确开启：%+v", opts.Mac)
+	}
 }

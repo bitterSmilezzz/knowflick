@@ -18,5 +18,10 @@ func buildMainWindowOptions() application.WebviewWindowOptions {
 		// macOS 拖文件进窗口：原生层要显式开启，否则 WebView 收不到路径。
 		// 共享前端有 data-file-drop-target 标记与导入流程，打开后拖 .md/.kfbackup 即可用。
 		EnableFileDrop: true,
+		// macOS 一体式标题栏：消除原生白条 + Web 顶栏的双重堆叠，红黄绿灯内嵌至 44px 顶栏左侧。
+		Mac: application.MacWindow{
+			TitleBar:                application.MacTitleBarHiddenInset,
+			InvisibleTitleBarHeight: 44,
+		},
 	}
 }

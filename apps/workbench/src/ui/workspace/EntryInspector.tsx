@@ -250,7 +250,7 @@ export function EntryInspector({
                 </dl>
                 <div className="ws-prose" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.text}</div>
               </>
-            ) : <MarkdownRenderer text={entry.text} />}
+            ) : inkDoc ? null : <MarkdownRenderer text={entry.text} />}
             {material && attachmentHits?.length ? (
               <ul className="ws-attachment-hits" aria-label="附件命中位置">
                 {attachmentHits.slice(0, 5).map((hit) => (
@@ -274,7 +274,7 @@ export function EntryInspector({
             {inkDoc ? (
               <figure className="ws-attachment" data-attachment="ink">
                 <InkPreview doc={inkDoc} />
-                <figcaption className="ws-hint">手写笔记 · {inkDoc.strokes.length} 笔 · 保存在本机</figcaption>
+                <figcaption className="ws-hint">{inkDoc.strokes.length} 笔 · 保存在本机</figcaption>
               </figure>
             ) : !documentPath && material?.mediaPath && mediaUrl ? (
               <figure className="ws-attachment" data-attachment={material.sourceType}>

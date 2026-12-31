@@ -114,51 +114,16 @@ export function SettingsDataSection({
       </div>
 
       <div className="ws-settings-body">
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+        <div className="ws-settings-export-group">
+          <button type="button" className="ws-bordered" data-action="export-kfbackup" onClick={onExportKfBackup}>
+            导出备份包 (.kfbackup)
+          </button>
           <button type="button" className="ws-bordered" onClick={onExportMarkdown}>
             导出 Markdown 知识库 (Obsidian 友好)
           </button>
           <button type="button" className="ws-bordered" data-action="export-anki-tsv" onClick={onExportAnkiTsv}>
             导出 Anki 词表 (.tsv)
           </button>
-          <button type="button" className="ws-bordered" data-action="export-kfbackup" onClick={onExportKfBackup}>
-            导出备份包 (.kfbackup)
-          </button>
-          {onBackupToDirectory ? (
-            <button type="button" className="ws-bordered" data-action="backup-to-directory" onClick={onBackupToDirectory}>
-              备份到指定目录…
-            </button>
-          ) : null}
-          {onWebdavUpload ? (
-            <button
-              type="button"
-              className="ws-bordered"
-              data-action="webdav-upload"
-              disabled={webdavBusy || !webdavReady || !webdavUrl.trim()}
-              onClick={() => {
-                setWebdavBusy(true);
-                setWebdavMessage("");
-                void (async () => {
-                  try {
-                    const result = await onWebdavUpload({
-                      url: webdavUrl.trim(),
-                      username: webdavUser.trim(),
-                      password: webdavPass,
-                      remember: webdavRemember,
-                      passphrase: webdavEncrypt ? (backupPassphrase ?? "") : "",
-                    });
-                    setWebdavMessage(webdavBackupReceipt(result));
-                  } catch (err) {
-                    setWebdavMessage(`上传失败：${err instanceof Error ? err.message : String(err)}`);
-                  } finally {
-                    setWebdavBusy(false);
-                  }
-                })();
-              }}
-            >
-              {webdavBusy ? "上传中…" : "备份到 WebDAV…"}
-            </button>
-          ) : null}
           <button
             type="button"
             className="ws-bordered"
@@ -177,12 +142,51 @@ export function SettingsDataSection({
           >
             从备份包恢复…
           </button>
-          {onExportCardsJson ? (
-            <button type="button" className="ws-bordered" data-action="export-cards-json" onClick={onExportCardsJson}>
-              导出 cards.json（给安卓用）
-            </button>
-          ) : null}
         </div>
+        {(onBackupToDirectory || onWebdavUpload || onExportCardsJson) ? (
+          <div className="ws-settings-export-group ws-settings-export-secondary">
+            {onBackupToDirectory ? (
+              <button type="button" className="ws-bordered" data-action="backup-to-directory" onClick={onBackupToDirectory}>
+                备份到指定目录…
+              </button>
+            ) : null}
+            {onWebdavUpload ? (
+              <button
+                type="button"
+                className="ws-bordered"
+                data-action="webdav-upload"
+                disabled={webdavBusy || !webdavReady || !webdavUrl.trim()}
+                onClick={() => {
+                  setWebdavBusy(true);
+                  setWebdavMessage("");
+                  void (async () => {
+                    try {
+                      const result = await onWebdavUpload({
+                        url: webdavUrl.trim(),
+                        username: webdavUser.trim(),
+                        password: webdavPass,
+                        remember: webdavRemember,
+                        passphrase: webdavEncrypt ? (backupPassphrase ?? "") : "",
+                      });
+                      setWebdavMessage(webdavBackupReceipt(result));
+                    } catch (err) {
+                      setWebdavMessage(`上传失败：${err instanceof Error ? err.message : String(err)}`);
+                    } finally {
+                      setWebdavBusy(false);
+                    }
+                  })();
+                }}
+              >
+                {webdavBusy ? "上传中…" : "备份到 WebDAV…"}
+              </button>
+            ) : null}
+            {onExportCardsJson ? (
+              <button type="button" className="ws-bordered" data-action="export-cards-json" onClick={onExportCardsJson}>
+                导出 cards.json（给安卓用）
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {!onExportCardsJson ? (
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <span className="ws-hint">导出 cards.json 需要桌面客户端（浏览器体验没有本地文件系统）。</span>

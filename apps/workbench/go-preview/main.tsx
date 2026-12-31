@@ -17,6 +17,10 @@ import type { LibraryView, ShortcutStatus } from "./bindings/knowflick.local/wor
 if (!("__TAURI_INTERNALS__" in window)) {
   (window as unknown as { __TAURI_INTERNALS__: Record<string, unknown> }).__TAURI_INTERNALS__ = {};
 }
+// 标记原生桌面宿主平台，供一体式标题栏留出 macOS 红黄绿灯安全区（78px+）。
+if (typeof document !== "undefined" && /Mac/i.test(navigator.platform)) {
+  document.documentElement.dataset.desktopPlatform = "mac";
+}
 // 崩溃取证：必须装在标记设置**之后**，否则上报器用 inShell() 判桌面壳会静默不生效；
 // 也必须在 createRoot 之前，否则初始化阶段的异常抓不到。
 installFrontendCrashReporter();

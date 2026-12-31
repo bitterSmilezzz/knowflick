@@ -166,7 +166,7 @@ export function SettingsSyncSection({
             // 其实是盲选——他不知道另一边写了什么。
             const pair = conflictPair(item.localJson, item.remoteJson);
             return (
-              <div key={item.id} style={{ display: "grid", gap: 4, padding: "6px 0", borderTop: "1px solid var(--ws-border, rgba(0,0,0,0.08))" }}>
+              <div key={item.id} style={{ display: "grid", gap: 4, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <code>{item.entityKind}/{item.entityId}</code>
                   <span className="ws-hint">本机 r{item.localRev} / 远端 r{item.remoteRev}</span>
