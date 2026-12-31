@@ -636,13 +636,46 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 .ws-nav-bottom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   border-top: 1px solid var(--line);
   padding-top: 6px;
   margin-top: 8px;
 }
 
 .ws-nav-bottom .ws-nav-row {
+  flex: 1;
+  min-width: 0;
   color: var(--muted);
+}
+
+.ws .ws-nav-collapse {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  box-shadow: none;
+  color: var(--tertiary);
+  opacity: 0;
+  transition: opacity 150ms var(--ease), background-color 120ms var(--ease), color 120ms var(--ease);
+}
+
+.ws-nav:hover .ws-nav-collapse,
+.ws-nav:focus-within .ws-nav-collapse,
+.ws[data-nav="overlay"] .ws-nav-collapse {
+  opacity: 0.65;
+}
+
+.ws .ws-nav-collapse:hover,
+.ws .ws-nav-collapse:focus-visible {
+  opacity: 1;
+  color: var(--ink);
+  background: var(--hover);
 }
 
 /* ---------- list column ---------- */
@@ -1632,15 +1665,28 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   gap: 12px;
 }
 
+.ws-dialog .ws-field textarea,
 .ws-dialog textarea {
-  min-height: 132px;
+  min-height: 112px;
   resize: vertical;
+}
+
+.ws-dialog-error {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  box-shadow: inset 3px 0 0 var(--danger);
+  color: var(--danger);
+  font-size: var(--text-meta);
+  line-height: 1.5;
 }
 
 .ws-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   justify-content: flex-end;
+  padding-top: 4px;
 }
 
 .ws-app-dialog {

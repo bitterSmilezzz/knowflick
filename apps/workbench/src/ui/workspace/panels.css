@@ -7,9 +7,10 @@ body {
   line-height: 1.75;
 }
 
-/* 焦点环：浅色/深色均使用压深后的强调色外环，forced-colors 下用系统 Highlight。 */
-.ws :focus-visible,
-.ws-capsule-backdrop :focus-visible {
+/* 焦点环：按钮等非输入控件用清晰外环；输入框保留 base.css 的精致单环（border + soft shadow），
+   避免双层方框叠影。forced-colors 下统一退回系统 Highlight。 */
+.ws :not(input):not(textarea):not(select):focus-visible,
+.ws-capsule-backdrop :not(input):not(textarea):not(select):focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }

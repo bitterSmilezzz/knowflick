@@ -270,10 +270,26 @@
 .nv-due-inbox-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .nv-due-item { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; line-height: 1.5; }
 .nv-due-open { font-size: var(--text-meta); padding: 0 4px; border: none; background: none; cursor: pointer; color: inherit; font-weight: 600; text-decoration: underline; }
-/* 正文里的表格：细边框、紧凑一点，别抢正文的读。 */
-.ws-md-table { border-collapse: collapse; margin: 6px 0; font-size: var(--text-sm); }
-.ws-md-table th, .ws-md-table td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
-.ws-md-table th { background: var(--sunken); font-weight: 600; }
+/* 正文里的表格：细边框、紧凑清晰，圆角纸面感。 */
+.ws-md-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 10px 0;
+  font-size: var(--text-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.ws-md-table th, .ws-md-table td {
+  padding: 7px 11px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.ws-md-table th + th, .ws-md-table td + td {
+  border-left: 1px solid var(--border-subtle);
+}
+.ws-md-table tr:last-child td { border-bottom: 0; }
+.ws-md-table th { background: var(--sunken); font-weight: 600; color: var(--ink); }
 
 /* 已忽略的到期提醒：与到期汇总同一套折叠样式，缩进一级。 */
 .nv-due-ignored { margin: 6px 0 0 12px; font-size: var(--text-meta); }
@@ -536,7 +552,24 @@
 }
 .ws-md-formula-error { color: var(--danger); font-size: var(--text-meta); }
 .ws-md-formula-value { font-variant-numeric: tabular-nums; }
-.ws-md-table-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; font-size: var(--text-meta); }
+.ws-md-table-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; font-size: var(--text-meta); }
+.ws .ws-md-table-controls > button {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  text-decoration: none;
+}
+.ws .ws-md-table-controls > button:hover {
+  background: var(--hover);
+  border-color: var(--border-control);
+  color: var(--ink);
+}
 .ws-md-stat-choice { display: inline-flex; gap: 4px; align-items: center; }
 .ws-md-stat-row { font-weight: 600; border-top: 1px solid var(--line); }
 .ws-md-block-embed-missing {
