@@ -3,6 +3,7 @@ import { Icon } from "./Icon";
 import { RecordModesList } from "./RecordModes";
 
 export interface WorkspaceHeaderProps {
+  compact: boolean;
   navToggleRef: RefObject<HTMLButtonElement | null>;
   addRef: RefObject<HTMLButtonElement | null>;
   navAction: string;
@@ -31,6 +32,7 @@ export interface WorkspaceHeaderProps {
 
 /** 工作台顶部标题栏：面板折叠开关、面包屑、记录拆分菜单（收拢所有录入与导入方式）与导出备份。 */
 export function WorkspaceHeader({
+  compact,
   navToggleRef,
   addRef,
   navAction,
@@ -87,7 +89,7 @@ export function WorkspaceHeader({
 
   return (
     <header className="ws-header" data-tauri-drag-region="">
-      {!navShown || showListToggle ? (
+      {compact && (!navShown || showListToggle) ? (
         <div className="ws-pane-controls">
           {!navShown ? (
             <button

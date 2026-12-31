@@ -54,8 +54,6 @@ describe("极简侧边栏", () => {
     navRef: createRef<HTMLElement>(),
     navToggleRef: createRef<HTMLButtonElement>(),
     navMode: "fixed",
-    navAction: "收起导航栏",
-    onToggleNavigation: () => {},
     onCloseNavOverlay: () => {},
     page: "inbox" as const,
     tag: "",
@@ -77,8 +75,8 @@ describe("极简侧边栏", () => {
     expect(html).not.toContain("<details");
     expect(html).not.toContain("ws-group-label");
     expect(html).not.toContain("温故复习");
-    expect(html).toContain('aria-label="收起导航栏"');
-    expect(html).toContain("ws-nav-collapse");
+    expect(html).not.toContain('aria-label="收起导航栏"');
+    expect(html).not.toContain("ws-nav-collapse");
   });
 
   it("启用复习插件且处于应用子页时高亮正确", () => {
@@ -133,9 +131,10 @@ describe("知识库列表内范围筛选", () => {
 });
 
 describe("顶栏拆分记录按钮", () => {
-  it("渲染主记录按钮、更多记录方式触发器与导出备份", () => {
+  it("桌面宽窗顶栏不显示任何面板开关，仅在紧凑模式下渲染", () => {
     const html = renderToStaticMarkup(
       <WorkspaceHeader
+        compact={false}
         navToggleRef={createRef<HTMLButtonElement>()}
         addRef={createRef<HTMLButtonElement>()}
         navAction="收起导航栏"
@@ -166,9 +165,12 @@ describe("顶栏拆分记录按钮", () => {
     expect(html).toContain('aria-label="更多记录方式"');
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-label="导出备份"');
+    expect(html).not.toContain("ws-pane-controls");
     expect(html).not.toContain('aria-label="收起导航栏"');
-    const collapsedHeader = renderToStaticMarkup(
+    expect(html).not.toContain('aria-label="收起内容列表"');
+    const collapsedDesktopHeader = renderToStaticMarkup(
       <WorkspaceHeader
+        compact={false}
         navToggleRef={createRef<HTMLButtonElement>()}
         addRef={createRef<HTMLButtonElement>()}
         navAction="展开导航栏"
@@ -195,6 +197,39 @@ describe("顶栏拆分记录按钮", () => {
         onExportBackup={() => {}}
       />,
     );
-    expect(collapsedHeader).toContain('aria-label="展开导航栏"');
+    expect(collapsedDesktopHeader).not.toContain("ws-pane-controls");
+    expect(collapsedDesktopHeader).not.toContain('aria-label="展开导航栏"');
+    const compactHeader = renderToStaticMarkup(
+      <WorkspaceHeader
+        compact
+        navToggleRef={createRef<HTMLButtonElement>()}
+        addRef={createRef<HTMLButtonElement>()}
+        navAction="展开导航栏"
+        navShown={false}
+        listAction="收起内容列表"
+        listShown
+        showListToggle
+        listControlsId="workspace-list"
+        showCrumb
+        pageTitle="收件箱"
+        captureShortcut="⌘N"
+        disabled={false}
+        asrEnabled={false}
+        onToggleNavigation={() => {}}
+        onToggleList={() => {}}
+        onOpenCapture={() => {}}
+        onOpenInk={() => {}}
+        onOpenVoice={() => {}}
+        onTranscribe={() => {}}
+        onPickNotesFile={() => {}}
+        onOpenFragment={() => {}}
+        onPickImportFile={() => {}}
+        onNotice={() => {}}
+        onExportBackup={() => {}}
+      />,
+    );
+    expect(compactHeader).toContain("ws-pane-controls");
+    expect(compactHeader).toContain('aria-label="展开导航栏"');
+    expect(compactHeader).toContain('aria-label="收起内容列表"');
   });
 });

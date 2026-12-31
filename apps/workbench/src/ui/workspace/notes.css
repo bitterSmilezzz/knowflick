@@ -1,6 +1,7 @@
 /* ---------- 笔记工作面（R1，docs/NOTES_MODEL.md 界面契约） ---------- */
 
 .nv-root {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
   gap: 0;
@@ -16,12 +17,52 @@
   display: none;
 }
 .nv-list {
+  position: relative;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-height: 0;
   padding: 12px 10px;
   gap: 6px;
+}
+
+.ws button.ws-edge-handle-notes {
+  top: 50%;
+  z-index: 22;
+}
+
+.ws .nv-list > button.ws-edge-handle-notes {
+  left: auto;
+  right: -12px;
+  transform: translateY(-50%);
+}
+
+.ws .nv-root > button.ws-edge-handle-notes {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 2px;
+  transform: translate(0, calc(-50% + 30px));
+  opacity: 0.55;
+}
+
+.ws[data-has-list][data-list="collapsed"][data-nav="expanded"] .nv-root > button.ws-edge-handle-notes {
+  justify-content: flex-end;
+  padding-left: 0;
+  padding-right: 1px;
+  transform: translate(calc(-100% - 4px), calc(-50% + 30px));
+}
+
+.ws[data-has-list][data-list="collapsed"][data-nav="overlay"] .nv-root > button.ws-edge-handle-notes {
+  transform: translate(0, -50%);
+}
+
+.ws .nv-list:hover > button.ws-edge-handle-notes {
+  opacity: 0.62;
+}
+
+.ws button.ws-edge-handle-notes:hover:not(:disabled),
+.ws button.ws-edge-handle-notes:focus-visible {
+  opacity: 1;
 }
 .nv-list-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .nv-list-head h1 { font-size: 16px; margin: 0; flex: 1; min-width: 48px; }

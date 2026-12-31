@@ -1,5 +1,4 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
-import { Icon } from "./Icon";
 import { NavRow } from "./NavRow";
 import { NavResizer } from "./NavResizer";
 import { APPS_SUBPAGES, type WorkspacePage } from "./workspaceRoutes";
@@ -14,8 +13,6 @@ export interface WorkspaceSidebarProps {
   navRef: RefObject<HTMLElement | null>;
   navToggleRef: RefObject<HTMLButtonElement | null>;
   navMode: string;
-  navAction: string;
-  onToggleNavigation: () => void;
   onCloseNavOverlay: () => void;
   reviewEnabled: boolean;
   page: WorkspacePage;
@@ -39,8 +36,6 @@ export function WorkspaceSidebar({
   navRef,
   navToggleRef,
   navMode,
-  navAction,
-  onToggleNavigation,
   onCloseNavOverlay,
   reviewEnabled,
   page,
@@ -117,17 +112,6 @@ export function WorkspaceSidebar({
           current={page === "settings"}
           onClick={() => onNavigate("settings")}
         />
-        <button
-          type="button"
-          className="ws-icon-button ws-nav-collapse"
-          aria-label={navAction}
-          title={navAction}
-          aria-controls="workspace-nav"
-          aria-expanded={navMode !== "collapsed"}
-          onClick={onToggleNavigation}
-        >
-          <Icon name="panel" size={14} />
-        </button>
       </div>
       <NavResizer
         width={navWidth}
