@@ -636,46 +636,169 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 .ws-nav-bottom {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   border-top: 1px solid var(--line);
   padding-top: 6px;
   margin-top: 8px;
 }
 
 .ws-nav-bottom .ws-nav-row {
-  flex: 1;
-  min-width: 0;
   color: var(--muted);
 }
 
-.ws .ws-nav-collapse {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
+/* ---------- divider mid-point edge handles (hidden at rest) ---------- */
+
+.ws button.ws-edge-handle {
+  position: absolute;
+  top: calc(var(--toolbar-h) + (100dvh - var(--toolbar-h) - var(--status-h)) / 2);
+  left: 0;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 48px;
+  min-height: 48px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   background: transparent;
   box-shadow: none;
-  color: var(--tertiary);
+  color: var(--muted);
+  cursor: pointer;
   opacity: 0;
-  transition: opacity 150ms var(--ease), background-color 120ms var(--ease), color 120ms var(--ease);
+  transform: translate(0, -50%);
+  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
 }
 
-.ws-nav:hover .ws-nav-collapse,
-.ws-nav:focus-within .ws-nav-collapse,
-.ws[data-nav="overlay"] .ws-nav-collapse {
-  opacity: 0.65;
+.ws button.ws-edge-handle:hover:not(:disabled),
+.ws button.ws-edge-handle:focus-visible {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
-.ws .ws-nav-collapse:hover,
-.ws .ws-nav-collapse:focus-visible {
-  opacity: 1;
+.ws button.ws-edge-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: var(--radius-pill);
+}
+
+.ws-edge-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 42px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-control);
+  color: var(--muted);
+  transition:
+    width 140ms var(--ease),
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    box-shadow 140ms var(--ease);
+}
+
+.ws-edge-pill svg {
+  transition: transform 160ms var(--ease);
+}
+
+.ws-edge-handle[aria-expanded="true"] .ws-edge-pill svg {
+  transform: rotate(180deg);
+}
+
+.ws button.ws-edge-handle:hover:not(:disabled) .ws-edge-pill,
+.ws button.ws-edge-handle:focus-visible .ws-edge-pill {
+  width: 18px;
+  border-color: var(--control);
   color: var(--ink);
-  background: var(--hover);
+  box-shadow: var(--shadow-card);
+}
+
+/* Nav handle X position follows sidebar state; tucked just left of the 8px resizer so drag & dblclick never collide */
+.ws[data-nav="expanded"] .ws-edge-handle-nav {
+  left: var(--nav-w, 200px);
+  justify-content: flex-end;
+  padding-right: 1px;
+  transform: translate(calc(-100% - 4px), -50%);
+}
+
+.ws[data-nav="overlay"] .ws-edge-handle-nav {
+  left: min(240px, 85vw);
+  transform: translate(-50%, -50%);
+  opacity: 0.78;
+}
+
+.ws[data-nav="collapsed"] .ws-edge-handle-nav {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 2px;
+  transform: translate(0, -50%);
+  opacity: 0.55;
+}
+
+/* List handle X position follows sidebar + list state */
+.ws[data-nav="expanded"][data-list="expanded"] .ws-edge-handle-list {
+  left: calc(var(--nav-w, 200px) + var(--list-w, 320px));
+  justify-content: flex-end;
+  padding-right: 1px;
+  transform: translate(calc(-100% - 4px), -50%);
+}
+
+.ws:not([data-nav="expanded"])[data-list="expanded"] .ws-edge-handle-list {
+  left: var(--list-w, 320px);
+  justify-content: flex-end;
+  padding-right: 1px;
+  transform: translate(calc(-100% - 4px), -50%);
+}
+
+.ws[data-nav="expanded"][data-list="collapsed"] .ws-edge-handle-list {
+  left: var(--nav-w, 200px);
+  justify-content: flex-end;
+  padding-right: 1px;
+  transform: translate(calc(-100% - 4px), -50%);
+  opacity: 0.55;
+}
+
+.ws:not([data-nav="expanded"])[data-list="collapsed"] .ws-edge-handle-list {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 2px;
+  transform: translate(0, -50%);
+  opacity: 0.55;
+}
+
+/* Prevent overlap when list is collapsed and both handles share the same divider edge */
+.ws[data-has-list][data-list="collapsed"]:not([data-nav="overlay"]) .ws-edge-handle-nav {
+  transform: translate(calc(-100% - 4px), calc(-50% - 30px));
+}
+
+.ws[data-has-list][data-list="collapsed"][data-nav="collapsed"] .ws-edge-handle-nav {
+  transform: translate(0, calc(-50% - 30px));
+}
+
+.ws[data-has-list][data-list="collapsed"][data-nav="expanded"] .ws-edge-handle-list {
+  transform: translate(calc(-100% - 4px), calc(-50% + 30px));
+}
+
+.ws[data-has-list][data-list="collapsed"]:not([data-nav="expanded"]) .ws-edge-handle-list {
+  transform: translate(0, calc(-50% + 30px));
+}
+
+/* Hover reveals the whisper-quiet edge handle */
+.ws-nav:hover ~ .ws-edge-handle-nav,
+.ws-list:hover ~ .ws-edge-handle-list,
+.ws-edge-handle-nav:hover,
+.ws-edge-handle-list:hover {
+  opacity: 0.62;
+}
+
+.ws button.ws-edge-handle:hover:not(:disabled),
+.ws button.ws-edge-handle:focus-visible {
+  opacity: 1;
 }
 
 /* ---------- list column ---------- */

@@ -156,13 +156,16 @@ interface Props {
   onOpenMaterial?: (id: string) => void;
   /** 选择并保存图片，返回库内相对路径。 */
   onAddAttachment?: () => Promise<string | null>;
+  compact?: boolean;
   listShown?: boolean;
+  listAction?: string;
+  onToggleList?: () => void;
   onOpenEditor?: () => void;
   /** 识别模块开关（official-image-ocr）：关闭时笔记图片的识别面板说明去哪里开。 */
   ocrEnabled?: boolean;
 }
 
-export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, reloadToken = 0, materials = [], onOpenMaterial, onAddAttachment, listShown = true, onOpenEditor, ocrEnabled = false }: Props) {
+export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, reloadToken = 0, materials = [], onOpenMaterial, onAddAttachment, compact = false, listShown = true, listAction, onToggleList, onOpenEditor, ocrEnabled = false }: Props) {
   const [state, setState] = useState<NotesState>(emptyNotesState);
   const [loaded, setLoaded] = useState(false);
   const [notesReadFor, setNotesReadFor] = useState<string | null>(null);
@@ -1316,9 +1319,42 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
   const selectedKbIds = selected ? noteKbIds(state, selected.id) : [];
   const notInKbs = state.knowledgeBases.filter((k) => !selectedKbIds.includes(k.id));
 
+  const notesListLabel = listAction ?? (listShown ? "收起笔记列表" : "展开笔记列表");
+  const showNotesEdgeHandle = !compact && Boolean(onToggleList);
+
   return (
     <div className="nv-root" data-page="notes" data-notes-list={listShown ? "expanded" : "collapsed"}>
+      {showNotesEdgeHandle && !listShown ? (
+        <button
+          type="button"
+          className="ws-edge-handle ws-edge-handle-notes"
+          aria-label={notesListLabel}
+          title={notesListLabel}
+          aria-controls="notes-list"
+          aria-expanded={false}
+          onClick={onToggleList}
+        >
+          <span className="ws-edge-pill" aria-hidden="true">
+            <Icon name="chevron" size={12} />
+          </span>
+        </button>
+      ) : null}
       <section id="notes-list" className="nv-list" aria-label="笔记列表">
+        {showNotesEdgeHandle && listShown ? (
+          <button
+            type="button"
+            className="ws-edge-handle ws-edge-handle-notes"
+            aria-label={notesListLabel}
+            title={notesListLabel}
+            aria-controls="notes-list"
+            aria-expanded={true}
+            onClick={onToggleList}
+          >
+            <span className="ws-edge-pill" aria-hidden="true">
+              <Icon name="chevron" size={12} />
+            </span>
+          </button>
+        ) : null}
         <NoteListHeaderControls
           dir={dir}
           loaded={loaded}

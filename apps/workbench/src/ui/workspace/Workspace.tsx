@@ -1142,6 +1142,7 @@ export function Workspace() {
       data-appearance={appearance}
       data-nav={navMode}
       data-list={layout.listShown ? "expanded" : "collapsed"}
+      data-has-list={isCollection || page === "notes" ? "" : undefined}
       data-compact={layout.compact ? "" : undefined}
       data-view={isCollection ? "collection" : "page"}
       data-workspace-root=""
@@ -1169,6 +1170,7 @@ export function Workspace() {
       data-file-drop-target=""
     >
       <WorkspaceHeader
+        compact={layout.compact}
         navToggleRef={navToggleRef}
         addRef={addRef}
         navAction={navAction}
@@ -1201,8 +1203,6 @@ export function Workspace() {
         navRef={navRef}
         navToggleRef={navToggleRef}
         navMode={navMode}
-        navAction={navAction}
-        onToggleNavigation={toggleNavigation}
         onCloseNavOverlay={() => layout.closeNavOverlay()}
         reviewEnabled={reviewEnabled}
         page={page}
@@ -1226,6 +1226,39 @@ export function Workspace() {
           tabIndex={-1}
           onClick={closeNavigation}
         />
+      ) : null}
+
+      {!layout.compact ? (
+        <button
+          type="button"
+          ref={navToggleRef}
+          className="ws-edge-handle ws-edge-handle-nav"
+          aria-label={navAction}
+          title={navAction}
+          aria-controls="workspace-nav"
+          aria-expanded={layout.navShown}
+          onClick={toggleNavigation}
+        >
+          <span className="ws-edge-pill" aria-hidden="true">
+            <Icon name="chevron" size={12} />
+          </span>
+        </button>
+      ) : null}
+
+      {!layout.compact && isCollection ? (
+        <button
+          type="button"
+          className="ws-edge-handle ws-edge-handle-list"
+          aria-label={listAction}
+          title={listAction}
+          aria-controls="workspace-list"
+          aria-expanded={layout.listShown}
+          onClick={layout.toggleList}
+        >
+          <span className="ws-edge-pill" aria-hidden="true">
+            <Icon name="chevron" size={12} />
+          </span>
+        </button>
       ) : null}
 
       {/*
@@ -1521,7 +1554,10 @@ export function Workspace() {
                   dir={dir}
                   reloadToken={notesReloadToken}
                   ocrEnabled={ocrEnabled}
+                  compact={layout.compact}
                   listShown={layout.listShown}
+                  listAction={listAction}
+                  onToggleList={layout.toggleList}
                   onAddAttachment={inShell() ? () =>
                     pickAttachmentMedia({ pickImageFile, readDroppedFile, saveMedia }, dir)
                   : undefined}
