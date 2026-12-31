@@ -385,9 +385,9 @@ EVIDENCE_MAP: list[tuple[str, str, str]] = [
     ("恢复丢弃空标题", "apps/workbench/src/domain/restoreRules.test.ts", "空标题"),
     ("模型输出带引用编号", "apps/workbench/src/domain/ingest.aiPreview.test.ts", "引用编号"),
     ("details 折叠失效", "tools/taste_usability_gate.mjs", "最后一行完整可见"),
-    # 三入口导航（R1，UI_SPEC 桌面主导航 + ADR-0004）：笔记/知识库/应用。
-    ("侧栏三入口", "tools/taste_usability_gate.mjs", "侧栏按三入口分组"),
-    ("路由对照自动检查", "tools/taste_usability_gate.mjs", "旧入口迁移后仍可达"),
+    # 2026-12-30 极简收敛：4 个扁平入口（收件箱/笔记/知识库/应用）+ 底部设置，零折叠三角。
+    ("侧栏三入口", "tools/taste_usability_gate.mjs", "侧栏收敛为 4 个扁平入口"),
+    ("路由对照自动检查", "tools/taste_usability_gate.mjs", "侧栏/记录菜单/知识库筛选/应用中心全部可达"),
     ("一级入口数", "tools/taste_usability_gate.mjs", "一级入口"),
     ("手写/语音面板键盘不可达", "tools/taste_usability_gate.mjs", "焦点应落在面板内"),
     ("测验入口", "tools/workspace_ui_smoke.mjs", "知识测验"),

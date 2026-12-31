@@ -70,7 +70,7 @@ export function FragmentsInboxPanel(props: FragmentsInboxPanelProps) {
               <Icon name="card" size={20} />
             </span>
             <p className="ws-fragments-empty-title">没有符合条件的碎片</p>
-            <p className="ws-fragments-empty-sub">可先在左侧「记录方式 → 存碎片」里捕获浏览内容。</p>
+            <p className="ws-fragments-empty-sub">可先在右上角「记录 ▾ → 存碎片」里捕获浏览内容。</p>
           </div>
         ) : (
           <div className="ws-fragments-body">

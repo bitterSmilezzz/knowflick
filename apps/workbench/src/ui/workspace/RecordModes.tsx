@@ -30,65 +30,72 @@ export interface RecordModesProps {
   explain: (message: string) => void;
 }
 
-export function RecordModes({
+export function RecordModesList({
   loading, busy, asrEnabled, onInk, onVoice, onTranscribe, onPickNotesFile, onFragment, explain,
-}: RecordModesProps) {
+  className = "ws-capture-modes",
+}: RecordModesProps & { className?: string }) {
   const blocked = loading || busy;
+  return (
+    <div className={className} role="group" aria-label="记录方式">
+      <button type="button" className="ws-capture-mode" aria-label="手写笔记" disabled={blocked} onClick={onInk}>
+        <Icon name="edit" size={14} /><span>手写</span>
+      </button>
+      <button type="button" className="ws-capture-mode" aria-label="语音笔记" disabled={blocked} onClick={onVoice}>
+        <Icon name="mic" size={14} /><span>语音</span>
+      </button>
+      {/* 插件没开时不能用 disabled：见文件头的注释（键盘可达性是硬要求）。 */}
+      {asrEnabled ? (
+        <button
+          type="button"
+          className="ws-capture-mode"
+          aria-label="导入音频转写"
+          disabled={blocked}
+          title="导入已有音频并转写"
+          onClick={onTranscribe}
+        >
+          <Icon name="upload" size={14} /><span>转写</span>
+        </button>
+      ) : (
+        <DisabledEntry
+          className="ws-capture-mode"
+          label="导入音频转写"
+          reason="语音转写插件未启用"
+          hint="到设置 →「功能模块与官方插件」里开启"
+          onExplain={explain}
+        >
+          <Icon name="upload" size={14} /><span>转写</span>
+        </DisabledEntry>
+      )}
+      <button
+        type="button"
+        className="ws-capture-mode"
+        aria-label="笔记转知识卡"
+        disabled={blocked}
+        title="把 Markdown 笔记拆成可复习的知识卡"
+        onClick={onPickNotesFile}
+      >
+        {/* 可见文字必须带动作：写成「笔记」会与列表筛选页签重名（见文件头）。 */}
+        <Icon name="card" size={14} /><span>笔记转卡</span>
+      </button>
+      <button
+        type="button"
+        className="ws-capture-mode"
+        aria-label="保存浏览碎片"
+        disabled={blocked}
+        title="把浏览时看到的内容存成碎片（带来源与保存意图）"
+        onClick={onFragment}
+      >
+        <Icon name="star" size={14} /><span>存碎片</span>
+      </button>
+    </div>
+  );
+}
+
+export function RecordModes(props: RecordModesProps) {
   return (
     <details className="ws-nav-details ws-record-options">
       <summary className="ws-nav-summary">记录方式</summary>
-      <div className="ws-capture-modes" role="group" aria-label="记录方式">
-        <button type="button" className="ws-capture-mode" aria-label="手写笔记" disabled={blocked} onClick={onInk}>
-          <Icon name="edit" size={14} /><span>手写</span>
-        </button>
-        <button type="button" className="ws-capture-mode" aria-label="语音笔记" disabled={blocked} onClick={onVoice}>
-          <Icon name="mic" size={14} /><span>语音</span>
-        </button>
-        {/* 插件没开时不能用 disabled：见文件头的注释（键盘可达性是硬要求）。 */}
-        {asrEnabled ? (
-          <button
-            type="button"
-            className="ws-capture-mode"
-            aria-label="导入音频转写"
-            disabled={blocked}
-            title="导入已有音频并转写"
-            onClick={onTranscribe}
-          >
-            <Icon name="upload" size={14} /><span>转写</span>
-          </button>
-        ) : (
-          <DisabledEntry
-            className="ws-capture-mode"
-            label="导入音频转写"
-            reason="语音转写插件未启用"
-            hint="到设置 →「功能模块与官方插件」里开启"
-            onExplain={explain}
-          >
-            <Icon name="upload" size={14} /><span>转写</span>
-          </DisabledEntry>
-        )}
-        <button
-          type="button"
-          className="ws-capture-mode"
-          aria-label="笔记转知识卡"
-          disabled={blocked}
-          title="把 Markdown 笔记拆成可复习的知识卡"
-          onClick={onPickNotesFile}
-        >
-          {/* 可见文字必须带动作：写成「笔记」会与列表筛选页签重名（见文件头）。 */}
-          <Icon name="card" size={14} /><span>笔记转卡</span>
-        </button>
-        <button
-          type="button"
-          className="ws-capture-mode"
-          aria-label="保存浏览碎片"
-          disabled={blocked}
-          title="把浏览时看到的内容存成碎片（带来源与保存意图）"
-          onClick={onFragment}
-        >
-          <Icon name="star" size={14} /><span>存碎片</span>
-        </button>
-      </div>
+      <RecordModesList {...props} />
     </details>
   );
 }

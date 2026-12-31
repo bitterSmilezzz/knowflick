@@ -230,6 +230,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-header {
   grid-area: header;
   position: relative;
+  z-index: 40;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1807,6 +1808,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   .ws-feedback-host > *,
   .ws-dialog,
   .ws-action-menu,
+  .ws-record-menu,
   .ws[data-nav="overlay"] .ws-nav { background: var(--surface); }
   .ws-segmented-control button.ws-seg-active { background: var(--surface) !important; }
 }
@@ -1816,6 +1818,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   .ws-feedback-host > *,
   .ws-dialog,
   .ws-action-menu,
+  .ws-record-menu,
   .ws[data-nav="overlay"] .ws-nav { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .ws-segmented-control button.ws-seg-active { background: var(--surface) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

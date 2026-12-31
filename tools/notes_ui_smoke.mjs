@@ -35,7 +35,7 @@ try {
   await b("open", url);
   await check("!!document.querySelector('.ws')", "工作台就绪");
 
-  await b("click", ".ws-record-options > summary");
+  await b("click", ".ws-capture-more");
   // 记录入口并列多种记法：手写、语音、转写、笔记转卡。
   // 这里查「包含」而不是相等——以后再加一种记法，不该让这条断言失效。
   const captureLabels = await ev("[...document.querySelectorAll('.ws-capture-mode')].map(e=>e.getAttribute('aria-label')).join(',')");
@@ -64,6 +64,7 @@ try {
   );
   // 不可用也要**看起来**不可用：浏览器只给 :disabled 默认灰化，aria-disabled 没有。
   // 不补样式的话，「转写」和旁边可用的「手写 / 语音」长得一模一样（实测颜色相同）。
+  await b("click", ".ws-capture-more");
   await check(
     "(()=>{const d=document.querySelector('.ws-capture-mode[aria-label=\"导入音频转写\"]');const e=document.querySelector('.ws-capture-mode[aria-label=\"手写笔记\"]');if(!d||!e)return false;return parseFloat(getComputedStyle(d).opacity) < parseFloat(getComputedStyle(e).opacity)})()",
     "不可用的「转写」入口看起来也不可用（比可用的淡）"
@@ -135,6 +136,7 @@ try {
   await check("(()=>{const c=document.querySelector('.ws-reader canvas');if(!c)return false;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4){if(d[i]!==0)return true}return false})()", "保存后阅读区真的重绘出笔迹（有非透明像素）");
 
   // 空画布不允许保存
+  await b("click", ".ws-capture-more");
   await b("click", '[aria-label="手写笔记"]');
   await check("[...document.querySelectorAll('button')].find(e=>e.textContent.includes('保存手写笔记')).disabled===false", "空画布按钮可点但会校验");
   await b("eval", "(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent.includes('保存手写笔记')).click();return true})()");
@@ -142,6 +144,7 @@ try {
   await b("eval", "(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='取消').click();return true})()");
 
   // 语音
+  await b("click", ".ws-capture-more");
   await b("click", '[aria-label="语音笔记"]');
   await check("!!document.querySelector('.voice-recorder')", "语音面板打开");
   await check("document.querySelector('.voice-status').textContent.includes('准备录音')", "语音面板初始为准备录音");
@@ -153,6 +156,7 @@ try {
   // 真的按下录音键：这条路径此前**从未跑过**（验收清单里长期空白的一条）。
   // 用 Chrome 的假麦克风（--use-fake-device-for-media-stream）——不需要真硬件，
   // 也不需要麦克风权限，CI 与本机都能跑。
+  await b("click", ".ws-capture-more");
   await b("click", '[aria-label="语音笔记"]');
   await check("!!document.querySelector('.voice-recorder')", "再次打开语音面板");
   await b("eval", "(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent.includes('开始录音')).click();return true})()");

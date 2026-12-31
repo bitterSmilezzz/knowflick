@@ -77,7 +77,7 @@ try {
   assert.ok(loadMs < 3000, `打开耗时过长：中位数 ${loadMs}ms（${JSON.stringify(loadSamples)}）`);
   pass("4000 条内容可以打开", `中位数约 ${Math.max(loadMs, 0)}ms（已扣除 CLI 开销）`);
 
-  await ev("(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('全部知识')).click(); return true; })()");
+  await ev("(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('知识库')).click(); return true; })()");
   // 等页面**完全停下来**再测：400ms 时可能还在渲染 60 行，
   // 按键会撞上未完成的渲染，测出来的不是「稳态打字」的耗时。
   await new Promise(r => setTimeout(r, 1200));
@@ -151,7 +151,7 @@ try {
   pass("清空搜索后恢复列表", `${back} 行`);
 
   // ---- 笔记规模：同一套判据（行数确定性 + 按键 p90 预算）----
-  await ev("(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('全部笔记')).click(); return true; })()");
+  await ev("(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('笔记')).click(); return true; })()");
   await new Promise(r => setTimeout(r, 1200));
   const noteRows = await ev("document.querySelectorAll('.nv-entry').length");
   assert.ok(noteRows > 0, "笔记列表应有条目");

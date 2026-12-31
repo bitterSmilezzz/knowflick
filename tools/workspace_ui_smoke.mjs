@@ -54,6 +54,17 @@ async function clickButton(text) {
     )}));if(!b)throw new Error('missing button');b.click();return true})()`
   );
 }
+async function goApp(text) {
+  await clickButton("应用");
+  await new Promise((r) => setTimeout(r, 250));
+  await browser(
+    "eval",
+    `(()=>{const c=[...document.querySelectorAll('.ws-app-card')].find(x=>x.textContent.trim().includes(${JSON.stringify(
+      text
+    )}));if(!c)throw new Error('missing app card: ' + ${JSON.stringify(text)});c.click();return true})()`
+  );
+  await new Promise((r) => setTimeout(r, 250));
+}
 
 // 真实点击「列表第一行」这件事在 CI 上被判成「被 <ul> 遮住」，而本机怎么跑都点得到。
 // 断言不该靠猜：失败时先把现场（矩形、视口、该点最上层元素、下拉是否展开）打出来，
@@ -144,13 +155,13 @@ try {
   // 焦点、不派发鼠标事件，键盘用户 Tab 不到、鼠标点了没反应，连 title 都看不到：
   // 界面上多出一个没人知道为什么灰掉的入口。现在是 aria-disabled：仍可聚焦，
   // 点了会说明原因与下一步。
+  await check('!document.querySelector(".ws-record-menu")', "secondary record modes start collapsed");
+  await browser("click", ".ws-capture-more");
   await check('!!document.querySelector(\'[aria-label="导入音频转写"]\')', "capture modes expose the speech entry");
   await check(
     'document.querySelector(\'[aria-label="导入音频转写"]\').getAttribute("aria-disabled") === "true" && document.querySelector(\'[aria-label="导入音频转写"]\').title.includes("插件未启用")',
     "speech entry is unavailable while its plugin is off"
   );
-  await check('!document.querySelector(".ws-record-options").open', "secondary record modes start collapsed");
-  await browser("click", ".ws-record-options > summary");
 
   // 不可用也要能被键盘发现：Tab 能走到它（禁用按钮就做不到）
   await check(
@@ -211,7 +222,7 @@ try {
 
   // Archive round trip
   await browser("click", '.ws-nav-row[aria-current="page"]');
-  await clickButton("全部知识");
+  await clickButton("知识库");
   await check('document.querySelectorAll(".ws-entry").length >= 1', "library lists the new card");
   await browser("fill", '[aria-label="搜索知识库"]', "界面回归");
   // 最近搜索已经清空，这里不该有下拉盖住列表。它一旦出现，真实点击会命中下拉的 <ul>，
@@ -424,7 +435,7 @@ try {
   })()`);
   await browser("open", url);
   await new Promise((r) => setTimeout(r, 800));
-  await clickButton("全部知识");
+  await clickButton("知识库");
   await browser("eval", `(() => {
     const tab = [...document.querySelectorAll('.ws-filter-tabs button')].find(b => b.textContent.trim() === '知识卡');
     if (tab) tab.click();
@@ -555,7 +566,7 @@ try {
   await check('!document.querySelector(\'[aria-label="批量操作"]\')', "普通点击退出批量选择");
 
   // 知识卡删除：两步确认（第一下只提示，第二下才删），且素材不受影响
-  await clickButton("全部知识");
+  await clickButton("知识库");
   // 按卡片标题定位，避免选到素材（素材只有归档，没有删除）
   // 用「知识卡」筛选把素材排除掉，确保选中的是卡片
   await browser("eval", `(() => {
@@ -590,8 +601,10 @@ try {
   await check('document.body.innerText.includes("已删除知识卡")', "delete reports what happened");
   await clearSearch();
 
-  // 笔记转知识卡：解析器早就有，却一直没有入口——笔记软件最该有的能力
+  // 笔记转知识卡：通过顶栏「记录 ▾」菜单打开
+  await browser("click", ".ws-capture-more");
   await check('!!document.querySelector(\'[aria-label="笔记转知识卡"]\')', "有「笔记转知识卡」入口");
+  await browser("press", "Escape");
   await browser("eval", `(() => {
     const input = document.querySelector('input[data-role=notes-to-cards]');
     if (!input) return 'NO_INPUT';
@@ -697,13 +710,13 @@ try {
     "同一素材重复转不会多出一张卡"
   );
 
-  // 知识测验：ADR-0002 第一版交付物里有「测验」，工作台只有复习（按到期排队），
-  // 全库随机测验（buildQuiz）没有任何入口——安卓端 DeckScreen 里有「知识测验」。
+  // 知识测验：通过侧栏「应用」进入应用中心卡片墙即可到达。
+  await clickButton("应用");
   await check(
-    "[...document.querySelectorAll('.ws-nav-row')].some(e => e.textContent.includes('知识测验'))",
-    "侧栏有「知识测验」入口"
+    "[...document.querySelectorAll('.ws-app-card-title')].some(e => e.textContent.includes('知识测验'))",
+    "应用中心有「知识测验」入口"
   );
-  await clickButton("知识测验");
+  await goApp("知识测验");
   await check('!!document.querySelector(\'[data-page="quiz"]\')', "知识测验页渲染");
   await check(
     "document.body.innerText.includes('测验') || document.body.innerText.includes('共')",
@@ -713,15 +726,12 @@ try {
     "document.body.innerText.includes('不影响温故复习') || document.body.innerText.includes('随机')",
     "测验页说清它与复习的区别"
   );
-  // 主线入口不能被滚动藏起来：侧栏空间不够时，「应用」段被挤出去，
-  // 用户根本看不到「知识测验」这个功能。桌面窗口只有 728px 高。
   await setViewport(1040, 640);
   await new Promise((r) => setTimeout(r, 700));
-  // 库里已经有卡（前几步转的），测验会抽卡——所以要专门清空库才验得到空态。
   await browser("eval", "(() => { const raw = JSON.parse(localStorage.getItem('knowflick.workspace.v1') || '{}'); raw.cards = []; localStorage.setItem('knowflick.workspace.v1', JSON.stringify(raw)); return true; })()");
   await browser("open", url);
   await new Promise((r) => setTimeout(r, 900));
-  await clickButton("知识测验");
+  await goApp("知识测验");
   // 等页面真正渲染完（重载后会先显示「正在加载…」）
   for (let i = 0; i < 20; i++) {
     await new Promise((r) => setTimeout(r, 300));
@@ -740,8 +750,8 @@ try {
   await setViewport(1040, 640);
   await new Promise((r) => setTimeout(r, 700));
   await check(
-    "(() => { const q = [...document.querySelectorAll('.ws-nav-row')].find(r => r.textContent.includes('知识测验')); if (!q) return false; const b = q.getBoundingClientRect(); return b.bottom <= innerHeight && b.top >= 0; })()",
-    "小窗口下「知识测验」仍然可见（主线入口不被滚动藏起来）"
+    "(() => { const q = [...document.querySelectorAll('.ws-nav-row')].find(r => r.textContent.includes('应用')); if (!q) return false; const b = q.getBoundingClientRect(); return b.bottom <= innerHeight && b.top >= 0; })()",
+    "小窗口下「应用」仍然可见（主线入口不被滚动藏起来）"
   );
   await setViewport(1040, 760);
   await new Promise((r) => setTimeout(r, 500));
@@ -836,12 +846,13 @@ try {
     "AI 返回的标题被采用"
   );
 
-  // 统计：ADR-0002 把「统计」列进第一版交付物，命令早就在，但没有界面
+  // 统计：通过应用中心卡片墙进入
+  await clickButton("应用");
   await check(
-    "[...document.querySelectorAll('.ws-nav-row')].some(e => e.textContent.includes('统计'))",
-    "侧栏有统计入口"
+    "[...document.querySelectorAll('.ws-app-card-title')].some(e => e.textContent.includes('统计'))",
+    "应用中心有统计入口"
   );
-  await clickButton("统计");
+  await goApp("统计");
   await check('!!document.querySelector(\'[data-page="stats"]\')', "统计页渲染");
   await check(
     "document.body.innerText.includes('知识卡') && document.body.innerText.includes('素材')",
@@ -862,12 +873,18 @@ try {
   await setViewport(380, 760);
   await clickButton("设置");
   await check(noHorizontalOverflow, "settings fits a 380px window without horizontal overflow");
-  await clickButton("认知简报");
+  await goApp("认知简报");
   await check(noHorizontalOverflow, "briefing fits a 380px window without horizontal overflow");
-  await clickButton("创作台");
+  await goApp("创作台");
   await check(noHorizontalOverflow, "creative fits a 380px window without horizontal overflow");
-  for (const label of ["收件箱", "全部知识", "知识问答", "产物库", "统计", "知识测验", "复盘", "我的记忆", "目标", "项目记忆"]) {
-    await clickButton(label);
+  await clickButton("收件箱");
+  await check(noHorizontalOverflow, "收件箱 fits a 380px window without horizontal overflow");
+  await clickButton("知识库");
+  await check(noHorizontalOverflow, "知识库 fits a 380px window without horizontal overflow");
+  await clickButton("应用");
+  await check(noHorizontalOverflow, "应用 fits a 380px window without horizontal overflow");
+  for (const label of ["知识问答", "产物库", "统计", "知识测验", "复盘", "我的记忆", "目标", "项目记忆"]) {
+    await goApp(label);
     await check(noHorizontalOverflow, `${label} fits a 380px window without horizontal overflow`);
   }
 

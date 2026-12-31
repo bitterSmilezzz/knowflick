@@ -23,7 +23,13 @@ async function check(expression, label) {
   assert.fail(label);
 }
 const goTo = async (name) => {
-  await ev(`(() => { const el = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes(${JSON.stringify(name)})); if (el) el.click(); return !!el; })()`);
+  const mapped = name === "全部知识" ? "知识库" : name === "全部笔记" ? "笔记" : name;
+  const direct = await ev(`(() => { const el = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes(${JSON.stringify(mapped)})); if (el) { el.click(); return true; } return false; })()`);
+  if (!direct) {
+    await ev(`(() => { const el = [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('应用')); if (el) el.click(); return !!el; })()`);
+    await new Promise(r => setTimeout(r, 300));
+    await ev(`(() => { const c = [...document.querySelectorAll('.ws-app-card')].find(e => e.textContent.includes(${JSON.stringify(mapped)})); if (c) c.click(); return !!c; })()`);
+  }
   await new Promise(r => setTimeout(r, 1200));
 };
 const seed = async (withKey) => {
@@ -211,9 +217,11 @@ try {
   );
   await check("Number(String('" + stored + "').split('|')[0]) + Number(String('" + stored + "').split('|')[1]) > 0",
     "简报已存入产物库");
+  await ev(`(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('应用'))?.click(); return true; })()`);
+  await new Promise(r => setTimeout(r, 300));
   await check(
-    "[...document.querySelectorAll('.ws-nav-row')].some(e => e.textContent.includes('产物'))",
-    "侧栏有产物库入口"
+    "[...document.querySelectorAll('.ws-app-card-title')].some(e => e.textContent.includes('产物'))",
+    "应用中心有产物库入口"
   );
   await goTo("产物");
   await check("document.querySelectorAll('[data-artifact]').length >= 1", "产物库列出已存简报");

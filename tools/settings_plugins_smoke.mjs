@@ -203,7 +203,7 @@ try {
   );
 
   // .kfbackup 往返：造样本 → 点真实导出拿到字节 → 清库 → 走真实恢复输入框
-  await clickButton("全部知识");
+  await clickButton("知识库");
   await browser("click", ".ws-capture");
   await browser("fill", '.ws-dialog input[type="text"]', "备份往返记录");
   await browser("fill", '.ws-dialog textarea', "用于验证 .kfbackup 无损恢复的正文内容。");
