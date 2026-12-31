@@ -204,7 +204,9 @@ export function QuizView({
     return (
       <div className="ws-review-container">
         <div className="ws-review-done-card">
-          <Icon name="check" size={32} style={{ color: "var(--accent)", marginBottom: 12 }} />
+          <div className="ws-empty-icon" aria-hidden="true" style={{ marginInline: "auto", marginBottom: 14, color: "var(--accent-text)" }}>
+            <Icon name="check" size={20} />
+          </div>
           {dueOnly ? (
             <>
               <h2>今天没有到期的卡片</h2>

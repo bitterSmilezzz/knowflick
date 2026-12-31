@@ -18,6 +18,7 @@ import {
 } from "../../domain/taskQueue";
 import { userError } from "./userError";
 import { BusyLabel } from "./BusyLabel";
+import { Icon } from "./Icon";
 
 interface Props {
   dir: string;
@@ -81,6 +82,7 @@ export function TaskQueuePanel({ dir }: Props) {
   return (
     <section className="ws-settings-card" data-group="background" data-panel="task-queue">
       <div className="ws-settings-card-head">
+        <Icon name="history" size={15} />
         <div>
           <h2>后台任务</h2>
           <p className="ws-hint">抓取、转写、纪要、摘要等后台任务的进度与失败重试</p>

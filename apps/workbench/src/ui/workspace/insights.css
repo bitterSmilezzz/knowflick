@@ -1,18 +1,25 @@
 /* ---------- source insights (「越用越懂你」) ---------- */
 
 .ws-insight-panel {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
   background: var(--surface);
-  padding: 12px 16px;
+  padding: 16px 18px;
 }
 .ws-insight-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
 }
-.ws-insight-head h2 { font-size: var(--text-body); font-weight: 600; }
+.ws-insight-head h2 {
+  margin: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
 .ws-insight-head p { margin-top: 4px; max-width: 62ch; }
 .ws-insight-list {
   margin: 10px 0 0;
@@ -138,6 +145,23 @@
   flex-direction: column;
 }
 
+.ws-plugin-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-plugin-item + .ws-plugin-item {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ws-plugin-subpanel {
+  padding: 0 18px 16px;
+}
+
+.ws-plugin-subpanel .ws-asr-panel {
+  margin-top: 0;
+}
+
 .ws-plugin-list .ws-settings-row:last-child {
   border-bottom: 0;
 }
@@ -145,8 +169,8 @@
 .ws-plugin-perms {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 2px;
+  gap: 5px;
+  margin-top: 5px;
 }
 
 /* 「需下载模型 / 待接入」徽标：不可用的插件必须在列表里看得出来，不能只靠开关状态暗示 */
@@ -173,11 +197,11 @@
   font-style: normal;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--text-meta);
-  color: var(--muted);
-  background: var(--sunken);
-  border: 1px solid var(--line);
+  color: var(--tertiary);
+  background: color-mix(in srgb, var(--sunken) 70%, transparent);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  padding: 1px 5px;
+  padding: 1px 6px;
   white-space: nowrap;
 }
 

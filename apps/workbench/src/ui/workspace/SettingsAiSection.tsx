@@ -43,7 +43,7 @@ export function SettingsAiSection({
       />
 
       <div className="ws-settings-card-head">
-        <Icon name="ask" size={15} />
+        <Icon name="sparkles" size={15} />
         <div>
           <h2>AI 模型连接</h2>
           <p className="ws-hint">用于素材提炼、知识问答与卡片标签建议</p>

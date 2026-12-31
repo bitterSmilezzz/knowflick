@@ -426,7 +426,7 @@ export function BrainAssistantDrawer({
           {messages.map((m, idx) => (
             <div key={idx} className={`ws-chat-row ${m.role}`}>
               <div className="ws-chat-avatar">
-                {m.role === "user" ? "我" : <Icon name="ask" size={14} />}
+                {m.role === "user" ? "我" : <Icon name="sparkles" size={14} />}
               </div>
               <div className="ws-chat-content">
                 <div className="ws-chat-bubble">{m.content}</div>
@@ -494,7 +494,7 @@ export function BrainAssistantDrawer({
           {loading ? (
             <div className="ws-chat-row assistant">
               <div className="ws-chat-avatar">
-                <Icon name="ask" size={14} />
+                <Icon name="sparkles" size={14} />
               </div>
               <div className="ws-chat-content">
                 <div className="ws-chat-bubble ws-chat-loading">

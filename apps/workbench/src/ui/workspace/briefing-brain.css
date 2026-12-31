@@ -78,21 +78,22 @@
 }
 
 .ws-briefing-card {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
 .ws-briefing-card-header {
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
-  background: var(--sunken);
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--sunken) 70%, var(--surface));
 }
 
 .ws-briefing-card-header h2 {
   margin: 0;
-  font-size: var(--text-body);
+  font-size: 13.5px;
   font-weight: 600;
 }
 
@@ -158,13 +159,19 @@
 .ws-brain-key-prompt {
   margin-bottom: 16px;
   padding: 12px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
-  background: var(--sunken);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
   display: flex;
   align-items: center;
   gap: 12px;
   font-size: var(--text-meta);
+}
+
+.ws-brain-key-prompt > svg {
+  flex: none;
+  color: var(--accent-text);
 }
 
 .ws-brain-key-prompt strong {
@@ -230,7 +237,8 @@
   padding: 12px 16px;
   border-radius: var(--radius-panel);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
   font-size: 13.5px;
   line-height: 1.65;
   color: var(--ink);
@@ -241,6 +249,7 @@
 .ws-chat-row.user .ws-chat-bubble {
   background: var(--selected);
   border-color: transparent;
+  box-shadow: none;
 }
 
 .ws-chat-citations {

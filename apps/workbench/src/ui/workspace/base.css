@@ -1174,7 +1174,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  max-width: 360px;
+  max-width: 400px;
   padding: 32px 36px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
@@ -1206,6 +1206,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   font-size: var(--text-meta);
   color: var(--muted);
   line-height: 1.55;
+  text-wrap: balance;
 }
 
 .ws-empty-guide .ws-empty-actions {
@@ -1451,10 +1452,15 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 /* 产物库：列出生成物，可展开、复制、删除。 */
 .ws-artifacts {
-  padding: 16px 20px 24px;
+  width: 100%;
+  max-width: 844px;
+  margin-inline: auto;
+  padding: 28px 32px 48px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  gap: 14px;
 }
 .ws-artifacts-head {
   display: flex;
@@ -1463,7 +1469,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   gap: 12px;
   flex-wrap: wrap;
 }
-.ws-artifacts-head h1 { font-size: 20px; font-weight: 600; }
+.ws-artifacts-head h1 { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
 .ws-artifacts-list {
   margin: 0;
   padding: 0;

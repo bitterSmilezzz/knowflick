@@ -484,14 +484,14 @@ summary.ws-group-label {
   width: 100%;
   max-width: 960px;
   margin-inline: auto;
-  padding: 24px 36px 48px;
+  padding: 20px 36px 40px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
 }
 .ws-apps-hub-head h1 {
-  margin: 0 0 6px;
-  font-size: 24px;
+  margin: 0 0 4px;
+  font-size: 22px;
   font-weight: 650;
   letter-spacing: -0.022em;
   color: var(--ink);
@@ -504,7 +504,7 @@ summary.ws-group-label {
 .ws-apps-group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .ws-apps-group-title {
   margin: 0;
@@ -522,11 +522,11 @@ summary.ws-group-label {
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 12px;
+  gap: 11px;
   width: 100%;
   height: auto;
-  min-height: 76px;
-  padding: 14px 16px;
+  min-height: 66px;
+  padding: 12px 14px;
   text-align: left;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-panel);
@@ -590,6 +590,7 @@ summary.ws-group-label {
   color: var(--muted);
   line-height: 1.45;
   white-space: normal;
+  text-wrap: pretty;
 }
 
 .ws-subpage-back {
