@@ -117,7 +117,7 @@ describe("知识库列表内范围筛选", () => {
         onSourceChange={() => {}}
         kbScope=""
         onKbScopeChange={() => {}}
-        knowledgeBases={[{ id: "kb1", name: "工作库", description: "", ruleJson: "{}", createdAt: 1, updatedAt: 1 }]}
+        knowledgeBases={[{ id: "kb1", name: "工作库", description: "", createdAt: 1, updatedAt: 1 }]}
       />,
     );
     expect(html).toContain("全部内容");
