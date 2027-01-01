@@ -49,7 +49,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "db_save_material": {"service": "PreviewService","method": "SaveMaterialDTO","args": ["generation","material"]},
   "db_save_subscription": {"service": "SubscriptionService","method": "SaveSubscription","args": ["item"]},
   "db_search_cards_fts": {"service": "PreviewService","method": "BrowseCards","args": ["generation","query","offset"]},
-  "db_search_cards_hybrid": {"service": "PreviewService","method": "SearchCardsHybrid","args": ["generation","query","queryEmbedding","provider","model","limit"]},
+  "db_search_cards_hybrid": {"service": "PreviewService","method": "SearchCardsHybrid","args": ["generation","query","queryEmbedding","provider","model","limit","projectId"]},
   "db_search_cards_vector": {"service": "PreviewService","method": "SearchCardsVector","args": ["generation","query","provider","model","limit"]},
   "db_search_materials_fts": {"service": "PreviewService","method": "SearchMaterials","args": ["generation","query","limit"]},
   "db_update_material_status": {"service": "PreviewService","method": "UpdateMaterialStatus","args": ["generation","id","status"]},

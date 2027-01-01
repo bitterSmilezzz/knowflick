@@ -154,3 +154,64 @@ func TestNoteChunkVectorLifecycle(t *testing.T) {
 		t.Fatalf("read-only save: %v", err)
 	}
 }
+
+func TestSearchCardsHybridScopedFiltersByActiveProject(t *testing.T) {
+	db := openVectorDB(t)
+	lib := &Library{db: db, writable: true}
+	ctx := t.Context()
+	for _, stmt := range []string{
+		"CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, archived_at INTEGER)",
+		"CREATE TABLE project_members (project_id TEXT NOT NULL, note_id TEXT NOT NULL, added_at INTEGER NOT NULL, PRIMARY KEY(project_id, note_id))",
+		"INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p-active', '活跃项目', 1, 1)",
+		"INSERT INTO projects (id, name, created_at, updated_at, archived_at) VALUES ('p-archived', '封存项目', 1, 1, 2)",
+		"INSERT INTO notes (id, title, body_md, source_material_id, created_at, updated_at) VALUES ('n-active', '笔记A', '正文', 'm-active', 1, 1)",
+		"INSERT INTO notes (id, title, body_md, source_material_id, created_at, updated_at, is_deleted) VALUES ('n-del', '笔记D', '正文', 'm-del', 1, 1, 1)",
+		"INSERT INTO notes (id, title, body_md, source_material_id, created_at, updated_at) VALUES ('n-arch', '笔记X', '正文', 'm-arch', 1, 1)",
+		"INSERT INTO project_members (project_id, note_id, added_at) VALUES ('p-active', 'n-active', 1)",
+		"INSERT INTO project_members (project_id, note_id, added_at) VALUES ('p-active', 'n-del', 1)",
+		"INSERT INTO project_members (project_id, note_id, added_at) VALUES ('p-archived', 'n-arch', 1)",
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 非项目卡在全局排序更靠前（向量完全匹配 + 更新时间更晚），用于验证过滤发生在截断前。
+	for _, c := range []struct {
+		id, materialID, headline string
+		vec                      []float32
+		created                  int64
+	}{
+		{"c-other-1", "m-other-1", "性能第一", []float32{1, 0, 0}, 100},
+		{"c-other-2", "m-other-2", "性能第二", []float32{1, 0, 0}, 99},
+		{"c-other-3", "m-other-3", "性能第三", []float32{1, 0, 0}, 98},
+		{"c-del-note", "m-del", "性能已删笔记", []float32{1, 0, 0}, 97},
+		{"c-archived", "m-arch", "性能封存项目", []float32{1, 0, 0}, 96},
+		{"c-active", "m-active", "性能项目内", []float32{0.6, 0.8, 0}, 1},
+	} {
+		if _, err := db.Exec("INSERT INTO cards (id, material_id, headline, details, created_at, updated_at) VALUES (?, ?, ?, '细节', ?, ?)", c.id, c.materialID, c.headline, c.created, c.created); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("INSERT INTO fts_cards (card_id, headline, details, summary, category, tags) VALUES (?, ?, '细节', '', '', '')", c.id, c.headline); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("INSERT INTO card_embeddings (card_id, dim, embedding, provider, model, updated_at) VALUES (?, 3, ?, 'p', 'm', 1)", c.id, floatLE(c.vec)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	hits, err := lib.SearchCardsHybridScoped(ctx, "性能", []float32{1, 0, 0}, "p", "m", 1, "p-active")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].Card.ID != "c-active" {
+		t.Fatalf("expected only c-active under p-active, got %+v", hits)
+	}
+
+	archivedHits, err := lib.SearchCardsHybridScoped(ctx, "性能", []float32{1, 0, 0}, "p", "m", 5, "p-archived")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archivedHits) != 0 {
+		t.Fatalf("expected no hits for archived project, got %+v", archivedHits)
+	}
+}

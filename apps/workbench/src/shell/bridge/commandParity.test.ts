@@ -280,8 +280,8 @@ describe("桌面桥接关键参数与返回形状适配", () => {
     expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SearchCardsVector", 2, [0.1, 0.2], "hash", "char-ngram-128", 5);
     expect(vecHits).toEqual([[expect.objectContaining({ id: "k1", headline: "卡一" }), 0.91]]);
 
-    const hybridHits = await dbSearchCardsHybrid("卡一", [0.1, 0.2], { provider: "hash", model: "char-ngram-128" }, 6, "/lib");
-    expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SearchCardsHybrid", 2, "卡一", [0.1, 0.2], "hash", "char-ngram-128", 6);
+    const hybridHits = await dbSearchCardsHybrid("卡一", [0.1, 0.2], { provider: "hash", model: "char-ngram-128" }, 6, "/lib", "proj-1");
+    expect(dispatch).toHaveBeenCalledWith("main.PreviewService.SearchCardsHybrid", 2, "卡一", [0.1, 0.2], "hash", "char-ngram-128", 6, "proj-1");
     expect(hybridHits).toEqual([expect.objectContaining({ id: "k1", headline: "卡一" })]);
   });
 });

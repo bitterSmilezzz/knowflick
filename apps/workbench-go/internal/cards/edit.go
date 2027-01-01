@@ -27,12 +27,30 @@ type EditableCard struct {
 }
 
 // Browse lists active cards or searches their full-text index, with the desktop LIKE fallback.
+const projectCardScopeSQL = `EXISTS (
+	SELECT 1 FROM notes scope_note
+	JOIN project_members scope_member ON scope_member.note_id = scope_note.id
+	JOIN projects scope_project ON scope_project.id = scope_member.project_id
+	WHERE scope_note.source_material_id = c.material_id
+	  AND scope_note.is_deleted = 0
+	  AND scope_project.archived_at IS NULL
+	  AND scope_project.id = ?
+)`
+
 func Browse(ctx context.Context, db *sql.DB, query string, limit, offset int) ([]EditableCard, error) {
+	return BrowseScoped(ctx, db, query, limit, offset, "")
+}
+
+// BrowseScoped 按可选项目范围（未删除成员笔记的来源素材）在排序与分页前过滤卡片。
+func BrowseScoped(ctx context.Context, db *sql.DB, query string, limit, offset int, projectID string) ([]EditableCard, error) {
 	const columns = "SELECT c.id,c.version,c.category,c.headline,c.summary,c.details,c.tags_json"
 	const order = " ORDER BY c.created_at DESC,c.id LIMIT ? OFFSET ?"
 	clean := strings.TrimSpace(query)
 	if clean == "" {
-		return readEditable(ctx, db, columns+" FROM cards c WHERE c.is_deleted = 0"+order, limit, offset)
+		if projectID == "" {
+			return readEditable(ctx, db, columns+" FROM cards c WHERE c.is_deleted = 0"+order, limit, offset)
+		}
+		return readEditable(ctx, db, columns+" FROM cards c WHERE c.is_deleted = 0 AND "+projectCardScopeSQL+order, projectID, limit, offset)
 	}
 	words := strings.Fields(clean)
 	for i, word := range words {
@@ -40,16 +58,30 @@ func Browse(ctx context.Context, db *sql.DB, query string, limit, offset int) ([
 	}
 	match := strings.Join(words, " AND ")
 	// Choose between result sets before pagination so an empty later FTS page does not fall back to LIKE.
-	const search = ` WITH matches AS (
+	if projectID == "" {
+		const search = ` WITH matches AS (
+			SELECT f.card_id, bm25(fts_cards) AS score FROM fts_cards f JOIN cards c ON c.id = f.card_id
+			WHERE c.is_deleted = 0 AND fts_cards MATCH ?1
+		)
+		`
+		return readEditable(ctx, db, search+columns+` FROM cards c
+			LEFT JOIN matches m ON m.card_id = c.id WHERE c.is_deleted = 0 AND (
+				m.card_id IS NOT NULL OR (NOT EXISTS (SELECT 1 FROM matches) AND
+				(c.headline LIKE ?2 OR c.details LIKE ?2 OR c.summary LIKE ?2 OR c.category LIKE ?2))
+			) ORDER BY m.score ASC, c.created_at DESC, c.id LIMIT ?3 OFFSET ?4`, match, "%"+clean+"%", limit, offset)
+	}
+	const scopedSearch = ` WITH matches AS (
 		SELECT f.card_id, bm25(fts_cards) AS score FROM fts_cards f JOIN cards c ON c.id = f.card_id
-		WHERE c.is_deleted = 0 AND fts_cards MATCH ?1
+		WHERE c.is_deleted = 0 AND fts_cards MATCH ?1 AND ` + projectCardScopeSQL + `
 	)
 	`
-	return readEditable(ctx, db, search+columns+` FROM cards c
-		LEFT JOIN matches m ON m.card_id = c.id WHERE c.is_deleted = 0 AND (
+	scopedSQL := strings.Replace(scopedSearch, projectCardScopeSQL, strings.ReplaceAll(projectCardScopeSQL, "?", "?5"), 1)
+	outerScope := strings.ReplaceAll(projectCardScopeSQL, "?", "?5")
+	return readEditable(ctx, db, scopedSQL+columns+` FROM cards c
+		LEFT JOIN matches m ON m.card_id = c.id WHERE c.is_deleted = 0 AND `+outerScope+` AND (
 			m.card_id IS NOT NULL OR (NOT EXISTS (SELECT 1 FROM matches) AND
 			(c.headline LIKE ?2 OR c.details LIKE ?2 OR c.summary LIKE ?2 OR c.category LIKE ?2))
-		) ORDER BY m.score ASC, c.created_at DESC, c.id LIMIT ?3 OFFSET ?4`, match, "%"+clean+"%", limit, offset)
+		) ORDER BY m.score ASC, c.created_at DESC, c.id LIMIT ?3 OFFSET ?4`, match, "%"+clean+"%", limit, offset, projectID)
 }
 
 func readEditable(ctx context.Context, db *sql.DB, query string, args ...any) ([]EditableCard, error) {

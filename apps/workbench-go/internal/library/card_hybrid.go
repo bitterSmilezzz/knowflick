@@ -16,6 +16,11 @@ type HybridCardHit struct {
 // SearchCardsHybrid 关键词 FTS + 向量余弦做 RRF 融合（k=60，与 Rust 一致）。
 // 向量为空或维度不符时自动退化为纯关键词召回。
 func (l *Library) SearchCardsHybrid(ctx context.Context, query string, queryEmbedding []float32, provider, model string, limit int) ([]HybridCardHit, error) {
+	return l.SearchCardsHybridScoped(ctx, query, queryEmbedding, provider, model, limit, "")
+}
+
+// SearchCardsHybridScoped 按可选项目范围做 FTS + 向量 RRF 融合；过滤发生在截断之前。
+func (l *Library) SearchCardsHybridScoped(ctx context.Context, query string, queryEmbedding []float32, provider, model string, limit int, projectID string) ([]HybridCardHit, error) {
 	if limit <= 0 {
 		return []HybridCardHit{}, nil
 	}
@@ -29,7 +34,7 @@ func (l *Library) SearchCardsHybrid(ctx context.Context, query string, queryEmbe
 		scores[id] += contribution
 	}
 	if strings.TrimSpace(query) != "" {
-		ftsResults, err := cards.Browse(ctx, l.db, query, limit*2, 0)
+		ftsResults, err := cards.BrowseScoped(ctx, l.db, query, limit*2, 0, projectID)
 		if err == nil {
 			for rank, card := range ftsResults {
 				addScore(card.ID, 1.0/(k+float64(rank)+1.0))
@@ -37,7 +42,7 @@ func (l *Library) SearchCardsHybrid(ctx context.Context, query string, queryEmbe
 		}
 	}
 	if len(queryEmbedding) > 0 {
-		vecResults, err := l.SearchCardsVector(ctx, queryEmbedding, provider, model, limit*2)
+		vecResults, err := l.SearchCardsVectorScoped(ctx, queryEmbedding, provider, model, limit*2, projectID)
 		if err == nil {
 			for rank, hit := range vecResults {
 				addScore(hit.Card.ID, 1.0/(k+float64(rank)+1.0))
