@@ -53,6 +53,7 @@ try {
 
   await clickButton("设置");
   await check('!!document.querySelector(\'[data-page="settings"]\')', "settings page renders");
+  await clickButton("数据与同步");
   await browser(
     "eval",
     "(()=>{const d=[...document.querySelectorAll('details.ws-adv')].find(x=>x.querySelector('summary')?.textContent?.includes('查看备份与导出格式说明'));if(d)d.open=true;return !!d})()"
@@ -131,6 +132,7 @@ try {
   );
 
   // 切换插件并保存后持久化
+  await clickButton("模块与插件");
   await browser("check", '[data-plugin-toggle="official-review-fsrs"]');
   await browser("uncheck", '[data-plugin-toggle="official-image-ocr"]');
   await browser("click", ".ws-settings-foot button[type=submit]");
@@ -267,6 +269,7 @@ try {
       URL.createObjectURL=(blob)=>{window.__kfBackup=blob;return "blob:intercepted";};return true})()`
   );
   await clickButton("设置");
+  await clickButton("数据与同步");
   await clickButton("导出备份包");
   await check("window.__kfBackup instanceof Blob", "导出按钮产出了一个备份 Blob");
   await check('document.body.innerText.includes("部分备份包") && document.body.innerText.includes("邮箱账户")', "导出回执说明备份缺口");
@@ -506,6 +509,7 @@ try {
     }));return true;
   })()`);
   await check('!!document.querySelector(\'input[aria-label="WebDAV 地址"]\')', "桌面 WebDAV 设置已加载");
+  await clickButton("数据与同步");
   await browser("fill", 'input[aria-label="WebDAV 地址"]', "https://example.test/backup");
   await browser("eval", `(()=>{document.querySelector('[data-action="webdav-upload"]').click();return true;})()`);
   await check('document.querySelector(\'[data-section="webdav"] [role="status"]\')?.innerText.includes("部分备份") && document.querySelector(\'[data-section="webdav"] [role="status"]\')?.innerText.includes("个人画像")', "WebDAV 回执明确显示缺口");

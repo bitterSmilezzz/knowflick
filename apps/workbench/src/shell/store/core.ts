@@ -138,14 +138,25 @@ export function redactSecrets(text: string): string {
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[已隐藏的长串]");
 }
 
-import type { LocalAiService } from "../../domain/aiPresets";
-export type { LocalAiService };
+import type { LocalAiService, ProviderModelsResult } from "../../domain/aiPresets";
+export type { LocalAiService, ProviderModelsResult };
 
 /** 探测本机回环 AI 网关（magpie / Ollama / LM Studio / llama.cpp）；浏览器模式返回空数组。 */
 export async function discoverLocalAi(): Promise<LocalAiService[]> {
   if (!inShell()) return [];
   const items = await invoke<LocalAiService[]>("discover_local_ai");
   return Array.isArray(items) ? items : [];
+}
+
+/** 获取指定 AI 供应商的模型列表（桌面壳走 Go httpx，浏览器模式返回空列表）。 */
+export async function listProviderModels(baseURL: string, apiKey: string): Promise<ProviderModelsResult> {
+  if (!inShell()) return { models: [], freeModels: [], endpoint: "" };
+  const res = await invoke<ProviderModelsResult>("list_provider_models", { baseURL, apiKey });
+  return {
+    models: Array.isArray(res?.models) ? res.models : [],
+    freeModels: Array.isArray(res?.freeModels) ? res.freeModels : [],
+    endpoint: typeof res?.endpoint === "string" ? res.endpoint : "",
+  };
 }
 
 export async function completeChat(endpoint: string, apiKey: string, body: string): Promise<string> {

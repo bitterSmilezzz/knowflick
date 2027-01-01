@@ -4,7 +4,6 @@ import { inShell } from "../../shell/platform";
 import { confirmDialog } from "./AppDialog";
 import { webdavBackupReceipt } from "./backupCollect";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
-import { Icon } from "./Icon";
 import { SettingsSyncSection, type SyncConflictItem, type SyncDeviceItem } from "./SettingsSyncSection";
 
 export interface SettingsDataSectionProps {
@@ -106,99 +105,97 @@ export function SettingsDataSection({
   return (
     <section data-group="data" className="ws-settings-card">
       <div className="ws-settings-card-head">
-        <Icon name="archive" size={15} />
         <div>
-          <h2>数据主权与开放导出</h2>
-          <p className="ws-hint">数据完全归你所有，支持导出为通用格式与外部工具互通</p>
+          <h2>数据与同步</h2>
+          <p className="ws-hint">导出通用格式备份、恢复本机存档或配置 WebDAV 多端同步。</p>
         </div>
       </div>
 
       <div className="ws-settings-body">
-        <div className="ws-settings-export-group">
-          <button type="button" className="ws-bordered" data-action="export-kfbackup" onClick={onExportKfBackup}>
-            导出备份包 (.kfbackup)
-          </button>
-          <button type="button" className="ws-bordered" onClick={onExportMarkdown}>
-            导出 Markdown 知识库 (Obsidian 友好)
-          </button>
-          <button type="button" className="ws-bordered" data-action="export-anki-tsv" onClick={onExportAnkiTsv}>
-            导出 Anki 词表 (.tsv)
-          </button>
-          <button
-            type="button"
-            className="ws-bordered"
-            data-action="restore-kfbackup"
-            onClick={() => {
-              void (async () => {
-                if (!(await confirmDialog({
-                  title: "从备份包恢复？",
-                  message: "合并恢复会保留同标识的本地内容并报告冲突，但备份里带了设置会替换当前设置。此操作不可撤销。",
-                  confirmLabel: "选择备份包",
-                  destructive: true,
-                }))) return;
-                onRestoreKfBackup?.();
-              })();
-            }}
-          >
-            从备份包恢复…
-          </button>
-        </div>
-        {(onBackupToDirectory || onWebdavUpload || onExportCardsJson) ? (
-          <div className="ws-settings-export-group ws-settings-export-secondary">
-            {onBackupToDirectory ? (
+        <div className="ws-settings-action-list">
+          <div className="ws-settings-action-row">
+            <div className="ws-settings-label">
+              <strong>导出备份包 (.kfbackup)</strong>
+              <span>包含素材、卡片、笔记、设置与知识库关系</span>
+            </div>
+            <button type="button" className="ws-bordered" data-action="export-kfbackup" onClick={onExportKfBackup}>
+              导出备份包
+            </button>
+          </div>
+          <div className="ws-settings-action-row">
+            <div className="ws-settings-label">
+              <strong>导出 Markdown 知识库</strong>
+              <span>带 Frontmatter 分目录输出，可直接用 Obsidian 打开</span>
+            </div>
+            <button type="button" className="ws-bordered" onClick={onExportMarkdown}>
+              导出 Markdown
+            </button>
+          </div>
+          <div className="ws-settings-action-row">
+            <div className="ws-settings-label">
+              <strong>导出 Anki 词表 (.tsv)</strong>
+              <span>正面主张 / 背面解析 / 分类，可直接导入 Anki</span>
+            </div>
+            <button type="button" className="ws-bordered" data-action="export-anki-tsv" onClick={onExportAnkiTsv}>
+              导出 Anki
+            </button>
+          </div>
+          <div className="ws-settings-action-row">
+            <div className="ws-settings-label">
+              <strong>从备份包恢复</strong>
+              <span>合并恢复保留同标识本地内容并报告冲突；含设置时替换当前设置</span>
+            </div>
+            <button
+              type="button"
+              className="ws-bordered"
+              data-action="restore-kfbackup"
+              onClick={() => {
+                void (async () => {
+                  if (!(await confirmDialog({
+                    title: "从备份包恢复？",
+                    message: "合并恢复会保留同标识的本地内容并报告冲突，但备份里带了设置会替换当前设置。此操作不可撤销。",
+                    confirmLabel: "选择备份包",
+                    destructive: true,
+                  }))) return;
+                  onRestoreKfBackup?.();
+                })();
+              }}
+            >
+              从备份包恢复…
+            </button>
+          </div>
+          {onBackupToDirectory ? (
+            <div className="ws-settings-action-row">
+              <div className="ws-settings-label">
+                <strong>备份到指定目录</strong>
+                <span>生成带日期序号的快照文件与 SHA-256 校验文件</span>
+              </div>
               <button type="button" className="ws-bordered" data-action="backup-to-directory" onClick={onBackupToDirectory}>
-                备份到指定目录…
+                选择目录…
               </button>
-            ) : null}
-            {onWebdavUpload ? (
-              <button
-                type="button"
-                className="ws-bordered"
-                data-action="webdav-upload"
-                disabled={webdavBusy || !webdavReady || !webdavUrl.trim()}
-                onClick={() => {
-                  setWebdavBusy(true);
-                  setWebdavMessage("");
-                  void (async () => {
-                    try {
-                      const result = await onWebdavUpload({
-                        url: webdavUrl.trim(),
-                        username: webdavUser.trim(),
-                        password: webdavPass,
-                        remember: webdavRemember,
-                        passphrase: webdavEncrypt ? (backupPassphrase ?? "") : "",
-                      });
-                      setWebdavMessage(webdavBackupReceipt(result));
-                    } catch (err) {
-                      setWebdavMessage(`上传失败：${err instanceof Error ? err.message : String(err)}`);
-                    } finally {
-                      setWebdavBusy(false);
-                    }
-                  })();
-                }}
-              >
-                {webdavBusy ? "上传中…" : "备份到 WebDAV…"}
-              </button>
-            ) : null}
-            {onExportCardsJson ? (
+            </div>
+          ) : null}
+          {onExportCardsJson ? (
+            <div className="ws-settings-action-row">
+              <div className="ws-settings-label">
+                <strong>导出 cards.json</strong>
+                <span>与 Android 端共用同一份线格式</span>
+              </div>
               <button type="button" className="ws-bordered" data-action="export-cards-json" onClick={onExportCardsJson}>
-                导出 cards.json（给安卓用）
+                导出 JSON
               </button>
-            ) : null}
-          </div>
-        ) : null}
+            </div>
+          ) : null}
+        </div>
         {!onExportCardsJson ? (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span className="ws-hint">导出 cards.json 需要桌面客户端（浏览器体验没有本地文件系统）。</span>
-            <DesktopOnlyHint text="" />
-          </div>
+          <DesktopOnlyHint text="导出 cards.json 需要桌面客户端（浏览器体验没有本地文件系统）。" />
         ) : null}
         {onWebdavUpload ? (
-          <div className="mail-section" data-section="webdav" style={{ marginTop: 12 }}>
+          <div className="mail-section" data-section="webdav">
             <div className="mail-section-heading"><h3>WebDAV 备份目标</h3></div>
-            <div style={{ display: "grid", gap: 8 }}>
-              <label className="ws-hint" style={{ display: "grid", gap: 4 }}>
-                服务器地址（如 https://dav.example.com/knowflick）
+            <div className="ws-settings-webdav-grid">
+              <label className="ws-field">
+                <span>服务器地址（如 https://dav.example.com/knowflick）</span>
                 <input
                   aria-label="WebDAV 地址"
                   placeholder="https://你的服务/目录"
@@ -206,32 +203,32 @@ export function SettingsDataSection({
                   onChange={(e) => setWebdavUrl(e.target.value)}
                 />
               </label>
-              <div style={{ display: "flex", gap: 8 }}>
-                <label className="ws-hint" style={{ display: "grid", gap: 4, flex: 1 }}>
-                  用户名
+              <div className="ws-settings-webdav-pair">
+                <label className="ws-field">
+                  <span>用户名</span>
                   <input aria-label="WebDAV 用户名" value={webdavUser} onChange={(e) => setWebdavUser(e.target.value)} />
                 </label>
-                <label className="ws-hint" style={{ display: "grid", gap: 4, flex: 1 }}>
-                  应用密码
+                <label className="ws-field">
+                  <span>应用密码</span>
                   <input type="password" aria-label="WebDAV 应用密码" disabled={!webdavReady || webdavBusy} value={webdavPass} onChange={(e) => setWebdavPass(e.target.value)} />
                 </label>
               </div>
-              <label className="ws-hint" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <label className="ws-settings-inline-check">
                 <input type="checkbox" checked={webdavRemember} disabled={!webdavReady || webdavBusy} onChange={(e) => setWebdavRemember(e.target.checked)} />
-                上传成功后在本机记住应用密码
+                <span>上传成功后在本机记住应用密码</span>
               </label>
-              <label className="ws-hint" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <label className="ws-settings-inline-check">
                 <input
                   type="checkbox"
                   aria-label="上传前用口令加密"
                   checked={webdavEncrypt}
                   onChange={(e) => setWebdavEncrypt(e.target.checked)}
                 />
-                上传前用口令加密
+                <span>上传前用口令加密</span>
               </label>
               {webdavEncrypt ? (
-                <label className="ws-hint" style={{ display: "grid", gap: 4 }}>
-                  备份口令（不保存，忘记就解不开）
+                <label className="ws-field">
+                  <span>备份口令（不保存，忘记就解不开）</span>
                   <input
                     type="password"
                     aria-label="备份口令"
@@ -240,9 +237,39 @@ export function SettingsDataSection({
                   />
                 </label>
               ) : null}
-              {webdavMessage ? <p className="ws-hint" role="status">{webdavMessage}</p> : null}
+              <div className="ws-probe-row">
+                <button
+                  type="button"
+                  className="ws-bordered"
+                  data-action="webdav-upload"
+                  disabled={webdavBusy || !webdavReady || !webdavUrl.trim()}
+                  onClick={() => {
+                    setWebdavBusy(true);
+                    setWebdavMessage("");
+                    void (async () => {
+                      try {
+                        const result = await onWebdavUpload({
+                          url: webdavUrl.trim(),
+                          username: webdavUser.trim(),
+                          password: webdavPass,
+                          remember: webdavRemember,
+                          passphrase: webdavEncrypt ? (backupPassphrase ?? "") : "",
+                        });
+                        setWebdavMessage(webdavBackupReceipt(result));
+                      } catch (err) {
+                        setWebdavMessage(`上传失败：${err instanceof Error ? err.message : String(err)}`);
+                      } finally {
+                        setWebdavBusy(false);
+                      }
+                    })();
+                  }}
+                >
+                  {webdavBusy ? "上传中…" : "备份到 WebDAV…"}
+                </button>
+                {webdavMessage ? <span className="ws-hint" role="status">{webdavMessage}</span> : null}
+              </div>
               {!webdavReady ? <p className="ws-hint">正在读取本机凭据…</p> : null}
-              <p className="ws-hint" style={{ margin: 0 }}>
+              <p className="ws-hint">
                 这是单向备份（每次上传一个新的版本化快照），不是双向同步；
                 地址与用户名随设置保存。勾选记住后，应用密码在上传成功时存入本机凭据文件。
               </p>

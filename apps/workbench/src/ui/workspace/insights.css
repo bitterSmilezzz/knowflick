@@ -72,39 +72,40 @@
 }
 
 .ws-settings-card {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
-  overflow: hidden;
-  transition: border-color 140ms var(--ease);
+  box-shadow: none;
+  overflow: visible;
 }
 
 .ws-settings-card-head {
-  padding: 13px 18px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--sunken) 70%, var(--surface));
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .ws-settings-card-head > svg {
   flex: none;
-  color: var(--muted);
+  margin-top: 2px;
+  color: var(--tertiary);
 }
 
 .ws-settings-card-head h2 {
   margin: 0;
   font-size: 13.5px;
   font-weight: 600;
+  color: var(--ink);
   border-bottom: 0 !important;
   padding-bottom: 0 !important;
 }
 
 .ws-settings-card-head .ws-hint {
   font-size: var(--text-meta);
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .ws-settings-row {
@@ -112,31 +113,37 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 18px;
+  padding: 12px 16px;
+}
+
+.ws-settings-row + .ws-settings-row {
+  border-top: 1px solid var(--line);
 }
 
 .ws-settings-label {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .ws-settings-label strong {
-  font-size: 13.5px;
-  font-weight: 550;
+  font-size: var(--text-sm);
+  font-weight: 500;
   color: var(--ink);
 }
 
 .ws-settings-label span {
   font-size: var(--text-meta);
   color: var(--muted);
+  line-height: 1.5;
 }
 
 .ws-settings-body {
-  padding: 16px 18px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 /* 官方插件矩阵：每行左侧是名称/说明/权限清单，右侧是开关 */
@@ -317,7 +324,7 @@
   margin-top: 4px;
 }
 
-/* Segmented Control (Pill) */
+/* Segmented Control (crisp flat desktop style) */
 .ws-segmented-control {
   display: inline-flex;
   background: var(--sunken);
@@ -328,26 +335,27 @@
 }
 
 .ws-segmented-control button {
-  height: 26px !important;
-  padding: 0 12px !important;
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 10px !important;
   font-size: var(--text-meta) !important;
   font-weight: 500 !important;
-  border-radius: var(--radius-control) !important;
-  border: 0 !important;
+  border-radius: var(--radius-sm) !important;
+  border: 1px solid transparent !important;
   background: transparent !important;
   color: var(--muted) !important;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease),
-    transform var(--duration-press) var(--ease);
+  box-shadow: none !important;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
 }
 
 .ws-segmented-control button.ws-seg-active {
-  /* Tone glass · pill-active：横向分段控件的当前段。 */
-  background: var(--glass-pill-bg) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  background: var(--surface) !important;
+  border-color: var(--border-control) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: var(--ink) !important;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
-  font-weight: 600 !important;
+  box-shadow: none;
+  font-weight: 550 !important;
 }
 
 .ws-hidden-select {
@@ -362,12 +370,12 @@
   border-width: 0;
 }
 
-/* Modern iOS/macOS Switch */
+/* Compact macOS/Linear Switch (32×18, calm track) */
 .ws-switch-label {
   position: relative;
   display: inline-block;
-  width: 40px;
-  height: 22px;
+  width: 32px;
+  height: 18px;
   cursor: pointer;
 }
 
@@ -386,30 +394,36 @@
   right: 0;
   bottom: 0;
   background-color: var(--control);
-  opacity: 0.45;
-  transition: .2s;
-  border-radius: var(--radius-xl);
+  opacity: 0.42;
+  transition: background-color 140ms var(--ease), opacity 140ms var(--ease);
+  border-radius: var(--radius-pill);
 }
 
 .ws-switch-slider:before {
   position: absolute;
   content: "";
-  height: 18px;
-  width: 18px;
+  height: 14px;
+  width: 14px;
   left: 2px;
   bottom: 2px;
-  background-color: white;
-  transition: .2s;
+  background-color: #ffffff;
+  transition: transform 140ms var(--ease);
   border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
 }
 
 .ws-switch-input:checked + .ws-switch-slider {
-  background-color: var(--accent);
-  opacity: 1;
+  background-color: var(--ink);
+  opacity: 0.9;
 }
 
 .ws-switch-input:checked + .ws-switch-slider:before {
-  transform: translateX(18px);
+  background-color: var(--surface);
+  transform: translateX(14px);
+}
+
+.ws-switch-input:focus-visible + .ws-switch-slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 

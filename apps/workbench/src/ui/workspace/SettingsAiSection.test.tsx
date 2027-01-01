@@ -44,7 +44,7 @@ describe("SettingsAiSection 本机网关探测展示", () => {
     expect(html).toContain("已自动填入「magpie 本机网关」");
   });
 
-  it("选中本机回环地址时显示免密提示并挂载模型 datalist", () => {
+  it("选中本机回环地址时显示免密提示并挂载可搜索模型下拉框", () => {
     const html = renderToStaticMarkup(
       <SettingsAiSection
         materials={[]}
@@ -62,17 +62,25 @@ describe("SettingsAiSection 本机网关探测展示", () => {
         localAiStatus="done"
         onRescanLocalAi={vi.fn()}
         onApplyLocalAi={vi.fn()}
+        fetchedModels={service.models}
+        fetchedFreeModels={service.freeModels}
+        modelsStatus="ready"
+        onRefreshModels={vi.fn()}
       />,
     );
 
     expect(html).toContain("已填入");
     expect(html).toContain("当前为本机回环地址，通常无需填写密钥");
-    expect(html).toContain('id="ws-ai-model-options"');
-    expect(html).toContain('value="opencode-go/deepseek-v4.1-flash-free"');
-    expect(html).toContain('value="opencode-go/deepseek-v4.1-flash"');
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain('role="listbox"');
+    expect(html).toContain("已获取 2 个模型");
+    expect(html).toContain("opencode-go/deepseek-v4.1-flash-free");
+    expect(html).toContain("opencode-go/deepseek-v4.1-flash");
+    expect(html).toContain("免费");
+    expect(html).toContain('aria-label="刷新模型列表"');
   });
 
-  it("未检测到本机服务时给出低调提示", () => {
+  it("未检测到本机服务时给出低调提示，并展示预设模型数量与错误态", () => {
     const html = renderToStaticMarkup(
       <SettingsAiSection
         materials={[]}
@@ -90,10 +98,14 @@ describe("SettingsAiSection 本机网关探测展示", () => {
         localAiStatus="done"
         onRescanLocalAi={vi.fn()}
         onApplyLocalAi={vi.fn()}
+        modelsStatus="error"
+        modelsError="密钥无效或无权限（HTTP 401）"
+        onRefreshModels={vi.fn()}
       />,
     );
 
     expect(html).toContain("未检测到本机 AI 服务");
     expect(html).toContain("重新检测");
+    expect(html).toContain("获取失败：密钥无效或无权限（HTTP 401）");
   });
 });

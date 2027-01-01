@@ -2,7 +2,6 @@ import type { Dispatch, SetStateAction } from "react";
 import { OFFICIAL_PLUGINS, PERMISSION_DESCRIPTIONS, type PluginSettingsMap } from "../../domain/pluginRegistry";
 import { pluginEnabledIn, readPluginSettings, togglePluginIn } from "../../domain/pluginSettings";
 import { AsrModelPanel } from "./AsrModelPanel";
-import { Icon } from "./Icon";
 
 export interface SettingsModulesSectionProps {
   rawSettings: Record<string, unknown>;
@@ -25,11 +24,10 @@ export function SettingsModulesSection({
   return (
     <section data-group="modules" className="ws-settings-card">
       <div className="ws-settings-card-head">
-        <Icon name="layers" size={15} />
         <div>
           <h2>功能模块与官方插件</h2>
           <p className="ws-hint">
-            插件按清单声明权限后按需启用；关闭的插件不加载代码、不注册监听、不占用内存
+            插件按清单声明权限后按需启用；关闭的插件不加载代码、不注册监听、不占用内存。
           </p>
         </div>
       </div>

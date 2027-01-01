@@ -3,15 +3,17 @@ import { describe, expect, it } from "vitest";
 import { connectorStatusLabels, filterSettingSections, sectionMatchesQuery, SETTINGS_GROUPS, SettingsNav } from "./SettingsNav";
 
 describe("设置页内导航与搜索", () => {
-  it("渲染 7 个分组与连接器状态", () => {
+  it("渲染 8 个分组与连接器状态", () => {
     const statuses = connectorStatusLabels({ aiReady: true, syncConfigured: false, mcpEnabled: true });
     expect(statuses).toEqual({ ai: "AI 已配置", sync: "同步未配置", mcp: "MCP 已启用" });
     expect(connectorStatusLabels({ aiReady: false, syncConfigured: true, mcpEnabled: false })).toEqual({ ai: "AI 未配置", sync: "同步已配置", mcp: "MCP 未启用" });
-    expect(SETTINGS_GROUPS).toHaveLength(7);
-    const html = renderToStaticMarkup(<SettingsNav query="" statuses={statuses} onQueryChange={() => {}} onJump={() => {}} />);
+    expect(SETTINGS_GROUPS).toHaveLength(8);
+    const html = renderToStaticMarkup(<SettingsNav query="" activeGroup="ai" statuses={statuses} onQueryChange={() => {}} onJump={() => {}} />);
     for (const group of SETTINGS_GROUPS) {
       expect(html).toContain(group.label);
     }
+    expect(html).toContain("存储与索引");
+    expect(html).toContain('aria-current="true"');
     expect(html).toContain("AI 已配置");
     expect(html).toContain("同步未配置");
     expect(html).toContain("MCP 已启用");

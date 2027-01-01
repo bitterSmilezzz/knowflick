@@ -17,14 +17,13 @@ import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { LocalEmbedPanel } from "./LocalEmbedPanel";
 import { VectorIndexPanel } from "./VectorIndexPanel";
 import { TaskQueuePanel } from "./TaskQueuePanel";
-import { discoverLocalAi, readSyncPassphrase, readWebdavCredential, syncRepushAll, writeSyncPassphrase, type LocalAiService, type RawMaterial } from "../../shell/store";
+import { discoverLocalAi, listProviderModels, readSyncPassphrase, readWebdavCredential, syncRepushAll, writeSyncPassphrase, type LocalAiService, type RawMaterial } from "../../shell/store";
 import { inShell } from "../../shell/platform";
 import type { KnowledgeCard } from "../../domain/card";
 import { SettingsAppearanceSection } from "./SettingsAppearanceSection";
 import { SettingsAiSection } from "./SettingsAiSection";
 import { SettingsModulesSection } from "./SettingsModulesSection";
 import { SettingsDataSection } from "./SettingsDataSection";
-import { Icon } from "./Icon";
 import { DesktopOnlyHint } from "./DesktopOnlyHint";
 import { invoke } from "../../shell/bridge/invoke";
 import { importAndroidNotes, syncListConflicts, syncListDevices, syncListSnapshots, syncRestoreMergeSnapshot, syncResolveConflictWithBody, syncRevokeDevice, syncRun, type SyncConflictInfo, type SyncDeviceInfo } from "../../shell/store";
@@ -90,6 +89,8 @@ export function WorkspaceSettings({
     readPluginSettings(file.raw)
   );
   const [settingsQuery, setSettingsQuery] = useState("");
+  const [activeGroup, setActiveGroup] = useState<string>("appearance");
+  const [matchCount, setMatchCount] = useState<number | null>(null);
   // R3 WebDAV：非敏感配置存 settings.raw.sync，应用密码存独立凭据文件
   // （与 apiKey 同模式——不进 settings.json、不进任何导出格式）。
   const sync = (file.raw.sync ?? {}) as { webdavUrl?: string; webdavUser?: string };
@@ -342,8 +343,41 @@ export function WorkspaceSettings({
   const [localAiServices, setLocalAiServices] = useState<LocalAiService[]>([]);
   const [localAiStatus, setLocalAiStatus] = useState<"idle" | "scanning" | "done">("idle");
   const [localAiAutoFilled, setLocalAiAutoFilled] = useState<string | null>(null);
+  const [fetchedModels, setFetchedModels] = useState<string[]>([]);
+  const [fetchedFreeModels, setFetchedFreeModels] = useState<string[]>([]);
+  const [modelsStatus, setModelsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [modelsError, setModelsError] = useState<string | null>(null);
   const localAiAutoApplied = useRef(false);
   const localAiScanSeq = useRef(0);
+  const modelsSeq = useRef(0);
+
+  const fetchModelsFor = async (baseURL: string, key: string) => {
+    const trimmedUrl = baseURL.trim();
+    if (!inShell() || !trimmedUrl) return;
+    let needsKey = true;
+    try {
+      needsKey = requiresKey(trimmedUrl);
+    } catch {
+      return;
+    }
+    if (needsKey && !key.trim()) return;
+    const seq = ++modelsSeq.current;
+    setModelsStatus("loading");
+    setModelsError(null);
+    try {
+      const result = await listProviderModels(trimmedUrl, key);
+      if (seq !== modelsSeq.current) return;
+      setFetchedModels(result.models);
+      setFetchedFreeModels(result.freeModels);
+      setModelsStatus("ready");
+    } catch (err) {
+      if (seq !== modelsSeq.current) return;
+      setFetchedModels([]);
+      setFetchedFreeModels([]);
+      setModelsStatus("error");
+      setModelsError(userError(err, "获取模型列表失败"));
+    }
+  };
 
   const applyLocalAiService = (service: LocalAiService, isAuto = false) => {
     const presetId = findPresetById(service.id) ? service.id : "custom";
@@ -353,6 +387,10 @@ export function WorkspaceSettings({
       baseURL: service.baseURL,
       model: service.defaultModel || prev.model,
     }));
+    setFetchedModels(service.models);
+    setFetchedFreeModels(service.freeModels);
+    setModelsStatus(service.models.length > 0 ? "ready" : "idle");
+    setModelsError(null);
     const modelLabel = service.defaultModel
       ? `（${service.freeModels.includes(service.defaultModel) ? "免费模型 " : ""}${service.defaultModel}）`
       : "";
@@ -399,6 +437,38 @@ export function WorkspaceSettings({
     // 仅在打开设置页时自动探测一次，避免用户编辑表单过程中反复触发。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 供应商地址或密钥就绪后防抖自动拉取模型列表。
+  useEffect(() => {
+    if (!inShell()) return;
+    const trimmedUrl = draftSettings.baseURL.trim();
+    if (!trimmedUrl) {
+      setFetchedModels([]);
+      setFetchedFreeModels([]);
+      setModelsStatus("idle");
+      setModelsError(null);
+      return;
+    }
+    let needsKey = true;
+    try {
+      needsKey = requiresKey(trimmedUrl);
+    } catch {
+      return;
+    }
+    if (needsKey && !draftKey.trim()) {
+      setFetchedModels([]);
+      setFetchedFreeModels([]);
+      setModelsStatus("idle");
+      setModelsError(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void fetchModelsFor(trimmedUrl, draftKey);
+    }, 550);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [draftSettings.baseURL, draftKey]);
 
   // Re-seed the draft when the loaded settings change. The dependency is the
   // stored text, not the object: `file` is a new object on every render, and
@@ -487,245 +557,282 @@ export function WorkspaceSettings({
     draftIsLocal = false;
   }
 
+  const searching = settingsQuery.trim().length > 0;
+  const showPane = (id: string) => searching || activeGroup === id;
+
   return (
     <>
       <div className="ws-reader-scroll">
-        <div className="ws-reader-inner" data-page="settings" style={{ maxWidth: 780, marginInline: "auto" }}>
-          <header className="ws-settings-header">
-            <div>
-              <h1>工作台设置</h1>
-              <p className="ws-hint">外观、模型连接、模块与本地数据。</p>
-            </div>
-          </header>
-
-          {saveStatus !== "idle" && saveMessage ? (
-            <div
-              role={saveStatus === "error" ? "alert" : "status"}
-              className="ws-feedback ws-settings-feedback"
-              data-status={saveStatus}
-            >
-              <span>{saveMessage}</span>
-            </div>
-          ) : null}
-
-          <SettingsNav
-            query={settingsQuery}
-            statuses={connectorStatusLabels({
-              aiReady: !!draftKey.trim() || (draftIsLocal && !!draftSettings.model.trim()),
-              syncConfigured: !!webdavUrl.trim(),
-              mcpEnabled: !!mcpServerEnabled,
-            })}
-            onQueryChange={(value) => {
-              setSettingsQuery(value);
-              filterSettingSections(typeof document === "undefined" ? null : document, value);
-            }}
-            onJump={(groupId) => {
-              if (typeof document === "undefined") return;
-              const target = document.querySelector<HTMLElement>(`section[data-group="${groupId}"]`);
-              target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-            }}
-          />
-          <form id="ws-settings-form" className="ws-settings-form" onSubmit={(e) => void handleSubmit(e)}>
-            {/* 第一组：外观 */}
-            <SettingsAppearanceSection
-              currentTheme={currentTheme}
-              soundEffectsEnabled={draftSettings.soundEffectsEnabled}
-              onChangeTheme={(paperTheme) => setDraftSettings((prev) => ({ ...prev, paperTheme }))}
-              onToggleSoundEffects={(enabled) => setDraftSettings((prev) => ({ ...prev, soundEffectsEnabled: enabled }))}
-            />
-
-            <section className="ws-settings-card" data-group="capture">
-              <div className="ws-settings-card-head"><Icon name="edit" size={15} /><h2>快速记录</h2></div>
-              <div className="ws-settings-body">
-                {/* 这段文案曾写「关闭主窗口后仍可从系统托盘呼出胶囊」——两半都不成立：
-                    ① Go 壳没有任何系统托盘实现（`grep -in tray apps/workbench-go --include='*.go'` 零命中）；
-                    ② 主窗口选项是 ApplicationShouldTerminateAfterLastWindowClosed: true，
-                      关闭主窗口就是退出应用，不是「仍可从别处呼出」。
-                    改成实测成立的写法：胶囊只能靠 ⌥Space 或本页按钮打开。 */}
-                {inShell() ? (
-                  <p className="ws-hint">胶囊靠 Option+Space 或下面的按钮打开；关闭主窗口会结束应用（单窗口模型，没有常驻托盘）。</p>
-                ) : (
-                  <DesktopOnlyHint text="全局快捷键仅在桌面客户端可用。" />
-                )}
-                {shortcutStatus ? <p className="ws-hint" role={shortcutStatus.registered ? "status" : "alert"}>
-                  {shortcutStatus.registered ? `${/Mac/.test(navigator.platform) ? "Option+Space" : shortcutStatus.shortcut} 已注册` : `全局快捷键未注册：${shortcutStatus.error ?? "快捷键可能被其他应用占用"}。可用下面的「打开闪念胶囊」按钮打开。`}
-                </p> : null}
-                {inShell() ? <button type="button" className="ws-bordered" onClick={() => {
-                  void invoke("toggle_capsule").catch(err => { setSaveStatus("error"); setSaveMessage(userError(err)); });
-                }}>打开闪念胶囊</button> : null}
-              </div>
-            </section>
-
-            {/* 第二组：AI 连接 */}
-            <SettingsAiSection
-              materials={materials}
-              cards={cards}
-              personalizationOn={personalizationOn}
-              onTogglePersonalization={togglePersonalization}
-              draftSettings={draftSettings}
-              onPatchSettings={(patch) => {
-                setLocalAiAutoFilled(null);
-                setDraftSettings((prev) => ({ ...prev, ...patch }));
+        <div className="ws-reader-inner" data-page="settings">
+          <div className="ws-settings-shell">
+            <SettingsNav
+              query={settingsQuery}
+              activeGroup={activeGroup}
+              statuses={connectorStatusLabels({
+                aiReady: !!draftKey.trim() || (draftIsLocal && !!draftSettings.model.trim()),
+                syncConfigured: !!webdavUrl.trim(),
+                mcpEnabled: !!mcpServerEnabled,
+              })}
+              onQueryChange={(value) => {
+                setSettingsQuery(value);
+                const root = typeof document === "undefined" ? null : document.getElementById("ws-settings-form");
+                if (!value.trim()) {
+                  filterSettingSections(root, "");
+                  setMatchCount(null);
+                } else {
+                  setMatchCount(filterSettingSections(root, value));
+                }
               }}
-              draftKey={draftKey}
-              onDraftKeyChange={setDraftKey}
-              probeStatus={probeStatus}
-              probeMessage={probeMessage}
-              onProbe={() => void handleProbe()}
-              localAiServices={inShell() ? localAiServices : undefined}
-              localAiStatus={inShell() ? localAiStatus : undefined}
-              localAiAutoFilled={inShell() ? localAiAutoFilled : undefined}
-              onRescanLocalAi={inShell() ? () => void scanLocalAi(false) : undefined}
-              onApplyLocalAi={inShell() ? (svc) => applyLocalAiService(svc, false) : undefined}
+              onJump={(groupId) => {
+                setSettingsQuery("");
+                setMatchCount(null);
+                setActiveGroup(groupId);
+                const root = typeof document === "undefined" ? null : document.getElementById("ws-settings-form");
+                filterSettingSections(root, "");
+                const scroller = root?.closest(".ws-reader-scroll");
+                if (scroller) scroller.scrollTop = 0;
+              }}
             />
 
-            <SettingsModulesSection
-              rawSettings={file.raw}
-              draftPlugins={draftPlugins}
-              draftReviewEnabled={draftReviewEnabled}
-              asrModel={asrModel}
-              setDraftPlugins={setDraftPlugins}
-              setDraftReviewEnabled={setDraftReviewEnabled}
-            />
-
-            <SettingsDataSection
-              dir={dir}
-              onExportMarkdown={onExportMarkdown}
-              onExportAnkiTsv={onExportAnkiTsv}
-              onExportKfBackup={onExportKfBackup}
-              onBackupToDirectory={onBackupToDirectory}
-              onWebdavUpload={onWebdavUpload}
-              onRestoreKfBackup={onRestoreKfBackup}
-              onExportCardsJson={onExportCardsJson}
-              webdavReady={webdavReady}
-              webdavBusy={webdavBusy}
-              webdavUrl={webdavUrl}
-              webdavUser={webdavUser}
-              webdavPass={webdavPass}
-              webdavRemember={webdavRemember}
-              webdavEncrypt={webdavEncrypt}
-              webdavMessage={webdavMessage}
-              backupPassphrase={backupPassphrase}
-              setWebdavBusy={setWebdavBusy}
-              setWebdavMessage={setWebdavMessage}
-              setWebdavUrl={setWebdavUrl}
-              setWebdavUser={setWebdavUser}
-              setWebdavPass={setWebdavPass}
-              setWebdavRemember={setWebdavRemember}
-              setWebdavEncrypt={setWebdavEncrypt}
-              onBackupPassphraseChange={onBackupPassphraseChange}
-              syncPassphrase={syncPassphrase}
-              syncPassphraseDraft={syncPassphraseDraft}
-              onSyncPassphraseDraftChange={setSyncPassphraseDraft}
-              onSaveSyncPassphrase={() => void saveSyncPassphrase()}
-              onClearSyncPassphrase={() => void clearSyncPassphrase()}
-              onRunSyncNow={() => void runSyncNow()}
-              onResealRemote={() => void resealRemote()}
-              onRefreshSyncState={() => void refreshSyncState()}
-              androidImportBusy={androidImportBusy}
-              onImportFromAndroid={() => void importFromAndroid()}
-              syncMessage={syncMessage}
-              syncConflicts={syncConflicts}
-              conflictTitles={conflictTitles}
-              conflictDrafts={conflictDrafts}
-              onResolveSyncConflict={(id, resolution, body, title) => void resolveSyncConflict(id, resolution, body, title)}
-              syncDevices={syncDevices}
-              onRevokeSyncDevice={(deviceId) => void revokeSyncDevice(deviceId)}
-              syncSnapshots={syncSnapshots}
-              syncSnapshotBusy={syncSnapshotBusy}
-              onRestoreMergeSnapshot={(p) => void restoreMergeSnapshot(p)}
-            />
-
-            <section className="ws-settings-card" data-group="advanced-tools">
-              <div className="ws-settings-card-head">
-                <Icon name="database" size={15} />
-                <div>
-                  <h2>存储维护与笔记结构</h2>
-                  <p className="ws-hint">按需展开管理快照、索引、字段、标签层级、视图与筛选（仅桌面客户端）</p>
+            <div className="ws-settings-main">
+              {saveStatus !== "idle" && saveMessage ? (
+                <div
+                  role={saveStatus === "error" ? "alert" : "status"}
+                  className="ws-feedback ws-settings-feedback"
+                  data-status={saveStatus}
+                >
+                  <span>{saveMessage}</span>
                 </div>
-              </div>
-              <div className="ws-settings-body ws-settings-subpanels">
-                <details className="ws-settings-disclosure">
-                  <summary>网页快照占用与清理</summary>
-                  <div className="ws-settings-disclosure-body"><SnapshotUsagePanel /></div>
-                </details>
-                <details className="ws-settings-disclosure">
-                  <summary>文档附件索引重建</summary>
-                  <div className="ws-settings-disclosure-body"><AttachmentIndexPanel dir={dir} /></div>
-                </details>
-                <details className="ws-settings-disclosure">
-                  <summary>已有附件 OCR 补识别</summary>
-                  <div className="ws-settings-disclosure-body"><OCRBackfillPanel dir={dir} enabled={pluginEnabledIn(file.raw, "official-image-ocr")} /></div>
-                </details>
-                <details className="ws-settings-disclosure">
-                  <summary>自定义笔记字段</summary>
-                  <div className="ws-settings-disclosure-body"><PropertySchemaPanel /></div>
-                </details>
-                <details className="ws-settings-disclosure">
-                  <summary>标签层级管理</summary>
-                  <div className="ws-settings-disclosure-body"><TagTreePanel /></div>
-                </details>
-                <details className="ws-settings-disclosure">
-                  <summary>保存的笔记视图</summary>
-                  <div className="ws-settings-disclosure-body"><ViewsPanel /></div>
-                </details>
-                <details className="ws-settings-disclosure">
-                  <summary>笔记类型与模板</summary>
-                  <div className="ws-settings-disclosure-body"><NoteTypesPanel /></div>
-                </details>
-                <details className="ws-settings-disclosure">
-                  <summary>高级筛选规则</summary>
-                  <div className="ws-settings-disclosure-body"><NoteFilterPanel /></div>
-                </details>
-              </div>
-            </section>
+              ) : null}
 
-            <LocalEmbedPanel />
-
-            <VectorIndexPanel dir={dir} providerId={file.settings.providerId} baseURL={file.settings.baseURL} apiKey={apiKey} />
-
-            <TaskQueuePanel dir={dir} />
-
-            {/* 第五组：MCP 外部 Agent 接入 (PLUGIN_SPECIFICATION.md §6) */}
-            <section data-group="mcp" className="ws-settings-card">
-              <div className="ws-settings-card-head">
-                <Icon name="code" size={15} />
-                <div>
-                  <h2>MCP 外部代理接入</h2>
-                  <p className="ws-hint">
-                    让 Cursor / Claude Code / DeepSeek Harness 把这个知识库当作统一外部记忆库调用
-                  </p>
+              {searching && matchCount === 0 ? (
+                <div className="ws-settings-empty" role="status">
+                  没有找到与「{settingsQuery.trim()}」匹配的设置项
                 </div>
-              </div>
+              ) : null}
 
-              <div className="ws-settings-body">
-                {mcpServerEnabled === false ? (
-                  <p className="ws-hint" role="status">
-                    MCP 模块已停用——外部 Agent 的请求会被拒绝（在模块管理里重新启用即可恢复）。
-                  </p>
-                ) : null}
-                <McpGrantPanel dir={dir} enabled={mcpServerEnabled !== false} />
-              </div>
-            </section>
-
-            {/* 关于：版本、隐私与许可。原先在旧顶栏右侧的「版本与隐私」折叠区，随旧壳移除迁到这里。 */}
-            <section data-group="about" className="ws-settings-card">
-              <div className="ws-settings-card-head">
-                <Icon name="brief" size={15} />
-                <div>
-                  <h2>关于 KnowFlick</h2>
+              <form id="ws-settings-form" className="ws-settings-form" onSubmit={(e) => void handleSubmit(e)}>
+                <div className="ws-settings-pane-stack" hidden={!showPane("appearance")}>
+                  <SettingsAppearanceSection
+                    currentTheme={currentTheme}
+                    soundEffectsEnabled={draftSettings.soundEffectsEnabled}
+                    onChangeTheme={(paperTheme) => setDraftSettings((prev) => ({ ...prev, paperTheme }))}
+                    onToggleSoundEffects={(enabled) => setDraftSettings((prev) => ({ ...prev, soundEffectsEnabled: enabled }))}
+                  />
                 </div>
-              </div>
-              <div className="ws-settings-body">
-                <p className="ws-hint">KnowFlick Workbench {appVersion}</p>
-                <p className="ws-hint">
-                  <a href="https://github.com/bitterSmilezzz/knowflick/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer">隐私与数据说明</a>
-                  {" · "}
-                  <a href="https://github.com/bitterSmilezzz/knowflick/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noreferrer">第三方组件与许可</a>
-                </p>
-              </div>
-            </section>
-          </form>
+
+                <div className="ws-settings-pane-stack" hidden={!showPane("capture")}>
+                  <section className="ws-settings-card" data-group="capture">
+                    <div className="ws-settings-card-head">
+                      <div>
+                        <h2>快速记录</h2>
+                        <p className="ws-hint">全局呼出闪念胶囊的快捷键状态与手动入口。</p>
+                      </div>
+                    </div>
+                    <div className="ws-settings-body">
+                      {/* 这段文案曾写「关闭主窗口后仍可从系统托盘呼出胶囊」——两半都不成立：
+                          ① Go 壳没有任何系统托盘实现；
+                          ② ApplicationShouldTerminateAfterLastWindowClosed: true，关闭主窗口即结束应用。 */}
+                      {inShell() ? (
+                        <p className="ws-hint">胶囊靠 Option+Space 或下面的按钮打开；关闭主窗口会结束应用（单窗口模型，没有常驻托盘）。</p>
+                      ) : (
+                        <DesktopOnlyHint text="全局快捷键仅在桌面客户端可用。" />
+                      )}
+                      {shortcutStatus ? <p className="ws-hint" role={shortcutStatus.registered ? "status" : "alert"}>
+                        {shortcutStatus.registered ? `${/Mac/.test(navigator.platform) ? "Option+Space" : shortcutStatus.shortcut} 已注册` : `全局快捷键未注册：${shortcutStatus.error ?? "快捷键可能被其他应用占用"}。可用下面的「打开闪念胶囊」按钮打开。`}
+                      </p> : null}
+                      {inShell() ? <div className="ws-probe-row"><button type="button" className="ws-bordered" onClick={() => {
+                        void invoke("toggle_capsule").catch(err => { setSaveStatus("error"); setSaveMessage(userError(err)); });
+                      }}>打开闪念胶囊</button></div> : null}
+                    </div>
+                  </section>
+                </div>
+
+                <div className="ws-settings-pane-stack" hidden={!showPane("ai")}>
+                  <SettingsAiSection
+                    materials={materials}
+                    cards={cards}
+                    personalizationOn={personalizationOn}
+                    onTogglePersonalization={togglePersonalization}
+                    draftSettings={draftSettings}
+                    onPatchSettings={(patch) => {
+                      setLocalAiAutoFilled(null);
+                      setDraftSettings((prev) => ({ ...prev, ...patch }));
+                    }}
+                    draftKey={draftKey}
+                    onDraftKeyChange={setDraftKey}
+                    probeStatus={probeStatus}
+                    probeMessage={probeMessage}
+                    onProbe={() => void handleProbe()}
+                    localAiServices={inShell() ? localAiServices : undefined}
+                    localAiStatus={inShell() ? localAiStatus : undefined}
+                    localAiAutoFilled={inShell() ? localAiAutoFilled : undefined}
+                    onRescanLocalAi={inShell() ? () => void scanLocalAi(false) : undefined}
+                    onApplyLocalAi={inShell() ? (svc) => applyLocalAiService(svc, false) : undefined}
+                    fetchedModels={fetchedModels}
+                    fetchedFreeModels={fetchedFreeModels}
+                    modelsStatus={modelsStatus}
+                    modelsError={modelsError}
+                    onRefreshModels={inShell() ? (override) => {
+                      void fetchModelsFor(override?.baseURL ?? draftSettings.baseURL, override?.apiKey ?? draftKey);
+                    } : undefined}
+                  />
+                </div>
+
+                <div className="ws-settings-pane-stack" hidden={!showPane("modules")}>
+                  <SettingsModulesSection
+                    rawSettings={file.raw}
+                    draftPlugins={draftPlugins}
+                    draftReviewEnabled={draftReviewEnabled}
+                    asrModel={asrModel}
+                    setDraftPlugins={setDraftPlugins}
+                    setDraftReviewEnabled={setDraftReviewEnabled}
+                  />
+                </div>
+
+                <div className="ws-settings-pane-stack" hidden={!showPane("data")}>
+                  <SettingsDataSection
+                    dir={dir}
+                    onExportMarkdown={onExportMarkdown}
+                    onExportAnkiTsv={onExportAnkiTsv}
+                    onExportKfBackup={onExportKfBackup}
+                    onBackupToDirectory={onBackupToDirectory}
+                    onWebdavUpload={onWebdavUpload}
+                    onRestoreKfBackup={onRestoreKfBackup}
+                    onExportCardsJson={onExportCardsJson}
+                    webdavReady={webdavReady}
+                    webdavBusy={webdavBusy}
+                    webdavUrl={webdavUrl}
+                    webdavUser={webdavUser}
+                    webdavPass={webdavPass}
+                    webdavRemember={webdavRemember}
+                    webdavEncrypt={webdavEncrypt}
+                    webdavMessage={webdavMessage}
+                    backupPassphrase={backupPassphrase}
+                    setWebdavBusy={setWebdavBusy}
+                    setWebdavMessage={setWebdavMessage}
+                    setWebdavUrl={setWebdavUrl}
+                    setWebdavUser={setWebdavUser}
+                    setWebdavPass={setWebdavPass}
+                    setWebdavRemember={setWebdavRemember}
+                    setWebdavEncrypt={setWebdavEncrypt}
+                    onBackupPassphraseChange={onBackupPassphraseChange}
+                    syncPassphrase={syncPassphrase}
+                    syncPassphraseDraft={syncPassphraseDraft}
+                    onSyncPassphraseDraftChange={setSyncPassphraseDraft}
+                    onSaveSyncPassphrase={() => void saveSyncPassphrase()}
+                    onClearSyncPassphrase={() => void clearSyncPassphrase()}
+                    onRunSyncNow={() => void runSyncNow()}
+                    onResealRemote={() => void resealRemote()}
+                    onRefreshSyncState={() => void refreshSyncState()}
+                    androidImportBusy={androidImportBusy}
+                    onImportFromAndroid={() => void importFromAndroid()}
+                    syncMessage={syncMessage}
+                    syncConflicts={syncConflicts}
+                    conflictTitles={conflictTitles}
+                    conflictDrafts={conflictDrafts}
+                    onResolveSyncConflict={(id, resolution, body, title) => void resolveSyncConflict(id, resolution, body, title)}
+                    syncDevices={syncDevices}
+                    onRevokeSyncDevice={(deviceId) => void revokeSyncDevice(deviceId)}
+                    syncSnapshots={syncSnapshots}
+                    syncSnapshotBusy={syncSnapshotBusy}
+                    onRestoreMergeSnapshot={(p) => void restoreMergeSnapshot(p)}
+                  />
+                </div>
+
+                <div className="ws-settings-pane-stack" hidden={!showPane("storage")}>
+                  <section className="ws-settings-card" data-group="advanced-tools">
+                    <div className="ws-settings-card-head">
+                      <div>
+                        <h2>存储维护与笔记结构</h2>
+                        <p className="ws-hint">按需展开管理快照、索引、字段、标签层级、视图与筛选（仅桌面客户端）。</p>
+                      </div>
+                    </div>
+                    <div className="ws-settings-body ws-settings-subpanels">
+                      <details className="ws-settings-disclosure">
+                        <summary>网页快照占用与清理</summary>
+                        <div className="ws-settings-disclosure-body"><SnapshotUsagePanel /></div>
+                      </details>
+                      <details className="ws-settings-disclosure">
+                        <summary>文档附件索引重建</summary>
+                        <div className="ws-settings-disclosure-body"><AttachmentIndexPanel dir={dir} /></div>
+                      </details>
+                      <details className="ws-settings-disclosure">
+                        <summary>已有附件 OCR 补识别</summary>
+                        <div className="ws-settings-disclosure-body"><OCRBackfillPanel dir={dir} enabled={pluginEnabledIn(file.raw, "official-image-ocr")} /></div>
+                      </details>
+                      <details className="ws-settings-disclosure">
+                        <summary>自定义笔记字段</summary>
+                        <div className="ws-settings-disclosure-body"><PropertySchemaPanel /></div>
+                      </details>
+                      <details className="ws-settings-disclosure">
+                        <summary>标签层级管理</summary>
+                        <div className="ws-settings-disclosure-body"><TagTreePanel /></div>
+                      </details>
+                      <details className="ws-settings-disclosure">
+                        <summary>保存的笔记视图</summary>
+                        <div className="ws-settings-disclosure-body"><ViewsPanel /></div>
+                      </details>
+                      <details className="ws-settings-disclosure">
+                        <summary>笔记类型与模板</summary>
+                        <div className="ws-settings-disclosure-body"><NoteTypesPanel /></div>
+                      </details>
+                      <details className="ws-settings-disclosure">
+                        <summary>高级筛选规则</summary>
+                        <div className="ws-settings-disclosure-body"><NoteFilterPanel /></div>
+                      </details>
+                    </div>
+                  </section>
+
+                  <LocalEmbedPanel />
+
+                  <VectorIndexPanel dir={dir} providerId={file.settings.providerId} baseURL={file.settings.baseURL} apiKey={apiKey} />
+
+                  <TaskQueuePanel dir={dir} />
+                </div>
+
+                <div className="ws-settings-pane-stack" hidden={!showPane("mcp")}>
+                  <section data-group="mcp" className="ws-settings-card">
+                    <div className="ws-settings-card-head">
+                      <div>
+                        <h2>MCP 外部代理接入</h2>
+                        <p className="ws-hint">
+                          让 Cursor / Claude Code / DeepSeek Harness 把这个知识库当作统一外部记忆库调用。
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="ws-settings-body">
+                      {mcpServerEnabled === false ? (
+                        <p className="ws-hint" role="status">
+                          MCP 模块已停用——外部 Agent 的请求会被拒绝（在模块管理里重新启用即可恢复）。
+                        </p>
+                      ) : null}
+                      <McpGrantPanel dir={dir} enabled={mcpServerEnabled !== false} />
+                    </div>
+                  </section>
+                </div>
+
+                <div className="ws-settings-pane-stack" hidden={!showPane("about")}>
+                  <section data-group="about" className="ws-settings-card">
+                    <div className="ws-settings-card-head">
+                      <div>
+                        <h2>关于 KnowFlick</h2>
+                        <p className="ws-hint">KnowFlick Workbench {appVersion}</p>
+                      </div>
+                    </div>
+                    <div className="ws-settings-body">
+                      <p className="ws-hint">
+                        <a href="https://github.com/bitterSmilezzz/knowflick/blob/main/docs/PRIVACY.md" target="_blank" rel="noreferrer">隐私与数据说明</a>
+                        {" · "}
+                        <a href="https://github.com/bitterSmilezzz/knowflick/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noreferrer">第三方组件与许可</a>
+                      </p>
+                    </div>
+                  </section>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       </div>
 
