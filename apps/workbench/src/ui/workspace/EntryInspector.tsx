@@ -297,8 +297,8 @@ export function EntryInspector({
                 attachments={attachmentKindOf(material.mediaPath ?? "") === "image" ? [material.mediaPath as string] : []}
               />
             ) : null}
-            {/* 属性挂在笔记上：没有素材上下文时不显示，避免给空输入框。 */}
-            {material ? <PropertyValuesPanel noteId={material.id} /> : null}
+            {/* 属性挂在笔记上：没有自定义字段时不占空白区块。 */}
+            {material ? <PropertyValuesPanel noteId={material.id} hideWhenEmpty /> : null}
             {entry.url ? (
               <button
                 className="ws-source-link"
@@ -320,7 +320,7 @@ export function EntryInspector({
                 </summary>
                 <div className="ws-material-box-body">
                   <p className="ws-hint">
-                    保留原始记录，把关键结论沉淀为原子知识卡。
+                    保留原始记录，将要点存为知识卡。
                   </p>
                   <div className="ws-material-box-actions">
                     <button className="ws-primary" disabled={busy} onClick={() => void run(onConvert)}>

@@ -145,7 +145,7 @@ export function FeedsPanel(props: FeedsPanelProps) {
           <span className="ws-step-no" aria-hidden="true">2</span>
           <div>
             <h3>阅读与提升为碎片</h3>
-            <p className="ws-hint">条目默认轻量保留，有价值的条目可一键提升为笔记碎片。</p>
+            <p className="ws-hint">条目默认轻量保留，需要的可存为碎片。</p>
           </div>
         </div>
         {items.length === 0 ? <p className="ws-hint">暂无信息流条目。</p> : (

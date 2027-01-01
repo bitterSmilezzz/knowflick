@@ -426,7 +426,7 @@ export function WorkspaceSettings({
           <header className="ws-settings-header">
             <div>
               <h1>工作台设置</h1>
-              <p className="ws-hint">管理知识库外观偏好、模型服务商连接与内置功能模块。</p>
+              <p className="ws-hint">外观、模型连接、模块与本地数据。</p>
             </div>
           </header>
 
