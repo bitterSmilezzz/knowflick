@@ -1,9 +1,8 @@
-import { AI_PROVIDER_PRESETS, findPresetById } from "../../domain/aiPresets";
+import { AI_PROVIDER_PRESETS, findPresetById, type LocalAiService } from "../../domain/aiPresets";
 import { requiresKey } from "../../domain/ingest";
 import type { KnowledgeCard } from "../../domain/card";
 import type { RawMaterial } from "../../domain/dto";
 import type { AiSettings } from "../../domain/settings";
-import type { LocalAiService } from "../../shell/store";
 import { Icon } from "./Icon";
 import { SourceInsightPanel } from "./SourceInsightPanel";
 

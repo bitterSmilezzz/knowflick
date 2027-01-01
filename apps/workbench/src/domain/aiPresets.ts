@@ -1,3 +1,13 @@
+export interface LocalAiService {
+  id: string;
+  name: string;
+  baseURL: string;
+  defaultModel: string;
+  models: string[];
+  freeModels: string[];
+  requiresKey: boolean;
+}
+
 export interface AiProviderPreset {
   id: string;
   name: string;
