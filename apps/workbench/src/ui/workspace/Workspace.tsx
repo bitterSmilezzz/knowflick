@@ -1179,7 +1179,7 @@ export function Workspace() {
         listShown={layout.listShown}
         showListToggle={isCollection || page === "notes"}
         listControlsId={page === "notes" ? "notes-list" : "workspace-list"}
-        showCrumb={!isCollection || !layout.listShown}
+        showCrumb={(!isCollection && page !== "notes") || !layout.listShown}
         pageTitle={pageTitle}
         captureShortcut={captureShortcut}
         disabled={loading || busy}

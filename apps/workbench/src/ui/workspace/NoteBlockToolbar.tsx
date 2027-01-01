@@ -43,7 +43,7 @@ export function NoteBlockToolbar({
       <div className="nv-block-panel" role="group" aria-label="插入块">
         <div className="nv-block-row">
           <input
-            className="nv-block-input"
+            className="nv-block-input nv-block-input-grow"
             aria-label="表格列名"
             placeholder="表格列名（逗号分隔）"
             value={tableColumns}
@@ -59,12 +59,17 @@ export function NoteBlockToolbar({
           >
             表格
           </button>
-          <button type="button" className="nv-format" aria-label="在上面插一行" title="在光标所在行上面插一行" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("rowAbove")}>+行↑</button>
-          <button type="button" className="nv-format" aria-label="在下面插一行" title="在光标所在行下面插一行" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("rowBelow")}>+行↓</button>
-          <button type="button" className="nv-format" aria-label="删除这一行" title="删除光标所在行（表头与分隔行不能删）" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("rowDelete")}>-行</button>
-          <button type="button" className="nv-format" aria-label="在左边插一列" title="在光标所在列左边插一列" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("colLeft")}>+列←</button>
-          <button type="button" className="nv-format" aria-label="在右边插一列" title="在光标所在列右边插一列" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("colRight")}>+列→</button>
-          <button type="button" className="nv-format" aria-label="删除这一列" title="删除光标所在列（至少保留一列）" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("colDelete")}>-列</button>
+        </div>
+        <div className="nv-block-row">
+          <div className="nv-block-seg" role="group" aria-label="表格行列操作">
+            <button type="button" className="nv-format" aria-label="在上面插一行" title="在光标所在行上面插一行" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("rowAbove")}>+行↑</button>
+            <button type="button" className="nv-format" aria-label="在下面插一行" title="在光标所在行下面插一行" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("rowBelow")}>+行↓</button>
+            <button type="button" className="nv-format" aria-label="删除这一行" title="删除光标所在行（表头与分隔行不能删）" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("rowDelete")}>-行</button>
+            <span className="nv-block-sep" aria-hidden="true" />
+            <button type="button" className="nv-format" aria-label="在左边插一列" title="在光标所在列左边插一列" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("colLeft")}>+列←</button>
+            <button type="button" className="nv-format" aria-label="在右边插一列" title="在光标所在列右边插一列" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("colRight")}>+列→</button>
+            <button type="button" className="nv-format" aria-label="删除这一列" title="删除光标所在列（至少保留一列）" onMouseDown={(e) => e.preventDefault()} onClick={() => onTableOp("colDelete")}>-列</button>
+          </div>
         </div>
         <div className="nv-block-row">
           <input
@@ -126,7 +131,7 @@ export function NoteBlockToolbar({
         </div>
         <div className="nv-block-row">
           <input
-            className="nv-block-input"
+            className="nv-block-input nv-block-input-grow"
             aria-label="链接网址"
             placeholder="链接网址"
             value={linkUrl}
