@@ -19,14 +19,18 @@ func (s *PreviewService) SearchCardsVector(ctx context.Context, generation int, 
 	return s.current.SearchCardsVector(ctx, query, provider, model, limit)
 }
 
-// SearchCardsHybrid 关键词 + 向量 RRF 融合。
-func (s *PreviewService) SearchCardsHybrid(ctx context.Context, generation int, query string, queryEmbedding []float32, provider, model string, limit int) ([]library.HybridCardHit, error) {
+// SearchCardsHybrid 关键词 + 向量 RRF 融合；传入 projectID 时按活跃项目成员笔记的来源素材过滤。
+func (s *PreviewService) SearchCardsHybrid(ctx context.Context, generation int, query string, queryEmbedding []float32, provider, model string, limit int, projectID *string) ([]library.HybridCardHit, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.current == nil || s.generation != generation {
 		return nil, errors.New("请重新打开资料库")
 	}
-	return s.current.SearchCardsHybrid(ctx, query, queryEmbedding, provider, model, limit)
+	scope := ""
+	if projectID != nil {
+		scope = *projectID
+	}
+	return s.current.SearchCardsHybridScoped(ctx, query, queryEmbedding, provider, model, limit, scope)
 }
 
 // ListNoteChunkTexts 列出待向量化的笔记分块。

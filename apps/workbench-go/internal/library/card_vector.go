@@ -23,13 +23,29 @@ type vectorScore struct {
 // SearchCardsVector 只比同一向量空间（dim + provider + model）的暴力余弦召回。
 // 与 Rust search_cards_vector 同口径：先扫向量取前 N，再按 id 取回完整卡片。
 func (l *Library) SearchCardsVector(ctx context.Context, query []float32, provider, model string, limit int) ([]CardVectorHit, error) {
+	return l.SearchCardsVectorScoped(ctx, query, provider, model, limit, "")
+}
+
+// SearchCardsVectorScoped 在排序与截断前按可选项目范围过滤向量召回。
+func (l *Library) SearchCardsVectorScoped(ctx context.Context, query []float32, provider, model string, limit int, projectID string) ([]CardVectorHit, error) {
 	if len(query) == 0 || limit <= 0 {
 		return []CardVectorHit{}, nil
 	}
-	rows, err := l.db.QueryContext(ctx,
-		"SELECT e.card_id, e.embedding FROM card_embeddings e JOIN cards c ON c.id = e.card_id "+
-			"WHERE c.is_deleted = 0 AND e.dim = ? AND e.provider = ? AND e.model = ?",
-		len(query), provider, model)
+	sqlText := "SELECT e.card_id, e.embedding FROM card_embeddings e JOIN cards c ON c.id = e.card_id " +
+		"WHERE c.is_deleted = 0 AND e.dim = ? AND e.provider = ? AND e.model = ?"
+	args := []any{len(query), provider, model}
+	if projectID != "" {
+		sqlText += " AND EXISTS (" +
+			"SELECT 1 FROM notes scope_note " +
+			"JOIN project_members scope_member ON scope_member.note_id = scope_note.id " +
+			"JOIN projects scope_project ON scope_project.id = scope_member.project_id " +
+			"WHERE scope_note.source_material_id = c.material_id " +
+			"AND scope_note.is_deleted = 0 " +
+			"AND scope_project.archived_at IS NULL " +
+			"AND scope_project.id = ?)"
+		args = append(args, projectID)
+	}
+	rows, err := l.db.QueryContext(ctx, sqlText, args...)
 	if err != nil {
 		return nil, err
 	}
