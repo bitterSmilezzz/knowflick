@@ -12,10 +12,12 @@ describe("主收件箱碎片入口", () => {
   it("加载中、空态与错误态", () => {
     const loading = renderToStaticMarkup(<InboxFragmentsPanel fragments={[]} loading error="" onOpenFragments={() => {}} />);
     expect(loading).toContain("正在读取碎片");
-    const empty = renderToStaticMarkup(<InboxFragmentsPanel fragments={[]} loading={false} error="读取失败" onOpenFragments={() => {}} />);
-    expect(empty).toContain("还没有碎片");
-    expect(empty).toContain("读取失败");
-    expect(empty).toContain("打开碎片收件箱");
+    const emptyHidden = renderToStaticMarkup(<InboxFragmentsPanel fragments={[]} loading={false} error="" onOpenFragments={() => {}} />);
+    expect(emptyHidden).toBe("");
+    const emptyWithError = renderToStaticMarkup(<InboxFragmentsPanel fragments={[]} loading={false} error="读取失败" onOpenFragments={() => {}} />);
+    expect(emptyWithError).toContain("还没有碎片");
+    expect(emptyWithError).toContain("读取失败");
+    expect(emptyWithError).toContain("打开碎片收件箱");
     expect(renderToStaticMarkup(<InboxFragmentsStrip dir="/lib" onOpenFragments={() => {}} />)).toContain("正在读取碎片");
   });
 

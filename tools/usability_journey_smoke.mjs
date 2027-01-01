@@ -219,15 +219,14 @@ try {
   assert.ok(Array.isArray(focusSeq), `焦点序列应为数组，实际：${JSON.stringify(focusSeq)}`);
   assert.ok(
     focusSeq.some((x) => x.label === "更多记录方式"),
-    "Tab 应能到达「更多记录方式」（包含导入文件与全部记录入口）",
+    "Tab 应能到达「更多记录方式」（包含导入文件、导出备份与全部记录入口）",
   );
   assert.ok(
     focusSeq.some((x) => x.cls.includes("ws-nav-row") && x.text.includes("应用")),
     "Tab 应能到达侧栏「应用」入口",
   );
-  assert.ok(focusSeq.some((x) => x.label === "导出备份"), "Tab 应能到达「导出备份」");
   assert.ok(focusSeq.some((x) => x.label === "搜索知识库"), "Tab 应能到达搜索框");
-  pass(13, "Tab 能到达记录菜单/应用/导出主链路", `${focusSeq.length} 个焦点`);
+  pass(13, "Tab 能到达记录菜单/应用/搜索主链路", `${focusSeq.length} 个焦点`);
 
   // 14. 每个可见按钮都要有可访问名：只有图标没有名字的按钮，VoiceOver 只会念「按钮」。
   const unnamed = await evaluate(`(()=>{

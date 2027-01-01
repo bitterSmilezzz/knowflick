@@ -387,7 +387,31 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   color: var(--ink);
   font-size: var(--text-control);
 }
+.ws .ws-action-menu-item svg { color: var(--muted); flex: none; }
 .ws .ws-action-menu-item:hover { background: var(--hover); }
+.ws-action-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+}
+.ws-action-menu-shortcut {
+  margin-left: auto;
+  padding-left: 16px;
+  font-family: inherit;
+  font-size: var(--text-meta);
+  color: var(--tertiary);
+}
+.ws .ws-action-menu-item.ws-danger,
+.ws .ws-action-menu-item.ws-danger svg {
+  color: var(--danger);
+}
+.ws .ws-action-menu-item.ws-danger:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+.ws .ws-action-menu-item.ws-danger.ws-armed {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  font-weight: 600;
+}
 
 /* 原生 select 的底色来自浏览器默认：深色模式下是白底，而文字继承浅色墨色，
    于是「选择模板」这类下拉框在深色模式下白底白字。这里给 .ws 里的 select
@@ -647,17 +671,24 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 /* ---------- divider mid-point edge handles (hidden at rest) ---------- */
 
+/* Strictly positive left/top coordinates with zero transform transition:
+   WKWebView clipped the handle to x=-42px when switching translate(calc(-100% - 4px), -50%)
+   to minified translateY(-50%). */
 .ws button.ws-edge-handle {
   position: absolute;
-  top: calc(var(--toolbar-h) + (100dvh - var(--toolbar-h) - var(--status-h)) / 2);
-  left: 0;
+  top: calc(var(--toolbar-h) + (100dvh - var(--toolbar-h) - var(--status-h)) / 2 - 24px);
+  left: 4px;
   z-index: 22;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 24px;
+  min-width: 24px;
+  max-width: 24px;
   height: 48px;
   min-height: 48px;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -666,8 +697,12 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   color: var(--muted);
   cursor: pointer;
   opacity: 0;
-  transform: translate(0, -50%);
-  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+  transform: none;
+  transition: opacity 160ms var(--ease);
+}
+
+.ws button.ws-edge-handle:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: none;
 }
 
 .ws button.ws-edge-handle:hover:not(:disabled),
@@ -720,80 +755,65 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 /* Nav handle X position follows sidebar state; tucked just left of the 8px resizer so drag & dblclick never collide */
 .ws[data-nav="expanded"] .ws-edge-handle-nav {
-  left: var(--nav-w, 200px);
+  left: max(4px, calc(var(--nav-w, 200px) - 28px));
   justify-content: flex-end;
   padding-right: 1px;
-  transform: translate(calc(-100% - 4px), -50%);
 }
 
 .ws[data-nav="overlay"] .ws-edge-handle-nav {
-  left: min(240px, 85vw);
-  transform: translate(-50%, -50%);
+  left: max(4px, calc(min(240px, 85vw) - 12px));
   opacity: 0.78;
 }
 
 .ws[data-nav="collapsed"] .ws-edge-handle-nav {
-  left: 0;
+  left: 4px;
   justify-content: flex-start;
   padding-left: 2px;
-  transform: translate(0, -50%);
-  opacity: 0.55;
+  opacity: 0.52;
 }
 
 /* List handle X position follows sidebar + list state */
 .ws[data-nav="expanded"][data-list="expanded"] .ws-edge-handle-list {
-  left: calc(var(--nav-w, 200px) + var(--list-w, 320px));
+  left: max(4px, calc(var(--nav-w, 200px) + var(--list-w, 320px) - 28px));
   justify-content: flex-end;
   padding-right: 1px;
-  transform: translate(calc(-100% - 4px), -50%);
 }
 
 .ws:not([data-nav="expanded"])[data-list="expanded"] .ws-edge-handle-list {
-  left: var(--list-w, 320px);
+  left: max(4px, calc(var(--list-w, 320px) - 28px));
   justify-content: flex-end;
   padding-right: 1px;
-  transform: translate(calc(-100% - 4px), -50%);
 }
 
 .ws[data-nav="expanded"][data-list="collapsed"] .ws-edge-handle-list {
-  left: var(--nav-w, 200px);
+  left: max(4px, calc(var(--nav-w, 200px) - 28px));
   justify-content: flex-end;
   padding-right: 1px;
-  transform: translate(calc(-100% - 4px), -50%);
-  opacity: 0.55;
+  opacity: 0.52;
 }
 
 .ws:not([data-nav="expanded"])[data-list="collapsed"] .ws-edge-handle-list {
-  left: 0;
+  left: 4px;
   justify-content: flex-start;
   padding-left: 2px;
-  transform: translate(0, -50%);
-  opacity: 0.55;
+  opacity: 0.52;
 }
 
-/* Prevent overlap when list is collapsed and both handles share the same divider edge */
+/* Prevent overlap when list is collapsed and both handles share the same divider edge (12px gap) */
 .ws[data-has-list][data-list="collapsed"]:not([data-nav="overlay"]) .ws-edge-handle-nav {
-  transform: translate(calc(-100% - 4px), calc(-50% - 30px));
+  top: calc(var(--toolbar-h) + (100dvh - var(--toolbar-h) - var(--status-h)) / 2 - 54px);
 }
 
-.ws[data-has-list][data-list="collapsed"][data-nav="collapsed"] .ws-edge-handle-nav {
-  transform: translate(0, calc(-50% - 30px));
+.ws[data-has-list][data-list="collapsed"] .ws-edge-handle-list {
+  top: calc(var(--toolbar-h) + (100dvh - var(--toolbar-h) - var(--status-h)) / 2 + 6px);
 }
 
-.ws[data-has-list][data-list="collapsed"][data-nav="expanded"] .ws-edge-handle-list {
-  transform: translate(calc(-100% - 4px), calc(-50% + 30px));
-}
-
-.ws[data-has-list][data-list="collapsed"]:not([data-nav="expanded"]) .ws-edge-handle-list {
-  transform: translate(0, calc(-50% + 30px));
-}
-
-/* Hover reveals the whisper-quiet edge handle */
-.ws-nav:hover ~ .ws-edge-handle-nav,
-.ws-list:hover ~ .ws-edge-handle-list,
+/* Expanded handles stay completely hidden at rest; reveal when pointer nears divider or handle */
+.ws-nav:has(.ws-resizer:hover) ~ .ws-edge-handle-nav,
+.ws-list:has(.ws-resizer:hover) ~ .ws-edge-handle-list,
 .ws-edge-handle-nav:hover,
 .ws-edge-handle-list:hover {
-  opacity: 0.72;
+  opacity: 0.85;
 }
 
 .ws button.ws-edge-handle:hover:not(:disabled),
@@ -973,12 +993,12 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 .ws-list-controls {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 10px;
-  padding: 8px 14px 10px;
+  gap: 8px;
+  padding: 6px 14px 8px;
   color: var(--tertiary);
   font-size: var(--text-meta);
 }

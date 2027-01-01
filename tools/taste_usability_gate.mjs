@@ -497,19 +497,22 @@ try {
   }
 
   // ---- 路由对照：所有旧入口在新结构里必须仍可达 ----
-  // 顶栏「记录 ▾」菜单 → 导入文件与记录方式
+  // 顶栏「记录 ▾」菜单 → 导入文件、导出备份与全部记录方式
   await browser("click", ".ws-capture-more");
   await sleep(200);
   const menuText = await evaluate(`document.querySelector('.ws-record-menu')?.innerText || ""`);
-  for (const label of ["手写", "语音", "转写", "笔记转卡", "存碎片", "导入文件"]) {
+  for (const label of ["手写", "语音", "转写", "笔记转卡", "存碎片", "导入文件", "导出备份"]) {
     assert.ok(menuText.includes(label), `顶栏记录菜单缺少「${label}」`);
   }
   await browser("press", "Escape");
-  // 知识库内筛选 → 收藏 / 已归档
+  // 知识库内筛选（收在「筛选 ▾」叠层里）→ 收藏 / 已归档
   await browser("eval", `(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('知识库'))?.click(); return true; })()`);
   await sleep(300);
+  await browser("click", '[aria-label="筛选"]');
+  await sleep(150);
   const scopeText = await evaluate(`document.querySelector('.ws-collection-tabs')?.innerText || ""`);
   assert.ok(scopeText.includes("收藏") && scopeText.includes("已归档"), `知识库缺少收藏/已归档筛选：${scopeText}`);
+  await browser("press", "Escape");
   // 应用中心卡片墙 → 15 个工具 + 外部来源（邮箱 / 订阅源 / 碎片收件箱）
   await browser("eval", `(() => { [...document.querySelectorAll('.ws-nav-row')].find(e => e.textContent.includes('应用'))?.click(); return true; })()`);
   await sleep(400);

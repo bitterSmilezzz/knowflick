@@ -27,37 +27,30 @@
 }
 
 .ws button.ws-edge-handle-notes {
-  top: 50%;
+  top: calc(50% - 24px);
   z-index: 22;
+  transform: none;
 }
 
 .ws .nv-list > button.ws-edge-handle-notes {
   left: auto;
-  right: 0;
-  transform: translate(50%, -50%);
+  right: 4px;
+  justify-content: flex-end;
+  padding-right: 1px;
+  transform: none;
 }
 
 .ws .nv-root > button.ws-edge-handle-notes {
-  left: 0;
+  left: 4px;
+  top: calc(50% + 6px);
   justify-content: flex-start;
   padding-left: 2px;
-  transform: translate(0, calc(-50% + 30px));
-  opacity: 0.55;
-}
-
-.ws[data-has-list][data-list="collapsed"][data-nav="expanded"] .nv-root > button.ws-edge-handle-notes {
-  justify-content: flex-end;
-  padding-left: 0;
-  padding-right: 1px;
-  transform: translate(calc(-100% - 4px), calc(-50% + 30px));
+  transform: none;
+  opacity: 0.52;
 }
 
 .ws[data-has-list][data-list="collapsed"][data-nav="overlay"] .nv-root > button.ws-edge-handle-notes {
-  transform: translate(0, -50%);
-}
-
-.ws .nv-list:hover > button.ws-edge-handle-notes {
-  opacity: 0.62;
+  top: calc(50% - 24px);
 }
 
 .ws button.ws-edge-handle-notes:hover:not(:disabled),
@@ -541,17 +534,22 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 20px 32px 24px;
+  padding: 0 32px 24px;
   gap: 12px;
   background: var(--surface);
   overflow-y: auto;
 }
 .nv-editor-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+  padding-top: 16px;
   padding-bottom: 10px;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .nv-editor-toolbar {

@@ -92,6 +92,7 @@ import { deleteTableColumn, deleteTableRow, findTableAt, insertTableColumn, inse
 import { parseInk, type InkDocument } from "../../domain/ink";
 import { findNoteTemplate, instantiateTemplate, type NoteTemplateId } from "../../domain/noteTemplate";
 import { Icon } from "./Icon";
+import { ActionMenu } from "./ActionMenu";
 import { useDeleteConfirm } from "./useDeleteConfirm";
 import { NoteBatchBar, NoteEntriesList } from "./NoteBatchAndList";
 import { NoteListHeaderControls } from "./NoteListHeaderControls";
@@ -1462,63 +1463,58 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
                 </span>
                 <div className="nv-actions">
                   {selected ? (
-                    <>
-                      <button
-                        type="button"
-                        className={`ws-icon-button${selected.isPinned ? " nv-is-active" : ""}`}
-                        aria-label={selected.isPinned ? "取消置顶" : "置顶笔记"}
-                        aria-pressed={selected.isPinned}
-                        title={selected.isPinned ? "取消置顶" : "置顶笔记（始终排在列表最前）"}
-                        onClick={() => void patchNoteMeta(selected.id, { isPinned: !selected.isPinned })}
-                      >
-                        <Icon name="pin" />
-                      </button>
-                      <button
-                        type="button"
-                        className={`ws-icon-button${selected.isFavorite ? " nv-is-active" : ""}`}
-                        aria-label={selected.isFavorite ? "取消收藏" : "收藏笔记"}
-                        aria-pressed={selected.isFavorite}
-                        title={selected.isFavorite ? "取消收藏" : "收藏笔记"}
-                        onClick={toggleFavorite}
-                      >
-                        <Icon name="star" />
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-bordered"
-                        aria-label="复制这篇笔记"
-                        title="复制成一篇新笔记（新修订号，保留正文、笔记本与标签）"
-                        onClick={() => void duplicateCurrent()}
-                      >
-                        复制
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-bordered"
-                        aria-label="导出为 Markdown"
-                        title="导出正文原样为 .md 文件"
-                        onClick={() => void exportCurrent()}
-                      >
-                        导出
-                      </button>
-                      <button
-                        type="button"
-                        className="ws-bordered"
-                        aria-label={selected.archivedAt !== null ? "移出归档" : "归档这篇笔记"}
-                        aria-pressed={selected.archivedAt !== null}
-                        title="归档只是收起来：不删除、不丢修订，随时能在「已归档」里移回"
-                        onClick={() => void patchNoteMeta(selected.id, { archivedAt: selected.archivedAt !== null ? null : Date.now() })}
-                      >
-                        {selected.archivedAt !== null ? "移出归档" : "归档"}
-                      </button>
-                      <button
-                        type="button"
-                        className={`ws-bordered${del.isArmed(selected.id) ? " nv-confirm" : ""}`}
-                        onClick={() => del.request(selected.id)}
-                      >
-                        {del.isArmed(selected.id) ? "再点一次移入回收站" : "移入回收站"}
-                      </button>
-                    </>
+                    <ActionMenu
+                      label="笔记操作"
+                      menuLabel="笔记操作菜单"
+                      items={[
+                        {
+                          key: "pin",
+                          label: selected.isPinned ? "取消置顶" : "置顶笔记",
+                          ariaLabel: selected.isPinned ? "取消置顶" : "置顶笔记",
+                          icon: "pin",
+                          onSelect: () => void patchNoteMeta(selected.id, { isPinned: !selected.isPinned }),
+                        },
+                        {
+                          key: "favorite",
+                          label: selected.isFavorite ? "取消收藏" : "收藏笔记",
+                          ariaLabel: selected.isFavorite ? "取消收藏" : "收藏笔记",
+                          icon: "star",
+                          onSelect: toggleFavorite,
+                        },
+                        {
+                          key: "duplicate",
+                          label: "复制",
+                          ariaLabel: "复制这篇笔记",
+                          icon: "copy",
+                          separatorBefore: true,
+                          onSelect: () => void duplicateCurrent(),
+                        },
+                        {
+                          key: "export",
+                          label: "导出",
+                          ariaLabel: "导出为 Markdown",
+                          icon: "download",
+                          onSelect: () => void exportCurrent(),
+                        },
+                        {
+                          key: "archive",
+                          label: selected.archivedAt !== null ? "移出归档" : "归档",
+                          ariaLabel: selected.archivedAt !== null ? "移出归档" : "归档这篇笔记",
+                          icon: "archive",
+                          onSelect: () => void patchNoteMeta(selected.id, { archivedAt: selected.archivedAt !== null ? null : Date.now() }),
+                        },
+                        {
+                          key: "trash",
+                          label: del.isArmed(selected.id) ? "再点一次移入回收站" : "移入回收站",
+                          icon: "trash",
+                          separatorBefore: true,
+                          danger: true,
+                          armed: del.isArmed(selected.id),
+                          keepOpen: !del.isArmed(selected.id),
+                          onSelect: () => del.request(selected.id),
+                        },
+                      ]}
+                    />
                   ) : null}
                 </div>
               </div>

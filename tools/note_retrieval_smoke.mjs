@@ -74,7 +74,8 @@ await check(
   "全局检索命中笔记正文"
 );
 
-// 4. 来源筛选页签里有「笔记」
+// 4. 打开「筛选」叠层：来源筛选页签里有「笔记」
+await b("click", '[aria-label="筛选"]');
 await check(
   "[...document.querySelectorAll('.ws-filter-tabs button')].some(b=>b.textContent.trim()==='笔记')",
   "来源筛选含「笔记」页签"
@@ -91,6 +92,7 @@ await check(
   "知识库范围选择器渲染"
 );
 await b("eval", "(()=>{const s=document.querySelector('select[aria-label=\"按知识库筛选\"]');s.value='kb-a';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+await b("press", "Escape");
 await check(
   "document.querySelectorAll('.ws-entry').length >= 1",
   "选定知识库后仍有命中条目"
