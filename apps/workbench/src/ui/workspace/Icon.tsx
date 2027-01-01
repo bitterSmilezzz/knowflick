@@ -279,6 +279,12 @@ const iconNodes: Record<string, ReactNode> = {
         <path d="M8 17v-3" />
     </>
   ),
+  "refresh": (
+    <>
+        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+        <path d="M21 3v6h-6" />
+    </>
+  ),
   "rss": (
     <>
         <path d="M4 11a9 9 0 0 1 9 9" />

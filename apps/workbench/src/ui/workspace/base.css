@@ -528,16 +528,16 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 
 .ws .ws-primary {
   background-color: var(--primary);
-  background-image: linear-gradient(180deg, color-mix(in srgb, white 10%, var(--primary)), var(--primary));
-  border-color: color-mix(in srgb, black 10%, var(--primary));
+  background-image: none;
+  border-color: var(--primary);
   color: var(--primary-ink);
-  font-weight: 550;
+  font-weight: 500;
   box-shadow: var(--shadow-primary);
 }
 
 .ws .ws-primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background-color: var(--primary-hover);
-  background-image: linear-gradient(180deg, color-mix(in srgb, white 14%, var(--primary-hover)), var(--primary-hover));
+  background-image: none;
   border-color: var(--primary-hover);
 }
 
@@ -555,6 +555,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   border-color: var(--border-control);
   background: var(--surface);
   box-shadow: var(--shadow-control);
+  color: var(--ink);
   font-weight: 500;
 }
 

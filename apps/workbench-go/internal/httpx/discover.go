@@ -3,18 +3,30 @@ package httpx
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"knowflick.local/workbench-go/internal/errtext"
 )
 
 const (
-	localProbeTimeout = 1200 * time.Millisecond
-	maxProbeBodyBytes = 512 * 1024
-	maxLocalModelIDs  = 24
+	localProbeTimeout   = 1200 * time.Millisecond
+	providerListTimeout = 8 * time.Second
+	maxProbeBodyBytes   = 2 * 1024 * 1024
+	maxLocalModelIDs    = 500
 )
+
+// ProviderModelsResult 描述从某个 OpenAI 兼容 / Anthropic / Ollama 服务拉取到的模型列表。
+type ProviderModelsResult struct {
+	Models     []string `json:"models"`
+	FreeModels []string `json:"freeModels"`
+	Endpoint   string   `json:"endpoint"`
+}
 
 // LocalAiService 描述本机回环地址上探测到的 OpenAI 兼容 AI 服务。
 // 只做无鉴权 HTTP 回环探测，不读取任何外部软件配置或密钥文件。
@@ -184,7 +196,7 @@ func parseLocalModels(raw []byte, isOllamaTags bool) ([]string, []string, bool) 
 	for _, item := range payload.Data {
 		add(item.ID, item.Free)
 	}
-	// 若免费模型排在 24 条之外，也补进展示列表首位，保证 defaultModel 在可选列表里。
+	// 若免费模型排在上限之外，也补进展示列表首位，保证 defaultModel 在可选列表里。
 	if len(freeModels) > 0 {
 		found := false
 		for _, id := range models {
@@ -201,4 +213,111 @@ func parseLocalModels(raw []byte, isOllamaTags bool) ([]string, []string, bool) 
 		}
 	}
 	return models, freeModels, true
+}
+
+func candidateModelURLs(baseURL string) ([]string, error) {
+	parsed, err := ValidateURL(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	p := strings.TrimRight(parsed.Path, "/")
+	p = strings.TrimSuffix(p, "/chat/completions")
+	p = strings.TrimSuffix(p, "/messages")
+	p = strings.TrimSuffix(p, "/models")
+	p = strings.TrimSuffix(p, "/api/tags")
+
+	build := func(path, rawQuery string) string {
+		u := *parsed
+		u.Path = path
+		u.RawQuery = rawQuery
+		u.Fragment = ""
+		return u.String()
+	}
+
+	if parsed.Port() == "11434" {
+		return []string{build(p+"/api/tags", ""), build(p+"/v1/models", "")}, nil
+	}
+	if strings.Contains(parsed.Hostname(), "anthropic.com") {
+		basePath := p
+		if basePath == "" {
+			basePath = "/v1"
+		}
+		return []string{build(basePath+"/models", "limit=1000")}, nil
+	}
+	if p == "" {
+		return []string{build("/v1/models", ""), build("/models", "")}, nil
+	}
+	return []string{build(p+"/models", "")}, nil
+}
+
+// ListProviderModels 拉取任意 OpenAI 兼容 / Anthropic / Ollama 供应商的模型列表。
+// 严格沿用 ValidateURL（仅 https 或本机回环 http）与 RedactSecrets 错误脱敏。
+func ListProviderModels(ctx context.Context, baseURL, apiKey string) (ProviderModelsResult, error) {
+	candidates, err := candidateModelURLs(baseURL)
+	if err != nil {
+		return ProviderModelsResult{}, err
+	}
+	key := strings.TrimSpace(apiKey)
+	var lastErr error
+	for _, endpoint := range candidates {
+		target, err := ValidateURL(endpoint)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		reqCtx, cancel := context.WithTimeout(ctx, providerListTimeout)
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target.String(), nil)
+		if err != nil {
+			cancel()
+			lastErr = err
+			continue
+		}
+		req.Header.Set("User-Agent", userAgent)
+		for name, value := range chatAuthHeaders(endpoint, key) {
+			req.Header.Set(name, value)
+		}
+		resp, err := NewClient(target, providerListTimeout).Do(req)
+		if err != nil {
+			cancel()
+			lastErr = errtext.Wrap("获取模型列表失败", err)
+			continue
+		}
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxProbeBodyBytes))
+		_ = resp.Body.Close()
+		cancel()
+		if readErr != nil {
+			lastErr = errtext.Wrap("读取模型列表失败", readErr)
+			continue
+		}
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			return ProviderModelsResult{}, fmt.Errorf("密钥无效或无权限（HTTP %d）", resp.StatusCode)
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			lastErr = fmt.Errorf("服务返回 HTTP %d：%s", resp.StatusCode, RedactSecrets(strings.TrimSpace(truncateRunes(string(raw), 160))))
+			continue
+		}
+		isOllama := strings.HasSuffix(target.Path, "/api/tags")
+		models, freeModels, ok := parseLocalModels(raw, isOllama)
+		if !ok {
+			lastErr = errors.New("无法解析服务返回的模型列表")
+			continue
+		}
+		return ProviderModelsResult{
+			Models:     models,
+			FreeModels: freeModels,
+			Endpoint:   target.String(),
+		}, nil
+	}
+	if lastErr != nil {
+		return ProviderModelsResult{}, lastErr
+	}
+	return ProviderModelsResult{}, errors.New("未能获取模型列表")
+}
+
+func truncateRunes(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max])
 }

@@ -8,6 +8,12 @@ export interface LocalAiService {
   requiresKey: boolean;
 }
 
+export interface ProviderModelsResult {
+  models: string[];
+  freeModels: string[];
+  endpoint: string;
+}
+
 export interface AiProviderPreset {
   id: string;
   name: string;
