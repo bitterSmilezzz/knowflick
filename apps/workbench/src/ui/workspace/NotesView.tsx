@@ -1444,9 +1444,14 @@ export function NotesView({ dir, attachableMedia, onStateChange, openNoteId, rel
 
       <section ref={editorRef} className="nv-editor" aria-label="笔记编辑器">
         {!selectedId ? (
-          <div className="ws-empty-guide">
-            <p style={{ fontWeight: 500 }}>选一篇笔记，或新建一篇</p>
-            <span style={{ fontSize: 12 }}>写下的内容会自动保存；断网、不配模型也都能保存与搜索。</span>
+          <div className="ws-empty">
+            <div className="ws-empty-guide">
+              <span className="ws-empty-icon" aria-hidden="true">
+                <Icon name="note" size={20} />
+              </span>
+              <h2>选一篇笔记，或新建一篇</h2>
+              <p className="ws-empty-sub">写下的内容会自动保存；断网、不配模型也都能保存与搜索。</p>
+            </div>
           </div>
         ) : (
           <>

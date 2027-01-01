@@ -1129,6 +1129,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-list-empty p {
   margin: 0 0 14px;
   font-size: var(--text-meta);
+  text-wrap: balance;
 }
 
 /* ---------- reader ---------- */
