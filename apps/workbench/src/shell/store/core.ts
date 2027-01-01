@@ -138,15 +138,8 @@ export function redactSecrets(text: string): string {
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[已隐藏的长串]");
 }
 
-export interface LocalAiService {
-  id: string;
-  name: string;
-  baseURL: string;
-  defaultModel: string;
-  models: string[];
-  freeModels: string[];
-  requiresKey: boolean;
-}
+import type { LocalAiService } from "../../domain/aiPresets";
+export type { LocalAiService };
 
 /** 探测本机回环 AI 网关（magpie / Ollama / LM Studio / llama.cpp）；浏览器模式返回空数组。 */
 export async function discoverLocalAi(): Promise<LocalAiService[]> {
