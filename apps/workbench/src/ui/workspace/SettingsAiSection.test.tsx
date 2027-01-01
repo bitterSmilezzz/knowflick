@@ -108,4 +108,70 @@ describe("SettingsAiSection 本机网关探测展示", () => {
     expect(html).toContain("重新检测");
     expect(html).toContain("获取失败：密钥无效或无权限（HTTP 401）");
   });
+
+  it("覆盖加载中、预设回退与无密钥远程提示分支", () => {
+    const loadingHtml = renderToStaticMarkup(
+      <SettingsAiSection
+        materials={[]}
+        cards={[]}
+        personalizationOn={false}
+        onTogglePersonalization={vi.fn()}
+        draftSettings={{ ...defaultSettings, providerId: "openai", baseURL: "https://api.openai.com/v1", model: "gpt-4o-mini" }}
+        onPatchSettings={vi.fn()}
+        draftKey=""
+        onDraftKeyChange={vi.fn()}
+        probeStatus="error"
+        probeMessage="连接超时"
+        onProbe={vi.fn()}
+        modelsStatus="loading"
+        onRefreshModels={vi.fn()}
+      />,
+    );
+    expect(loadingHtml).toContain("正在从供应商获取模型列表");
+    expect(loadingHtml).toContain("获取中");
+    expect(loadingHtml).toContain("连接超时");
+    expect(loadingHtml).toContain("密钥单独存放于本机数据目录");
+
+    const presetHtml = renderToStaticMarkup(
+      <SettingsAiSection
+        materials={[]}
+        cards={[]}
+        personalizationOn={true}
+        onTogglePersonalization={vi.fn()}
+        draftSettings={{ ...defaultSettings, providerId: "deepseek", baseURL: "https://api.deepseek.com", model: "deepseek-chat" }}
+        onPatchSettings={vi.fn()}
+        draftKey="sk-test"
+        onDraftKeyChange={vi.fn()}
+        probeStatus="success"
+        probeMessage="连接成功"
+        onProbe={vi.fn()}
+        modelsStatus="idle"
+        onRefreshModels={vi.fn()}
+      />,
+    );
+    expect(presetHtml).toContain("当前为预设列表");
+    expect(presetHtml).toContain("连接成功");
+
+    const customEmptyHtml = renderToStaticMarkup(
+      <SettingsAiSection
+        materials={[]}
+        cards={[]}
+        personalizationOn={true}
+        onTogglePersonalization={vi.fn()}
+        draftSettings={{ ...defaultSettings, providerId: "custom", baseURL: "http://127.0.0.1:9999/v1", model: "" }}
+        onPatchSettings={vi.fn()}
+        draftKey=""
+        onDraftKeyChange={vi.fn()}
+        probeStatus="idle"
+        probeMessage={null}
+        onProbe={vi.fn()}
+        localAiServices={[{ ...service, baseURL: "http://127.0.0.1:9999/v1", models: [], freeModels: [] }]}
+        localAiStatus="scanning"
+        onRescanLocalAi={vi.fn()}
+        onApplyLocalAi={vi.fn()}
+      />,
+    );
+    expect(customEmptyHtml).toContain("正在检测本机 AI 服务");
+    expect(customEmptyHtml).toContain("点击「刷新」获取模型列表");
+  });
 });
