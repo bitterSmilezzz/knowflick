@@ -57,34 +57,66 @@
 .ws button.ws-edge-handle-notes:focus-visible {
   opacity: 1;
 }
-.nv-list-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.nv-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .nv-list-head h1 { font-size: 16px; margin: 0; flex: 1; min-width: 48px; }
 .nv-list select { height: 28px; padding: 0 26px 0 8px; font-size: var(--text-meta); max-width: 100%; }
-.nv-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-items: center; }
-.nv-filter-grid .nv-sort { margin: 0; min-width: 0; }
-.nv-filter-grid .nv-sort .ws-hint { display: none; }
-.nv-filter-grid select { width: 100%; min-width: 0; }
-.nv-trash-toggle {
-  align-self: flex-start;
-  background: none;
-  border: none;
+.nv-create-split { flex: none; }
+.nv-create-menu { width: 176px; }
+.nv-create-menu[hidden] { display: none; }
+.nv-controls-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0 4px;
+  color: var(--tertiary);
+  font-size: var(--text-meta);
+}
+.nv-filter-popover { width: 256px; }
+.nv-sort-summary {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--tertiary);
+  font-size: var(--text-meta);
+}
+.ws button.nv-view-exit {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: var(--text-meta);
+  color: var(--accent-text);
+}
+/* 回收站与「已归档」是同一排的两个视图开关：收进筛选叠层内，与知识库范围切换同样式。 */
+.nv-view-toggles { display: flex; flex-wrap: wrap; gap: 4px; }
+.ws .nv-trash-toggle,
+.ws .nv-archive-toggle {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  box-shadow: none;
   color: var(--muted);
   font-size: var(--text-meta);
-  cursor: pointer;
-  padding: 2px 0;
-}
-.nv-trash-toggle[aria-pressed="true"] { color: var(--ink); }
-/* 回收站与「已归档」是同一排的两个视图开关：互相排斥，样式一致。 */
-.nv-view-toggles { display: flex; gap: 12px; align-self: flex-start; }
-.nv-archive-toggle {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--muted);
-  font-size: var(--text-meta);
+  font-weight: 500;
   cursor: pointer;
 }
-.nv-archive-toggle[aria-pressed="true"] { color: var(--ink); }
+.ws .nv-trash-toggle:hover,
+.ws .nv-archive-toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ws .nv-trash-toggle[aria-pressed="true"],
+.ws .nv-archive-toggle[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.nv-filter-popover .nv-sort { margin: 0; }
+.nv-filter-popover .nv-tag-filter { margin: 0; }
 .nv-entry-archived { cursor: default; }
 /* 首屏只渲染一页；「加载更多」与「全部知识」列表同一样式。 */
 .nv-load-more { margin: 8px 0; padding: 6px 8px; background: none; border: 1px dashed var(--line); border-radius: var(--radius-sm); color: var(--muted); font-size: var(--text-meta); cursor: pointer; }
@@ -105,10 +137,6 @@
   font-size: var(--text-meta);
 }
 .nv-batch-count { color: var(--ink); }
-/* 模板选择：放在「新建笔记」下面一行，下拉占满剩余宽度避免「选择模…」截断。 */
-.nv-template { display: flex; align-items: center; gap: 8px; font-size: var(--text-meta); margin: 0; }
-.nv-template > .ws-hint { flex: none; white-space: nowrap; }
-.nv-template select { flex: 1; min-width: 112px; font-size: var(--text-meta); }
 /* 反向链接：谁引用了当前这篇。一行小字链，点开跳到那篇。 */
 .nv-backlinks { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--text-meta); margin: 4px 0; }
 .nv-backlink { font-size: var(--text-meta); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; color: var(--ink); }

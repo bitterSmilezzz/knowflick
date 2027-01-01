@@ -120,14 +120,14 @@ try {
   await setNative('[aria-label="搜索笔记"]', "北极星计划");
   await check("document.querySelectorAll('.nv-entry').length === 0", "删除后搜索不到");
   await setNative('[aria-label="搜索笔记"]', "");
-  await b("eval", "(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent.includes('回收站')).click();return true})()");
+  await b("eval", "(()=>{document.querySelector('.nv-trash-toggle').click();return true})()");
   await check("[...document.querySelectorAll('.nv-restore')].length === 1", "回收站里能看到被删笔记");
   await b("eval", "(()=>{document.querySelector('.nv-restore').click();return true})()");
   await setNative('[aria-label="搜索笔记"]', "北极星计划");
   await check("(()=>{const t=document.querySelector('.nv-entry-title');return t && t.textContent.includes('冒烟笔记')})()", "恢复后重新可检索");
   await setNative('[aria-label="搜索笔记"]', "");
   // 从回收站视图切回笔记列表，恢复出的笔记才在列表里
-  await b("eval", "(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent.includes('回收站')).click();return true})()");
+  await b("eval", "(()=>{document.querySelector('.nv-trash-toggle').click();return true})()");
 
   // 7. 修订推进：再写一段 → 修订号变大
   const before = await ev("JSON.parse(localStorage.getItem('knowflick.notes.v1')).notes[0].currentRevision");
@@ -246,7 +246,8 @@ try {
   await check("document.body.innerText.includes('没有可去掉的标签')", '没有可去的标签时如实说没有改动');
 
   // 8i. 重命名标签（B03）：把打错的标签一次改对，正文一个字都不动。
-  // 折叠区要先展开：<details> 收起时内容点不到。
+  // 折叠区与整理标签都在「筛选」叠层里，先展开叠层再展开 <details>。
+  await b("click", '[aria-label="筛选"]');
   await check("document.querySelector('.nv-tag-admin') !== null", '列表头有整理标签入口');
   await b("eval", "(()=>{const d=document.querySelector('.nv-tag-admin');d.open=true;return true})()");
   await setNative('[aria-label="选择要改名的标签"]', "复盘");
@@ -268,6 +269,7 @@ try {
   await b("eval", "(()=>{document.querySelector('[aria-label=\"确认删除标签 每周复盘\"]').click();return true})()");
   await check("document.body.innerText.includes('已删除标签「每周复盘」')", '删除标签有回执');
   await check("(()=>{const s=JSON.parse(localStorage.getItem('knowflick.notes.v1'));return s.notes.every(n=>!n.tags.includes('每周复盘'))})()", '两篇都不再带这个标签');
+  await b("press", "Escape");
   await check("(()=>{const s=JSON.parse(localStorage.getItem('knowflick.notes.v1'));return s.notes.length===2})()", '删标签没有删掉任何一篇笔记');
 
 
@@ -349,9 +351,11 @@ try {
   await setNative('[aria-label="搜索笔记"]', "noted-attach");
   await check("(()=>{const t=document.querySelector('.nv-entry-title');return t && t.textContent.includes('冒烟笔记')})()", "附件引用路径也参与全文检索");
 
-  // 8h. 笔记模板（B05）：选模板新建 → 标题与骨架摆好 → 照常自动保存。
+  // 8h. 笔记模板（B05）：展开「新建笔记 ▾」菜单选模板新建 → 标题与骨架摆好 → 照常自动保存。
   const notesBeforeTpl = await ev("JSON.parse(localStorage.getItem('knowflick.notes.v1')).notes.length");
-  await b("eval", `(()=>{const sel=document.querySelector('[aria-label=\"从模板新建笔记\"]');sel.value='journal';sel.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await b("click", '[aria-label="更多新建与导入"]');
+  await check("document.querySelector('[aria-label=\"更多新建与导入\"]')?.getAttribute('aria-expanded') === 'true'", "模板与导入菜单可展开");
+  await b("eval", `(()=>{const btn=[...document.querySelectorAll('.nv-create-menu [role=menuitem]')].find(e=>e.textContent.trim()==='日记');if(!btn)return false;btn.click();return true})()`);
   await check("(()=>{const t=document.querySelector('[aria-label=\"笔记标题\"]');return (t?.value||'').includes('日记')})()", "模板把标题摆好了（带日期）");
   await check("document.querySelector('.nv-body').value.includes('## 今天做了什么')", "模板把正文骨架摆好了");
   await check(`(()=>{const s=JSON.parse(localStorage.getItem('knowflick.notes.v1'));return s.notes.length === ${notesBeforeTpl + 1}})()`, "模板新建的笔记会落库（不是只停在编辑器里）");
