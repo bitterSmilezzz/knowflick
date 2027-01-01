@@ -37,12 +37,22 @@ func (l *Library) RevokeMcpGrant(ctx context.Context, id string, now int64) (boo
 // 解析顺序与桌面端一致：可执行文件同级 → 当前目录 → 相对路径兜底。
 // ResolveMcpServerPaths 解析给外部客户端用的脚本与库目录入口。
 func ResolveMcpServerPaths(libraryDir string) McpServerPaths {
+	executable, _ := os.Executable()
+	working, _ := os.Getwd()
+	return resolveMcpServerPathsFrom(executable, working, libraryDir)
+}
+
+func resolveMcpServerPathsFrom(executable, working, libraryDir string) McpServerPaths {
 	paths := McpServerPaths{LibraryDir: libraryDir}
 	var candidates []string
-	if executable, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(executable), "tools", "mcp-server.mjs"))
+	if executable != "" {
+		exeDir := filepath.Dir(executable)
+		candidates = append(candidates,
+			filepath.Join(exeDir, "tools", "mcp-server.mjs"),
+			filepath.Join(exeDir, "..", "Resources", "tools", "mcp-server.mjs"),
+		)
 	}
-	if working, err := os.Getwd(); err == nil {
+	if working != "" {
 		candidates = append(candidates, filepath.Join(working, "tools", "mcp-server.mjs"))
 	}
 	candidates = append(candidates, filepath.Join("tools", "mcp-server.mjs"))

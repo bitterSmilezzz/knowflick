@@ -75,10 +75,11 @@ case "$OS" in
   darwin)
     APP="$OUT/KnowFlick.app"
     rm -rf "$APP"
-    mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+    mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/tools"
     cp "$BIN" "$APP/Contents/MacOS/KnowFlick"
     cp "$ROOT/shared/icons/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
     cp "$NOTICE_DIR/KnowFlick-Licenses.txt" "$APP/Contents/Resources/"
+    cp "$ROOT/tools/mcp-server.mjs" "$ROOT/tools/mcp-access.mjs" "$APP/Contents/Resources/tools/"
     BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 0)"
     sed -e "s/__VERSION__/$VERSION_NUM/g" -e "s/__BUILD__/$BUILD_NUMBER/g" \
       "$ROOT/packaging/macos/Info.plist" > "$APP/Contents/Info.plist"

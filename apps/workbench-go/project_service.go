@@ -73,6 +73,16 @@ func (s *PreviewService) ListProjectMembers(ctx context.Context, generation int,
 	return s.current.ProjectMembers(ctx, projectID)
 }
 
+// ListProjectMemberIndex 返回全量活跃项目的「笔记 → 项目」配对。
+func (s *PreviewService) ListProjectMemberIndex(ctx context.Context, generation int) ([][2]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.current == nil || s.generation != generation {
+		return nil, errors.New("请重新打开资料库")
+	}
+	return s.current.ProjectMemberIndex(ctx)
+}
+
 // ExportProjectMarkdown 生成项目记忆包；导出日期与 Rust 的日期标签同格式。
 func (s *PreviewService) ExportProjectMarkdown(ctx context.Context, generation int, projectID string) (string, error) {
 	s.mu.RLock()

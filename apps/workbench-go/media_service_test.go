@@ -11,7 +11,10 @@ import (
 func TestSaveMediaCaptureAndReadBack(t *testing.T) {
 	service, _ := openFixtureLibrary(t)
 	ctx := t.Context()
-	opened, err := service.OpenInitialLibrary(ctx)
+	if _, err := service.OpenInitialLibrary(ctx); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := service.EnableEditing(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
