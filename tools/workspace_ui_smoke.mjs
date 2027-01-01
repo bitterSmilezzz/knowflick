@@ -378,11 +378,14 @@ try {
     "能按订阅来源筛选"
   );
   // 筛出来还要能处理：订阅会持续进货，不能只筛不整理
+  await browser("click", '[aria-label="筛选"]');
+  await check('document.querySelector(\'[aria-label="筛选"]\')?.getAttribute("aria-expanded") === "true"', "filter popover opens");
   await browser("eval", `(() => {
     const tab = [...document.querySelectorAll('.ws-filter-tabs button')].find(b => b.textContent.trim() === '订阅');
     if (tab) tab.click();
     return !!tab;
   })()`);
+  await browser("press", "Escape");
   await new Promise((r) => setTimeout(r, 400));
   await browser("eval", "(() => { const r = [...document.querySelectorAll('.ws-entry')][0]; if (r) r.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); return true; })()");
   await new Promise((r) => setTimeout(r, 350));
@@ -436,11 +439,13 @@ try {
   await browser("open", url);
   await new Promise((r) => setTimeout(r, 800));
   await clickButton("知识库");
+  await browser("click", '[aria-label="筛选"]');
   await browser("eval", `(() => {
     const tab = [...document.querySelectorAll('.ws-filter-tabs button')].find(b => b.textContent.trim() === '知识卡');
     if (tab) tab.click();
     return !!tab;
   })()`);
+  await browser("press", "Escape");
   await new Promise((r) => setTimeout(r, 400));
   await check('document.querySelectorAll(".ws-entry").length >= 2', "至少有两张卡片可选");
   // 两次点击分开发：选中态变化会让列表重渲染，连着 dispatch 会打到同一批旧节点。
@@ -569,11 +574,13 @@ try {
   await clickButton("知识库");
   // 按卡片标题定位，避免选到素材（素材只有归档，没有删除）
   // 用「知识卡」筛选把素材排除掉，确保选中的是卡片
+  await browser("click", '[aria-label="筛选"]');
   await browser("eval", `(() => {
     const tab = [...document.querySelectorAll('.ws-filter-tabs button')].find(b => b.textContent.trim() === '知识卡');
     if (tab) tab.click();
     return !!tab;
   })()`);
+  await browser("press", "Escape");
   await new Promise((r) => setTimeout(r, 400));
   await browser("eval", "(document.querySelector('.ws-entry')||{}).click?.(); true");
   await new Promise((r) => setTimeout(r, 400));

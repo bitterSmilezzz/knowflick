@@ -158,6 +158,7 @@ export function WorkspaceHeader({
             <div className="ws-record-menu" role="menu" aria-label="记录与导入方式">
               <button
                 type="button"
+                role="menuitem"
                 className="ws-record-menu-item"
                 disabled={disabled}
                 onClick={runAndClose(onOpenCapture)}
@@ -185,6 +186,7 @@ export function WorkspaceHeader({
               <div className="ws-record-menu-sep" role="separator" />
               <button
                 type="button"
+                role="menuitem"
                 className="ws-record-menu-item ws-record-menu-import"
                 disabled={disabled}
                 onClick={runAndClose(onPickImportFile)}
@@ -192,18 +194,21 @@ export function WorkspaceHeader({
                 <Icon name="upload" size={14} />
                 <span>导入文件</span>
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ws-record-menu-item"
+                aria-label="导出备份"
+                title="导出备份包 (.kfbackup)"
+                disabled={disabled}
+                onClick={runAndClose(onExportBackup)}
+              >
+                <Icon name="download" size={14} />
+                <span>导出备份</span>
+              </button>
             </div>
           ) : null}
         </div>
-        <button
-          className="ws-icon-button"
-          aria-label="导出备份"
-          title="导出备份包 (.kfbackup)"
-          disabled={disabled}
-          onClick={onExportBackup}
-        >
-          <Icon name="download" />
-        </button>
       </div>
     </header>
   );

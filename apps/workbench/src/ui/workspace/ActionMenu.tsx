@@ -9,7 +9,7 @@
  *  - 打开后焦点进第一个菜单项；Esc 关闭并把焦点还给触发按钮；方向键在菜单项间循环。
  *  - 点外面就关（pointerdown 监听只在打开时挂）。
  */
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
 
 export interface ActionMenuItem {
@@ -17,6 +17,12 @@ export interface ActionMenuItem {
   label: string;
   onSelect: () => void;
   icon?: IconName;
+  separatorBefore?: boolean;
+  danger?: boolean;
+  armed?: boolean;
+  shortcut?: string;
+  ariaLabel?: string;
+  keepOpen?: boolean;
 }
 
 export interface ActionMenuProps {
@@ -84,19 +90,23 @@ export function ActionMenu({ label = "更多操作", menuLabel, items }: ActionM
         }}
       >
         {items.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            role="menuitem"
-            className="ws-action-menu-item"
-            onClick={() => {
-              setOpen(false);
-              item.onSelect();
-            }}
-          >
-            {item.icon ? <Icon name={item.icon} size={14} /> : null}
-            <span>{item.label}</span>
-          </button>
+          <Fragment key={item.key}>
+            {item.separatorBefore ? <div className="ws-action-menu-sep" role="separator" /> : null}
+            <button
+              type="button"
+              role="menuitem"
+              aria-label={item.ariaLabel}
+              className={`ws-action-menu-item${item.danger ? " ws-danger" : ""}${item.armed ? " ws-armed" : ""}`}
+              onClick={() => {
+                if (!item.keepOpen) setOpen(false);
+                item.onSelect();
+              }}
+            >
+              {item.icon ? <Icon name={item.icon} size={14} /> : null}
+              <span>{item.label}</span>
+              {item.shortcut ? <kbd className="ws-action-menu-shortcut">{item.shortcut}</kbd> : null}
+            </button>
+          </Fragment>
         ))}
       </div>
     </div>

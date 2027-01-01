@@ -103,6 +103,9 @@ describe("知识库列表内范围筛选", () => {
     );
     expect(html).not.toContain("ws-collection-tabs");
     expect(html).toContain("ws-filter-tabs");
+    expect(html).toContain('aria-label="筛选"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toMatch(/role="dialog"[^>]*hidden/);
   });
 
   it("知识库模式下展示全部内容/收藏/已归档与分类下拉", () => {
@@ -122,6 +125,8 @@ describe("知识库列表内范围筛选", () => {
         knowledgeBases={[{ id: "kb1", name: "工作库", description: "", createdAt: 1, updatedAt: 1 }]}
       />,
     );
+    expect(html).toContain("已启用 2 项");
+    expect(html).toContain("重置");
     expect(html).toContain("全部内容");
     expect(html).toContain("收藏");
     expect(html).toContain("已归档");
@@ -164,7 +169,7 @@ describe("顶栏拆分记录按钮", () => {
     expect(html).toContain("记录");
     expect(html).toContain('aria-label="更多记录方式"');
     expect(html).toContain('aria-haspopup="menu"');
-    expect(html).toContain('aria-label="导出备份"');
+    expect(html).not.toContain('aria-label="导出备份"');
     expect(html).not.toContain("ws-pane-controls");
     expect(html).not.toContain('aria-label="收起导航栏"');
     expect(html).not.toContain('aria-label="收起内容列表"');

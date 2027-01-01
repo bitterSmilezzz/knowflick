@@ -18,11 +18,20 @@ const base = {
 const html = (over: Partial<typeof base> = {}) => renderToString(<ListFilterBar {...base} {...over} />);
 
 describe("ListFilterBar：被冒烟依赖的选择器与文案", () => {
-  it("`.ws-filter-tabs` 里的页签必须是 button——冒烟按 `.ws-filter-tabs button` 找", () => {
+  it("`.ws-filter-tabs` 里的页签必须是 button——默认收起在「筛选」叠层内（hidden）", () => {
     const out = html();
+    expect(out).toContain('aria-label="筛选"');
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).toMatch(/class="ws-filter-popover"[^>]*hidden/);
     expect(out).toContain('class="ws-filter-tabs"');
-    // 五个页签都在，且各是一个 button。
-    expect((out.match(/<button/g) ?? [])).toHaveLength(5);
+    // 1 个筛选触发按钮 + 5 个类型页签 = 6 个按钮（无激活条件时无「重置」）。
+    expect((out.match(/<button/g) ?? [])).toHaveLength(6);
+  });
+
+  it("启用条件时显示计数徽标与重置按钮", () => {
+    const out = html({ source: "note", kbScope: "kb-a", knowledgeBases: [kb("kb-a", "甲")] });
+    expect(out).toContain('aria-label="已启用 2 项筛选"');
+    expect(out).toContain(">重置</button>");
   });
 
   it("页签可见文案逐字不变——冒烟按 textContent 精确匹配", () => {

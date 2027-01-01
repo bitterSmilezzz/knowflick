@@ -26,4 +26,21 @@ describe("ActionMenu", () => {
     expect(html).toContain("存入产物库");
     expect(html.match(/role="menuitem"/g)?.length).toBe(2);
   });
+
+  it("支持分组细线、右对齐快捷键、自定义 aria-label 与末尾红色破坏性项", () => {
+    const menuHtml = renderToString(createElement(ActionMenu, {
+      label: "笔记操作",
+      menuLabel: "笔记操作菜单",
+      items: [
+        { key: "pin", label: "置顶笔记", ariaLabel: "置顶笔记", shortcut: "⌘P", onSelect: () => {} },
+        { key: "trash", label: "移入回收站", separatorBefore: true, danger: true, armed: true, onSelect: () => {} },
+      ],
+    }));
+    expect(menuHtml).toContain('role="separator"');
+    expect(menuHtml).toContain('class="ws-action-menu-shortcut"');
+    expect(menuHtml).toContain("⌘P");
+    expect(menuHtml).toContain("ws-danger");
+    expect(menuHtml).toContain("ws-armed");
+    expect(menuHtml).toContain('aria-label="置顶笔记"');
+  });
 });

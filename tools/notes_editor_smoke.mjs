@@ -111,9 +111,11 @@ try {
   await check("(()=>{const t=document.querySelector('.nv-entry-title');return t && t.textContent.includes('冒烟笔记')})()", "搜索正文关键词命中该笔记");
   await setNative('[aria-label="搜索笔记"]', "");
 
-  // 6. 回收站：两段确认删除 → 搜不到 → 恢复 → 搜得到
+  // 6. 回收站：操作菜单内两段确认删除 → 搜不到 → 恢复 → 搜得到
+  await b("click", '[aria-label="笔记操作"]');
+  await check("document.querySelector('[aria-label=\"笔记操作\"]')?.getAttribute('aria-expanded') === 'true'", "笔记操作菜单可展开");
   await b("eval", "(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent.includes('移入回收站')).click();return true})()");
-  await check("[...document.querySelectorAll('button')].some(e=>e.textContent.includes('再点一次'))", "删除有二次确认（第一次只进入确认态）");
+  await check("document.querySelector('[aria-label=\"笔记操作\"]')?.getAttribute('aria-expanded') === 'true' && [...document.querySelectorAll('button')].some(e=>e.textContent.includes('再点一次'))", "删除有二次确认（第一次保持菜单展开并进入确认态）");
   await b("eval", "(()=>{[...document.querySelectorAll('button')].find(e=>e.textContent.includes('再点一次移入回收站')).click();return true})()");
   await setNative('[aria-label="搜索笔记"]', "北极星计划");
   await check("document.querySelectorAll('.nv-entry').length === 0", "删除后搜索不到");
@@ -846,8 +848,9 @@ try {
   })()`);
   await check(`!document.querySelector(".nv-body").value.includes("embed=1")`, "可以切回只看摘录");
   await openByTitle(sourceTitle);
-  await clickButton("移入回收站");
-  await clickButton("再点一次移入回收站");
+  await b("click", '[aria-label="笔记操作"]');
+  await b("eval", "(()=>{[...document.querySelectorAll('[role=menuitem]')].find(e=>e.textContent.includes('移入回收站')).click();return true})()");
+  await b("eval", "(()=>{[...document.querySelectorAll('[role=menuitem]')].find(e=>e.textContent.includes('再点一次移入回收站')).click();return true})()");
   await check(`Array.from(document.querySelectorAll(".nv-entry-title")).every((el) => el.textContent !== ${JSON.stringify(sourceTitle)})`, "来源进入回收站");
   await openByTitle(targetTitle);
   await b("eval", `document.querySelector(".nv-preview").open = true`);

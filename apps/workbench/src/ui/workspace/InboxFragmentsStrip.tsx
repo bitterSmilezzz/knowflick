@@ -12,6 +12,7 @@ export function InboxFragmentsPanel(props: {
   error: string;
   onOpenFragments: () => void;
 }) {
+  if (!props.loading && !props.error && props.fragments.length === 0) return null;
   return (
     <section className="ws-fragments-strip" aria-label="收件箱碎片">
       <div className="ws-fragments-strip-row">
