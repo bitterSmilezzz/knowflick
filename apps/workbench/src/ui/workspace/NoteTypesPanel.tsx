@@ -84,20 +84,19 @@ export function NoteTypesPanel({ noteId }: Props) {
       <div className="ws-settings-card-head">
         <div>
           <h2>对象类型</h2>
-          <p className="ws-hint">
-            类型 = 一组字段的模板。应用时<strong>按名复用已有字段</strong>，不会重复建同名；
-            移除类型或删类型都<strong>不删已填的值</strong>——你填的内容不是类型的附属品。
+          <p className="ws-subpanel-note">
+            一组字段的模板，按名复用已有字段；移除或删除类型均不删已填的值。
           </p>
         </div>
       </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="ws-subpanel-form">
         <input aria-label="新类型名" placeholder="书" value={name} onChange={(e) => setName(e.target.value)} />
         <button type="button" className="ws-bordered" data-action="type-create" onClick={() => void create()}>新增类型</button>
       </div>
       {props.length > 0 ? (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+        <div className="ws-subpanel-chip-group">
           {props.map((item) => (
-            <label key={item.id} className="ws-hint">
+            <label key={item.id} className="ws-subpanel-chip">
               <input type="checkbox" checked={picked.includes(item.id)}
                 onChange={(e) => setPicked((old) => e.target.checked
                   ? [...old, item.id]
@@ -107,28 +106,28 @@ export function NoteTypesPanel({ noteId }: Props) {
           ))}
         </div>
       ) : (
-        <p className="ws-hint">还没有字段。先在「笔记字段」里建几个，再把它们组成类型。</p>
+        <p className="ws-subpanel-empty">还没有字段。先在「笔记字段」里建几个，再组成类型。</p>
       )}
       {types.length === 0 ? (
-        <p className="ws-hint">还没有类型。</p>
+        <p className="ws-subpanel-empty">还没有类型。</p>
       ) : (
-        <ul className="ws-hint" aria-label="类型清单" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list" aria-label="类型清单">
           {types.map((type) => (
             <li key={type.id}>
-              {type.name}
-              {noteId ? (
-                <>
-                  {" "}
-                  <button type="button" className="ws-md-note-link" onClick={() => void apply(type, true)}>应用到这篇</button>
-                  <button type="button" className="ws-md-note-link" onClick={() => void apply(type, false)}>移除</button>
-                </>
-              ) : null}
-              {" "}
-              <button type="button" className="ws-md-note-link"
-                aria-pressed={confirm.isArmed(type.id)}
-                onClick={() => void confirm.request(type.id)}>
-                {confirm.isArmed(type.id) ? "再点一次删除（字段与取值都保留）" : "删除类型"}
-              </button>
+              <span className="ws-subpanel-main">{type.name}</span>
+              <span className="ws-subpanel-actions">
+                {noteId ? (
+                  <>
+                    <button type="button" className="ws-md-note-link" onClick={() => void apply(type, true)}>应用到这篇</button>
+                    <button type="button" className="ws-md-note-link" onClick={() => void apply(type, false)}>移除</button>
+                  </>
+                ) : null}
+                <button type="button" className="ws-md-note-link"
+                  aria-pressed={confirm.isArmed(type.id)}
+                  onClick={() => void confirm.request(type.id)}>
+                  {confirm.isArmed(type.id) ? "确认删除" : "删除"}
+                </button>
+              </span>
             </li>
           ))}
         </ul>

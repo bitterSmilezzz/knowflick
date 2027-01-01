@@ -79,44 +79,41 @@ export function AttachmentIndexPanel({ dir }: Props) {
   };
 
   return (
-    <div className="mail-section" data-section="attachment-index" style={{ marginTop: 12 }}>
+    <div className="ws-subpanel-body" data-section="attachment-index">
       <div className="mail-section-heading"><h3>文档索引</h3></div>
-      <div style={{ display: "grid", gap: 8 }}>
-        {!desktop ? (
-          <p className="ws-hint" style={{ margin: 0 }}>文档原件与索引只在桌面客户端保存；浏览器体验不解析本地文件。</p>
-        ) : (
-          <>
-            <p className="ws-hint" style={{ margin: 0 }}>
-              {loading
-                ? "正在读取文档清单…"
-                : `共 ${targets.length} 份文档原件，其中 ${pending} 份需要重建索引。`}
-              {" "}导入时已建好索引；只有解析器更换或当初解析失败才需要重建。
-            </p>
-            {/* PDF 会一直显示「需要重建」：当前解析器抽不出可信页号，重建后仍是 0 段。
-                不说清楚的话，用户会反复点一个不可能成功的按钮。 */}
-            <p className="ws-hint" style={{ margin: 0 }}>
-              PDF 目前只索引全文、不发布页码（抽取器还抽不出可信的中文逐页文本），
-              因此 PDF 会一直显示为需要重建——重建不会让它变成已索引，这是已知限制。
-            </p>
-            {busy ? <p className="ws-hint" role="status">正在重建 {progress.done}/{progress.total}…</p> : null}
-            {message ? <p className="ws-hint" role="status">{message}</p> : null}
-            {failed.length ? (
-              <ul className="ws-hint" aria-label="重建失败清单" style={{ margin: 0, paddingInlineStart: 18 }}>
-                {failed.map((item) => <li key={item.title}>{item.title}：{item.reason}</li>)}
-              </ul>
+      {!desktop ? (
+        <p className="ws-subpanel-note">文档原件与索引只在桌面客户端保存；浏览器体验不解析本地文件。</p>
+      ) : (
+        <>
+          <p className="ws-subpanel-note">
+            {loading
+              ? "正在读取文档清单…"
+              : `共 ${targets.length} 份文档原件，${pending} 份待重建。`}
+            {" "}PDF 仅索引全文、暂不发布页码，会持续显示待重建（已知限制）。
+          </p>
+          {busy ? <p className="ws-hint" role="status">正在重建 {progress.done}/{progress.total}…</p> : null}
+          {message ? <p className="ws-hint" role="status">{message}</p> : null}
+          {failed.length ? (
+            <ul className="ws-subpanel-list" aria-label="重建失败清单">
+              {failed.map((item) => (
+                <li key={item.title}>
+                  <span className="ws-subpanel-main">{item.title}</span>
+                  <span className="ws-subpanel-meta">{item.reason}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="ws-subpanel-form">
+            <button type="button" className="ws-bordered" data-action="rebuild-attachment-index"
+              disabled={busy || loading || targets.length === 0} onClick={() => void rebuild()}>
+              <BusyLabel busy={busy} idle="重建文档索引" busyText="重建中…" />
+            </button>
+            {busy ? (
+              <button type="button" className="ws-bordered" onClick={() => { cancelled.current = true; }}>取消</button>
             ) : null}
-            <div style={{ display: "flex", gap: 8 }}>
-              <button type="button" className="ws-bordered" data-action="rebuild-attachment-index"
-                disabled={busy || loading || targets.length === 0} onClick={() => void rebuild()}>
-                <BusyLabel busy={busy} idle="重建文档索引" busyText="重建中…" />
-              </button>
-              {busy ? (
-                <button type="button" className="ws-bordered" onClick={() => { cancelled.current = true; }}>取消</button>
-              ) : null}
-            </div>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

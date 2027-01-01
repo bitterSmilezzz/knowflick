@@ -48,13 +48,12 @@ export function NoteFilterPanel() {
       <div className="ws-settings-card-head">
         <div>
           <h2>临时筛选</h2>
-          <p className="ws-hint">
-            按属性筛一下，不保存成视图。<strong>与视图共用同一套筛选与排序</strong>——
-            同一组条件在两边得到同样的结果。排序时<strong>空值一律排在后面</strong>，不随升降序翻转。
+          <p className="ws-subpanel-note">
+            与视图共用同一套筛选与排序，排序时空值一律排在后面。
           </p>
         </div>
       </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="ws-subpanel-form">
         <select aria-label="筛选字段" value={propertyId} onFocus={() => void loadProps()}
           onChange={(e) => setPropertyId(e.target.value)}>
           <option value="">选择字段</option>
@@ -74,7 +73,7 @@ export function NoteFilterPanel() {
         <button type="button" className="ws-bordered" data-action="note-filter-run" onClick={() => void run()}>筛选</button>
       </div>
       {result && result.rows.length > 0 ? (
-        <ul className="ws-hint" aria-label="筛选结果" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list" aria-label="筛选结果">
           {result.rows.map((row) => <li key={row.noteId}>{row.title}</li>)}
         </ul>
       ) : null}

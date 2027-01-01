@@ -104,45 +104,53 @@ export function TaskQueuePanel({ dir }: Props) {
               </div>
             ) : null}
             {summary ? (
-              <ul className="ws-hint" aria-label="按类型暂停后台任务" style={{ margin: 0, paddingInlineStart: 18 }}>
+              <ul className="ws-subpanel-list" aria-label="按类型暂停后台任务">
                 {TASK_KINDS.map((kind) => {
                   const paused = (summary.paused ?? []).includes(kind);
                   return (
                     <li key={kind} data-task-kind={kind} data-paused={paused ? "1" : "0"}>
-                      {taskKindLabel(kind)}：{paused ? "已暂停领取" : "正常领取"}
-                      {" "}
-                      <button
-                        type="button"
-                        className="ws-bordered"
-                        data-action={paused ? "resume-task-kind" : "pause-task-kind"}
-                        disabled={pausingKind !== null}
-                        onClick={() => void toggleKind(kind, paused)}
-                      >
-                        {pausingKind === kind ? "处理中…" : paused ? "恢复" : "暂停"}
-                      </button>
+                      <span className="ws-subpanel-main">
+                        <span>{taskKindLabel(kind)}</span>
+                        <span className="ws-subpanel-meta">{paused ? "已暂停领取" : "正常领取"}</span>
+                      </span>
+                      <span className="ws-subpanel-actions">
+                        <button
+                          type="button"
+                          className="ws-bordered"
+                          data-action={paused ? "resume-task-kind" : "pause-task-kind"}
+                          disabled={pausingKind !== null}
+                          onClick={() => void toggleKind(kind, paused)}
+                        >
+                          {pausingKind === kind ? "处理中…" : paused ? "恢复" : "暂停"}
+                        </button>
+                      </span>
                     </li>
                   );
                 })}
               </ul>
             ) : null}
             {summary && summary.failures.length === 0 ? (
-              <p className="ws-hint" style={{ margin: 0 }}>没有失败的后台任务。</p>
+              <p className="ws-subpanel-empty">没有失败的后台任务。</p>
             ) : null}
             {summary && summary.failures.length > 0 ? (
-              <ul className="ws-hint" aria-label="失败的后台任务" style={{ margin: 0, paddingInlineStart: 18 }}>
+              <ul className="ws-subpanel-list" aria-label="失败的后台任务">
                 {summary.failures.map((job) => (
                   <li key={job.id} data-task-failure={job.id}>
-                    {taskKindLabel(job.kind)}（{job.attempts}/{job.maxAttempts} 次）：{job.lastError || "未记录错误原因"}
-                    {" "}
-                    <button
-                      type="button"
-                      className="ws-bordered"
-                      data-action="retry-task"
-                      disabled={retrying !== null}
-                      onClick={() => void retry(job.id)}
-                    >
-                      {retrying === job.id ? "重试中…" : "重试"}
-                    </button>
+                    <span className="ws-subpanel-main">
+                      <span>{taskKindLabel(job.kind)}</span>
+                      <span className="ws-subpanel-meta">{job.attempts}/{job.maxAttempts} 次 · {job.lastError || "未记录错误原因"}</span>
+                    </span>
+                    <span className="ws-subpanel-actions">
+                      <button
+                        type="button"
+                        className="ws-bordered"
+                        data-action="retry-task"
+                        disabled={retrying !== null}
+                        onClick={() => void retry(job.id)}
+                      >
+                        {retrying === job.id ? "重试中…" : "重试"}
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>

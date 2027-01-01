@@ -103,13 +103,12 @@ export function ViewsPanel() {
       <div className="ws-settings-card-head">
         <div>
           <h2>保存的视图</h2>
-          <p className="ws-hint">
-            视图只是一份<strong>显示方式</strong>（筛选、排序、分组），<strong>不复制数据</strong>。
-            改一处、所有视图跟着变；删视图只删这份显示方式，笔记与取值不受影响。
+          <p className="ws-subpanel-note">
+            视图只保存显示方式（筛选、排序、分组），不复制数据；删除视图不影响笔记。
           </p>
         </div>
       </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="ws-subpanel-form">
         <input aria-label="新视图名" placeholder="在读的书" value={name} onChange={(event) => setName(event.target.value)} />
         <select aria-label="视图类型" value={kind} onChange={(event) => setKind(event.target.value as ViewKind)}>
           {(Object.keys(KIND_LABEL) as ViewKind[]).map((item) => <option key={item} value={item}>{KIND_LABEL[item]}</option>)}
@@ -117,22 +116,26 @@ export function ViewsPanel() {
         <button type="button" className="ws-bordered" data-action="view-create" onClick={() => void create()}>新增视图</button>
       </div>
       {views.length === 0 ? (
-        <p className="ws-hint">还没有视图。建一个表格视图，再用属性筛选它。</p>
+        <p className="ws-subpanel-empty">还没有视图。建一个表格视图，再用属性筛选它。</p>
       ) : (
-        <ul className="ws-hint" aria-label="视图清单" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list" aria-label="视图清单">
           {views.map((view) => (
             <li key={view.id}>
-              <button type="button" className="ws-md-note-link" aria-pressed={activeId === view.id}
-                onClick={() => setActiveId(view.id)}>
-                {view.name}（{KIND_LABEL[view.kind]}）
-              </button>
-              {" "}
-              <button type="button" className="ws-md-note-link" onClick={() => void rename(view)}>改名</button>
-              <button type="button" className="ws-md-note-link"
-                aria-pressed={confirm.isArmed(view.id)}
-                onClick={() => void confirm.request(view.id)}>
-                {confirm.isArmed(view.id) ? "再点一次删除（只删显示方式）" : "删除"}
-              </button>
+              <span className="ws-subpanel-main">
+                <button type="button" className="ws-md-note-link" aria-pressed={activeId === view.id}
+                  onClick={() => setActiveId(view.id)}>
+                  {view.name}
+                </button>
+                <span className="ws-subpanel-meta">{KIND_LABEL[view.kind]}</span>
+              </span>
+              <span className="ws-subpanel-actions">
+                <button type="button" className="ws-md-note-link" onClick={() => void rename(view)}>改名</button>
+                <button type="button" className="ws-md-note-link"
+                  aria-pressed={confirm.isArmed(view.id)}
+                  onClick={() => void confirm.request(view.id)}>
+                  {confirm.isArmed(view.id) ? "确认删除" : "删除"}
+                </button>
+              </span>
             </li>
           ))}
         </ul>
@@ -148,11 +151,11 @@ export function ViewsPanel() {
 export function ViewBody({ result }: { result: ViewResult }) {
   if (result.view.kind === "kanban") {
     return (
-      <div data-view-body="kanban" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div className="ws-subpanel-kanban" data-view-body="kanban">
         {result.groups.map((group) => (
-          <div key={group.optionId || "unset"} style={{ minWidth: 140 }}>
+          <div className="ws-subpanel-kanban-col" key={group.optionId || "unset"}>
             <h4>{group.label}（{group.rows.length}）</h4>
-            <ul className="ws-hint" style={{ margin: 0, paddingInlineStart: 18 }}>
+            <ul className="ws-subpanel-list">
               {group.rows.map((row) => <li key={row.noteId}>{row.title}</li>)}
             </ul>
           </div>
@@ -162,11 +165,11 @@ export function ViewBody({ result }: { result: ViewResult }) {
   }
   if (result.view.kind === "calendar") {
     return (
-      <div data-view-body="calendar">
+      <div className="ws-subpanel-body" data-view-body="calendar">
         <p className="ws-hint" role="status">
           共 {result.total} 条{result.undatedCount ? "；另有 " + result.undatedCount + " 条没有日期（未排布）" : ""}
         </p>
-        <ul className="ws-hint" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list">
           {result.rows.map((row) => <li key={row.noteId}>{row.title}</li>)}
         </ul>
       </div>
@@ -174,20 +177,20 @@ export function ViewBody({ result }: { result: ViewResult }) {
   }
   if (result.view.kind === "gallery") {
     return (
-      <div data-view-body="gallery">
+      <div className="ws-subpanel-body" data-view-body="gallery">
         <p className="ws-hint" role="status">
           共 {result.total} 条{result.unimagedCount ? "；另有 " + result.unimagedCount + " 条没有图片（未展示）" : ""}
         </p>
-        <ul className="ws-hint" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list">
           {result.rows.map((row) => <li key={row.noteId}>{row.title}</li>)}
         </ul>
       </div>
     );
   }
   return (
-    <div data-view-body="table">
+    <div className="ws-subpanel-body" data-view-body="table">
       <p className="ws-hint" role="status">共 {result.total} 条{result.hasMore ? "（只显示前 " + result.rows.length + " 条）" : ""}</p>
-      <ul className="ws-hint" style={{ margin: 0, paddingInlineStart: 18 }}>
+      <ul className="ws-subpanel-list">
         {result.rows.map((row) => <li key={row.noteId}>{row.title}</li>)}
       </ul>
     </div>

@@ -106,11 +106,8 @@ export function OCRBackfillPanel({ enabled, dir }: Props) {
       <div className="ws-settings-card-head">
         <div>
           <h2>对已有附件补识别</h2>
-          <p className="ws-hint">
-            给库里已有的素材附件（图片与 PDF）逐页补做文字识别。已识别的页不会重做，
-            已有人工纠错的结果也不会被覆盖。PDF 按页处理，每批入队少量页，随时可以停。
-            <strong>笔记里粘贴的图片不在这里补</strong>：在笔记编辑器里打开附件识别即可。
-            「停止」会取消<strong>全库</strong>排队中的识别（包括从单条内容里加入的任务），已完成的保留。
+          <p className="ws-subpanel-note">
+            为已有素材附件逐页补识别；已有人工纠错的结果也不会被覆盖。笔记里粘贴的图片不在这里补。「停止」会取消全库排队中的识别。
           </p>
         </div>
       </div>
@@ -119,8 +116,8 @@ export function OCRBackfillPanel({ enabled, dir }: Props) {
           识别模块已关闭。可在上面的「功能模块与官方插件」中开启「本地图片文字识别」。
         </p>
       ) : (
-        <>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div className="ws-subpanel-body">
+          <div className="ws-subpanel-form">
             <button type="button" className="ws-bordered" data-action="ocr-backfill" disabled={busy} onClick={() => void start()}>
               <BusyLabel busy={busy} idle="开始补识别" busyText="补识别中…" />
             </button>
@@ -139,7 +136,7 @@ export function OCRBackfillPanel({ enabled, dir }: Props) {
             <p className="ws-hint" role="status" data-ocr-backfill-progress>{backfillText(result)}</p>
           ) : null}
           {message ? <p className="ws-hint" role="status">{message}</p> : null}
-        </>
+        </div>
       )}
     </section>
   );
