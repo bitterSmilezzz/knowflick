@@ -43,13 +43,46 @@ export async function invoke<T = unknown>(name: string, args: BridgeArgs = {}): 
   if (entry === null) throw new Error("Go 预览还没有实现命令：" + name);
   const values = entry.args.map((param) => {
     if (entry.fixed && param in entry.fixed) return entry.fixed[param];
-    if (name === "note_upsert" && param === "note") return noteToGo(args.note);
+    if ((name === "note_upsert" || name === "backup_restore_note" || name === "backup_restore_note_history" || name === "note_restore_upsert") && param === "note") {
+      return noteToGo(args.note);
+    }
+    if ((name === "backup_restore_note" || name === "backup_restore_note_history" || name === "note_restore_upsert") && param === "revision") {
+      const noteObj = args.note && typeof args.note === "object" ? (args.note as Record<string, unknown>) : {};
+      return args.revision ?? noteObj.currentRevision ?? noteObj.revision ?? 1;
+    }
+    if ((name === "backup_restore_note" || name === "backup_restore_note_history" || name === "note_restore_upsert" || name === "backup_restore_material") && param === "protected") {
+      return Boolean(args.protected);
+    }
+    if ((name === "backup_restore_note" || name === "backup_restore_note_history" || name === "note_restore_upsert") && param === "fingerprint") {
+      return args.fingerprint ?? null;
+    }
+    if ((name === "backup_restore_note_history" || name === "note_restore_upsert") && param === "history") {
+      return Array.isArray(args.history) ? args.history : [];
+    }
+    if (name === "open_url" && param === "raw") return args.raw ?? args.url ?? "";
     if (name === "db_upsert_card" && param === "card") return cardToGo(args.card);
     if (name === "db_delete_card" && param === "version") return cardVersions.get(String(args.id)) ?? 0;
+    if (name === "db_replace_cards" && param === "list") return args.list ?? args.cards ?? [];
+    if (name === "db_save_subscription" && param === "item") return args.item ?? args.subscription ?? null;
+    if (name === "project_archive_cmd" && param === "id") return args.id ?? args.projectId ?? "";
+    if (name === "db_save_card_embedding" && param === "vector") return args.vector ?? args.embedding ?? [];
+    if (name === "db_save_card_embeddings_batch" && param === "items") return adaptCardEmbeddingItems(args.items);
+    if (name === "note_save_chunk_embeddings" && param === "items") return adaptNoteChunkEmbeddingItems(args.items);
+    if (name === "db_search_cards_vector" && param === "query") return args.query ?? args.queryEmbedding ?? [];
+    if (name === "db_search_cards_hybrid" && param === "query") return args.query ?? args.queryText ?? "";
+    if (name === "profile_claim_add") {
+      const claim = args.claim && typeof args.claim === "object" ? (args.claim as Record<string, unknown>) : args;
+      if (param === "evidenceIDs") return parseStringArrayArg(claim.evidenceIDs ?? claim.evidenceJson);
+      if (param === "kind" || param === "content" || param === "scope") return claim[param] ?? "";
+    }
+    if (name === "profile_denial_clear_by_evidence" && param === "evidenceIDs") {
+      return parseStringArrayArg(args.evidenceIDs ?? args.evidenceJson);
+    }
     const active = (globalThis as unknown as { __kfGeneration?: number }).__kfGeneration ?? generation;
     if (param === "generation") return active;
     if (param === "now") return Date.now();
-    if (name === "db_search_cards_fts" && param === "offset") return args.limit ?? 0;
+    // BrowseCards 接收的是 offset；以前误把 args.limit 当 offset，导致带 limit 检索跳过前 N 条。
+    if (name === "db_search_cards_fts" && param === "offset") return 0;
     if (name === "db_load_cards" && param === "limit") return args.limit ?? 200;
     if (name === "db_load_cards" && param === "offset") return args.offset ?? 0;
     if (param.toLowerCase() === "accountid") {
@@ -144,7 +177,47 @@ function cardToGo(value: unknown): unknown {
     links: Array.isArray(card.links) ? card.links : [],
   };
 }
+function parseStringArrayArg(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function adaptCardEmbeddingItems(value: unknown): unknown[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const item = raw as Record<string, unknown>;
+    return {
+      cardId: item.cardId ?? item.card_id ?? "",
+      vector: item.vector ?? item.embedding ?? [],
+    };
+  });
+}
+
+function adaptNoteChunkEmbeddingItems(value: unknown): unknown[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((raw) => {
+    if (!raw || typeof raw !== "object") return raw;
+    const item = raw as Record<string, unknown>;
+    return {
+      noteId: item.noteId ?? item.note_id ?? "",
+      chunkIndex: item.chunkIndex ?? item.chunk_index ?? 0,
+      contentRevision: item.contentRevision ?? item.content_revision ?? 0,
+      embedding: item.embedding ?? [],
+    };
+  });
+}
+
 function adaptResult(name: string, result: unknown): unknown {
+  if ((name === "backup_restore_note" || name === "backup_restore_note_history" || name === "note_restore_upsert") && result && typeof result === "object" && "status" in result) {
+    return (result as { status: unknown }).status;
+  }
   if (name === "note_list" && result && typeof result === "object" && Array.isArray((result as Record<string, unknown>).notes)) {
     return ((result as Record<string, unknown>).notes as unknown[]).map(noteFromGo);
   }
@@ -154,8 +227,23 @@ function adaptResult(name: string, result: unknown): unknown {
   if (name === "db_search_cards_fts" && result && typeof result === "object" && Array.isArray((result as Record<string, unknown>).cards)) {
     return ((result as Record<string, unknown>).cards as unknown[]).map(cardFromGo);
   }
-  if ((name === "db_search_cards_hybrid" || name === "db_search_cards_vector") && Array.isArray(result)) {
-    return (result as unknown[]).map(cardFromGo);
+  if (name === "db_search_cards_vector" && Array.isArray(result)) {
+    return result.map((entry) => {
+      if (Array.isArray(entry)) return [cardFromGo(entry[0]), entry[1]];
+      if (entry && typeof entry === "object" && "card" in entry) {
+        const hit = entry as { card: unknown; score: unknown };
+        return [cardFromGo(hit.card), hit.score];
+      }
+      return entry;
+    });
+  }
+  if (name === "db_search_cards_hybrid" && Array.isArray(result)) {
+    return result.map((entry) => {
+      if (entry && typeof entry === "object" && "card" in entry) {
+        return cardFromGo((entry as { card: unknown }).card);
+      }
+      return cardFromGo(entry);
+    });
   }
   if (name === "kb_list" && result && typeof result === "object" && Array.isArray((result as Record<string, unknown>).knowledgeBases)) {
     return (result as Record<string, unknown>).knowledgeBases;

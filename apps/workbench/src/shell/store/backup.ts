@@ -109,10 +109,10 @@ export interface BackupCopyResult {
 }
 
 /** R3：把打包好的备份字节写到用户指定目录（版本化文件名 + SHA-256 sidecar）。 */
-export function backupCopyToDirectory(targetDir: string, archiveBytes: Uint8Array): Promise<BackupCopyResult> {
+export async function backupCopyToDirectory(targetDir: string, archiveBytes: Uint8Array): Promise<BackupCopyResult> {
   return invoke("backup_copy_to_directory", {
     targetDir,
-    archiveBytes: Array.from(archiveBytes),
+    archiveB64: await bytesToBase64(archiveBytes),
   });
 }
 

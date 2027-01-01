@@ -220,6 +220,7 @@ func (s *PreviewService) resetMailContext(writable bool) {
 func (s *PreviewService) ServiceShutdown() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.taskRuntime.stop()
 	s.resetMailContext(false)
 	s.writable = false
 	if s.current == nil {
@@ -374,6 +375,9 @@ func (s *PreviewService) SaveMediaCapture(ctx context.Context, generation int, k
 	defer s.mu.RUnlock()
 	if s.current == nil || s.generation != generation {
 		return "", errors.New("请重新打开资料库")
+	}
+	if !s.writable {
+		return "", errors.New("当前是只读模式，请先点「启用编辑」")
 	}
 	data, err := base64.StdEncoding.DecodeString(dataB64)
 	if err != nil {

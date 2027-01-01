@@ -51,6 +51,10 @@ func (l *Library) ProjectMembers(ctx context.Context, projectID string) ([]proje
 	return projects.MemberList(ctx, l.db, projectID)
 }
 
+func (l *Library) ProjectMemberIndex(ctx context.Context) ([][2]string, error) {
+	return projects.MemberIndex(ctx, l.db)
+}
+
 func (l *Library) ExportProjectMarkdown(ctx context.Context, projectID, exportDate string) (string, error) {
 	return projects.ExportMarkdown(ctx, l.db, projectID, exportDate)
 }
