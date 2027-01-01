@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, type FormEvent } from "react";
-import { normalizePaperTheme, personalizationEnabled, setPersonalization, type SettingsFile, type AiSettings } from "../../domain/settings";
+import { defaultSettings, normalizePaperTheme, personalizationEnabled, setPersonalization, type SettingsFile, type AiSettings } from "../../domain/settings";
 import { probeConnection } from "../../domain/aiChat";
+import { requiresKey } from "../../domain/ingest";
+import { findPresetById } from "../../domain/aiPresets";
 import { pluginEnabledIn, readPluginSettings, writePluginSettings } from "../../domain/pluginSettings";
 import { McpGrantPanel } from "./McpGrantPanel";
 import { AttachmentIndexPanel } from "./AttachmentIndexPanel";
@@ -15,7 +17,7 @@ import { DEFAULT_ASR_MODEL } from "../../domain/asr";
 import { LocalEmbedPanel } from "./LocalEmbedPanel";
 import { VectorIndexPanel } from "./VectorIndexPanel";
 import { TaskQueuePanel } from "./TaskQueuePanel";
-import { readSyncPassphrase, readWebdavCredential, syncRepushAll, writeSyncPassphrase, type RawMaterial } from "../../shell/store";
+import { discoverLocalAi, readSyncPassphrase, readWebdavCredential, syncRepushAll, writeSyncPassphrase, type LocalAiService, type RawMaterial } from "../../shell/store";
 import { inShell } from "../../shell/platform";
 import type { KnowledgeCard } from "../../domain/card";
 import { SettingsAppearanceSection } from "./SettingsAppearanceSection";
@@ -337,6 +339,66 @@ export function WorkspaceSettings({
 
   const [probeStatus, setProbeStatus] = useState<"idle" | "testing" | "success" | "error">("idle");
   const [probeMessage, setProbeMessage] = useState<string | null>(null);
+  const [localAiServices, setLocalAiServices] = useState<LocalAiService[]>([]);
+  const [localAiStatus, setLocalAiStatus] = useState<"idle" | "scanning" | "done">("idle");
+  const [localAiAutoFilled, setLocalAiAutoFilled] = useState<string | null>(null);
+  const localAiAutoApplied = useRef(false);
+  const localAiScanSeq = useRef(0);
+
+  const applyLocalAiService = (service: LocalAiService, isAuto = false) => {
+    const presetId = findPresetById(service.id) ? service.id : "custom";
+    setDraftSettings((prev) => ({
+      ...prev,
+      providerId: presetId,
+      baseURL: service.baseURL,
+      model: service.defaultModel || prev.model,
+    }));
+    const modelLabel = service.defaultModel
+      ? `（${service.freeModels.includes(service.defaultModel) ? "免费模型 " : ""}${service.defaultModel}）`
+      : "";
+    setLocalAiAutoFilled(
+      isAuto
+        ? `已自动填入「${service.name}」${modelLabel}，点击「保存设置」即可生效。`
+        : `已填入「${service.name}」${modelLabel}，点击「保存设置」即可生效。`,
+    );
+  };
+
+  const scanLocalAi = async (allowAutoFill: boolean) => {
+    if (!inShell()) return;
+    const seq = ++localAiScanSeq.current;
+    setLocalAiStatus("scanning");
+    try {
+      const services = await discoverLocalAi();
+      if (seq !== localAiScanSeq.current) return;
+      setLocalAiServices(services);
+      setLocalAiStatus("done");
+      if (
+        allowAutoFill &&
+        !localAiAutoApplied.current &&
+        services.length > 0 &&
+        !apiKey.trim() &&
+        !draftKey.trim() &&
+        file.settings.providerId === defaultSettings.providerId &&
+        file.settings.baseURL === defaultSettings.baseURL &&
+        file.settings.model === defaultSettings.model
+      ) {
+        localAiAutoApplied.current = true;
+        applyLocalAiService(services[0], true);
+      }
+    } catch {
+      if (seq !== localAiScanSeq.current) return;
+      setLocalAiServices([]);
+      setLocalAiStatus("done");
+    }
+  };
+
+  useEffect(() => {
+    if (!inShell()) return;
+    void scanLocalAi(true);
+    return () => { localAiScanSeq.current += 1; };
+    // 仅在打开设置页时自动探测一次，避免用户编辑表单过程中反复触发。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Re-seed the draft when the loaded settings change. The dependency is the
   // stored text, not the object: `file` is a new object on every render, and
@@ -418,6 +480,12 @@ export function WorkspaceSettings({
   };
 
   const currentTheme = normalizePaperTheme(draftSettings.paperTheme);
+  let draftIsLocal = false;
+  try {
+    draftIsLocal = !!draftSettings.baseURL.trim() && !requiresKey(draftSettings.baseURL);
+  } catch {
+    draftIsLocal = false;
+  }
 
   return (
     <>
@@ -443,7 +511,7 @@ export function WorkspaceSettings({
           <SettingsNav
             query={settingsQuery}
             statuses={connectorStatusLabels({
-              aiReady: !!draftKey.trim(),
+              aiReady: !!draftKey.trim() || (draftIsLocal && !!draftSettings.model.trim()),
               syncConfigured: !!webdavUrl.trim(),
               mcpEnabled: !!mcpServerEnabled,
             })}
@@ -495,12 +563,20 @@ export function WorkspaceSettings({
               personalizationOn={personalizationOn}
               onTogglePersonalization={togglePersonalization}
               draftSettings={draftSettings}
-              onPatchSettings={(patch) => setDraftSettings((prev) => ({ ...prev, ...patch }))}
+              onPatchSettings={(patch) => {
+                setLocalAiAutoFilled(null);
+                setDraftSettings((prev) => ({ ...prev, ...patch }));
+              }}
               draftKey={draftKey}
               onDraftKeyChange={setDraftKey}
               probeStatus={probeStatus}
               probeMessage={probeMessage}
               onProbe={() => void handleProbe()}
+              localAiServices={inShell() ? localAiServices : undefined}
+              localAiStatus={inShell() ? localAiStatus : undefined}
+              localAiAutoFilled={inShell() ? localAiAutoFilled : undefined}
+              onRescanLocalAi={inShell() ? () => void scanLocalAi(false) : undefined}
+              onApplyLocalAi={inShell() ? (svc) => applyLocalAiService(svc, false) : undefined}
             />
 
             <SettingsModulesSection

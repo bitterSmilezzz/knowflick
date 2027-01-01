@@ -79,10 +79,16 @@ func TestRedactSecretsKeepsOrdinaryText(t *testing.T) {
 		"响应不是 JSON：<html>404 Not Found</html>",
 		"字段 apiKey 未配置",
 		"HTTP 401 Unauthorized",
+		`{"code":30014,"data":null,"message":"Token is invalid."}`,
 	} {
 		if out := RedactSecrets(text); out != text {
 			t.Fatalf("普通文本被误抹：%q -> %q", text, out)
 		}
+	}
+	jsonSecret := `{"error":{"message":"bad key","token":"sk-abcdefghijklmnop"}}`
+	got := RedactSecrets(jsonSecret)
+	if strings.Contains(got, "sk-abcdefghijklmnop") || !strings.Contains(got, "[已隐藏]") {
+		t.Fatalf("JSON 内的密钥未被抹掉：%s", got)
 	}
 }
 

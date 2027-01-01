@@ -69,6 +69,14 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     docUrl: "https://docs.anthropic.com",
   },
   {
+    id: "magpie",
+    name: "magpie 本机网关",
+    baseURL: "http://127.0.0.1:3425/v1",
+    defaultModel: "",
+    availableModels: [],
+    docUrl: "https://usemagpie.ai",
+  },
+  {
     id: "ollama",
     name: "本地 Ollama",
     baseURL: "http://localhost:11434/v1",

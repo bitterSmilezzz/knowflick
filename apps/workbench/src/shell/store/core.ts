@@ -138,6 +138,23 @@ export function redactSecrets(text: string): string {
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[已隐藏的长串]");
 }
 
+export interface LocalAiService {
+  id: string;
+  name: string;
+  baseURL: string;
+  defaultModel: string;
+  models: string[];
+  freeModels: string[];
+  requiresKey: boolean;
+}
+
+/** 探测本机回环 AI 网关（magpie / Ollama / LM Studio / llama.cpp）；浏览器模式返回空数组。 */
+export async function discoverLocalAi(): Promise<LocalAiService[]> {
+  if (!inShell()) return [];
+  const items = await invoke<LocalAiService[]>("discover_local_ai");
+  return Array.isArray(items) ? items : [];
+}
+
 export async function completeChat(endpoint: string, apiKey: string, body: string): Promise<string> {
   if (inShell()) {
     return invoke("complete_chat", { endpoint, apiKey, body });

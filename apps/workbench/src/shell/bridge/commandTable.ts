@@ -26,6 +26,7 @@ export const COMMANDS: Record<string, BridgeEntry> = {
   "backup_validate_review_history": {"service": "PreviewService","method": "ValidateReviewHistoryDestination","args": ["generation","snapshot"]},
   "backup_validate_subscriptions": {"service": "PreviewService","method": "ValidateSubscriptionDestination","args": ["generation","snapshot"]},
   "complete_chat": {"service": "PreviewService","method": "CompleteChat","args": ["generation","endpoint","apiKey","body"]},
+  "discover_local_ai": {"service": "PreviewService","method": "DiscoverLocalAi","args": []},
   "capture_fragment": {"service": "PreviewService","method": "CaptureFragment","args": ["generation","input"]},
   "fragments_list": {"service": "PreviewService","method": "ListFragments","args": ["generation","filter"]},
   "fragment_status_set": {"service": "PreviewService","method": "SetFragmentStatus","args": ["generation","noteID","status"]},
