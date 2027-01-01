@@ -40,7 +40,7 @@ export const APP_NAV_GROUPS: ReadonlyArray<{
   {
     label: "学习",
     items: [
-      { page: "brain", icon: "sparkles", label: "知识问答", desc: "基于已保存笔记与卡片问答并溯源出处。" },
+      { page: "brain", icon: "brain", label: "知识问答", desc: "基于已保存笔记与卡片问答并溯源出处。" },
       { page: "quiz", icon: "quiz", label: "知识测验", desc: "随时抽测知识卡，不影响长期复习排期。" },
       { page: "exam", icon: "exam", label: "备考计划", desc: "按考试目标拆解复习进度与待补项。" },
       { page: "practice", icon: "practice", label: "题库练习", desc: "刷题判分、整理错题本与模考复盘。" },
@@ -49,10 +49,10 @@ export const APP_NAV_GROUPS: ReadonlyArray<{
   {
     label: "洞察",
     items: [
-      { page: "briefing", icon: "brief", label: "认知简报", desc: "定期汇总新增内容、趋势与值得温故的旧卡。" },
+      { page: "briefing", icon: "brief", label: "认知简报", desc: "汇总新增记录与值得温故的旧卡。" },
       { page: "review-facts", icon: "history", label: "复盘", desc: "按事实回顾近期记录与未处理待办。" },
       { page: "stats", icon: "chart", label: "统计", desc: "查看卡片、素材、收藏与复习进度概览。" },
-      { page: "feeds", icon: "rss", label: "信息流", desc: "浏览订阅更新并一键收藏为碎片。" },
+      { page: "feeds", icon: "list", label: "信息流", desc: "浏览订阅更新，收藏为碎片。" },
     ],
   },
   {
@@ -76,7 +76,7 @@ export const APP_NAV_GROUPS: ReadonlyArray<{
 
 /** 外部来源接入卡片（放在应用中心底部，侧栏不再单独占折叠组）。 */
 export const SOURCE_HUB_ITEMS: ReadonlyArray<AppHubItem> = [
-  { page: "mail", icon: "mail", label: "邮箱", desc: "同步、检索并 AI 归纳已导入邮件。" },
+  { page: "mail", icon: "mail", label: "邮箱", desc: "同步、检索与归纳已导入邮件。" },
   { page: "subscriptions", icon: "rss", label: "订阅源", desc: "添加 RSS/Newsletter 并管理拉取频率。" },
   { page: "fragments", icon: "card", label: "碎片收件箱", desc: "批量整理浏览捕获与剪藏碎片。" },
 ];

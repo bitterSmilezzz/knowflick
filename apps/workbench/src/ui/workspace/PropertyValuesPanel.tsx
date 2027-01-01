@@ -24,9 +24,11 @@ import { userError } from "./userError";
 interface Props {
   /** 这条内容对应的笔记 id；属性挂在笔记上，素材没有笔记时不显示。 */
   noteId?: string;
+  /** 详情页阅读场景：没有自定义字段时不占一整块空提示。 */
+  hideWhenEmpty?: boolean;
 }
 
-export function PropertyValuesPanel({ noteId }: Props) {
+export function PropertyValuesPanel({ noteId, hideWhenEmpty = false }: Props) {
   const [defs, setDefs] = useState<NoteProperty[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -64,6 +66,7 @@ export function PropertyValuesPanel({ noteId }: Props) {
 
   if (!desktop || !noteId) return null;
   const fields = editableProperties(defs.map((item) => ({ ...item, kind: item.kind as PropertyKind })));
+  if (hideWhenEmpty && fields.length === 0 && !error && !message) return null;
 
   const saveOne = async (def: { id: string; name: string; kind: PropertyKind }) => {
     setError("");
@@ -93,11 +96,11 @@ export function PropertyValuesPanel({ noteId }: Props) {
           还没有字段。先在设置的「笔记属性」里建字段，再回来填值。
         </p>
       ) : (
-        <ul className="ws-hint" aria-label="属性取值" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list" aria-label="属性取值">
           {fields.map((def) => (
-            <li key={def.id} style={{ marginTop: 6 }}>
-              <label>
-                {def.name}
+            <li key={def.id}>
+              <label className="ws-subpanel-main">
+                <span className="ws-subpanel-meta">{def.name}</span>
                 <input
                   type={def.kind === "date" ? "date" : def.kind === "number" ? "number" : "text"}
                   aria-label={def.name}
@@ -107,14 +110,16 @@ export function PropertyValuesPanel({ noteId }: Props) {
                   onChange={(event) => setDraft((old) => ({ ...old, [def.id]: event.target.value }))}
                 />
               </label>
-              <button type="button" className="ws-md-note-link" disabled={busy === def.id} onClick={() => void saveOne(def)}>
-                保存
-              </button>
+              <span className="ws-subpanel-actions">
+                <button type="button" className="ws-md-note-link" disabled={busy === def.id} onClick={() => void saveOne(def)}>
+                  保存
+                </button>
+              </span>
               {(() => {
                 const hint = missingTargetsHint(missingTargets[def.id]);
                 if (!hint) return null;
                 return (
-                  <p className="ws-hint" data-missing-targets={missingTargets[def.id].join(",")} role="status" style={{ margin: "2px 0 0" }}>
+                  <p className="ws-hint" data-missing-targets={missingTargets[def.id].join(",")} role="status" style={{ margin: "2px 0 0", flexBasis: "100%" }}>
                     {hint}
                   </p>
                 );
