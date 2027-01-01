@@ -549,3 +549,47 @@
 .ws-page .ws-reader-scroll { padding: 26px 40px 32px; }
 .ws-page .ws-reader-inner { max-width: 780px; margin-inline: auto; }
 
+/* 本机 AI 网关探测条：与设置页其它子列表同系，克制扁平。 */
+.ws-local-ai-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ws-local-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ws-local-ai-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.ws-local-ai-rescan {
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ws-local-ai-rescan:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--border-control-hover);
+}
+
+.ws-local-ai-rescan:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+

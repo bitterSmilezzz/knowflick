@@ -224,13 +224,15 @@ func RedactSecrets(text string) string {
 	bearer := regexp.MustCompile(`\b(Bearer\s+)([A-Za-z0-9._-]{8,})`)
 	text = bearer.ReplaceAllString(text, "${1}[已隐藏]")
 
-	words := strings.Fields(text)
-	for i, word := range words {
+	// 按空白与 JSON 结构分隔符切词，避免 `{"code":30014,"message":"Token`
+	// 这类无空格 JSON 片段被误判成高熵长串，同时仍完整拦住引号内的凭据值。
+	token := regexp.MustCompile(`[^\s"':,{}\[\]]+`)
+	return token.ReplaceAllStringFunc(text, func(word string) string {
 		if looksSecret(word) {
-			words[i] = "[已隐藏]"
+			return "[已隐藏]"
 		}
-	}
-	return strings.Join(words, " ")
+		return word
+	})
 }
 
 // looksSecret 用长度与字符集判断：长串且以常见密钥前缀开头，或长度 >= 32 的高熵串。
