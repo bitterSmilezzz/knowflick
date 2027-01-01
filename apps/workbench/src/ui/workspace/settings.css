@@ -217,11 +217,26 @@
 }
 
 .ws-settings-disclosure-body {
-  padding: 4px 0 14px;
+  display: grid;
+  gap: 10px;
+  padding: 2px 0 16px;
+}
+
+/* 展开行内部不再重复小标题或加第二条顶边框 */
+.ws-settings-disclosure-body .mail-section {
+  margin-top: 0 !important;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ws-settings-disclosure-body .mail-section-heading {
+  display: none;
 }
 
 /* 展平嵌套卡片：消除「卡片套卡片」的多余边框与阴影 */
 .ws-settings-subpanels .ws-settings-card {
+  display: grid;
+  gap: 10px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -231,8 +246,9 @@
 }
 
 .ws-settings-subpanels .ws-settings-card-head {
-  padding: 0 0 6px;
+  padding: 0;
   border-bottom: 0;
+  background: transparent;
 }
 
 .ws-settings-subpanels .ws-settings-card-head h2 {
@@ -250,6 +266,187 @@
   margin: 6px 0 2px;
   border-bottom: 0;
   padding-bottom: 0;
+}
+
+/* 统一设置子面板表单与列表（消除原生圆点列表、内联 flex 乱排与输入框挤压） */
+.ws-subpanel-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ws-subpanel-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-subpanel-form input:not([type="checkbox"]),
+.ws-subpanel-form select {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
+}
+
+.ws-subpanel-form input:not([type="checkbox"]) {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+
+.ws-subpanel-form select {
+  flex: 0 1 auto;
+  min-width: 96px;
+}
+
+.ws-subpanel-form button {
+  height: 32px;
+  flex: none;
+}
+
+.ws-subpanel-form label:has(> input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.ws-subpanel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ws-subpanel-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 40px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.ws-subpanel-list > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.ws-subpanel-main {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.ws-subpanel-meta {
+  color: var(--muted);
+  font-size: var(--text-meta);
+}
+
+.ws-subpanel-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+
+.ws .ws-subpanel-actions input:not([type="checkbox"]) {
+  width: 148px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--text-meta);
+}
+
+.ws .ws-subpanel-list button.ws-md-note-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease);
+}
+
+.ws .ws-subpanel-list button.ws-md-note-link:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.ws .ws-subpanel-list button.ws-md-note-link[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+}
+
+.ws-subpanel-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ws-subpanel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: var(--text-meta);
+  cursor: pointer;
+}
+
+.ws-subpanel-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-meta);
+  line-height: 1.55;
+}
+
+.ws-subpanel-empty {
+  margin: 0;
+  padding: 4px 0;
+  color: var(--tertiary);
+  font-size: var(--text-meta);
+}
+
+.ws-subpanel-kanban {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.ws-subpanel-kanban-col {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+}
+
+.ws-subpanel-kanban-col h4 {
+  margin: 0 0 6px;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .ws-settings-form section {

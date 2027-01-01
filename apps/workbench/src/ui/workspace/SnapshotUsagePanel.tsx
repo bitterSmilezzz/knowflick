@@ -59,33 +59,35 @@ export function SnapshotUsagePanel() {
   };
 
   return (
-    <div className="mail-section" data-section="snapshot-usage" style={{ marginTop: 12 }}>
-      <div className="mail-section-heading"><h3>网页快照占用</h3></div>
-      <p className="ws-hint" style={{ margin: 0 }}>
+    <div className="ws-subpanel-body" data-section="snapshot-usage">
+      <p className="ws-subpanel-note">
         共 {usage.totalCount} 条，占用 {(usage.totalBytes / 1024 / 1024).toFixed(2)} MB。
-        快照是用户数据（原页改版或消失后只剩它能证明当时写了什么），因此不随「清理缓存」一起删。
+        快照属用户数据，不随缓存清理自动删除。
       </p>
       {message ? <p className="ws-hint" role="status">{message}</p> : null}
       {usage.materials.length === 0 ? (
-        <p className="ws-hint">还没有网页快照。在素材详情点「抓取正文」成功后会保存一份。</p>
+        <p className="ws-subpanel-empty">还没有网页快照。在素材详情点「抓取正文」后会保存一份。</p>
       ) : (
-        <ul className="ws-hint" aria-label="快照来源清单" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list" aria-label="快照来源清单">
           {usage.materials.map((entry) => (
             <li key={entry.materialId}>
-              「{entry.title}」{entry.materialInTrash ? "（在回收站）" : ""}：{entry.snapshots.length} 条，
-              {(entry.bytes / 1024).toFixed(1)} KB
-              {entry.snapshots.map((snapshot) => (
-                <span key={snapshot.capturedAt}>
-                  {" "}
-                  <button type="button" className="ws-md-note-link"
+              <span className="ws-subpanel-main">
+                <span>{entry.title}</span>
+                <span className="ws-subpanel-meta">
+                  {entry.materialInTrash ? "回收站 · " : ""}{entry.snapshots.length} 条 · {(entry.bytes / 1024).toFixed(1)} KB
+                </span>
+              </span>
+              <span className="ws-subpanel-actions">
+                {entry.snapshots.map((snapshot) => (
+                  <button key={snapshot.capturedAt} type="button" className="ws-md-note-link"
                     aria-pressed={confirm.isArmed(`${entry.materialId}:${snapshot.capturedAt}`)}
                     disabled={busy === `${entry.materialId}:${snapshot.capturedAt}`}
                     onClick={() => confirm.request(`${entry.materialId}:${snapshot.capturedAt}`)}>
                     {snapshotDeleteLabel(snapshot, confirm.isArmed(`${entry.materialId}:${snapshot.capturedAt}`))}
+                    {snapshot.missing ? "（文件缺失）" : ""}
                   </button>
-                  {snapshot.missing ? "（正文文件已不在）" : ""}
-                </span>
-              ))}
+                ))}
+              </span>
             </li>
           ))}
         </ul>

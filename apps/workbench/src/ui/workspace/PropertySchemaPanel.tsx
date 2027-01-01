@@ -70,13 +70,12 @@ export function PropertySchemaPanel() {
       <div className="ws-settings-card-head">
         <div>
           <h2>笔记字段</h2>
-          <p className="ws-hint">
-            字段用来给笔记填结构化信息（作者、状态、读完日期…）。<strong>类型建好后不能改</strong>——
-            改类型会让已填的值含义漂移；要换类型请新建字段再迁值。删除字段会连同它的取值一起删除。
+          <p className="ws-subpanel-note">
+            为笔记添加结构化字段。类型建好后不能改；删除字段会同时删除其取值。
           </p>
         </div>
       </div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <div className="ws-subpanel-form">
         <input aria-label="新字段名" placeholder="字段名（如 作者）" value={name} onChange={(event) => setName(event.target.value)} />
         <select aria-label="字段类型" value={kind} onChange={(event) => setKind(event.target.value as NoteProperty["kind"])}>
           {KINDS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
@@ -84,18 +83,22 @@ export function PropertySchemaPanel() {
         <button type="button" className="ws-bordered" data-action="property-create" onClick={() => void create()}>新增字段</button>
       </div>
       {items.length === 0 ? (
-        <p className="ws-hint">还没有字段。建一个之后，在内容详情里就能填值。</p>
+        <p className="ws-subpanel-empty">还没有字段。建一个之后，在内容详情里就能填值。</p>
       ) : (
-        <ul className="ws-hint" aria-label="字段清单" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list" aria-label="字段清单">
           {items.map((item) => (
             <li key={item.id}>
-              {item.name}（{KINDS.find((entry) => entry.id === item.kind)?.label ?? item.kind}）
-              {" "}
-              <button type="button" className="ws-md-note-link"
-                aria-pressed={confirm.isArmed(item.id)}
-                onClick={() => void confirm.request(item.id)}>
-                {confirm.isArmed(item.id) ? "再点一次删除（取值一并删除）" : "删除字段"}
-              </button>
+              <span className="ws-subpanel-main">
+                <span>{item.name}</span>
+                <span className="ws-subpanel-meta">{KINDS.find((entry) => entry.id === item.kind)?.label ?? item.kind}</span>
+              </span>
+              <span className="ws-subpanel-actions">
+                <button type="button" className="ws-md-note-link"
+                  aria-pressed={confirm.isArmed(item.id)}
+                  onClick={() => void confirm.request(item.id)}>
+                  {confirm.isArmed(item.id) ? "确认删除" : "删除"}
+                </button>
+              </span>
             </li>
           ))}
         </ul>

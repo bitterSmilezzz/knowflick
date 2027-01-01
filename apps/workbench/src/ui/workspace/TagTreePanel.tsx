@@ -78,39 +78,40 @@ export function TagTreePanel() {
       <div className="ws-settings-card-head">
         <div>
           <h2>标签层级</h2>
-          <p className="ws-hint">
-            用斜杠建层级（如「工作/项目A」）。<strong>同名不同父是两个标签</strong>，
-            别名靠完整路径区分。改名会连带更新子标签，关联的笔记不受影响；
-            删除标签时子标签升为顶级，不会被连坐删除。
+          <p className="ws-subpanel-note">
+            用斜杠建层级（如「工作/项目A」），同名不同父是两个标签。改名连带子标签，删除时子标签升为顶级。
           </p>
         </div>
       </div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <div className="ws-subpanel-form">
         <input aria-label="新标签路径" placeholder="工作/项目A" value={name} onChange={(event) => setName(event.target.value)} />
         <button type="button" className="ws-bordered" data-action="tag-create" onClick={() => void create()}>新增标签</button>
         <button type="button" className="ws-bordered" data-action="tag-migrate" onClick={() => void migrate()}>迁移旧标签</button>
       </div>
       {nodes.length === 0 ? (
-        <p className="ws-hint">还没有标签。新增一个，或把旧库里的扁平标签迁移过来。</p>
+        <p className="ws-subpanel-empty">还没有标签。新增一个，或把旧库里的扁平标签迁移过来。</p>
       ) : (
-        <ul className="ws-hint" aria-label="标签层级" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <ul className="ws-subpanel-list" aria-label="标签层级">
           {nodes.map((node) => (
             <li key={node.id}>
-              {tagIndent(node.depth)}{node.leaf}
-              <span style={{ opacity: 0.7 }}>（{node.path}）</span>
-              {" "}
-              <input
-                aria-label={"改名 " + node.path}
-                placeholder="新名字（可带层级）"
-                value={renameTo[node.id] ?? ""}
-                onChange={(event) => setRenameTo((old) => ({ ...old, [node.id]: event.target.value }))}
-              />
-              <button type="button" className="ws-md-note-link" onClick={() => void rename(node)}>改名</button>
-              <button type="button" className="ws-md-note-link"
-                aria-pressed={confirm.isArmed(node.id)}
-                onClick={() => void confirm.request(node.id)}>
-                {confirm.isArmed(node.id) ? "再点一次删除（子标签升为顶级）" : "删除"}
-              </button>
+              <span className="ws-subpanel-main">
+                <span>{tagIndent(node.depth)}{node.leaf}</span>
+                {node.path !== node.leaf ? <span className="ws-subpanel-meta">{node.path}</span> : null}
+              </span>
+              <span className="ws-subpanel-actions">
+                <input
+                  aria-label={"改名 " + node.path}
+                  placeholder="新名称"
+                  value={renameTo[node.id] ?? ""}
+                  onChange={(event) => setRenameTo((old) => ({ ...old, [node.id]: event.target.value }))}
+                />
+                <button type="button" className="ws-md-note-link" onClick={() => void rename(node)}>改名</button>
+                <button type="button" className="ws-md-note-link"
+                  aria-pressed={confirm.isArmed(node.id)}
+                  onClick={() => void confirm.request(node.id)}>
+                  {confirm.isArmed(node.id) ? "确认删除" : "删除"}
+                </button>
+              </span>
             </li>
           ))}
         </ul>
