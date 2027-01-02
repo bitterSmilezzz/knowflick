@@ -36,7 +36,7 @@ type RepushResult struct {
 //
 // 调用方必须已经把 adapter 包装成加密适配器；本函数不认识口令。
 func (l *Library) RepushAll(ctx context.Context, adapter syncback.Adapter) (RepushResult, error) {
-	var result RepushResult
+	result := RepushResult{Shards: []string{}}
 	if !l.writable {
 		return result, ErrReadOnly
 	}

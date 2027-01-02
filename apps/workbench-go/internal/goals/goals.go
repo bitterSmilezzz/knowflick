@@ -174,7 +174,7 @@ func EvidenceInPeriod(ctx context.Context, db queryer, from, to int64) ([]Eviden
 
 // ReviewSnapshot 在同一读事务里取周期内的目标与关联，避免状态与明细来自不同时间点。
 func ReviewSnapshot(ctx context.Context, db *sql.DB, from, to int64) (Snapshot, error) {
-	var snapshot Snapshot
+	snapshot := Snapshot{Goals: make([]Goal, 0), Evidence: make([]EvidenceItem, 0)}
 	if from > to {
 		return snapshot, errors.New("复盘周期起点不能晚于终点")
 	}

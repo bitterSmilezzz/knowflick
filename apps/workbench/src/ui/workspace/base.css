@@ -1351,24 +1351,24 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  max-width: 400px;
-  padding: 32px 36px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+  max-width: 380px;
+  padding: 24px 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .ws-empty-icon {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 4px;
-  border-radius: var(--radius-panel);
-  background: var(--sunken);
-  border: 1px solid var(--border-subtle);
-  color: var(--muted);
+  width: 32px;
+  height: 32px;
+  margin-bottom: 2px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  color: var(--tertiary);
 }
 
 .ws-empty-title {

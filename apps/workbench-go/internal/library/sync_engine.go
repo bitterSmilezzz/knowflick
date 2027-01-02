@@ -380,7 +380,7 @@ type SyncPullResult struct {
 
 // Pull 先保存回退快照，再按同步修订顺序处理分片。同一修订的不同内容保留为独立分片。
 func (l *Library) Pull(ctx context.Context, adapter syncback.Adapter, now int64) (SyncPullResult, error) {
-	var result SyncPullResult
+	result := SyncPullResult{Shards: []string{}}
 	if !l.writable {
 		return result, ErrReadOnly
 	}

@@ -85,7 +85,7 @@ func (l *Library) blobStore() (*blobstore.Store, error) {
 // PushMediaBlobs 把本地媒体库中的 blob 分块上传：远端已有的块跳过（断点续传/幂等），
 // 所有块就绪后最后上传清单。返回跳过/上传的块数以证明重复推送不会重传。
 func (l *Library) PushMediaBlobs(ctx context.Context, adapter syncback.Adapter, chunkSize int, now int64) (BlobPushResult, error) {
-	var result BlobPushResult
+	result := BlobPushResult{Manifests: []string{}}
 	if !l.writable {
 		return result, ErrReadOnly
 	}

@@ -61,6 +61,21 @@
 .nv-list-head h1 { font-size: 16px; margin: 0; flex: 1; min-width: 48px; }
 .nv-list select { height: 28px; padding: 0 26px 0 8px; font-size: var(--text-meta); max-width: 100%; }
 .nv-create-split { flex: none; }
+/* 笔记列表主建钮用高对比中性色，不与顶栏「+ 记录」抢主视觉。 */
+.ws .nv-create-split .ws-capture {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+  box-shadow: none;
+}
+.ws .nv-create-split .ws-capture:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  opacity: 0.88;
+}
+.ws .nv-create-split .ws-capture-more {
+  border-left: 1px solid color-mix(in srgb, var(--surface) 24%, transparent);
+}
 .nv-create-menu { width: 176px; }
 .nv-create-menu[hidden] { display: none; }
 .nv-controls-row {

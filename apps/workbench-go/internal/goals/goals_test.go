@@ -3,6 +3,7 @@ package goals
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -161,5 +162,15 @@ func TestEvidencePeriodAndReviewSnapshot(t *testing.T) {
 	snapshot, err = ReviewSnapshot(ctx, db, 200, 400)
 	if err != nil || len(snapshot.Goals) != 0 || len(snapshot.Evidence) != 0 {
 		t.Fatalf("snapshot after early achievement: %+v, %v", snapshot, err)
+	}
+	if snapshot.Goals == nil || snapshot.Evidence == nil {
+		t.Fatalf("empty snapshot slices must not be nil: %#v", snapshot)
+	}
+	raw, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"goals":[],"evidence":[]}` {
+		t.Fatalf("empty snapshot JSON = %s, want {\"goals\":[],\"evidence\":[]}", raw)
 	}
 }
