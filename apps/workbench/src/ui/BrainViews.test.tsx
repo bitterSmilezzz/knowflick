@@ -255,4 +255,20 @@ describe("逐次同意个人记忆（R4/D05）", () => {
     expect(html).toContain("本次回答使用已确认的全局记忆");
     expect(html).toContain("先选本次问答的知识范围");
   });
+
+  it("空会话以克制引导与推荐提问行呈现，不渲染闪光头像与欢迎气泡", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => key === CHAT_STORE_KEY ? JSON.stringify([
+        { role: "assistant", content: "你好！我是你的知识库助手。我会基于你收集的卡片检索事实，回答你的提问并指出引用来源。" },
+      ]) : null,
+      setItem: () => {},
+      removeItem: () => {},
+    });
+    const html = render([]);
+    expect(html).toContain("我是你的知识库助手");
+    expect(html).toContain("ws-brain-empty");
+    expect(html).toContain("ws-brain-prompt-row");
+    expect(html).not.toContain("ws-chat-avatar");
+    expect(html).not.toContain("ws-chat-bubble");
+  });
 });

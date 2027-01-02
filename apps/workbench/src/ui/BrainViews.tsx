@@ -390,6 +390,17 @@ export function BrainAssistantDrawer({
     "有哪些关于架构或性能的记录？",
   ];
 
+  // messages[0] 仍保留默认问候占位以兼容 buildFollowUpHistory 的 slice(1) 与历史持久化；
+  // 渲染时只隐藏无引用/无记忆的开场占位，不吞掉旧测试直接写入的单条真实回答。
+  const isSyntheticGreeting = (m: Message): boolean =>
+    m.role === "assistant" &&
+    !m.cited?.length &&
+    !m.memoryClaimIds?.length &&
+    !m.knowledgeScopeLabel &&
+    m.content.startsWith("你好！我是你的知识库助手。");
+  const visibleMessages =
+    messages.length > 0 && isSyntheticGreeting(messages[0]) ? messages.slice(1) : messages;
+
   return (
     <div className="ws-brain-container">
       <div className="ws-brain-wrapper">
@@ -423,11 +434,29 @@ export function BrainAssistantDrawer({
         ) : null}
 
         <div className="ws-brain-chat-history">
-          {messages.map((m, idx) => (
-            <div key={idx} className={`ws-chat-row ${m.role}`}>
-              <div className="ws-chat-avatar">
-                {m.role === "user" ? "我" : <Icon name="sparkles" size={14} />}
+          {visibleMessages.length === 0 ? (
+            <div className="ws-brain-empty">
+              <p className="ws-brain-empty-intro">
+                我是你的知识库助手，基于你收集的卡片与笔记检索事实并标注引用来源。
+              </p>
+              <div className="ws-brain-prompt-list" aria-label="推荐提问">
+                {sampleQuestions.map((sq) => (
+                  <button
+                    key={sq}
+                    type="button"
+                    className="ws-brain-prompt-row"
+                    onClick={() => void handleAsk(sq)}
+                  >
+                    <span>{sq}</span>
+                    <Icon name="arrow" size={13} />
+                  </button>
+                ))}
               </div>
+            </div>
+          ) : null}
+
+          {visibleMessages.map((m, idx) => (
+            <div key={idx} className={`ws-chat-row ${m.role}`}>
               <div className="ws-chat-content">
                 <div className="ws-chat-bubble">{m.content}</div>
                 {m.cited && m.cited.length > 0 ? (
@@ -478,12 +507,12 @@ export function BrainAssistantDrawer({
                   </div>
                 ) : null}
                 {m.role === "assistant" && m.memoryClaimIds?.length ? (
-                  <div className="ws-hint" style={{ marginTop: 6, fontSize: 12 }}>
+                  <div className="ws-hint" style={{ marginTop: 4, fontSize: 12 }}>
                     本次回答使用了 {m.memoryClaimIds.length} 条已确认的个人记忆（范围：{m.memoryScopeLabel ?? "全局"}）
                   </div>
                 ) : null}
                 {m.role === "assistant" && m.knowledgeScopeLabel ? (
-                  <div className="ws-hint" style={{ marginTop: 6, fontSize: 12 }}>
+                  <div className="ws-hint" style={{ marginTop: 4, fontSize: 12 }}>
                     知识范围：{m.knowledgeScopeLabel}
                   </div>
                 ) : null}
@@ -493,9 +522,6 @@ export function BrainAssistantDrawer({
 
           {loading ? (
             <div className="ws-chat-row assistant">
-              <div className="ws-chat-avatar">
-                <Icon name="sparkles" size={14} />
-              </div>
               <div className="ws-chat-content">
                 <div className="ws-chat-bubble ws-chat-loading">
                   <span>正在检索知识卡并思考中…</span>
@@ -512,7 +538,7 @@ export function BrainAssistantDrawer({
         </div>
 
         {/* 有对话就要能清空：持久化之后历史会一直留着 */}
-        {messages.length > 1 ? (
+        {visibleMessages.length > 0 ? (
           <div className="ws-brain-chat-actions">
             <span className="ws-hint" style={{ fontSize: 12 }}>
               对话会保存在本机，切页或重启后仍在
@@ -529,81 +555,60 @@ export function BrainAssistantDrawer({
           </div>
         ) : null}
 
-        {/* Quick prompt suggestions */}
-        {messages.length <= 2 ? (
-          <div className="ws-brain-suggestions">
-            <span className="ws-hint" style={{ fontSize: 12 }}>推荐提问：</span>
-            {sampleQuestions.map((sq) => (
-              <button
-                key={sq}
-                type="button"
-                className="ws-suggestion-chip"
-                onClick={() => void handleAsk(sq)}
-              >
-                {sq}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
         {inShell() ? (
-          <>
-            <label className="ws-field" style={{ maxWidth: 360 }}>
-              本次问答范围
-              <select
-                aria-label="本次问答范围"
-                value={selectedProjectId}
-                disabled={loading}
-                onChange={(event) => {
-                  setSelectedProjectId(event.target.value);
-                  setUseProjectMemory(false);
-                }}
-              >
-                <option value="">全部知识</option>
-                {projectsStatus === "ready" ? projects.map((project) => (
-                  <option
-                    key={project.id}
-                    value={project.id}
-                    disabled={projectKnowledgeScopesStatus !== "ready" || !projectKnowledgeScopes?.[project.id]}
-                  >
-                    项目：{project.name}
-                  </option>
-                )) : null}
-              </select>
-            </label>
-            {projectsStatus === "loading" ? <p className="ws-hint">正在读取项目；当前可使用全部知识范围。</p> : null}
-            {projectsStatus === "error" ? <p className="ws-hint" role="status">项目列表读取失败；当前只能使用全部知识范围。</p> : null}
-            {projectsStatus === "unavailable" ? <p className="ws-hint">当前环境无法读取项目；当前只能使用全部知识范围。</p> : null}
-            {projectsStatus === "ready" && projectKnowledgeScopesStatus === "loading" ? <p className="ws-hint">正在读取笔记与项目归属；项目问答范围暂不可用。</p> : null}
-            {projectsStatus === "ready" && projectKnowledgeScopesStatus === "error" ? <p className="ws-hint" role="status">项目归属读取失败；当前只能使用全部知识范围。</p> : null}
-            {projectsStatus === "ready" && projects.length === 0 ? <p className="ws-hint">尚无可用项目；当前问答使用全部知识。</p> : null}
-            <label className="ws-brain-memory-consent">
-              <input
-                type="checkbox"
-                checked={useProfileMemory}
-                disabled={loading}
-                onChange={(event) => setUseProfileMemory(event.target.checked)}
-              />
-              <span>
-                <strong>本次回答使用已确认的全局记忆</strong>
-                <small>只对下一次提问生效；勾选后，可用记忆会随问题发送给当前配置的模型。</small>
-              </span>
-            </label>
-            {selectedProject ? (
-              <label className="ws-brain-memory-consent">
+          <div className="ws-brain-controls">
+            <div className="ws-brain-controls-row">
+              <label className="ws-brain-scope-field">
+                <span>范围</span>
+                <select
+                  aria-label="本次问答范围"
+                  value={selectedProjectId}
+                  disabled={loading}
+                  onChange={(event) => {
+                    setSelectedProjectId(event.target.value);
+                    setUseProjectMemory(false);
+                  }}
+                >
+                  <option value="">全部知识</option>
+                  {projectsStatus === "ready" ? projects.map((project) => (
+                    <option
+                      key={project.id}
+                      value={project.id}
+                      disabled={projectKnowledgeScopesStatus !== "ready" || !projectKnowledgeScopes?.[project.id]}
+                    >
+                      项目：{project.name}
+                    </option>
+                  )) : null}
+                </select>
+              </label>
+              <label className="ws-brain-memory-consent" title="只对下一次提问生效；勾选后，可用记忆会随问题发送给当前配置的模型。">
                 <input
                   type="checkbox"
-                  checked={useProjectMemory}
-                  disabled={loading || projectsStatus !== "ready"}
-                  onChange={(event) => setUseProjectMemory(event.target.checked)}
+                  checked={useProfileMemory}
+                  disabled={loading}
+                  onChange={(event) => setUseProfileMemory(event.target.checked)}
                 />
-                <span>
-                  <strong>本次回答使用所选项目的已确认记忆</strong>
-                  <small>项目资料范围已限定为「{selectedProject.name}」；记忆只读取该未封存项目，并且只对下一次提问生效。</small>
-                </span>
+                <strong>本次回答使用已确认的全局记忆</strong>
               </label>
-            ) : null}
-          </>
+              {selectedProject ? (
+                <label className="ws-brain-memory-consent" title={`项目资料范围已限定为「${selectedProject.name}」；记忆只读取该未封存项目，并且只对下一次提问生效。`}>
+                  <input
+                    type="checkbox"
+                    checked={useProjectMemory}
+                    disabled={loading || projectsStatus !== "ready"}
+                    onChange={(event) => setUseProjectMemory(event.target.checked)}
+                  />
+                  <strong>附带项目记忆</strong>
+                </label>
+              ) : null}
+            </div>
+            {projectsStatus === "loading" ? <p className="ws-hint ws-brain-controls-note">正在读取项目；当前可使用全部知识范围。</p> : null}
+            {projectsStatus === "error" ? <p className="ws-hint ws-brain-controls-note" role="status">项目列表读取失败；当前只能使用全部知识范围。</p> : null}
+            {projectsStatus === "unavailable" ? <p className="ws-hint ws-brain-controls-note">当前环境无法读取项目；当前只能使用全部知识范围。</p> : null}
+            {projectsStatus === "ready" && projectKnowledgeScopesStatus === "loading" ? <p className="ws-hint ws-brain-controls-note">正在读取笔记与项目归属；项目问答范围暂不可用。</p> : null}
+            {projectsStatus === "ready" && projectKnowledgeScopesStatus === "error" ? <p className="ws-hint ws-brain-controls-note" role="status">项目归属读取失败；当前只能使用全部知识范围。</p> : null}
+            {projectsStatus === "ready" && projects.length === 0 ? <p className="ws-hint ws-brain-controls-note">尚无可用项目；当前问答使用全部知识。</p> : null}
+          </div>
         ) : null}
 
         <div className="ws-brain-scope-preview" role="status" aria-label="本次发送范围摘要">
