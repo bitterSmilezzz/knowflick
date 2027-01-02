@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EntryInspector } from "./EntryInspector";
+import { aiExtractProgressText } from "./entryActions";
 import type { Entry } from "./model";
 import { cardFromJson } from "../../domain/card";
 
@@ -86,5 +87,23 @@ describe("阅读区附件", { timeout: 30_000 }, () => {
       onFetch={noop} onFavorite={noop} busy={false} onSettings={() => {}} aiReady={false}
     />);
     expect(html).not.toContain("ws-attachment");
+  });
+
+  it("配好 AI 时提炼按钮锁定两态文案宽度，且按等待秒数返回诚实阶段提示", () => {
+    const html = renderToStaticMarkup(<EntryInspector
+      entry={entry({})}
+      onSave={noop} onArchive={noop} onConvert={noop} onAi={noop}
+      onFetch={noop} onFavorite={noop} busy={false} onSettings={() => {}} aiReady
+    />);
+    expect(html).toContain("ws-busy-label");
+    expect(html).toContain("AI 提炼卡片");
+    expect(html).toContain("正在提炼…");
+    expect(aiExtractProgressText(0)).toBe("正在发送正文到模型并等待生成…");
+    expect(aiExtractProgressText(4)).toBe("正在发送正文到模型并等待生成…");
+    expect(aiExtractProgressText(5)).toBe("模型正在整理知识点与卡片结构 · 已等待 5 秒");
+    expect(aiExtractProgressText(14)).toBe("模型正在整理知识点与卡片结构 · 已等待 14 秒");
+    expect(aiExtractProgressText(15)).toBe("正在生成完整卡片内容（通常 15–40 秒）· 已等待 15 秒");
+    expect(aiExtractProgressText(23.8)).toBe("正在生成完整卡片内容（通常 15–40 秒）· 已等待 23 秒");
+    expect(aiExtractProgressText(-3)).toBe("正在发送正文到模型并等待生成…");
   });
 });

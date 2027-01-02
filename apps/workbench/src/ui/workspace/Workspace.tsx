@@ -785,7 +785,7 @@ export function Workspace() {
     act(() => convertMaterialToCardAction(entry, { cards, updateCard, updateMaterial, navigate, setSelectedId, setSource, setNotice }));
 
   const aiTransform = async (entry: Entry) =>
-    act(() => aiTransformEntryAction(entry, { settings: file.settings, apiKey, setPreview, setPreviewSelectedIds, setPreviewSource }));
+    act(() => aiTransformEntryAction(entry, { settings: file.settings, apiKey, setPreview, setPreviewSelectedIds, setPreviewSource }), "正在调用模型提炼知识卡…");
 
   const fetchPage = async (entry: Entry) =>
     act(() => fetchEntryPageAction(entry, { inShell, sniffEnabled, fetchClip, updateMaterial, saveSnapshot, setNotice }));
