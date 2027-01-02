@@ -755,10 +755,10 @@ summary.ws-group-label {
   gap: var(--space-3);
   padding: var(--space-5);
   background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-card);
-  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  transition: border-color 140ms var(--ease);
 }
 /* 面板标题：统一 17px/600，不再吃浏览器默认 h3 */
 .ws-panel > :is(h2, h3) {
@@ -982,7 +982,19 @@ summary.ws-group-label {
 }
 
 .ws-flow > .ws-panel:hover {
-  border-color: var(--control);
+  border-color: var(--border-control);
+}
+/* 各流程子页主按钮统一用高对比中性色，全站仅顶栏「+ 记录」保留主蓝。 */
+.ws .ws-flow .ws-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+  box-shadow: none;
+}
+.ws .ws-flow .ws-primary:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--ink);
+  border-color: var(--ink);
+  opacity: 0.88;
 }
 .ws-flow-head h2 {
   margin: 0 0 4px;
@@ -1027,8 +1039,9 @@ summary.ws-group-label {
   place-items: center;
   font-size: 12px;
   font-weight: 600;
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  color: var(--muted);
 }
 
 .ws-field-label {

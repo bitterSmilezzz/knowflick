@@ -5,6 +5,7 @@ import { storeArtifact } from "./repository";
 import { Icon } from "./Icon";
 import { ActionMenu } from "./ActionMenu";
 import { confirmDialog } from "./AppDialog";
+import { stripMarkdownForPreview } from "./HighlightText";
 import type { KnowledgeCard } from "../../domain/card";
 import type { Note } from "../../domain/note";
 
@@ -68,7 +69,7 @@ const CREATIVE_TEMPLATE_GROUPS = [
 ] as const satisfies ReadonlyArray<{ label: string; templates: readonly CreativeTemplate[] }>;
 
 function excerptOf(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flat = stripMarkdownForPreview(text);
   return flat.length <= MAX_EXCERPT ? flat : `${flat.slice(0, MAX_EXCERPT)}…`;
 }
 
