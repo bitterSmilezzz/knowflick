@@ -105,12 +105,36 @@ export function aiExtractProgressText(elapsedSec: number): string {
   return `正在生成完整卡片内容（通常 15–40 秒）· 已等待 ${sec} 秒`;
 }
 
+/**
+ * 判断手写笔记是否仍只有占位文本（没有用户补充或转录的正文），
+ * 避免直接发给大模型浪费调用、产出「无知识可提炼」空卡。
+ */
+export function isUntranscribedInk(material: Pick<RawMaterial, "sourceType" | "rawText" | "title">): boolean {
+  if (material.sourceType !== "ink") return false;
+  let body = material.rawText.trim();
+  const title = material.title.trim();
+  if (title && body.startsWith(title)) {
+    body = body.slice(title.length).trim();
+  }
+  const stripped = body
+    .replace(/（手写笔记[^）]*）/g, "")
+    .replace(/\b\d+\s*笔手写笔记\b/g, "")
+    .replace(/^\d+\s*笔手写笔记$/g, "")
+    .replace(/手写笔记\s*[·・]?\s*\d{1,2}月\d{1,2}日(?:（\d+\s*笔）)?/g, "")
+    .replace(/[\s。，、；：（）()·・-]+/g, "")
+    .trim();
+  return stripped.length === 0;
+}
+
 /** 调用模型把素材提炼为待检查的原子知识卡候选集。 */
 export async function aiTransformEntryAction(
   entry: Entry,
   ports: AiTransformPorts,
 ): Promise<void> {
   const m = entry.original as RawMaterial;
+  if (isUntranscribedInk(m)) {
+    throw new Error("这篇手写笔记只有笔迹，还没有文字内容。请先点右下角「编辑」补充文字或要点后再提炼，以免产生空卡片。");
+  }
   const result = await askModel(m.sourceType === "email" ? emailBodyForAi(m) : m.rawText, ports.settings, ports.apiKey);
   if (!result.length) throw new Error("没有生成有效卡片，素材未改动，请稍后重试");
   const mapped = result.map((c) => ({

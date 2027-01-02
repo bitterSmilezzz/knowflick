@@ -17,7 +17,7 @@ import { parseInk, type InkDocument } from "../../domain/ink";
 import { userError } from "./userError";
 import { useDeleteConfirm } from "./useDeleteConfirm";
 import { BusyLabel } from "./BusyLabel";
-import { aiExtractProgressText } from "./entryActions";
+import { aiExtractProgressText, isUntranscribedInk } from "./entryActions";
 
 interface Props {
   entry: Entry;
@@ -127,6 +127,7 @@ export function EntryInspector({
   const isCard = entry.kind === "card";
   const card = isCard ? (entry.original as KnowledgeCard) : null;
   const material = !isCard ? (entry.original as RawMaterial) : null;
+  const untranscribedInk = material ? isUntranscribedInk(material) : false;
   const mail = material ? mailMetadata(material) : null;
   const documentPath = material?.sourceType === "document" && attachmentKindOf(material.mediaPath ?? "") === "document"
     ? material.mediaPath : null;
@@ -353,7 +354,8 @@ export function EntryInspector({
                     </button>
                     <button
                       className="ws-bordered"
-                      disabled={busy}
+                      disabled={busy || (aiReady && untranscribedInk)}
+                      title={aiReady && untranscribedInk ? "请先点右下角「编辑」补充文字后再提炼" : undefined}
                       onClick={() => (aiReady ? void runAiExtract() : onSettings())}
                     >
                       <Icon name="ask" size={14} />
@@ -378,6 +380,10 @@ export function EntryInspector({
                       <p className="ws-ai-progress-text">{aiExtractProgressText(aiElapsedSec)}</p>
                       <p className="ws-hint ws-ai-progress-note">生成完成后会先进入预览确认，不会直接改动原素材。</p>
                     </div>
+                  ) : aiReady && untranscribedInk ? (
+                    <p className="ws-hint" role="note" data-ink-ai-guard="">
+                      这篇手写笔记只有笔迹，暂无可提炼的文字；请先点右下角「编辑」补充正文或要点。
+                    </p>
                   ) : null}
                 </div>
               </details>
