@@ -61,7 +61,6 @@
   border-radius: var(--radius-control);
   background: var(--sunken);
   color: var(--ink);
-  animation: ws-step-enter var(--duration) var(--ease);
 }
 
 .ws-settings-feedback[data-status="success"] {

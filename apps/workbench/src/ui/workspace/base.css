@@ -375,7 +375,7 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
   box-shadow: var(--shadow-popover);
   transform-origin: top right;
-  animation: ws-popover-enter 140ms var(--ease) both;
+  animation: ws-popover-enter 120ms var(--ease);
 }
 .ws-action-menu[hidden] { display: none; }
 .ws .ws-action-menu-item {
@@ -613,6 +613,11 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   gap: 9px;
   color: var(--ink);
   font-size: var(--text-sm);
+}
+
+.ws .ws-nav-row:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -2px;
 }
 
 .ws-nav-row .ws-count {
@@ -1164,15 +1169,8 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   background: var(--surface);
 }
 
-/* Tone UI page-enter: 180ms fade + 6px rise. `<main key={page}>` remounts on page switch;
-   the global prefers-reduced-motion rule below sets animation: none. */
-@keyframes ws-page-enter {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.ws-reader.ws-page > * {
-  animation: ws-page-enter 180ms var(--ease) both;
-}
+/* 子页面切换直接即时呈现：此前 from { opacity: 0 } + fill-mode: both
+   在 WKWebView 非前台时会被冻在第 0 帧，造成整块内容区纯白且 AX 坐标偏移 6px。 */
 
 .ws-reader-scroll {
   flex: 1;
@@ -1403,32 +1401,32 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   height: 100%;
 }
 
-/* Material transformation card inside reader */
-/* 提炼入口默认收成一行：阅读时只占一条，需要时才展开成完整操作区。 */
+/* Material transformation row inside reader — quiet hairline row, collapsed by default. */
 .ws-material-box {
   margin-top: 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  background: var(--sunken);
-  overflow: hidden;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .ws-material-summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px;
-  min-height: var(--control-h-lg);
+  padding: 10px 2px;
+  min-height: 36px;
   font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--ink);
+  font-weight: 500;
+  color: var(--muted);
   cursor: pointer;
   list-style: none;
+  transition: color 120ms var(--ease);
 }
 .ws-material-summary::-webkit-details-marker { display: none; }
 .ws-material-summary::after {
   content: "";
-  margin-left: auto;
+  margin-left: 6px;
   width: 12px;
   height: 12px;
   flex: none;
@@ -1442,23 +1440,21 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   transform: rotate(90deg);
   opacity: 0.95;
 }
-.ws-material-summary:hover { background: var(--hover); }
-.ws-material-box[open] > .ws-material-box-body {
-  animation: ws-step-enter 160ms var(--ease) both;
-}
+.ws-material-summary:hover { color: var(--ink); }
 .ws-material-summary > svg { color: var(--muted); flex-shrink: 0; }
 .ws-material-summary > em {
   font-style: normal;
   font-weight: 400;
   font-size: var(--text-meta);
-  color: var(--muted);
-  margin-left: 6px;
+  color: var(--tertiary);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 .ws-material-box-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 0 14px 14px;
+  padding: 4px 2px 12px;
 }
 .ws-material-box-body p { margin: 0; }
 
@@ -1575,15 +1571,15 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-quiz-head h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
 .ws-quiz-head { width: 100%; max-width: 640px; margin: 0 0 12px; }
 
-/* 统计：把库的状态摆在明处。 */
+/* 统计：紧凑细线指标网格，每项带单色图标与真实占比条，不造假趋势。 */
 .ws-stats {
   width: 100%;
   max-width: 844px;
   margin-inline: auto;
-  padding: 28px 32px 48px;
+  padding: 24px 36px 40px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 .ws-stats-head {
   display: flex;
@@ -1592,11 +1588,16 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   gap: 12px;
   flex-wrap: wrap;
 }
-.ws-stats-head h1 { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
+.ws-stats-head h1 { margin: 0 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+.ws-stats-head p { margin: 0; }
 .ws-stats-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--line);
+  overflow: hidden;
 }
 @media (max-width: 680px) {
   .ws-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1607,26 +1608,54 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws-stat {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   padding: 16px 18px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-panel);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
-  transition: border-color 140ms var(--ease), transform 140ms var(--ease);
 }
-.ws-stat:hover {
-  border-color: var(--border-control);
-  transform: translateY(-1px);
+.ws-stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ws-stat-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.ws-stat-label { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
+.ws-stat-share {
+  font-size: var(--text-meta);
+  color: var(--tertiary);
+  font-variant-numeric: tabular-nums;
 }
 .ws-stat-value {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 650;
   line-height: 1.15;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.ws-stat-label { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
+.ws-stat-bar {
+  height: 3px;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  overflow: hidden;
+}
+.ws-stat-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+}
+.ws-stat-hint {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--tertiary);
+  line-height: 1.4;
+}
 .ws-stats-foot { display: flex; align-items: center; gap: 6px; margin: 0; }
 
 /* 产物库：列出生成物，可展开、复制、删除。 */
@@ -1787,7 +1816,6 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   background: rgb(15 18 24 / 32%);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
-  animation: ws-backdrop-fade 160ms var(--ease) both;
 }
 
 .ws-dialog h2 {
@@ -1967,24 +1995,20 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   }
 }
 
+/* 入场动画禁用 opacity: 0 与 fill-mode: both，防止 WKWebView 失焦时卡在透明帧。 */
 @keyframes ws-dialog-enter {
-  from { opacity: 0; transform: translateY(8px) scale(0.975); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { transform: translateY(6px) scale(0.985); }
+  to { transform: translateY(0) scale(1); }
 }
 
 @keyframes ws-popover-enter {
-  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes ws-backdrop-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from { transform: translateY(-3px) scale(0.985); }
+  to { transform: translateY(0) scale(1); }
 }
 
 @keyframes ws-toast-enter {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { transform: translateY(6px) scale(0.985); }
+  to { transform: translateY(0) scale(1); }
 }
 
 /* 统一全部折叠面板（导航段与提炼条除外，提炼条自带右置 chevron）的精细 chevron 与展开动画。 */
@@ -2018,9 +2042,6 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 .ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box) > summary:hover {
   color: var(--ink);
 }
-.ws details:not(.ws-nav-details):not(.ws-nav-subgroup):not(.ws-material-box)[open] > :not(summary) {
-  animation: ws-step-enter 160ms var(--ease) both;
-}
 
 .ws-reader h1,
 .ws-settings-header h1,
@@ -2040,11 +2061,11 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
 }
 
 .ws-dialog[open] {
-  animation: ws-dialog-enter 170ms var(--ease) both;
+  animation: ws-dialog-enter 150ms var(--ease);
 }
 
 .ws-feedback-host > * {
-  animation: ws-toast-enter 180ms var(--ease) both;
+  animation: ws-toast-enter 160ms var(--ease);
 }
 
 /* Tone glass 的退化出口：不支持 backdrop-filter 或用户要求减少透明时，

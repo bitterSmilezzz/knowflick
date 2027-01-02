@@ -314,9 +314,9 @@ export function EntryInspector({
                  默认收成一行动作条，需要时再展开说明与选项。 */
               <details className="ws-material-box" data-material-actions="">
                 <summary className="ws-material-summary">
-                  <Icon name="layers" size={15} />
+                  <Icon name="layers" size={14} />
                   <span>提炼成知识卡</span>
-                  <em>{estimateTokenCount(entry.text).summary}</em>
+                  <em>约 {estimateTokenCount(entry.text).tokens.toLocaleString()} tokens</em>
                 </summary>
                 <div className="ws-material-box-body">
                   <p className="ws-hint">

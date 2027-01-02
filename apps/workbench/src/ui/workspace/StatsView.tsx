@@ -21,16 +21,31 @@ export function StatsView({
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [stats]);
 
-  const rows: Array<{ key: string; label: string; value: number; hint: string }> = [
-    { key: "cards", label: "知识卡", value: stats?.totalCards ?? 0, hint: "已沉淀为知识卡的内容" },
-    { key: "materials", label: "素材", value: stats?.totalMaterials ?? 0, hint: "库里的全部素材" },
-    { key: "inbox", label: "待整理", value: stats?.inboxMaterials ?? 0, hint: "在收件箱里等你处理" },
-    { key: "favorites", label: "收藏", value: stats?.favoriteCards ?? 0, hint: "留着的、值得再看" },
-    { key: "seen", label: "已复习", value: stats?.seenCards ?? 0, hint: "至少看过一次的知识卡" },
-    { key: "due", label: "到期待复习", value: stats?.dueCards ?? 0, hint: "按记忆算法该看了" },
-  ];
+  const totalCards = stats?.totalCards ?? 0;
+  const totalMaterials = stats?.totalMaterials ?? 0;
+  const libraryTotal = totalCards + totalMaterials;
 
-  const total = rows.reduce((sum, row) => sum + row.value, 0);
+  const pct = (value: number, denominator: number): number | null => {
+    if (denominator <= 0) return null;
+    return Math.min(100, Math.round((value / denominator) * 100));
+  };
+
+  const rows: Array<{
+    key: string;
+    icon: string;
+    label: string;
+    value: number;
+    share: number | null;
+    shareLabel: string;
+    hint: string;
+  }> = [
+    { key: "cards", icon: "card", label: "知识卡", value: totalCards, share: pct(totalCards, libraryTotal), shareLabel: "占总内容", hint: "已沉淀为知识卡的内容" },
+    { key: "materials", icon: "layers", label: "素材", value: totalMaterials, share: pct(totalMaterials, libraryTotal), shareLabel: "占总内容", hint: "库里的全部素材" },
+    { key: "inbox", icon: "inbox", label: "待整理", value: stats?.inboxMaterials ?? 0, share: pct(stats?.inboxMaterials ?? 0, totalMaterials), shareLabel: "占素材", hint: "在收件箱里等你处理" },
+    { key: "favorites", icon: "star", label: "收藏", value: stats?.favoriteCards ?? 0, share: pct(stats?.favoriteCards ?? 0, totalCards), shareLabel: "占知识卡", hint: "留着的、值得再看" },
+    { key: "seen", icon: "check", label: "已复习", value: stats?.seenCards ?? 0, share: pct(stats?.seenCards ?? 0, totalCards), shareLabel: "占知识卡", hint: "至少看过一次的知识卡" },
+    { key: "due", icon: "clock", label: "到期待复习", value: stats?.dueCards ?? 0, share: pct(stats?.dueCards ?? 0, totalCards), shareLabel: "占知识卡", hint: "按记忆算法该看了" },
+  ];
 
   return <div className="ws-stats" data-page="stats">
     <header className="ws-stats-head">
@@ -47,16 +62,29 @@ export function StatsView({
     <div className="ws-stats-grid">
       {rows.map((row) => (
         <div key={row.key} className="ws-stat" data-stat={row.key}>
+          <div className="ws-stat-head">
+            <span className="ws-stat-label-wrap">
+              <Icon name={row.icon} size={14} />
+              <strong className="ws-stat-label">{row.label}</strong>
+            </span>
+            {row.share !== null ? (
+              <span className="ws-stat-share" title={`${row.shareLabel} ${row.share}%`}>
+                {row.share}%
+              </span>
+            ) : null}
+          </div>
           <span className="ws-stat-value">{row.value.toLocaleString()}</span>
-          <strong className="ws-stat-label">{row.label}</strong>
-          <span className="ws-hint">{row.hint}</span>
+          <div className="ws-stat-bar" aria-hidden="true">
+            <span style={{ width: `${row.share ?? 0}%` }} />
+          </div>
+          <span className="ws-stat-hint">{row.hint}</span>
         </div>
       ))}
     </div>
 
     <p className="ws-hint ws-stats-foot">
       <Icon name="layers" size={13} />
-      共 {total.toLocaleString()} 项内容。要减少待整理，可以到「收件箱」批量归档；要看偏好来源，去设置里的「你的来源贡献」。
+      共 {libraryTotal.toLocaleString()} 项内容（{totalCards.toLocaleString()} 张知识卡 · {totalMaterials.toLocaleString()} 条素材）。要减少待整理，可以到「收件箱」批量归档；要看偏好来源，去设置里的「你的来源贡献」。
     </p>
   </div>;
 }

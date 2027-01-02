@@ -24,11 +24,33 @@ export function highlightText(text: string, query: string): React.ReactNode {
 }
 
 /**
+ * 去掉列表摘要里的原始 Markdown 标记（标题井号、复选框、引用符、粗斜体、链接地址与反引号），
+ * 让知识库与收件箱的副标题直接展示可读正文。
+ */
+export function stripMarkdownForPreview(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/```[^\n]*\n?/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s{0,3}>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/^\s*([-*_])\1{2,}\s*$/gm, " ")
+    .replace(/(\*\*|__|\*|_|~~)([^*_~\n]+)\1/g, "$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
  * 根据检索关键词提取最相关的上下文摘要片段（智能定位关键词所在位置）
  */
 export function extractSnippet(text: string, query: string, maxLength = 70): string {
   if (!text) return "";
-  const clean = text.replace(/\s+/g, " ").trim();
+  const clean = stripMarkdownForPreview(text);
   if (!query.trim() || clean.length <= maxLength) return clean.slice(0, maxLength);
 
   const tokens = query.toLowerCase().trim().split(/\s+/).filter(Boolean);

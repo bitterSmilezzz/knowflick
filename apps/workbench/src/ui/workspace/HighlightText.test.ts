@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlightText, extractSnippet } from "./HighlightText";
+import { highlightText, extractSnippet, stripMarkdownForPreview } from "./HighlightText";
 import React from "react";
 
 describe("HighlightText", () => {
@@ -30,5 +30,20 @@ describe("HighlightText", () => {
     const snippet = extractSnippet(longText, "核心架构", 30);
     expect(snippet).toContain("核心架构");
     expect(snippet.length).toBeLessThanOrEqual(35);
+  });
+
+  it("strips Markdown syntax from preview snippets", () => {
+    const md = [
+      "## 参与人与背景",
+      "> 引用说明",
+      "- [ ] 待办事项",
+      "- **重点**：查看 [文档](https://example.com) 和 `SQLite`",
+      "---",
+      "1. 第一步",
+    ].join("\n");
+    expect(stripMarkdownForPreview(md)).toBe("参与人与背景 引用说明 待办事项 重点：查看 文档 和 SQLite 第一步");
+    expect(extractSnippet(md, "", 80)).not.toContain("##");
+    expect(extractSnippet(md, "", 80)).not.toContain("https://");
+    expect(extractSnippet(md, "", 80)).not.toContain("`");
   });
 });

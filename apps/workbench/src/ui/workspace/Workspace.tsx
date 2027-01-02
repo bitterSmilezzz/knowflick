@@ -172,6 +172,7 @@ export function Workspace() {
   const [backupPassphrase, setBackupPassphrase] = useState("");
   const [dir, setDir] = useState("");
   const [page, setPage] = useState<Page>("inbox");
+  const [fragmentsFrom, setFragmentsFrom] = useState<"inbox" | "apps">("inbox");
   const [selectedId, setSelectedId] = useState("");
   const [query, setQuery] = useState("");
   // 最近搜索（批 2-C2 抽成 useSearchHistory）：见 setNotice 声明之后。
@@ -761,6 +762,9 @@ export function Workspace() {
     setNotice("");
     setBatchIds(new Set());
     searchHistoryState.setOpen(false);
+    if (next === "fragments") {
+      setFragmentsFrom(page === "apps" ? "apps" : "inbox");
+    }
     setPage(next);
     setTag("");
     setQuery("");
@@ -1489,9 +1493,13 @@ export function Workspace() {
               </div>
             ) : page === "fragments" ? (
               <div className="ws-subpage-back">
-                <button type="button" className="ws-subpage-back-btn" onClick={() => navigate("inbox")}>
+                <button
+                  type="button"
+                  className="ws-subpage-back-btn"
+                  onClick={() => navigate(fragmentsFrom)}
+                >
                   <Icon name="back" size={14} />
-                  <span>返回收件箱</span>
+                  <span>{fragmentsFrom === "apps" ? "返回应用" : "返回收件箱"}</span>
                 </button>
               </div>
             ) : null}
