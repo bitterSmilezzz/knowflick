@@ -21,6 +21,7 @@ import { indexNoteProjects } from "../../domain/reviewReminder";
 import { readNotes } from "./repository";
 import { useDeleteConfirm } from "./useDeleteConfirm";
 import { BusyLabel } from "./BusyLabel";
+import { stripMarkdownForPreview } from "./HighlightText";
 
 const KIND_LABEL: Record<ProfileClaim["kind"], string> = {
   fact: "已确认事实",
@@ -328,7 +329,7 @@ export function ProfileGovernanceView({
                   />
                   <span>
                     <strong>{note.title.trim() || "无标题笔记"}</strong>
-                    <small>{note.bodyMd.replace(/\s+/g, " ").slice(0, 180)}</small>
+                    <small>{stripMarkdownForPreview(note.bodyMd).slice(0, 180)}</small>
                   </span>
                 </label>
                 <details className="pg-note-preview">

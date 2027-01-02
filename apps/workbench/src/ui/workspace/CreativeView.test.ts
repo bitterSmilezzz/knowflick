@@ -92,7 +92,7 @@ describe("创作台：导出", () => {
 
 describe("创作台：项目知识范围", () => {
   const notes: Array<Pick<Note, "id" | "title" | "bodyMd" | "isDeleted">> = [
-    { id: "n-a", title: "甲笔记", bodyMd: "甲内容", isDeleted: false },
+    { id: "n-a", title: "甲笔记", bodyMd: "## 甲内容\n- [ ] 待办", isDeleted: false },
     { id: "n-b", title: "乙笔记", bodyMd: "乙内容", isDeleted: false },
     { id: "n-deleted", title: "已删除", bodyMd: "旧内容", isDeleted: true },
   ];
@@ -107,6 +107,7 @@ describe("创作台：项目知识范围", () => {
       "project-b": { noteIds: ["n-b"], cardIds: ["c-b"] },
     }, true);
     expect(evidence.map(({ kind, id }) => `${kind}:${id}`)).toEqual(["note:n-a", "card:c-a"]);
+    expect(evidence[0].excerpt).toBe("甲内容 待办");
   });
 
   it("项目或成员索引不可用时按空集处理，不回退到全库候选", () => {
