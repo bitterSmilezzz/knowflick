@@ -16,6 +16,8 @@ import { mailMetadata } from "../../domain/mail";
 import { parseInk, type InkDocument } from "../../domain/ink";
 import { userError } from "./userError";
 import { useDeleteConfirm } from "./useDeleteConfirm";
+import { BusyLabel } from "./BusyLabel";
+import { aiExtractProgressText } from "./entryActions";
 
 interface Props {
   entry: Entry;
@@ -65,7 +67,16 @@ export function EntryInspector({
   const [category, setCategory] = useState(entry.category);
   const [tags, setTags] = useState(entry.tags.join(", "));
   const [error, setError] = useState("");
+  const [aiExtracting, setAiExtracting] = useState(false);
+  const [aiElapsedSec, setAiElapsedSec] = useState(0);
   const titleRef = useRef<HTMLInputElement>(null);
+  const aiProgressRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aiExtracting) return undefined;
+    aiProgressRef.current?.scrollIntoView({ block: "nearest" });
+    const timer = window.setInterval(() => setAiElapsedSec((sec) => sec + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [aiExtracting]);
   const resetDraft = () => {
     setTitle(entry.title); setText(entry.text); setCategory(entry.category); setTags(entry.tags.join(", "));
   };
@@ -92,6 +103,16 @@ export function EntryInspector({
       await action();
     } catch (e) {
       setError(userError(e));
+    }
+  };
+  const runAiExtract = async () => {
+    setAiExtracting(true);
+    setAiElapsedSec(0);
+    try {
+      await run(onAi);
+    } finally {
+      setAiExtracting(false);
+      setAiElapsedSec(0);
     }
   };
 
@@ -316,7 +337,11 @@ export function EntryInspector({
                 <summary className="ws-material-summary">
                   <Icon name="layers" size={14} />
                   <span>提炼成知识卡</span>
-                  <em>约 {estimateTokenCount(entry.text).tokens.toLocaleString()} tokens</em>
+                  <em>
+                    {aiExtracting
+                      ? `提炼中 · ${aiElapsedSec}s`
+                      : `约 ${estimateTokenCount(entry.text).tokens.toLocaleString()} tokens`}
+                  </em>
                 </summary>
                 <div className="ws-material-box-body">
                   <p className="ws-hint">
@@ -326,8 +351,15 @@ export function EntryInspector({
                     <button className="ws-primary" disabled={busy} onClick={() => void run(onConvert)}>
                       <Icon name="card" size={14} /> 保存为知识卡
                     </button>
-                    <button className="ws-bordered" disabled={busy} onClick={() => (aiReady ? void run(onAi) : onSettings())}>
-                      <Icon name="ask" size={14} /> {aiReady ? "AI 提炼卡片" : "配置 AI"}
+                    <button
+                      className="ws-bordered"
+                      disabled={busy}
+                      onClick={() => (aiReady ? void runAiExtract() : onSettings())}
+                    >
+                      <Icon name="ask" size={14} />
+                      {aiReady ? (
+                        <BusyLabel busy={aiExtracting} idle="AI 提炼卡片" busyText="正在提炼…" />
+                      ) : "配置 AI"}
                     </button>
                     {onEnsureNote ? (
                       <button className="ws-bordered" disabled={busy} onClick={() => void run(onEnsureNote)}>
@@ -340,6 +372,13 @@ export function EntryInspector({
                       </button>
                     ) : null}
                   </div>
+                  {aiExtracting ? (
+                    <div ref={aiProgressRef} className="ws-ai-progress" role="status" aria-live="polite">
+                      <div className="ws-ai-progress-bar" aria-hidden="true"><span /></div>
+                      <p className="ws-ai-progress-text">{aiExtractProgressText(aiElapsedSec)}</p>
+                      <p className="ws-hint ws-ai-progress-note">生成完成后会先进入预览确认，不会直接改动原素材。</p>
+                    </div>
+                  ) : null}
                 </div>
               </details>
             ) : null}
@@ -348,7 +387,13 @@ export function EntryInspector({
       </div>
 
       <footer className="ws-reader-foot">
-        <span>{busy ? "正在处理…" : `${entry.text.length.toLocaleString()} 字符 · 已保存在本机`}</span>
+        <span>
+          {aiExtracting
+            ? `正在提炼知识卡 · 已等待 ${aiElapsedSec} 秒`
+            : busy
+              ? "正在处理…"
+              : `${entry.text.length.toLocaleString()} 字符 · 已保存在本机`}
+        </span>
         <div style={{ display: "flex", gap: 4 }}>
           {!editing ? (
             <button className="ws-icon-button" aria-label="编辑" title="编辑" onClick={() => { resetDraft(); setEditing(true); }} disabled={busy}>

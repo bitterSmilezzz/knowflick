@@ -97,6 +97,14 @@ export async function convertMaterialToCardAction(
   ports.setNotice("已保存为知识卡，原始素材仍可回溯");
 }
 
+/** 按实际等待秒数生成诚实的阶段提示文案（不伪造百分比进度）。 */
+export function aiExtractProgressText(elapsedSec: number): string {
+  const sec = Math.max(0, Math.floor(elapsedSec));
+  if (sec < 5) return "正在发送正文到模型并等待生成…";
+  if (sec < 15) return `模型正在整理知识点与卡片结构 · 已等待 ${sec} 秒`;
+  return `正在生成完整卡片内容（通常 15–40 秒）· 已等待 ${sec} 秒`;
+}
+
 /** 调用模型把素材提炼为待检查的原子知识卡候选集。 */
 export async function aiTransformEntryAction(
   entry: Entry,

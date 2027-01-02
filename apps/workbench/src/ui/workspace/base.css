@@ -1464,6 +1464,52 @@ summary.ws-group-label::-webkit-details-marker { display: none; }
   gap: 8px;
 }
 
+/* AI 提炼等待反馈：不伪造百分比，用中性扫掠条 + 诚实阶段文字 + 已等待秒数。 */
+@keyframes ws-ai-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+.ws-ai-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+}
+.ws-ai-progress-bar {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+.ws-ai-progress-bar > span {
+  display: block;
+  width: 34%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  animation: ws-ai-sweep 1.5s var(--ease) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-ai-progress-bar > span {
+    animation: none;
+    width: 100%;
+    transform: none;
+  }
+}
+.ws-ai-progress-text {
+  margin: 0;
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ws-ai-progress-note {
+  margin: 0;
+  font-size: var(--text-meta);
+}
+
 /* 附件：图片与录音在阅读区直接可看/可听，不用去文件夹里找。 */
 .ws-attachment {
   margin: 16px 0 0;
