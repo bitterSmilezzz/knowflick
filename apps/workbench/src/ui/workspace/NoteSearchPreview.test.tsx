@@ -25,4 +25,12 @@ describe("NoteSearchPreview", () => {
   it("空笔记也显示占位文字", () => {
     expect(renderToStaticMarkup(<NoteSearchPreview body="" query="" />)).toContain("空笔记");
   });
+
+  it("不搜索时剥离 Markdown 标题、复选框与链接符号", () => {
+    const md = "## 参与人与背景\n- [ ] 待办事项\n查看 [文档](https://example.com)";
+    const html = renderToStaticMarkup(<NoteSearchPreview body={md} query="" />);
+    expect(html).toContain("参与人与背景 待办事项 查看 文档");
+    expect(html).not.toContain("##");
+    expect(html).not.toContain("https://");
+  });
 });

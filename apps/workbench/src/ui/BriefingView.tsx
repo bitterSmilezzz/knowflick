@@ -147,18 +147,38 @@ export function BriefingView({ cards, onOpenCard, loadArtifacts, saveArtifact }:
         {/* KPI Metrics */}
         <div className="ws-briefing-kpi-row">
           <div className="ws-briefing-kpi-card">
-            <span className="kpi-label">已沉淀知识卡</span>
-            <strong className="kpi-value">{cards.length}</strong>
+            <div className="kpi-head">
+              <span className="kpi-label-wrap">
+                <Icon name="card" size={14} />
+                <span className="kpi-label">已沉淀知识卡</span>
+              </span>
+            </div>
+            <strong className="kpi-value">{cards.length.toLocaleString()}</strong>
             <span className="kpi-sub">当前知识库总卡片</span>
           </div>
           <div className="ws-briefing-kpi-card">
-            <span className="kpi-label">近期新增卡片</span>
-            <strong className="kpi-value">{briefing.newCapturedCount}</strong>
+            <div className="kpi-head">
+              <span className="kpi-label-wrap">
+                <Icon name="plus" size={14} />
+                <span className="kpi-label">近期新增卡片</span>
+              </span>
+              {cards.length > 0 ? (
+                <span className="kpi-share" title="占总卡片比例">
+                  {Math.min(100, Math.round((briefing.newCapturedCount / cards.length) * 100))}%
+                </span>
+              ) : null}
+            </div>
+            <strong className="kpi-value">{briefing.newCapturedCount.toLocaleString()}</strong>
             <span className="kpi-sub">过去 7 天沉淀记录</span>
           </div>
           <div className="ws-briefing-kpi-card">
-            <span className="kpi-label">覆盖分类数</span>
-            <strong className="kpi-value">{categories.size}</strong>
+            <div className="kpi-head">
+              <span className="kpi-label-wrap">
+                <Icon name="folder" size={14} />
+                <span className="kpi-label">覆盖分类数</span>
+              </span>
+            </div>
+            <strong className="kpi-value">{categories.size.toLocaleString()}</strong>
             <span className="kpi-sub">活跃知识领域</span>
           </div>
         </div>

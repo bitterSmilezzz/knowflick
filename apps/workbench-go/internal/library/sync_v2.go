@@ -65,7 +65,7 @@ func batchObjectName(entries []syncbatch.Entry) string {
 // PushV2 把自 sinceSeq 以来的改动按批打包上传：每个批量包是一个含清单与校验和的 zip。
 // 远端已有同名散装分片的分片仍然跳过（兼容旧客户端已经推过的数据）。
 func (l *Library) PushV2(ctx context.Context, adapter syncback.Adapter, sinceSeq int64, now int64) (SyncPushV2Result, error) {
-	var result SyncPushV2Result
+	result := SyncPushV2Result{Shards: []string{}, Batches: []string{}}
 	if !l.writable {
 		return result, ErrReadOnly
 	}
@@ -187,7 +187,7 @@ func (l *Library) PushV2(ctx context.Context, adapter syncback.Adapter, sinceSeq
 // PullV2 同时处理旧版散装分片与 v2 批量包；批量包内部条目按分片名做完整的
 // 内容摘要、结构校验与冲突判定，与旧引擎的落库路径完全一致。
 func (l *Library) PullV2(ctx context.Context, adapter syncback.Adapter, now int64) (SyncPullV2Result, error) {
-	var result SyncPullV2Result
+	result := SyncPullV2Result{Shards: []string{}}
 	if !l.writable {
 		return result, ErrReadOnly
 	}

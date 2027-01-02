@@ -270,7 +270,7 @@ func (l *Library) DeleteNoteView(ctx context.Context, id string) error {
 // 缓存会让「改一处、处处更新」变成一句空话——而那是 P2-2.6 的全部要求。
 // 行数上限复用 PageSize，超出的用 HasMore 说明，不静默截断。
 func (l *Library) QueryNoteView(ctx context.Context, id string) (ViewResult, error) {
-	var result ViewResult
+	result := ViewResult{Rows: []ViewRow{}, Groups: []ViewGroup{}}
 	if !l.hasViews {
 		return result, errors.New("资料库还没有视图表，请先打开一次资料库让应用建表")
 	}
