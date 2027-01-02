@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EntryInspector } from "./EntryInspector";
-import { aiExtractProgressText } from "./entryActions";
+import { aiExtractProgressText, aiTransformEntryAction, isUntranscribedInk } from "./entryActions";
 import type { Entry } from "./model";
 import { cardFromJson } from "../../domain/card";
 
@@ -105,5 +105,30 @@ describe("阅读区附件", { timeout: 30_000 }, () => {
     expect(aiExtractProgressText(15)).toBe("正在生成完整卡片内容（通常 15–40 秒）· 已等待 15 秒");
     expect(aiExtractProgressText(23.8)).toBe("正在生成完整卡片内容（通常 15–40 秒）· 已等待 23 秒");
     expect(aiExtractProgressText(-3)).toBe("正在发送正文到模型并等待生成…");
+  });
+
+  it("纯手写笔记未补充文字时阻止 AI 提炼并给出提示，补充文字后正常放行", async () => {
+    expect(isUntranscribedInk({ sourceType: "ink", title: "手写笔记 · 12月29日（6 笔）", rawText: "手写笔记 · 12月29日（6 笔）\n\n（手写笔记，6 笔；笔迹以附件保存，可在阅读区重看。）" })).toBe(true);
+    expect(isUntranscribedInk({ sourceType: "ink", title: "手写笔记 · 12月29日（2 笔）", rawText: "2 笔手写笔记" })).toBe(true);
+    expect(isUntranscribedInk({ sourceType: "ink", title: "手写笔记", rawText: "（手写笔记，2 笔）" })).toBe(true);
+    expect(isUntranscribedInk({ sourceType: "ink", title: "手写笔记", rawText: "   " })).toBe(true);
+    expect(isUntranscribedInk({ sourceType: "ink", title: "手写笔记", rawText: "（手写笔记，2 笔）\nSQLite WAL 读写并发原理" })).toBe(false);
+    expect(isUntranscribedInk({ sourceType: "manual", title: "随手记", rawText: "（手写笔记，2 笔）" })).toBe(false);
+
+    const html = renderToStaticMarkup(<EntryInspector
+      entry={entry({})}
+      onSave={noop} onArchive={noop} onConvert={noop} onAi={noop}
+      onFetch={noop} onFavorite={noop} busy={false} onSettings={() => {}} aiReady
+    />);
+    expect(html).toContain("data-ink-ai-guard");
+    expect(html).toContain("暂无可提炼的文字");
+
+    await expect(aiTransformEntryAction(entry({}), {
+      settings: { enableAI: true, providerId: "local", baseURL: "http://127.0.0.1:3425/v1", model: "demo", appearance: "system", autoAiExtract: false, ocrEnabled: false, docExtractorEnabled: false, sniffEnabled: false, briefEnabled: false, soundEnabled: true, personalizationEnabled: false } as never,
+      apiKey: "",
+      setPreview: () => {},
+      setPreviewSelectedIds: () => {},
+      setPreviewSource: () => {},
+    })).rejects.toThrow("只有笔迹，还没有文字内容");
   });
 });
